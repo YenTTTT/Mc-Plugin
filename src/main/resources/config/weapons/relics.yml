@@ -12,6 +12,7 @@ relic_halfling:
   effect: {type: stagger, every: 4, push: 0.5, power: 0.3, clang: 1}
   art:
     type: pan_flip
+    kind: 近身
     name: 翻面
     text:
       - '把前面 {range} 格的人像煎餅一樣翻上天，{power%} 傷害'
@@ -20,6 +21,14 @@ relic_halfling:
     mana: 10
     power: 1.0
     values: {range: 4.5, heal: 0.03}
+    again:
+      kind: 投射
+      name: 起鍋
+      text:
+        - '人還在天上就再揮一鍋，他往你看的地方飛'
+        - '{power%} 傷害，被他撞到的人也跟著痛'
+        - '首領飛不動，只會在頭上噹一聲'
+      power: 0.45
   source: 幫助半身人
 
 relic_human:
@@ -33,6 +42,7 @@ relic_human:
   effect: {type: guard, rest: 6, less: 0.3}
   art:
     type: shield_wall
+    kind: 格檔
     name: 站在前面
     text:
       - '七面大盾立在你前面 {seconds} 秒，箭和法術過不來'
@@ -41,6 +51,15 @@ relic_human:
     mana: 16
     power: 1.1
     values: {seconds: 3.5, steps: 4}
+    again:
+      kind: 貫穿
+      name: 讓開一條縫
+      text:
+        - '盾牆提早收工，你看的地方開一條縫'
+        - '七把劍輪流刺出 {reach} 格，每一把都跟著準心'
+        - '盾牆還沒推的傷害算進去，再加 {power%}'
+      power: 0.45
+      values: {reach: 7}
   source: 幫助人類
 
 relic_elf:
@@ -54,6 +73,7 @@ relic_elf:
   effect: {type: momentum, power: 0.02, stacks: 5, speed: 0.1}
   art:
     type: leaf_arrow
+    kind: 投射
     name: 銀葉箭
     text:
       - '一支裹著葉子的箭。射到哪裡，風暴就開在哪裡'
@@ -62,6 +82,14 @@ relic_elf:
     mana: 12
     power: 1.1
     values: {radius: 3.5, range: 30}
+    again:
+      kind: 引導
+      name: 風往哪吹
+      text:
+        - '葉子還在轉的時候，往哪看就往哪吹'
+        - '再轉 2 秒，把人一起捲走，再 {power%} 傷害'
+        - '想改方向就再按，傷害只加一次'
+      power: 0.45
   source: 幫助精靈
 
 relic_angel:
@@ -76,6 +104,7 @@ relic_angel:
   effect: {type: light, every: 4, heal: 0.012, range: 12}
   art:
     type: falling_spear
+    kind: 定點
     name: 天上掉槍
     text:
       - '長槍帶著一道光插在瞄準的地方，站 {seconds} 秒'
@@ -84,6 +113,14 @@ relic_angel:
     mana: 16
     power: 1.1
     values: {radius: 3, seconds: 4, heal: 0.015}
+    again:
+      kind: 貫穿
+      name: 收槍
+      text:
+        - '長槍拔起來，飛回你手上'
+        - '擋在路上的人吃 {power%} 傷害'
+        - '光也會跟著收走，所以不用急'
+      power: 0.45
   source: 幫助天使族
 
 relic_dwarf:
@@ -97,14 +134,23 @@ relic_dwarf:
   effect: {type: stagger, every: 4, push: 0.5, power: 0.4}
   art:
     type: ancestors_anvil
+    kind: 定點
     name: 先祖發言
     text:
       - '一塊鐵砧砸在 12 格內的敵人頭上，先祖再補充三點'
       - '半徑 {radius} 格，四下一共 {power%} 傷害'
     cooldown: 14
     mana: 14
-    power: 1.2
+    power: 0.8
     values: {radius: 3}
+    again:
+      kind: 連擊
+      name: 還有一點
+      text:
+        - '先祖想到還有一點，換一邊再敲一下'
+        - '最多三次，三下一共 {power%} 傷害'
+        - '敲到的人會慢一下。敲完才能再問，插嘴沒用'
+      power: 0.6
   source: 幫助矮人
 
 relic_golem:
@@ -118,6 +164,7 @@ relic_golem:
   effect: {type: toll, every: 5, radius: 3, power: 0.35}
   art:
     type: stone_clap
+    kind: 近身
     name: 鼓掌
     text:
       - '兩個門板大的石拳，為 9 格內的敵人鼓掌一次'
@@ -126,6 +173,13 @@ relic_golem:
     mana: 14
     power: 1.2
     values: {radius: 2.4, stun: 0.8}
+    again:
+      kind: 定點
+      name: 比讚
+      text:
+        - '你看的人腳下冒出一根石頭大拇指'
+        - '{power%} 傷害，把他頂上天。首領太重，只會痛'
+      power: 0.45
   source: 幫助魔像族
 
 relic_dark_elf:
@@ -139,6 +193,7 @@ relic_dark_elf:
   effect: {type: backstab, power: 0.08}
   art:
     type: five_cuts
+    kind: 隱身
     name: 五個方向
     text:
       - '你不見了。{range} 格內的敵人從五個方向各挨一刀'
@@ -147,6 +202,14 @@ relic_dark_elf:
     mana: 13
     power: 1.2
     values: {range: 8}
+    again:
+      kind: 回溯
+      name: 第六刀
+      text:
+        - '第六個方向是上面，{power%} 傷害'
+        - '砍完你回到一開始站的地方'
+        - '那裡被佔走的話，你就留在原地'
+      power: 0.45
   source: 幫助暗精靈
 
 relic_undead:
@@ -160,14 +223,23 @@ relic_undead:
   effect: {type: leech, heal: 0.006}
   art:
     type: ferry
+    kind: 騎乘
     name: 上船
     text:
       - '搭鬼船往前衝 {range} 格，路上的人一律上船'
-      - '船費 {power%} 傷害。在船上你少受三成傷害'
+      - '船費 {power%} 傷害。在船上你少受四分之一的傷害'
     cooldown: 12
     mana: 12
     power: 1.0
     values: {range: 9}
+    again:
+      kind: 貫穿
+      name: 下船
+      text:
+        - '你跳下船。船夫自己開，往你看的方向再走 {range} 格'
+        - '還在船上的人和路上的人再付一次，{power%} 傷害'
+      power: 0.45
+      values: {range: 12}
   source: 幫助不死族
 
 relic_beast:
@@ -181,6 +253,7 @@ relic_beast:
   effect: {type: bleed, power: 0.3, seconds: 3, wither: 0.3}
   art:
     type: ancestor_wolf
+    kind: 召喚
     name: 放狼
     text:
       - '祖狼從你身上跳出去，咬住 {range} 格內的一個人，甩兩下'
@@ -189,6 +262,14 @@ relic_beast:
     mana: 13
     power: 1.2
     values: {range: 9, antiheal: 0.4}
+    again:
+      kind: 操控
+      name: 換人咬
+      text:
+        - '祖狼鬆口，帶兩隻小的撲向你看的人，沒咬完的一起算'
+        - '再咬出 {power%} 傷害。看的還是同一個人，就把他甩飛'
+        - '首領太重，甩不動'
+      power: 0.5
   source: 幫助獸裔
 
 relic_orc:
@@ -202,14 +283,23 @@ relic_orc:
   effect: {type: fury, power: 0.15}
   art:
     type: war_drums
+    kind: 節奏
     name: 戰鼓
     text:
-      - '四面鼓升起來，你跟著拍子轉五圈'
-      - '每一拍打 {radius} 格內的所有人，一共 {power%} 傷害'
+      - '四面鼓升起來，你先掄一圈，鼓自己再敲四拍'
+      - '每一拍都打 {radius} 格內的所有人，一共 {power%} 傷害'
     cooldown: 14
     mana: 15
     power: 1.2
     values: {radius: 4}
+    again:
+      kind: 掃蕩
+      name: 跟上拍子
+      text:
+        - '大圈縮到小圈、鼓聲落下的時候按，就跟著再掄一圈'
+        - '四拍都跟上一共 {power%} 傷害，一圈比一圈重'
+        - '沒對上只掄半圈。歪兩次，鼓手就不看你了'
+      power: 0.5
   source: 幫助獸人
 
 relic_dragon:
@@ -223,6 +313,7 @@ relic_dragon:
   effect: {type: burn, power: 0.36, seconds: 3}
   art:
     type: dragon_breath
+    kind: 掃蕩
     name: 借用一下
     text:
       - '龍頭從你肩膀後面伸出來，由左噴到右'
@@ -231,6 +322,15 @@ relic_dragon:
     mana: 15
     power: 1.2
     values: {range: 8, burn: 0.4}
+    again:
+      kind: 近身
+      name: 咬一口
+      text:
+        - '噴完的龍頭會等你一下。它咬住你看的人，{range} 格內'
+        - '{power%} 傷害，再往你看的方向丟出去，會撞到別人'
+        - '首領太重，只咬不丟'
+      power: 0.5
+      values: {range: 6}
   source: 幫助龍裔
 
 relic_demon:
@@ -244,6 +344,7 @@ relic_demon:
   effect: {type: pact, every: 10, cost: 0.02, power: 0.7}
   art:
     type: binding_contract
+    kind: 束縛
     name: 第三頁
     text:
       - '用 {cost%} 生命蓋手印，鎖住 {range} 格內最多 {targets} 個敵人'
@@ -252,6 +353,14 @@ relic_demon:
     mana: 10
     power: 1.3
     values: {cost: 0.1, targets: 4, range: 10}
+    again:
+      kind: 引爆
+      name: 違約金
+      text:
+        - '把合約撕了。鎖鏈還欠的傷害，當場一次算清'
+        - '每個簽約的人再賠 {power%} 傷害，各還你 {back%} 生命'
+      power: 0.5
+      values: {back: 0.015}
   source: 幫助惡魔族
 
 relic_nameless:
@@ -266,6 +375,7 @@ relic_nameless:
   effect: {type: light, every: 3, heal: 0.015, range: 20}
   art:
     type: old_lampman
+    kind: 召喚
     name: 陪你走一段
     text:
       - '燈伯在你旁邊走 {seconds} 秒。{radius} 格內的敵人忘了在打誰，下手也輕 {weaken%}'
@@ -274,4 +384,13 @@ relic_nameless:
     mana: 18
     power: .8
     values: {radius: 8, seconds: 4, heal: 0.02, weaken: 0.2}
+    again:
+      kind: 佈置
+      name: 他坐下來
+      text:
+        - '他在你看的地方坐下來，{range} 格內，旁邊留一個位子'
+        - '燈再亮 {seconds} 秒，照到 {radius} 格，朋友每秒回 {heal%} 生命'
+        - '敵人一樣會忘記，再吃 {power%} 傷害'
+      power: 0.4
+      values: {range: 12, seconds: 5, radius: 10, heal: 0.01}
   source: 完成全部故事

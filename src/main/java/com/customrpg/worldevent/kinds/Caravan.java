@@ -1,5 +1,6 @@
 package com.customrpg.worldevent.kinds;
 
+import com.customrpg.gui.ActionBar;
 import com.customrpg.mobs.combat.Act;
 import com.customrpg.vfx.*;
 import com.customrpg.vfx.VfxMath.V;
@@ -158,7 +159,7 @@ public final class Caravan extends WorldEvent {
     }
     @Override protected int linger() { return won() ? Math.max(20, spec.number("shop-seconds", 180)) : 10; }
     @Override protected void clicked(Player player, Entity actor) {
-        if (actor == mule) { sound(at, "entity.mule.ambient", .8f, 1.2f); player.sendActionBar(Component.text("元帥看了你一眼。", NamedTextColor.GRAY)); return; }
+        if (actor == mule) { sound(at, "entity.mule.ambient", .8f, 1.2f); ActionBar.say(player, Component.text("元帥看了你一眼。", NamedTextColor.GRAY)); return; }
         if (!won()) { player.sendMessage(Component.text("商人：到了再說。我邊走邊賣會算錯錢。", spec.color())); return; }
         if (!plugin.getShops().open(player, "caravan")) player.sendMessage(Component.text("商人：貨……好像裝到另一輛車了。元帥，是你嗎。", spec.color()));
     }

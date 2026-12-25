@@ -184,7 +184,8 @@ public final class Targeting {
             if (player.collidesAt(at)) { at.add(0, 1.05, 0); stepUp = true; if (player.collidesAt(at)) break; }
             if (at.getBlock().isLiquid()) break;
             if (stepUp) { Location floor = ground(at); if (floor == null) break; start = start.clone().add(0, floor.getY() - start.getY(), 0); at.setY(floor.getY()); }
-            last = at;
+            // At the edge of a step the ground under the middle of the body is still the lower one: half of the player would end up in the block.
+            if (!stepUp || !player.collidesAt(at)) last = at;
         }
         return last == null || last.distanceSquared(player.getLocation()) < .25 ? null : last;
     }

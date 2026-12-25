@@ -22,6 +22,10 @@
 | 弓 | 原版拉弓，要箭 | 左鍵 |
 | 火槍 | 左鍵開槍，不用彈藥 | 右鍵 |
 
+每一把武器都有絕招，拾星村的第一把就有。說明在物品上，全部的清單在 [WEAPON_ARTS.md](WEAPON_ARTS.md)。
+
+**再按一次**：絕招放出去以後，畫面下方出現綠字，就可以用同一個按鍵再按一次，做下一件事。例如把還在空中的星星打出去、把丟出去的斧頭拉回來、叫月亮現在掉下來。這一下不花魔力，冷卻也不重算；不按也可以，第一下的傷害照樣打完。有的要挑時間，有的要挑方向。有的按了，原本的好處就提早結束，按之前先看物品說明。
+
 被動效果只算有力氣的：近戰要等攻擊條回滿八成以上再揮，弓要拉滿八成以上。亂點不算，也不會累積「每第幾下」。
 絕招一次打到很多人的時候，第一個吃足，其他的吃六成。
 
@@ -41,7 +45,8 @@ hollow_sword:                # 代號：小寫英文、數字、底線。給出�
   theme: {color: '#8C8FA0', accent: '#E8ECF2', block: iron_block}   # 主色、亮色、碎片用的方塊
   effect: {type: echo, every: 4, power: 0.22}    # 被動效果，可省
   art:                       # 絕招，可省
-    type: empty_copy
+    type: empty_copy         # 由哪一段程式演出，全部列在 WEAPON_ARTS.md 最後
+    kind: 掃蕩                # 打法，最多四個字，只用來顯示
     name: 多砍一下
     text:
       - '你橫掃一劍。一副空盔甲從你背後走出來，照著再砍一次，比你大聲'
@@ -50,6 +55,14 @@ hollow_sword:                # 代號：小寫英文、數字、底線。給出�
     mana: 10
     power: 1.0
     values: {range: 4.5}
+    again:                   # 再按一次，可省。type 不用寫，跟著上面那一招
+      kind: 強化
+      name: 穿上它
+      text:
+        - '盔甲還站在那裡等。穿上它，{seconds} 秒少受 {less%} 傷害'
+        - '穿著的時候，下一次普攻它會跟著補一刀，{power%} 傷害'
+      power: 0.4
+      values: {seconds: 5, less: 0.15}
   source: 無面斥候長          # 從哪裡來，寫在物品最下面一行
 ```
 
@@ -67,7 +80,7 @@ hollow_sword:                # 代號：小寫英文、數字、底線。給出�
 3. `/weapon reload`，再 `/weapon 你的代號`。
 
 建議：效果每一下平均多一成左右（例如每 4 下多 0.4）。絕招 `power` 0.8~1.3、冷卻 10~20 秒、魔力 10~20。
-單一目標吃得到全部 `power`，同時打到的其他人吃六成。
+`again` 的 `power` 0.35~0.6。單一目標吃得到全部 `power`，同時打到的其他人吃六成。
 
 ## 被動效果
 
@@ -106,94 +119,9 @@ hollow_sword:                # 代號：小寫英文、數字、底線。給出�
 
 ## 絕招
 
-`values` 要寫齊表上的每一個數字，不能多也不能少。`power` 另外寫，所有絕招都有。
+每一種 `type` 現在是誰的、要寫哪些 `values`、可以寫多大，都在 [WEAPON_ARTS.md](WEAPON_ARTS.md) 最後一張表。這份清單由程式產生，跟程式真正接受的範圍一樣。
 
-**首領**（`BossArts.java`、`BossVfx.java`）
-
-| type | 現在是誰的 | 名稱 | 數字（範圍） |
-|---|---|---|---|
-| `empty_copy` | `hollow_sword` | 多砍一下 | `range` 2~7 |
-| `rolling_stone` | `millstone_hammer` | 滾磨 | `range` 4~12 |
-| `seed_rain` | `rotheart_bow` | 種子雨 | `radius` 2~5、`root` 0.5~3 |
-| `young_tree` | `thirteenth_branch` | 沒人砍的樹 | `radius` 2~6、`seconds` 2~10、`less` 0~0.4、`heal` 0~0.03 |
-| `great_bell` | `bell_hammer` | 大鐘當頭 | `radius` 2~6、`stun` 0~1.5 |
-| `clapper_leap` | `clapper_spear` | 鐘舌亂跳 | `targets` 1~8、`range` 3~10 |
-| `sentence` | `confession_scythe` | 宣判 | `more` 0~1 |
-| `tomb_door` | `tomb_key_sword` | 開門 | `radius` 1.5~4 |
-| `arena_leap` | `champion_greataxe` | 跳起來砍 | `range` 3~12、`radius` 2~5 |
-| `standing_ovation` | `crowd_roar` | 一百隻腳 | `radius` 3~8 |
-| `molten_crest` | `weeping_greatsword` | 哭牆 | `range` 5~16、`width` 2~7、`burn` 0~0.7 |
-| `tipped_crucible` | `crucible_staff` | 倒過來拿 | `radius` 2~5、`seconds` 2~6 |
-| `truce` | `truce_sword` | 先坐下來談 | `seconds` 2~8、`less` 0~0.4、`radius` 3~6 |
-| `three_volleys` | `three_army_bow` | 總算同時到 | `radius` 2~5、`slow` 0~0.6 |
-| `broken_crown` | `crown_of_none` | 碎冠 | `radius` 4~9 |
-| `thirteen_lamps` | `lamp_of_thirteen` | 點名 | `radius` 3~7、`seconds` 4~10、`less` 0~0.4、`heal` 0~0.03 |
-
-**種族遺物**（`RelicArts.java`、`RelicVfx.java`）
-
-| type | 現在是誰的 | 名稱 | 數字（範圍） |
-|---|---|---|---|
-| `pan_flip` | `relic_halfling` | 翻面 | `range` 2~7、`heal` 0~0.08 |
-| `shield_wall` | `relic_human` | 站在前面 | `seconds` 1~6、`steps` 1~8 |
-| `leaf_arrow` | `relic_elf` | 銀葉箭 | `radius` 2~5、`range` 10~40 |
-| `falling_spear` | `relic_angel` | 天上掉槍 | `radius` 2~5、`seconds` 2~6、`heal` 0~0.04 |
-| `ancestors_anvil` | `relic_dwarf` | 先祖發言 | `radius` 2~5 |
-| `stone_clap` | `relic_golem` | 鼓掌 | `radius` 1.5~4、`stun` 0~1.5 |
-| `five_cuts` | `relic_dark_elf` | 五個方向 | `range` 3~12 |
-| `ferry` | `relic_undead` | 上船 | `range` 4~14 |
-| `ancestor_wolf` | `relic_beast` | 放狼 | `range` 4~14、`antiheal` 0~0.5 |
-| `war_drums` | `relic_orc` | 戰鼓 | `radius` 3~6 |
-| `dragon_breath` | `relic_dragon` | 借用一下 | `range` 4~12、`burn` 0~0.7 |
-| `binding_contract` | `relic_demon` | 第三頁 | `cost` 0~0.3、`targets` 1~4、`range` 4~14 |
-| `old_lampman` | `relic_nameless` | 陪你走一段 | `radius` 4~12、`seconds` 2~8、`heal` 0~0.04、`weaken` 0~0.3 |
-
-**精英**（`EliteArts.java`、`EliteVfx.java`）
-
-| type | 現在是誰的 | 名稱 | 數字（範圍） |
-|---|---|---|---|
-| `torn_shadow` | `lookout_dagger` | 換班 | `range` 3~12 |
-| `honey_throw` | `honey_ladle` | 請你吃蜂蜜 | `radius` 1.5~4、`slow` 0~0.8、`seconds` 1~5 |
-| `black_banner` | `black_flag` | 插旗 | `radius` 3~8、`seconds` 3~12、`weaken` 0~0.3、`rally` 0~0.1 |
-| `eight_legs` | `mist_fang` | 八條腿 | `range` 3~12 |
-| `year_rings` | `ring_staff` | 年輪 | `radius` 3~6、`heal` 0~0.06 |
-| `two_faces` | `split_banner` | 兩面人 | `range` 3~7、`shield` 0~0.15 |
-| `three_runs` | `foreman_pick` | 三班制 | `range` 5~16、`radius` 1.5~4 |
-| `lure_lantern` | `bog_lantern_staff` | 跟著光走 | `reach` 4~10、`seconds` 1~4、`radius` 2~5 |
-| `faceless_guards` | `oath_scythe` | 守陵人 | `radius` 2.5~5 |
-| `siege_bolt` | `siege_crossbow` | 整根木頭 | `range` 10~40、`root` 0~3 |
-| `three_leaps` | `mane_claw` | 三連撲 | `step` 1.5~5 |
-| `crust_break` | `scorch_maul` | 掀地皮 | `radius` 2.5~6、`burn` 0~0.7 |
-| `gold_fan` | `crucible_ladle` | 潑金 | `range` 3~8、`burn` 0~0.7、`root` 0~2 |
-| `tax_bill` | `tax_sword` | 補稅通知 | `seconds` 1~5、`rate` 0~0.3、`most` 0~0.6 |
-| `pointed_charge` | `colonel_sabre` | 我指，你衝 | `range` 6~18 |
-| `reserved_seat` | `usher_scepter` | 請坐 | `range` 4~14 |
-| `falling_gate` | `gate_greatsword` | 關門 | `seconds` 1~6 |
-
-**火槍**（`GunArts.java`、`GunVfx.java`）
-
-| type | 現在是誰的 | 名稱 | 數字（範圍） |
-|---|---|---|---|
-| `powder_jump` | `gun_scout` | 開完就跑 | `range` 4~9、`back` 0.4~1.6 |
-| `both_barrels` | `gun_dwarf` | 兩根一起 | `range` 3~8 |
-| `bell_bullet` | `gun_bell` | 會響的子彈 | `targets` 1~6、`range` 3~10 |
-| `eight_embers` | `gun_ember` | 一次打完 | `range` 12~36 |
-| `mortar` | `gun_siege` | 對空鳴槍 | `range` 12~32、`radius` 2~6 |
-| `hole_in_the_world` | `gun_silent` | 沒有聲音 | `range` 16~48 |
-
-**世界事件**（`EventArts.java`、`EventVfx.java`）
-
-| type | 現在是誰的 | 名稱 | 數字（範圍） |
-|---|---|---|---|
-| `red_crescent` | `moon_scythe` | 缺的那一塊 | `range` 5~14 |
-| `eclipse` | `moon_greatsword` | 滿月 | `radius` 2.5~5 |
-| `small_meteor` | `star_iron_axe` | 再掉一顆 | `radius` 2~5 |
-| `six_stars` | `star_iron_staff` | 六顆星星 | `range` 5~14、`seconds` 3~10 |
-| `false_flag` | `false_flag_spear` | 不是我 | `seconds` 1~4、`radius` 2.5~6、`reach` 4~10 |
-| `three_masks` | `mask_bow` | 三張臉 | `range` 10~30 |
-| `gold_glide` | `golden_feather` | 貴氣滑翔 | `range` 4~14 |
-| `big_egg` | `egg_cannon` | 大顆的 | `radius` 2~5 |
-
-拾星村的八把一級武器（`star.yml`）本來就沒有絕招。
+`values` 要寫齊，不能多也不能少。`power` 另外寫，所有絕招都有。`again` 整段拿掉，就是沒有「再按一次」的絕招。寫錯 `again` 只會少掉那一段，絕招本身照樣能用。
 
 ## 物品和舊武器
 
@@ -219,9 +147,9 @@ hollow_sword:                # 代號：小寫英文、數字、底線。給出�
 
 **新增絕招**：
 
-1. 選一個檔案，例如 `EliteArts`，在建構子加 `active("my_art", this::myArt).value("radius", 2, 5);`，範圍就是 YAML 可以寫的範圍。
-2. 寫 `myArt(Cast cast)`。用 `later`、`every` 排時間，用 `hit`、`strikeAround`、`sweep` 打人，打人的總和等於 `cast.power()`。沒有目標就 `return noTarget(...)`，不會扣魔力。
+1. 選一個檔案，例如 `EliteArts`，在建構子加 `active("my_art", this::myArt).value("radius", 2, 5);`，範圍就是 YAML 可以寫的範圍。要「再按一次」的話再加 `second("my_art").value("reach", 4, 12);`。
+2. 寫 `myArt(Cast cast)`。要讓玩家再按一次，就在可以按的時候呼叫 `then(cast, 多少 tick, rest -> …)`，`rest` 是第二段自己的威力和數字。用 `later`、`every` 排時間，用 `hit`、`strikeAround`、`sweep` 打人，打人的總和等於 `cast.power()`。沒有目標就 `return noTarget(...)`，不會扣魔力。
 3. 在旁邊的 `Vfx` 檔寫動畫，時間用同一組數字。
-4. 給一把武器用它，跑測試。`WeaponArtsTest` 會自己找到它，檢查傷害、朋友、模型數量、音效名稱、收尾和中斷。
+4. 給一把武器用它，跑測試。`WeaponArtsTest` 會自己找到它，在各種時間點再按一次，檢查傷害、朋友、模型數量、音效名稱、收尾和中斷。只跑一把：`-Dweapons=hollow_sword`。
 
-看圖：`mvn test -Dtest=ArtSheetTest -Dvfx.sheets=weapon "-Dweapon.arts=hollow_sword:4,7,12,15"`，圖在 `target/vfx-sheets/weapon/`。冒號後面是第幾 tick。
+看圖：`mvn test -Dtest=ArtSheetTest -Dvfx.sheets=weapon "-Dweapon.arts=hollow_sword:4,7,12,15"`，圖在 `target/vfx-sheets/weapon/`。冒號後面是第幾 tick，加 `-Dweapon.again=12` 就在第 12 tick 再按一次。

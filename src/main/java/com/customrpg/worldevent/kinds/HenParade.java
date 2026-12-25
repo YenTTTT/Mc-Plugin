@@ -1,5 +1,6 @@
 package com.customrpg.worldevent.kinds;
 
+import com.customrpg.gui.ActionBar;
 import com.customrpg.vfx.*;
 import com.customrpg.vfx.VfxMath.V;
 import com.customrpg.worldevent.*;
@@ -120,7 +121,7 @@ public final class HenParade extends WorldEvent {
         shy = REST;
         regalia.phase++;
         contribution.add(player.getUniqueId(), 2);
-        player.sendActionBar(Component.text(spec.line("caught"), NamedTextColor.GOLD));
+        ActionBar.say(player, Component.text(spec.line("caught"), NamedTextColor.GOLD));
         sound(at, "entity.chicken.hurt", 1.1f, .6f);
         sound(at, "entity.allay.item_thrown", .8f, 1.4f);
         // Away from the hand.

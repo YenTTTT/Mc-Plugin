@@ -3,6 +3,7 @@ package com.customrpg.listeners;
 import com.customrpg.CustomRPG;
 import com.customrpg.equipment.EquipmentItems;
 import com.customrpg.equipment.EquipmentManager;
+import com.customrpg.gui.ActionBar;
 import com.destroystokyo.paper.event.player.PlayerArmorChangeEvent;
 import org.bukkit.entity.Player;
 import org.bukkit.event.*;
@@ -40,6 +41,6 @@ public final class EquipmentSyncListener implements Listener {
                 || event.getItem() == null || event.getItem().getType() != EquipmentItems.TRINKET || !equipment.knows(event.getItem())) return;
         event.setCancelled(true);
         Player player = event.getPlayer();
-        player.sendActionBar(equipment.equip(player, player.getInventory().getHeldItemSlot()).message());
+        ActionBar.say(player, equipment.equip(player, player.getInventory().getHeldItemSlot()).message());
     }
 }

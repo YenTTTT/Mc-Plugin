@@ -3,6 +3,7 @@ package com.customrpg.mobs.combat;
 import com.customrpg.CustomRPG;
 import com.customrpg.balance.InitialBalanceModel;
 import com.customrpg.talents.runtime.Controls;
+import com.customrpg.utils.ControlledSummons;
 import com.customrpg.utils.SkillDamageGuard;
 import com.customrpg.vfx.*;
 import com.customrpg.vfx.VfxMath.V;
@@ -45,6 +46,7 @@ public final class MonsterCombat implements Listener {
     private final List<Missile> missiles = new ArrayList<>();
     private final Map<Wound, Dot> dots = new LinkedHashMap<>();
     private final List<Warned> warned = new ArrayList<>();
+    private Predicate<Player> spared = player -> false;
     private String wounding;
     private boolean thrown;
     private BukkitTask task;
@@ -124,10 +126,13 @@ public final class MonsterCombat implements Listener {
 
     // ---- people
 
-    /** Somebody who may be attacked: alive, playing, and not inside a town. */
+    /** Some people are left alone for a while, for example those who are in the middle of a talk. */
+    public void spare(Predicate<Player> who) { spared = who; }
+    public boolean spares(Player player) { return spared.test(player); }
+    /** Somebody who may be attacked: alive, playing, not left alone and not inside a town. */
     public boolean fair(Player player) {
         return player.isOnline() && !player.isDead() && (player.getGameMode() == GameMode.SURVIVAL || player.getGameMode() == GameMode.ADVENTURE)
-                && !sheltered(player.getLocation());
+                && !sheltered(player.getLocation()) && !spares(player);
     }
     public boolean sheltered(Location at) { return plugin.getWorldZoneManager() != null && plugin.getWorldZoneManager().isSafeZone(at); }
     /** Fair players around a point, the nearest first. */
@@ -150,10 +155,15 @@ public final class MonsterCombat implements Listener {
     }
     /** Whom a monster is after, or the nearest player it can see and does not look past. Null when there is nobody. */
     public Player target(LivingEntity source, double range) {
-        if (source instanceof Mob mob && mob.getTarget() instanceof Player player && player.getWorld().equals(source.getWorld()) && fair(player)
-                && player.getLocation().distanceSquared(source.getLocation()) <= range * range) return player;
+        Player prey = prey(source, range);
+        if (prey != null) return prey;
         for (Player player : players(source.getLocation(), range)) if (sees(source, player) && !plugin.getTalentRuntimes().overlooked(source, player)) return player;
         return null;
+    }
+    /** Whom a monster is after, as long as they may be attacked and are near enough. */
+    public Player prey(LivingEntity source, double range) {
+        return source instanceof Mob mob && mob.getTarget() instanceof Player player && player.getWorld().equals(source.getWorld()) && fair(player)
+                && player.getLocation().distanceSquared(source.getLocation()) <= range * range ? player : null;
     }
     public boolean sees(LivingEntity source, Player player) {
         return !plugin.getTalentRuntimes().stealth().hidden(player) && source.hasLineOfSight(player);
@@ -294,6 +304,12 @@ public final class MonsterCombat implements Listener {
         }
     }
 
+    /** Bites and arrows obey the same rule as abilities. */
+    @EventHandler(priority = EventPriority.LOWEST, ignoreCancelled = true) public void onBite(EntityDamageByEntityEvent event) {
+        if (!(event.getEntity() instanceof Player victim) || !spares(victim)) return;
+        Entity by = event.getDamager() instanceof Projectile shot && shot.getShooter() instanceof Entity shooter ? shooter : event.getDamager();
+        if (by instanceof Mob && !ControlledSummons.is(by) && !(by instanceof Tameable pet && pet.isTamed())) event.setCancelled(true);
+    }
     private void forget(UUID id) { dots.keySet().removeIf(wound -> wound.victim.equals(id) || wound.source.equals(id)); }
     @EventHandler public void onRemove(EntityRemoveEvent event) {
         if (!(event.getEntity() instanceof LivingEntity living) || living instanceof Player) return;

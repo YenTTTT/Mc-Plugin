@@ -26,6 +26,8 @@ import java.util.*;
 public record MobKind(String id, String name, String about, Family family, Tier tier, int minLevel, int maxLevel,
                       Map<String, Integer> areas, Wild wild, Body body, Stats stats, Map<Slot, Piece> look, Theme theme, Voice voice,
                       List<AbilitySpec> abilities, List<String> lines, List<Reward.Entry> drops, Set<String> tags) {
+    /** Tag of those who never begin a fight. They strike back, and let it be when nobody has struck them for a while. */
+    public static final String PATIENT = "patient";
     private static final Registry<Sound> SOUNDS = Registry.SOUND_EVENT;
     static final Registry<TrimPattern> TRIM_PATTERNS = RegistryAccess.registryAccess().getRegistry(RegistryKey.TRIM_PATTERN);
     static final Registry<TrimMaterial> TRIM_MATERIALS = RegistryAccess.registryAccess().getRegistry(RegistryKey.TRIM_MATERIAL);

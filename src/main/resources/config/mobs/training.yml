@@ -32,6 +32,7 @@
 #              物品前面要寫是哪一類：weapon armor accessory gear material potion vanilla。
 #              精華、綁材和綠寶石會照等級自己掉，不用寫。精英的掉落是每個出力的人各骰一份。
 #   tags:      給程式認的記號。fight 是首領戰專用：不會自己掉東西，也不會自己回血。
+#              patient 不會先動手：挨打才還手，十秒沒有人再打它就算了。
 
 # 拾星村的訓練場。打完會有人把它們紮回去，每天早上紮一次。
 area: training
@@ -40,7 +41,7 @@ lines: [dawn]
 kinds:
   straw_dummy:
     name: 稻草傀儡
-    about: 編來給新人練手的。它打人很慢，舉手之前會想一下。你也該想一下。
+    about: 編來給新人練手的。你不打它，它也不打你。它舉手之前會想一下，你也該想一下。
     levels: [1, 2]
     areas: 5
     body: {entity: husk, silent: true}
@@ -52,6 +53,8 @@ kinds:
       hand: stick
     voice: {ambient: block.grass.step, hurt: block.grass.hit, death: block.grass.break, pitch: .8}
     stats: {health: .8, damage: .6, speed: -.15, follow: 14}
+    # 教頭就站在它們中間。人在聽他說話的時候，不該有稻草在旁邊揮棍子。
+    tags: [patient]
     theme: {color: '#D9B84A', accent: '#FFF0B8', block: hay_block}
     abilities:
       # 第一課：地上亮起來的圈，走出去就好。警告比別的怪物長很多。

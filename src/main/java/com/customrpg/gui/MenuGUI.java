@@ -163,7 +163,7 @@ public final class MenuGUI {
         window.put(NUMBERS, window.icon("name_tag", "傷害數字：" + on(!DamageNumbers.hidden(player)), SOUL, List.of(Window.grey("打中的時候跳出來的那個"))),
                 click -> { plugin.getDamageNumbers().toggle(player); again(window, player); });
         if (ready(player, "skillbar")) window.put(SKILLBAR, window.icon("blaze_powder", "快捷技能：" + on(plugin.getSkillBarManager().isEnabled(player)), SOUL,
-                List.of(Window.grey("開：1～4、F 放天賦，5 放種族技能"), Window.grey("關：1～9 就是物品欄"))), click -> { player.performCommand("skillbar"); again(window, player); });
+                List.of(Window.grey("開：1～4、F 放天賦，5、⇧5 放種族技能"), Window.grey("關：1～9 就是物品欄"))), click -> { player.performCommand("skillbar"); again(window, player); });
         window.put(PANEL, window.icon("painting", "右邊的面板：" + on(!plugin.getSidebar().hidden(player)), SOUL, List.of(Window.grey("任務、隊伍、事件"))),
                 click -> { plugin.getSidebar().hide(player, !plugin.getSidebar().hidden(player)); again(window, player); });
         var crown = plugin.getCrownModule();

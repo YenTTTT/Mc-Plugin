@@ -4,6 +4,8 @@ import com.customrpg.CustomRPG;
 import com.customrpg.balance.CombatBalance;
 import com.customrpg.crown.travel.HallSheets;
 import com.customrpg.managers.PlayerStatsManager;
+import com.customrpg.races.*;
+import com.customrpg.talents.Talent;
 import com.customrpg.testing.VanillaNames;
 import com.customrpg.vfx.*;
 import com.customrpg.vfx.VfxMath.*;
@@ -54,6 +56,13 @@ class LevelUpTest {
         assertTrue(line.contains("19 級") && line.contains("第三階裝備") && !line.contains("第二階") && line.contains("[分配屬性]") && line.contains("[看天賦]"), line);
         assertFalse(line.contains("\n"));
         assertEquals("19 級", plain(title().title()));
+    }
+    @Test void aNewRacialSkillIsNews() {
+        var races = mock(RaceManager.class); var skills = mock(RacialSkillManager.class); when(plugin.getRaceManager()).thenReturn(races); when(plugin.getRacialSkillManager()).thenReturn(skills);
+        Talent first = RaceStage.skill("human_resolve"), second = RaceStage.skill("elf_wind"), third = RaceStage.skill("orc_roar");
+        when(races.getPlayerRaceData(player)).thenReturn(new RaceData.Builder("mixed").skills(List.of(new RaceData.Skill(first, 1), new RaceData.Skill(second, 10), new RaceData.Skill(third, 25))).build()); when(skills.carried(player)).thenReturn(List.of(first, second));
+        String line = rise(9, 10); assertTrue(line.contains("疾風祝福") && line.contains("⇧5") && !line.contains("不屈戰意"), line);
+        line = rise(24, 25); assertTrue(line.contains("狂戰怒吼") && line.contains("/race"), line); assertFalse(rise(11, 12).contains("種族技能"));
     }
     @Test void anOrdinaryLevelHasNoNews() { assertFalse(rise(11, 12).contains("裝備")); assertEquals(5, LevelUp.points(11, 12)); }
     @Test void aFightKeepsTheMiddleOfTheScreen() {

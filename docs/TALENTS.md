@@ -7,7 +7,7 @@
 | 動作 | 操作 |
 |---|---|
 | 開天賦選單 | `/talent`、`/talent fire`，或點拾星村星碑園的星碑 |
-| 施放 | 數字鍵 1～4 和 F 放五個主動，Shift＋F 放大絕，5 放種族技能；6～9 拿武器 |
+| 施放 | 數字鍵 1～4 和 F 放五個主動，Shift＋F 放大絕，5 和 Shift＋5 放種族技能；6～9 拿武器 |
 | 看示範 | 在選單裡對天賦按 Q，會在眼前演一次，不耗魔也不傷人 |
 | 重來 | 選單右下角。第一次免費，之後每一點一顆綠寶石 |
 | 特效多寡 | `/vfx quality 低｜中｜高`，`/vfx numbers` 開關傷害數字 |
@@ -65,4 +65,4 @@ mvn test -Dtest=EyeReport -Deyes=fire -Dvfx.textures=<放材質 png 的資料夾
 - 冷卻可能被管理員清掉，所以同一招在上一次還沒結束時也可能再放一次。合約測試會在隨機的時間點這樣重放每一招，加 `-Drecast.calls=120` 可以掃得更密。
 - 看圖可以加 `-Dvfx.skill=fire_wave`（只畫一招，變招也可以）、`-Dvfx.live=true`（真的對三個假人施放）、`-Dvfx.again=12,30`（第幾個 tick 再按一次）、`-Dvfx.crouch=true`（蹲著放）、`-Dvfx.friend=true`（瞄準受傷的隊友）、`-Dvfx.live=played`（施放後繼續揮武器、按狀態給的按鍵）、`-Dvfx.view=side|top|front|back|eye`（換角度，`eye` 是玩家自己看到的畫面）、`-Dvfx.close=true`（敵人站在刀砍得到的地方）。要有材質的圖，另外用 `-Dvfx.textures=<放材質 png 的資料夾>`。
 - 大部分的人用第一人稱玩。東西不要從玩家的眼睛穿過去，繞身的特效放在腰部以下，擋在面前的牆中間要矮。`EyeReport` 會列出準星附近被遮住超過三分之一的時間，爆炸那種一瞬間的沒關係，超過一秒就要有理由。
-- 在遊戲裡（管理員）：`/vfx preview <天賦代號>` 只看動畫；`/talent ready` 讓冷卻全部歸零、`/mana` 讓魔力用不完，可以一直試。
+- 在遊戲裡（管理員）：`/vfx preview <天賦代號>` 只看動畫；`/talent ready` 讓天賦、種族技能和武器絕招的冷卻全部歸零、`/mana` 讓魔力用不完，可以一直試。

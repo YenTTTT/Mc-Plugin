@@ -55,7 +55,7 @@ class JournalTest {
         hero.quest("help");
         fits();
         String flat = text().replaceAll("\\s", "");
-        assertTrue(flat.contains("5放種族技能") && !flat.contains("傳送石"), flat);
+        assertTrue(flat.contains("Shift加5放種族技能") && !flat.contains("傳送石"), flat);
         step(10);
         hero.quest();
         assertTrue(text().contains("操作說明"));

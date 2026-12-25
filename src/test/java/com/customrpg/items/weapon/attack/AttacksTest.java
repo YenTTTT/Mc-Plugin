@@ -87,7 +87,7 @@ class AttacksTest {
         WeaponData gun = weapon("gun_dwarf"); click(Action.LEFT_CLICK_AIR); verify(fired).bullet(clicker, item, gun);
         var right = click(Action.RIGHT_CLICK_AIR); verify(right).setUseItemInHand(Event.Result.DENY); verify(fired, times(1)).bullet(any(), any(), any());
         WeaponData staff = weapon("star_staff"); var bolt = click(Action.RIGHT_CLICK_AIR); verify(fired).bolt(clicker, item, staff); verify(bolt, atLeastOnce()).setUseItemInHand(Event.Result.DENY);
-        when(clicker.isSneaking()).thenReturn(true); click(Action.RIGHT_CLICK_AIR); verify(fired, times(2)).bolt(clicker, item, staff); when(clicker.isSneaking()).thenReturn(false);
+        when(clicker.isSneaking()).thenReturn(true); click(Action.RIGHT_CLICK_AIR); verify(arts).use(clicker, staff); verify(fired, times(1)).bolt(clicker, item, staff); when(clicker.isSneaking()).thenReturn(false);
         weapon("star_sword"); click(Action.LEFT_CLICK_AIR); verify(fired, times(1)).bullet(any(), any(), any());
         weapon("star_bow"); var draw = click(Action.RIGHT_CLICK_AIR); verify(draw, never()).setUseItemInHand(any());
     }

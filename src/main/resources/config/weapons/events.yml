@@ -13,6 +13,7 @@ moon_scythe:
   effect: {type: leech, heal: 0.005, night: 0.009}
   art:
     type: red_crescent
+    kind: 投射
     name: 缺的那一塊
     text:
       - '丟出一彎紅月亮，飛 {range} 格再繞回來'
@@ -21,6 +22,14 @@ moon_scythe:
     mana: 12
     power: 1.1
     values: {range: 9}
+    again:
+      kind: 定點
+      name: 叫它停
+      text:
+        - '月亮停在那裡轉一秒多，再飛完剩下的路'
+        - '半徑 {reach} 格的人被捲進去，一共 {power%} 傷害'
+      power: 0.45
+      values: {reach: 2.6}
   source: 血月
 
 moon_greatsword:
@@ -34,15 +43,24 @@ moon_greatsword:
   theme: {color: '#5A1016', accent: '#FFB0A0', block: crimson_hyphae}
   effect: {type: execute, below: 0.25, power: 0.25}
   art:
-    type: eclipse
+    type: growing_moon
+    kind: 蓄力
     name: 滿月
     text:
-      - '黑色的月亮從你背後升起來，跟著劍一起砸下去'
-      - '面前半徑 {radius} 格 {power%} 傷害，2 秒內走不快'
+      - '月亮在你前面慢慢變圓，兩秒後掉在你看的地方，最遠 {range} 格'
+      - '半徑 {radius} 格 {power%} 傷害，2 秒內走不快'
     cooldown: 14
     mana: 14
     power: 1.2
-    values: {radius: 3.5}
+    values: {radius: 3.5, range: 7}
+    again:
+      kind: 節奏
+      name: 就是現在
+      text:
+        - '月亮馬上掉下來。圓的那一下按，多 {power%} 傷害'
+        - '太早或太晚，多的只剩{part%}。聽鐘聲，第四下'
+      power: 0.45
+      values: {part: 0.3}
   source: 血月
 
 star_iron_axe:
@@ -56,15 +74,23 @@ star_iron_axe:
   theme: {color: '#5A3FB0', accent: '#D9C8FF', block: crying_obsidian}
   effect: {type: shock, every: 3, power: 0.24, range: 5}
   art:
-    type: small_meteor
+    type: thrown_star
+    kind: 標記
     name: 再掉一顆
     text:
-      - '叫一顆小隕石下來。這次沒有屋頂'
-      - '瞄準的地方，半徑 {radius} 格 {power%} 傷害'
+      - '把斧頭丟出去，插在 {range} 格內第一個碰到的人身上'
+      - '隕石認得它，一秒多就到。半徑 {radius} 格，一共 {power%} 傷害'
     cooldown: 13
     mana: 13
     power: 1.1
-    values: {radius: 3}
+    values: {range: 16, radius: 3}
+    again:
+      kind: 牽引
+      name: 拔回來
+      text:
+        - '斧頭飛回手上，把他和路上的人一起拖過來，{power%} 傷害'
+        - '隕石還沒到的話，會跟著他過來。首領拖不動'
+      power: 0.4
   source: 隕石
 
 star_iron_staff:
@@ -79,6 +105,7 @@ star_iron_staff:
   effect: {type: echo, every: 4, power: 0.25}
   art:
     type: six_stars
+    kind: 追獵
     name: 六顆星星
     text:
       - '六顆星星繞著你轉 {seconds} 秒，{range} 格內有敵人就自己飛過去'
@@ -87,6 +114,14 @@ star_iron_staff:
     mana: 14
     power: 1.1
     values: {range: 10, seconds: 8}
+    again:
+      kind: 投射
+      name: 一起去
+      text:
+        - '剩下的星星一起撞向你看的地方，最遠 {reach} 格'
+        - '半徑 {radius} 格。六顆都還在，就多 {power%} 傷害'
+      power: 0.45
+      values: {reach: 24, radius: 2}
   source: 隕石
 
 false_flag_spear:
@@ -100,6 +135,7 @@ false_flag_spear:
   effect: {type: stagger, every: 4, push: 0.5, power: 0.25}
   art:
     type: false_flag
+    kind: 隱身
     name: 不是我
     text:
       - '留一副空盔甲替你站著，你往後跳，{seconds} 秒內沒人看得到你'
@@ -108,6 +144,14 @@ false_flag_spear:
     mana: 13
     power: 1.1
     values: {seconds: 2, radius: 3.5, reach: 7}
+    again:
+      kind: 引爆
+      name: 就是我
+      text:
+        - '盔甲跑到你看的地方才炸，最遠 {range} 格，多 {power%} 傷害'
+        - '不過這樣一喊，大家就看到你了'
+      power: 0.4
+      values: {range: 12}
   source: 世界事件
 
 mask_bow:
@@ -121,6 +165,7 @@ mask_bow:
   effect: {type: backstab, power: 0.1}
   art:
     type: three_masks
+    kind: 追獵
     name: 三張臉
     text:
       - '三張面具浮在你旁邊，跟著你瞄準的人一起射'
@@ -129,6 +174,15 @@ mask_bow:
     mana: 14
     power: 1.2
     values: {range: 24}
+    again:
+      kind: 操控
+      name: 戴上
+      text:
+        - '三張臉扣在他臉上，{power%} 傷害。剩下的箭改成用咬的'
+        - '{seconds} 秒內他的攻擊少{weak%}'
+        - '小怪會愣兩秒，想不起來自己在打誰'
+      power: 0.4
+      values: {weak: 0.25, seconds: 5}
   source: 世界事件
 
 golden_feather:
@@ -142,6 +196,7 @@ golden_feather:
   effect: {type: momentum, power: 0.009, stacks: 6, speed: 0.15}
   art:
     type: gold_glide
+    kind: 突進
     name: 貴氣滑翔
     text:
       - '展開金翅膀往前滑 {range} 格，路上的人都會被撞到'
@@ -150,6 +205,14 @@ golden_feather:
     mana: 12
     power: 1.0
     values: {range: 9}
+    again:
+      kind: 追獵
+      name: 擺個姿勢
+      text:
+        - '插在地上的羽毛全部飛起來，射向你看的敵人，不然就最近的'
+        - '{reach} 格內 {power%} 傷害。羽毛只等你三秒'
+      power: 0.4
+      values: {reach: 10}
   source: 金雞聖殿
 
 egg_cannon:
@@ -163,6 +226,7 @@ egg_cannon:
   effect: {type: chick, every: 8, seconds: 6, power: 0.5}
   art:
     type: big_egg
+    kind: 投射
     name: 大顆的
     text:
       - '發射一顆大蛋。裡面有六顆小蛋。小蛋裡面是脾氣'
@@ -171,4 +235,13 @@ egg_cannon:
     mana: 12
     power: 1.1
     values: {radius: 3}
+    again:
+      kind: 召喚
+      name: 孵出來了
+      text:
+        - '第二次不炸了，孵出六隻小雞，先啄你看著的人'
+        - '牠們待 {seconds} 秒，把沒炸的份啄完，再多 {power%} 傷害'
+        - '小怪被啄了，會先去追小雞'
+      power: 0.4
+      values: {seconds: 5}
   source: 逃跑的母雞

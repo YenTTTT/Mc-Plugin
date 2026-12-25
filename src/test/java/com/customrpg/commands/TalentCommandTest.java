@@ -54,7 +54,10 @@ class TalentCommandTest {
     }
     @Test void whoTriesSkillsNeedNotWaitForThem() {
         TalentSkillManager skills = mock(TalentSkillManager.class); when(plugin.getTalentSkillManager()).thenReturn(skills);
-        run(admin, "ready", "Yen"); verify(skills).resetCooldowns(player); run(admin, "ready"); verify(skills).resetCooldowns(admin); run(admin, "ready", "Nobody"); verifyNoMoreInteractions(skills);
+        var gifts = mock(com.customrpg.races.RacialSkillManager.class); when(plugin.getRacialSkillManager()).thenReturn(gifts);
+        var arts = mock(com.customrpg.items.weapon.art.WeaponArts.class); var weapons = mock(com.customrpg.items.weapon.WeaponService.class); when(weapons.arts()).thenReturn(arts); when(plugin.getWeaponService()).thenReturn(weapons);
+        run(admin, "ready", "Yen"); verify(skills).resetCooldowns(player); verify(gifts).resetCooldowns(player); verify(arts).resetCooldowns(player);
+        run(admin, "ready"); verify(skills).resetCooldowns(admin); verify(gifts).resetCooldowns(admin); verify(arts).resetCooldowns(admin); run(admin, "ready", "Nobody"); verifyNoMoreInteractions(skills, gifts, arts);
     }
     @Test void wordsAreCompletedStepByStep() {
         assertEquals(List.of("fire"), tab(admin, "fi")); assertEquals(List.of("Yen"), tab(admin, "give", "y")); assertEquals(List.of("1", "10"), tab(admin, "give", "Yen", "1"));

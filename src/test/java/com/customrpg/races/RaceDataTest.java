@@ -12,7 +12,7 @@ class RaceDataTest {
     @Test void builderCopiesCollectionsAndNormalizesIdsIndependentOfLocale() {
         var weapons=new LinkedHashMap<>(Map.of("sword",1.2));
         var race=new RaceData.Builder("HUMAN").weaponBonuses(weapons).build(); weapons.clear();
-        assertEquals("human",race.getId()); assertNull(race.getSkill()); assertEquals(1.02,race.getWeaponBonus("SWORD"));
+        assertEquals("human",race.getId()); assertNull(race.getTrait()); assertTrue(race.getSkills().isEmpty()); assertEquals(1.02,race.getWeaponBonus("SWORD"));
         assertThrows(UnsupportedOperationException.class,()->race.getWeaponBonuses().clear());
     }
     @Test void invalidRatesAndWeaponCategoriesAreRejected() {

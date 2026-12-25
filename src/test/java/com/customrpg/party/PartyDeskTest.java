@@ -111,6 +111,7 @@ class PartyDeskTest {
         type(b, "");
         b.pick(0);
         type(a, "");
+        assertTrue(stage.plugin.getItemRefs() != null && a.menu.getItem(24) != null, "the window says how experience is shared");
         a.pick(22);
         assertTrue(desk.glowing(a.player));
         a.pick(2);

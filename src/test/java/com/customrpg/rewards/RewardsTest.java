@@ -1,7 +1,10 @@
 package com.customrpg.rewards;
 
 import com.customrpg.CustomRPG;
+import com.customrpg.managers.PlayerStatsManager;
 import com.customrpg.party.PartyService;
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import org.bukkit.*;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.entity.*;
@@ -69,6 +72,29 @@ class RewardsTest {
         assertEquals(Set.of(fighter, healer), Set.copyOf(event.credited()));
         assertFalse(event.credited().contains(stranger));
         verify(server.getPluginManager()).callEvent(event);
+    }
+    /** Chests, places by the road and events. Quests pay everybody on his own. */
+    @Test void aPartySharesTheExperienceOfWhatItFinds() {
+        Map<Player, Long> learned = new HashMap<>();
+        var stats = mock(PlayerStatsManager.class);
+        when(plugin.getPlayerStatsManager()).thenReturn(stats);
+        doAnswer(call -> learned.merge(call.getArgument(0), call.getArgument(1), Long::sum)).when(stats).addExp(any(), anyLong());
+        Player finder = player(0), friend = player(40), far = player(100), stranger = player(1);
+        parties.join(finder, friend); parties.join(finder, far);
+
+        new Reward(300, 0, List.of()).share(plugin, finder);
+        assertEquals(Map.of(finder, 150L, friend, 150L), learned);
+        verify(friend).sendMessage(argThat((Component line) -> PlainTextComponentSerializer.plainText().serialize(line).equals("隊友分你 經驗 +150")));
+        learned.clear();
+        Reward.share(plugin, Map.of(finder, new Reward(100, 0, List.of()), friend, new Reward(50, 0, List.of()), stranger, new Reward(70, 0, List.of())));
+        assertEquals(Map.of(finder, 75L, friend, 75L, stranger, 70L), learned, "whoever earned something at the same moment is paid once");
+        verify(friend, times(2)).sendMessage(any(Component.class));
+        learned.clear();
+        new Reward(300, 0, List.of()).grant(plugin, finder);
+        assertEquals(Map.of(finder, 300L), learned, "a quest is not shared");
+        learned.clear();
+        new Reward(0, 0, List.of()).share(plugin, finder);
+        assertEquals(Map.of(), learned); verify(friend, times(2)).sendMessage(any(Component.class));
     }
     @Test void partiesHaveALimitALeaderAndEndWhenOneIsLeft() {
         Player leader = player(0), second = player(0);

@@ -1,6 +1,6 @@
 package com.customrpg.items.weapon.art;
 
-import com.customrpg.items.weapon.WeaponTheme;
+import com.customrpg.items.weapon.*;
 import com.customrpg.items.weapon.effect.Wards;
 import com.customrpg.talents.Talent;
 import com.customrpg.talents.runtime.*;
@@ -14,12 +14,33 @@ import java.util.function.*;
 /** The common body of weapon skills: the colours of the weapon that is used, and the few moves several skills share. */
 abstract class ArtRuntime extends SeriesRuntime {
     private final Map<Talent, WeaponTheme> themes = new IdentityHashMap<>();
+    /** What the second press of a skill reads its numbers from. Every weapon brings its own. */
+    private final Map<Talent, Talent> seconds = new IdentityHashMap<>();
     protected final Wards wards;
     protected ArtRuntime(TalentRuntimes hub, Wards wards) { super(hub, "weapon_art"); this.wards = wards; }
 
-    void adopt(Talent skill, WeaponTheme theme) { themes.put(skill, theme); }
-    void forgetAll() { themes.clear(); }
+    void adopt(WeaponArt art, WeaponTheme theme) {
+        themes.put(art.skill(), theme);
+        if (art.again() == null) return;
+        themes.put(art.again(), theme);
+        seconds.put(art.skill(), art.again()); seconds.put(art.again(), art.again());
+    }
+    void forgetAll() { themes.clear(); seconds.clear(); }
     protected final WeaponTheme theme(Cast cast) { return themes.getOrDefault(cast.talent, WeaponTheme.PLAIN); }
+    /** Every skill a weapon file may name. */
+    final List<String> types() { return skills().stream().filter(id -> !id.endsWith(WeaponArt.AGAIN)).toList(); }
+
+    /** Declares the second press of a skill, which reads the section "again" below it in the file. */
+    protected final Spec second(String type) { return part(type + WeaponArt.AGAIN); }
+    /**
+     * Offers the second press: the same click within so many ticks runs the rest, once and for free. The rest gets a cast of its own with the
+     * power and the values of the section "again"; it lives on when the first one is stopped. For a third press offer it again with that cast.
+     * Nothing happens for a weapon whose file has no such section.
+     */
+    protected final void then(Cast cast, int ticks, Consumer<Cast> rest) {
+        Talent second = seconds.get(cast.talent);
+        if (second != null) again(cast, ticks, () -> rest.accept(further(cast, second)));
+    }
 
     /** The ground in front of the holder. */
     protected final Location ahead(Cast cast, double distance) { return beside(cast.source.getLocation(), Targeting.flat(cast.source), distance, 0); }
@@ -77,4 +98,17 @@ abstract class ArtRuntime extends SeriesRuntime {
         later(cast, ticks + 1, () -> { cast.source.setVelocity(new Vector(0, -.1, 0)); cast.source.setFallDistance(0); landed.run(); });
     }
     protected final List<LivingEntity> strikeAround(Cast cast, Location at, double radius, double k) { return hitAll(cast, targeting.around(cast.source, at, radius, 3), k); }
+    protected final void cone(Cast cast, double range, double degrees, double k) {
+        Player player = cast.source;
+        hitAll(cast, targeting.cone(player, player.getEyeLocation(), Targeting.flat(player), range, degrees), k);
+    }
+    /** Whoever stands within the radius takes less and is healed once a second. */
+    protected final void shelter(Cast cast, Location at, double radius, int delay, int ticks) {
+        every(cast, delay, 10, ticks / 10, i -> {
+            for (Player friend : targeting.allies(cast.source, at, radius)) {
+                wards.ward(friend, cast.value("less"), 15);
+                if (i % 2 == 0) heal(cast, friend, cast.value("heal"));
+            }
+        });
+    }
 }

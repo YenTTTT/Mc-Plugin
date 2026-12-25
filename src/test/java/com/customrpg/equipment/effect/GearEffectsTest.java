@@ -6,7 +6,7 @@ import com.customrpg.equipment.*;
 import com.customrpg.managers.*;
 import com.customrpg.mobs.*;
 import com.customrpg.mobs.combat.*;
-import com.customrpg.talents.TalentBranch;
+import com.customrpg.talents.*;
 import com.customrpg.talents.runtime.*;
 import com.customrpg.talents.runtime.Arena.Fighter;
 import com.customrpg.testing.TestItems;
@@ -74,13 +74,12 @@ class GearEffectsTest {
         return event.isCancelled() ? 1 : 1 - event.getDamage() / 10;
     }
     private void hunted(Fighter target, MobKind.Tier tier) {
-        MobKind kind = mock(MobKind.class);
-        when(kind.tier()).thenReturn(tier); when(mobs.getCustomMobKey(target.body)).thenReturn(tier.name()); when(mobs.getMobData(tier.name())).thenReturn(kind);
+        MobKind kind = TestKinds.anybody(tier);
+        when(mobs.getCustomMobKey(target.body)).thenReturn(tier.name()); when(mobs.getMobData(tier.name())).thenReturn(kind);
     }
     private double speed() { return p.getAttribute(Attribute.MOVEMENT_SPEED).getValue() / .25 - 1; }
     private void use(boolean ultimate) {
-        var talent = mock(com.customrpg.talents.Talent.class);
-        when(talent.ultimate()).thenReturn(ultimate); when(talent.cooldown()).thenReturn(100.0); when(talent.id()).thenReturn("big");
+        var talent = new Talent("big", "大招", List.of("很大"), ultimate ? TalentType.ULTIMATE : TalentType.ACTIVE, "", TalentBranch.FIRE, 1, 0, "STONE", 0, List.of(), 100, 0, new double[]{1}, Map.of());
         gear.casted(p, talent);
         arena.tick(2);
     }
@@ -302,8 +301,8 @@ class GearEffectsTest {
     @Test void theSeedSprouts() { wear("rotheart_seed"); arena.hurt(foe, 70); arena.tick(110); assertEquals(15, arena.hero.healed, LITTLE); arena.hurt(foe, 30); arena.tick(110); assertEquals(15, arena.hero.healed, LITTLE); }
     @Test void aNarrowEscapeIsAnAnswer() {
         wear("champion_belt"); Shape ring = new Shape.Circle(new V(0, Arena.FLOOR, 0), 2);
-        arena.combat.warn(foe.body, ring, 30, mock(Theme.class)); arena.tick(25); arena.hero.at.add(4, 0, 0); arena.tick(7); assertEquals(.3 * BLOW, basic(foe), LITTLE); arena.tick(85); assertEquals(0, basic(foe), LITTLE);
-        arena.hero.at.add(-4, 0, 0); arena.combat.warn(foe.body, ring, 30, mock(Theme.class)); arena.tick(5); arena.hero.at.add(4, 0, 0); arena.tick(30); assertEquals(0, basic(foe), LITTLE);
+        arena.combat.warn(foe.body, ring, 30, Theme.PLAIN); arena.tick(25); arena.hero.at.add(4, 0, 0); arena.tick(7); assertEquals(.3 * BLOW, basic(foe), LITTLE); arena.tick(85); assertEquals(0, basic(foe), LITTLE);
+        arena.hero.at.add(-4, 0, 0); arena.combat.warn(foe.body, ring, 30, Theme.PLAIN); arena.tick(5); arena.hero.at.add(4, 0, 0); arena.tick(30); assertEquals(0, basic(foe), LITTLE);
     }
     @Test void goldenTearsComeLaterButNeverKill() {
         wear("gold_tear"); assertEquals(.25, less(), LITTLE); arena.tick(100); assertEquals(97.5, arena.hero.health, LITTLE);

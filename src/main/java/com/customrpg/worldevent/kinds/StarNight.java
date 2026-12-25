@@ -1,5 +1,6 @@
 package com.customrpg.worldevent.kinds;
 
+import com.customrpg.gui.ActionBar;
 import com.customrpg.vfx.*;
 import com.customrpg.worldevent.*;
 import net.kyori.adventure.text.Component;
@@ -73,13 +74,13 @@ public final class StarNight extends WorldEvent {
         if (star.bad) {
             caught.put(player.getUniqueId(), Math.max(0, have - 1));
             player.setVelocity(player.getLocation().toVector().subtract(star.at.toVector()).setY(0).add(new Vector(.01, 0, 0)).normalize().multiply(.5).setY(.35));
-            player.sendActionBar(Component.text(spec.line("bad"), NamedTextColor.LIGHT_PURPLE));
+            ActionBar.say(player, Component.text(spec.line("bad"), NamedTextColor.LIGHT_PURPLE));
             return;
         }
         caught.put(player.getUniqueId(), ++have);
         contribution.add(player.getUniqueId(), 1);
         player.playSound(star.at, "entity.experience_orb.pickup", SoundCategory.AMBIENT, .7f, (float) Math.min(2, .8 + have * .08));
-        player.sendActionBar(Component.text(have == 1 ? spec.line("first") : "接到 " + have + " 顆", NamedTextColor.YELLOW));
+        ActionBar.say(player, Component.text(have == 1 ? spec.line("first") : "接到 " + have + " 顆", NamedTextColor.YELLOW));
         if (have == wishAt()) player.sendMessage(Component.text(spec.line("enough"), NamedTextColor.YELLOW));
     }
     private int wishAt() { return Math.max(1, spec.number("wish-at", 12)); }

@@ -70,6 +70,14 @@ class MobListenerTest {
         assertTrue(hunts(dog.body, (LivingEntity) scout.body));
         assertTrue(hunts(zombie.body, (LivingEntity) villager.body), "The rest of the world goes on");
     }
+    @Test void somebodyPatientBeginsNoFightButAnswersOne() {
+        var dummy = field.spawn("straw_dummy", 6, 6, 1);
+        for (var why : EntityTargetEvent.TargetReason.values()) {
+            var event = new EntityTargetLivingEntityEvent(dummy.body, hero.player(), why);
+            field.call(event);
+            assertEquals(why != EntityTargetEvent.TargetReason.TARGET_ATTACKED_ENTITY && why != EntityTargetEvent.TargetReason.CUSTOM, event.isCancelled(), why.name());
+        }
+    }
     @Test void onlyPlayersAndTheirCompanionsCanHarmThem() {
         var dog = field.wild(Wolf.class, 3, 5);
         var other = field.spawn("faceless_slinger", 6, 6, 5);

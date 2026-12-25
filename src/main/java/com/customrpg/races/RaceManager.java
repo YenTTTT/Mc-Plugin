@@ -12,10 +12,12 @@ import org.bukkit.entity.Player;
 import org.bukkit.event.entity.EntityRegainHealthEvent;
 import org.bukkit.scheduler.BukkitTask;
 import java.io.*;
+import java.nio.charset.StandardCharsets;
 import java.util.*;
 
 /** Main-thread race definitions, durable selections, and one shared recovery timer. */
 public class RaceManager {
+    private static final String CONFIG="config/races.yml";
     private final CustomRPG plugin;
     private final java.util.function.LongSupplier clock;
     private final java.util.function.Function<Player,AttributeInstance> movementAttribute, healthAttribute;
@@ -46,66 +48,24 @@ public class RaceManager {
     }
     private boolean loadRaceConfig() {
         try {
-            var definitions=new LinkedHashMap<String,ConfigurationSection>();
-            YamlConfiguration main=readDefinitions("config/races.yml",definitions);
-            var candidate=new LinkedHashMap<String,RaceData>();
-            for(var entry:definitions.entrySet()) if(entry.getValue().getBoolean("enabled",true))
-                candidate.put(entry.getKey(),parseRaceData(entry.getKey(),entry.getValue()));
-            if(candidate.isEmpty()) throw new IllegalArgumentException("一個能用的種族都沒有，至少要有一個 enabled: true");
-            double nextBase=main.getDouble("settings.passive-health-regen-base",0.5);
-            double delay=main.getDouble("settings.recovery-combat-delay-seconds",8);
+            File file=new File(plugin.getDataFolder(),CONFIG);
+            if(!file.exists()) plugin.saveResource(CONFIG,false);
+            var yaml=new YamlConfiguration(); yaml.load(file);
+            var skills=plugin.getRacialSkillManager();
+            var candidate=new RaceCatalog(this::bundled,talent->{ if(skills!=null) skills.check(talent); },
+                    problem->plugin.getLogger().severe("[RaceManager] "+CONFIG+" 的 "+problem)).read(yaml.getConfigurationSection("races"));
+            double nextBase=yaml.getDouble("settings.passive-health-regen-base",0.5);
+            double delay=yaml.getDouble("settings.recovery-combat-delay-seconds",8);
             Explain.within("settings.passive-health-regen-base",nextBase,0,10); Explain.within("settings.recovery-combat-delay-seconds",delay,0,300);
             raceRegistry.clear(); raceRegistry.putAll(candidate); recoveryBase=nextBase; combatDelay=(long)(delay*1000);
             lastError=""; plugin.getLogger().info("[RaceManager] 讀了 "+raceRegistry.size()+" 個種族"); return true;
         } catch(Exception error) {
-            lastError="config/races.yml 有誤："+Explain.why(error); plugin.getLogger().severe("[RaceManager] "+lastError+"。先沿用原本的種族"); return false;
+            lastError=CONFIG+" 有誤："+Explain.why(error); plugin.getLogger().severe("[RaceManager] "+lastError+"。先沿用原本的種族"); return false;
         }
     }
-    private YamlConfiguration readDefinitions(String resource,Map<String,ConfigurationSection> target) throws Exception {
-        File file=new File(plugin.getDataFolder(),resource);
-        if(!file.exists()) plugin.saveResource(resource,false);
-        var yaml=new YamlConfiguration(); yaml.load(file);
-        ConfigurationSection races=yaml.getConfigurationSection("races");
-        if(races==null) throw new IllegalArgumentException("少了 races");
-        Set<String> seen=new HashSet<>();
-        for(String raw:races.getKeys(false)) {
-            String id=raw.toLowerCase(Locale.ROOT);
-            if(!seen.add(id)) throw new IllegalArgumentException("races."+raw+"，這個代號寫了兩次，大小寫算同一個");
-            var section=races.getConfigurationSection(raw);
-            if(section==null) throw new IllegalArgumentException("races."+raw+"，底下沒有內容");
-            target.put(id,section);
-        }
-        return yaml;
-    }
-    private RaceData parseRaceData(String id,ConfigurationSection section) {
-        try { return readRace(id,section); }
-        catch(IllegalArgumentException error) { throw new IllegalArgumentException("races."+id+"，"+Explain.why(error),error); }
-    }
-    private RaceData readRace(String id,ConfigurationSection section) {
-        var builder=new RaceData.Builder(id).displayName(section.getString("name","§f"+id)).description(section.getString("description",""))
-                .home(section.getString("home","")).icon(section.getString("icon","PLAYER_HEAD")).skill(skill(id,section.getConfigurationSection("skill")));
-        builder.baseStrength(section.getInt("base-stats.strength",5)).baseMagic(section.getInt("base-stats.magic",5))
-                .baseAgility(section.getInt("base-stats.agility",5)).baseVitality(section.getInt("base-stats.vitality",5))
-                .baseDefense(section.getInt("base-stats.defense",5)).baseSpirit(section.getInt("base-stats.spirit",5))
-                .baseMana(section.getInt("base-stats.mana",0)).baseManaRegen(section.getDouble("base-stats.mana-regen",0));
-        builder.growthStrength(section.getDouble("growth.strength",1)).growthMagic(section.getDouble("growth.magic",1))
-                .growthAgility(section.getDouble("growth.agility",1)).growthVitality(section.getDouble("growth.vitality",1))
-                .growthDefense(section.getDouble("growth.defense",1)).growthSpirit(section.getDouble("growth.spirit",1))
-                .growthMana(section.getDouble("growth.mana",0)).growthManaRegen(section.getDouble("growth.mana-regen",0));
-        Map<String,Double> weapons=new LinkedHashMap<>(); var bonuses=section.getConfigurationSection("weapon.bonuses");
-        if(bonuses!=null) for(String key:bonuses.getKeys(false)) weapons.put(key,bonuses.getDouble(key,1));
-        return builder.weaponBonuses(weapons).defaultWeaponBonus(section.getDouble("weapon.default",1))
-                .bonusCritChance(section.getDouble("passives.crit-chance",0)).bonusCritDamage(section.getDouble("passives.crit-damage",0))
-                .bonusMoveSpeed(section.getDouble("passives.move-speed",0)).bonusHealthRegen(section.getDouble("passives.health-regen",0)).build();
-    }
-    /** A race whose skill is missing or broken still works, only without it. */
-    private com.customrpg.talents.Talent skill(String id,ConfigurationSection section) {
-        if(section==null) return null;
-        try {
-            var skill=com.customrpg.talents.TalentCatalog.skill(id,section);
-            if(plugin.getRacialSkillManager()!=null) plugin.getRacialSkillManager().check(skill);
-            return skill;
-        } catch(IllegalArgumentException error) { plugin.getLogger().severe("[RaceManager] config/races.yml 的 races."+id+" 技能不能用："+Explain.why(error)); return null; }
+    private ConfigurationSection bundled(String race) {
+        InputStream jar=plugin.getResource(CONFIG);
+        return jar==null?null:YamlConfiguration.loadConfiguration(new InputStreamReader(jar,StandardCharsets.UTF_8)).getConfigurationSection("races."+race);
     }
     public Collection<RaceData> getAllRaces() { return List.copyOf(raceRegistry.values()); }
     public Set<String> getAllRaceIds() { return Collections.unmodifiableSet(new LinkedHashSet<>(raceRegistry.keySet())); }

@@ -2,6 +2,7 @@ package com.customrpg.items.weapon;
 
 import com.customrpg.balance.*;
 import com.customrpg.managers.WeaponManager.*;
+import com.customrpg.talents.Talent;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.*;
 
@@ -32,17 +33,22 @@ public final class WeaponText {
             lines.addAll(weapon.effect().lines(NamedTextColor.GRAY, NamedTextColor.WHITE));
         }
         if (weapon.art() != null) {
-            var skill = weapon.art().skill();
+            var skill = weapon.art().skill(); var again = weapon.art().again();
             lines.add(Component.empty());
-            lines.add(plain(skill.name(), WARM).append(plain("　［" + ArtKey.of(weapon).text + "］", KEY)));
-            for (String line : skill.text()) lines.addAll(Pieces.lines(line, weapon.art()::value, NamedTextColor.GRAY, NamedTextColor.WHITE));
+            lines.addAll(told(skill, "", ArtKey.of(weapon).text));
             lines.add(pair("魔力 ", Pieces.number(skill.mana()), MANA).append(pair("　冷卻 ", Pieces.number(skill.cooldown()))).append(plain(" 秒", NamedTextColor.GRAY)));
+            if (again != null) lines.addAll(told(again, "接招・", "再按一次，免費"));
         }
         lines.add(Component.empty());
         if (weapon.effect() != null && weapon.effect().deals() || weapon.art() != null && weapon.art().skill().power(1) > 0)
             lines.add(plain("傷害 100% 就是你打一秒的份量", NamedTextColor.DARK_GRAY));
         if (weapon.getSource() != null) lines.add(plain("來自：" + weapon.getSource(), NamedTextColor.DARK_GRAY));
         if (level < weapon.getMinLevel()) lines.add(plain("要到 " + weapon.getMinLevel() + " 級才揮得動", NamedTextColor.RED));
+        return lines;
+    }
+    private static List<Component> told(Talent skill, String before, String key) {
+        List<Component> lines = new ArrayList<>(List.of(plain(before + skill.name(), WARM).append(plain("　［" + key + "］", KEY)).append(plain(skill.kind().isEmpty() ? "" : "　" + skill.kind(), NamedTextColor.GRAY))));
+        for (String line : skill.text()) lines.addAll(Pieces.lines(line, value -> WeaponArt.value(skill, value, "art.text"), NamedTextColor.GRAY, NamedTextColor.WHITE));
         return lines;
     }
     /** How the three that do not hit by swinging are used; null for all others. */

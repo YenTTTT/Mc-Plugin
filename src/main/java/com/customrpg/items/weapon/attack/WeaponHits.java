@@ -1,6 +1,7 @@
 package com.customrpg.items.weapon.attack;
 
 import com.customrpg.CustomRPG;
+import com.customrpg.gui.ActionBar;
 import com.customrpg.items.weapon.effect.WeaponEffects;
 import com.customrpg.managers.WeaponManager;
 import com.customrpg.managers.WeaponManager.*;
@@ -30,7 +31,7 @@ public final class WeaponHits implements Listener {
     /** Says why a weapon does not obey, or returns true. */
     static boolean strongEnough(CustomRPG plugin, Player player, WeaponData weapon) {
         if (weapon == null || plugin.getPlayerStatsManager().getStats(player).getLevel() >= weapon.getMinLevel()) return true;
-        player.sendActionBar(Component.text("「" + weapon.getDisplayName() + "」要到 " + weapon.getMinLevel() + " 級才揮得動。", NamedTextColor.RED));
+        ActionBar.say(player, Component.text("「" + weapon.getDisplayName() + "」要到 " + weapon.getMinLevel() + " 級才揮得動。", NamedTextColor.RED));
         player.playSound(player.getLocation(), Sound.ENTITY_VILLAGER_NO, .7f, 1);
         return false;
     }

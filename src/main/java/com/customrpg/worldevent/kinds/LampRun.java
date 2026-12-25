@@ -1,5 +1,6 @@
 package com.customrpg.worldevent.kinds;
 
+import com.customrpg.gui.ActionBar;
 import com.customrpg.vfx.*;
 import com.customrpg.vfx.VfxMath.V;
 import com.customrpg.worldevent.*;
@@ -77,7 +78,7 @@ public final class LampRun extends WorldEvent {
         if (age == gust - LampVfx.GUST) blow();
         if (age == gust) strike();
         if (carrier == null) {
-            for (Player player : near(last(), TAKE)) if (rested(player)) { take(player, 1); player.sendActionBar(Component.text("火在你手上。去下一盞。", NamedTextColor.GOLD)); break; }
+            for (Player player : near(last(), TAKE)) if (rested(player)) { take(player, 1); ActionBar.say(player, Component.text("火在你手上。去下一盞。", NamedTextColor.GOLD)); break; }
             return;
         }
         if (!playing(carrier) || !carrier.getWorld().equals(site().world())) { drop(); return; }
@@ -93,7 +94,7 @@ public final class LampRun extends WorldEvent {
             contribution.add(carrier.getUniqueId(), 1);
             contribution.add(friend.getUniqueId(), 1);
             sound(at, "item.firecharge.use", .5f, 1.7f);
-            friend.sendActionBar(Component.text("換你拿。", NamedTextColor.GOLD));
+            ActionBar.say(friend, Component.text("換你拿。", NamedTextColor.GOLD));
             take(friend, Math.min(1, left + .45));
             break;
         }
@@ -141,18 +142,18 @@ public final class LampRun extends WorldEvent {
         Vector across = along.lengthSquared() < .01 ? new Vector(1, 0, 0) : new Vector(along.getZ(), 0, -along.getX()).normalize();
         show("wind", at, across, new LampVfx.Wind());
         caughtWind = carrier != null;
-        near(at, 20).forEach(player -> player.sendActionBar(Component.text(spec.line("wind"), NamedTextColor.AQUA)));
+        near(at, 20).forEach(player -> ActionBar.say(player, Component.text(spec.line("wind"), NamedTextColor.AQUA)));
     }
     private void strike() {
         gust = age + random.nextInt(130, 220);
         if (carrier == null || !caughtWind) return;
         // Whoever crouches close enough shields the flame, also for somebody else.
         boolean shielded = near(carrier.getLocation(), 2.2).stream().filter(Player::isSneaking).peek(player -> contribution.add(player.getUniqueId(), 1)).count() > 0;
-        if (shielded) { carrier.sendActionBar(Component.text("擋住了。", NamedTextColor.GREEN)); return; }
+        if (shielded) { ActionBar.say(carrier, Component.text("擋住了。", NamedTextColor.GREEN)); return; }
         left -= BLOWN;
         caught = Math.max(0, caught - .5);
         if (left <= 0) drop();
-        else carrier.sendActionBar(Component.text("火差點沒了。下次蹲下來。", NamedTextColor.RED));
+        else ActionBar.say(carrier, Component.text("火差點沒了。下次蹲下來。", NamedTextColor.RED));
     }
     @Override protected void second(int second) { for (Player player : near(24)) contribution.add(player.getUniqueId(), .02); }
     @Override protected void left(Player player) { if (player.equals(carrier)) drop(); }

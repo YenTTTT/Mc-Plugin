@@ -1,6 +1,7 @@
 package com.customrpg.mobs;
 
 import com.customrpg.CustomRPG;
+import com.customrpg.balance.CombatBalance;
 import com.customrpg.managers.MobManager;
 import com.customrpg.vfx.DisplayModels;
 import com.destroystokyo.paper.event.entity.EntityAddToWorldEvent;
@@ -8,6 +9,7 @@ import com.destroystokyo.paper.event.entity.EntityRemoveFromWorldEvent;
 import org.bukkit.*;
 import org.bukkit.entity.*;
 import org.bukkit.event.*;
+import org.bukkit.event.entity.EntityDamageByEntityEvent;
 import org.bukkit.event.entity.EntityDamageEvent;
 import org.bukkit.event.entity.EntityDeathEvent;
 import org.bukkit.scheduler.BukkitTask;
@@ -81,6 +83,8 @@ public final class Herd implements Listener {
         Member member = members.get(event.getEntity().getUniqueId());
         if (member == null) return;
         member.hurt = now;
+        if (member.kind.is(MobKind.PATIENT) && member.mob.getTarget() == null && event instanceof EntityDamageByEntityEvent hit
+                && CombatBalance.playerSource(hit.getDamager()) instanceof Player player && plugin.getMonsterCombat().fair(player)) member.mob.setTarget(player);
         if (now < member.cried + HURT_PAUSE) return;
         member.cried = now;
         speak(member, member.kind.voice().hurt());
@@ -134,7 +138,8 @@ public final class Herd implements Listener {
         if (!mob.isValid()) return;
         if (!member.kind.is("fight")) {
             // Vanilla leaves this out for some: spiders are peaceful by day, wolves always.
-            if (mob.getTarget() == null) {
+            if (member.kind.is(MobKind.PATIENT)) { if (mob.getTarget() != null && now - member.hurt >= CALM) mob.setTarget(null); }
+            else if (mob.getTarget() == null) {
                 Player prey = plugin.getMonsterCombat().target(mob, member.kind.stats().follow());
                 if (prey != null && !plugin.getTalentRuntimes().overlooked(mob, prey)) mob.setTarget(prey);
             }

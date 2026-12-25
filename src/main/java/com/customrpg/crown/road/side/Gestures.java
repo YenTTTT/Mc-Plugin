@@ -3,6 +3,7 @@ package com.customrpg.crown.road.side;
 import com.customrpg.CustomRPG;
 import com.customrpg.crown.road.side.Errands.Now;
 import com.customrpg.crown.road.side.SideQuest.*;
+import com.customrpg.gui.ActionBar;
 import com.destroystokyo.paper.event.player.PlayerJumpEvent;
 import net.kyori.adventure.text.Component;
 import org.bukkit.Location;
@@ -35,7 +36,7 @@ final class Gestures implements Listener {
     private void count(Player player, Now now, Emote emote, int by) {
         int count = errands.count(player, now.quest()) + by;
         errands.count(player, now.quest(), count);
-        player.sendActionBar(Component.text("●".repeat(Math.min(count, emote.times())) + "○".repeat(Math.max(0, emote.times() - count)), Errands.SKY));
+        ActionBar.say(player, Component.text("●".repeat(Math.min(count, emote.times())) + "○".repeat(Math.max(0, emote.times() - count)), Errands.SKY));
         player.playSound(player.getLocation(), "block.amethyst_block.chime", .4f, Math.min(2, .7f + .8f * count / emote.times()));
         if (count >= emote.times()) errands.reached(player, now, false);
     }

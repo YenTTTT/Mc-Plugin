@@ -8,7 +8,9 @@ import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
 
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.regex.Pattern;
 
@@ -46,6 +48,25 @@ public record Reward(int xp, int talentPoints, List<Entry> items) {
     /** The same with more or less experience, for shares and difficulty. */
     public Reward scaled(double factor) { return new Reward((int) Math.round(xp * factor), talentPoints, items); }
 
+    /** For everything but quests: the experience is shared with the party, the things are his own. */
+    public void share(CustomRPG plugin, Player player) { share(plugin, Map.of(player, this)); }
+    /** The same for several people who earned something at the same moment, so that each of them hears of it once. */
+    public static void share(CustomRPG plugin, Map<Player, Reward> earned) {
+        Map<Player, Double> experience = new LinkedHashMap<>();
+        earned.forEach((player, reward) -> {
+            List<Player> near = plugin.getParties().companions(player);
+            for (Player one : near) experience.merge(one, reward.xp / (double) near.size(), Double::sum);
+        });
+        experience.forEach((player, part) -> {
+            int xp = (int) Math.round(part);
+            Reward own = earned.get(player);
+            if (own != null) new Reward(xp, own.talentPoints, own.items).grant(plugin, player);
+            else if (xp > 0) {
+                plugin.getPlayerStatsManager().addExp(player, xp);
+                player.sendMessage(Component.text("隊友分你 ", NamedTextColor.GOLD).append(Component.text("經驗 +" + xp, NamedTextColor.GREEN)));
+            }
+        });
+    }
     /** Hands everything over and says so in one line. Returns the names for a summary elsewhere. */
     public List<Component> grant(CustomRPG plugin, Player player) {
         List<Component> lines = new ArrayList<>();

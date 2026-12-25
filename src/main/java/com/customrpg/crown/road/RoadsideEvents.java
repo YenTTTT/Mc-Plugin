@@ -220,11 +220,13 @@ public final class RoadsideEvents implements CrownPart, Listener {
         running.remove(encounter.player.getUniqueId(), encounter);
         Set<Player> winners = new LinkedHashSet<>(encounter.helpers);
         winners.add(encounter.player);
+        Map<Player, Reward> earned = new LinkedHashMap<>();
         for (Player winner : winners) if (winner.isOnline() && ready(winner, encounter.place)) {
             crown.progress().of(winner).add(TURN + encounter.place.id(), 1);
             pause(winner, encounter.place, book.rest(encounter.place));
-            book.bounty(encounter.place.level()).grant(plugin, winner);
+            earned.put(winner, book.bounty(encounter.place.level()));
         }
+        Reward.share(plugin, earned);
     }
     private void pause(Player player, Place place, int minutes) { crown.progress().of(player).time(READY + place.id(), System.currentTimeMillis() + minutes * 60_000L); }
     void give(Player player, List<Reward.Entry> items) {

@@ -2,6 +2,7 @@ package com.customrpg.crown.road;
 
 import com.customrpg.CustomRPG;
 import com.customrpg.crown.CrownTags;
+import com.customrpg.gui.ActionBar;
 import com.customrpg.vfx.VfxMath.V;
 import com.customrpg.vfx.VfxRuntime.Canvas;
 import com.customrpg.vfx.VfxRuntime.Effect;
@@ -90,7 +91,7 @@ abstract class Encounter {
     /** A line that tells what happens. */
     protected final void say(String key, Object... values) { player.sendMessage(Component.text("　" + text(key, values), NamedTextColor.GRAY, TextDecoration.ITALIC)); }
     protected final void hint(String key, Object... values) { hint(player, Component.text(text(key, values), NamedTextColor.WHITE)); }
-    protected static void hint(Player player, Component line) { player.sendActionBar(line); }
+    protected static void hint(Player player, Component line) { ActionBar.say(player, line); }
     protected final void sound(Location at, String sound, double volume, double pitch) {
         for (Player near : place.middle().getWorld().getNearbyPlayers(place.middle(), 24)) near.playSound(at, sound, (float) volume, (float) Math.clamp(pitch, .5, 2));
     }

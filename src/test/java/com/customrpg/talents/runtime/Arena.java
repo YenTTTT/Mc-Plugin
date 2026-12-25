@@ -351,8 +351,10 @@ public final class Arena {
     }
     /** The hero has never learned these. */
     public Arena without(String... ids) { for (String id : ids) talents.getPlayerTalents(player).setTalentLevel(id, 0); return this; }
-    /** The bundled talent file of a branch. */
-    public static TalentTree bundled(TalentBranch branch) {
+    private static final Map<TalentBranch, TalentTree> BUNDLED = new java.util.concurrent.ConcurrentHashMap<>();
+    /** The bundled talent file of a branch, read once. */
+    public static TalentTree bundled(TalentBranch branch) { return BUNDLED.computeIfAbsent(branch, Arena::read); }
+    private static TalentTree read(TalentBranch branch) {
         String path = "config/talents/" + branch.name().toLowerCase(Locale.ROOT) + ".yml";
         try (InputStream in = Arena.class.getClassLoader().getResourceAsStream(path)) {
             if (in == null) throw new IllegalStateException("No file " + path);
@@ -384,6 +386,7 @@ public final class Arena {
         when(server.getPluginManager()).thenReturn(events);
         when(server.getWorlds()).thenReturn(List.of(world));
         when(server.getPlayer(any(UUID.class))).thenAnswer(call -> fighters.stream().filter(f -> f.id.equals(call.getArgument(0)) && f.body instanceof Player).map(f -> f.body).findFirst().orElse(null));
+        doAnswer(call -> fighters.stream().filter(f -> !f.removed && f.body instanceof Player).map(f -> f.body).toList()).when(server).getOnlinePlayers();
         when(balance.skillDps(any())).thenReturn(DPS);
         when(balance.heal(any(), anyDouble())).thenAnswer(call -> {
             Fighter f = of(call.<Entity>getArgument(0)); double before = f.health, amount = call.getArgument(1);
@@ -396,7 +399,7 @@ public final class Arena {
         when(statsManager.getStats(any(Player.class))).thenReturn(stats);
         when(plugin.getPlayerStatsManager()).thenReturn(statsManager);
         // Whoever has the flag is a boss of the story to everybody who asks.
-        var kind = mock(com.customrpg.mobs.MobKind.class, withSettings().stubOnly()); when(kind.tier()).thenReturn(com.customrpg.mobs.MobKind.Tier.BOSS);
+        var kind = com.customrpg.mobs.TestKinds.anybody(com.customrpg.mobs.MobKind.Tier.BOSS);
         var mobs = mock(com.customrpg.managers.MobManager.class, withSettings().stubOnly()); when(mobs.getMobData("boss")).thenReturn(kind);
         when(mobs.getCustomMobKey(any())).thenAnswer(call -> fighters.stream().anyMatch(f -> f.boss && f.body == call.getArgument(0)) ? "boss" : null);
         when(plugin.getMobManager()).thenReturn(mobs);

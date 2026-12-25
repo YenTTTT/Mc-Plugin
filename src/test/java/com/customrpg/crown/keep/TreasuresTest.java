@@ -75,6 +75,14 @@ class TreasuresTest {
         open(hero, chest);
         assertTrue(hero.bag.size() > found);
     }
+    @Test void aFriendNearbyGetsHalfOfTheExperience() {
+        open(hero, chest(MILL[0], MILL[1], MILL[2], true));
+        long alone = hero.xp;
+        Hero other = stage.join("Second"); other.bag.clear();
+        stage.plugin.getParties().join(hero.player, other.player);
+        open(hero, chest(MILL[0], MILL[1], MILL[2] + 1, true));
+        assertEquals(alone / 2, hero.xp - alone); assertEquals(alone / 2, other.xp); assertTrue(other.bag.isEmpty(), "things belong to the finder");
+    }
     @Test void deeperDungeonsHoldBetterThings() {
         open(hero, chest(FORGE[0], FORGE[1], FORGE[2], true));
         assertTrue(hero.bag.stream().anyMatch(item -> item.startsWith("material:ember_essence_t5")), hero.bag::toString);

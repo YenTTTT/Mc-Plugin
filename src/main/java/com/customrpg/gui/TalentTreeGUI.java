@@ -52,7 +52,7 @@ public class TalentTreeGUI implements Listener {
     void demonstrate(Player player, String name, int ticks, Runnable back) {
         Location stand = player.getLocation();
         player.closeInventory();
-        player.sendActionBar(Component.text("示範：" + name + "　只有你看得到", NamedTextColor.GOLD));
+        ActionBar.say(player, Component.text("示範：" + name + "　只有你看得到", NamedTextColor.GOLD));
         plugin.getServer().getScheduler().runTaskLater(plugin, () -> {
             if (player.isOnline() && !player.isDead() && player.getOpenInventory().getType() == InventoryType.CRAFTING
                     && player.getWorld().equals(stand.getWorld()) && player.getLocation().distanceSquared(stand) < 4) back.run();

@@ -4,6 +4,7 @@ import com.customrpg.CustomRPG;
 import com.customrpg.balance.CombatBalance;
 import com.customrpg.crown.CrownModule;
 import com.customrpg.crown.CrownPart;
+import com.customrpg.gui.ActionBar;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import org.bukkit.entity.Player;
@@ -33,7 +34,7 @@ public final class Truce implements CrownPart, Listener {
         boolean town = town(victim) || town(attacker);
         if (!town && !plugin.getParties().together(attacker, victim)) return;
         event.setCancelled(true);
-        if (town) attacker.sendActionBar(Component.text("鎮上停戰。要打，出去打。", NamedTextColor.GRAY));
+        if (town) ActionBar.say(attacker, Component.text("鎮上停戰。要打，出去打。", NamedTextColor.GRAY));
     }
     private boolean town(Player player) { return plugin.getWorldZoneManager().isSafeZone(player.getLocation()); }
 }

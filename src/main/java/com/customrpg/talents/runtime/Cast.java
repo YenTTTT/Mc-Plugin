@@ -18,10 +18,12 @@ public final class Cast {
     public final Location origin;
     public final long seed;
     final int epoch;
+    /** The skill whose key a further press belongs to: its own, unless this is a part of another skill. */
+    final String key;
     private boolean stopped;
 
-    Cast(Player source, String skill, Talent talent, int rank, DamagePool pool, long seed, int epoch) {
-        this.source = source; this.skill = skill; this.talent = talent; this.rank = rank; this.pool = pool; this.seed = seed; this.epoch = epoch;
+    Cast(Player source, String skill, Talent talent, int rank, DamagePool pool, long seed, int epoch, String key) {
+        this.source = source; this.skill = skill; this.talent = talent; this.rank = rank; this.pool = pool; this.seed = seed; this.epoch = epoch; this.key = key;
         origin = source.getLocation().clone();
     }
     /** What the whole cast is worth against one target, in seconds of reference DPS. */

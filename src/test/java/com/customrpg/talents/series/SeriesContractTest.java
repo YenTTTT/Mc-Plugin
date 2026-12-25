@@ -19,9 +19,6 @@ import static org.junit.jupiter.api.Assertions.*;
 class SeriesContractTest {
     /** Ends a skill may need time for: traps, summons and zones. */
     private static final int WATCH = 420;
-    /** How an active skill is played. A word that is not here is either a new idea or a typing mistake. */
-    private static final Set<String> KINDS = Set.of("投射", "貫穿", "掃蕩", "定點", "環身", "近身", "突進", "位移", "召喚", "佈置", "防護", "格檔", "治療", "引導", "標記", "引爆", "牽引", "束縛", "變身", "強化",
-            "操控", "追獵", "嘲諷", "隱身", "節奏", "回溯", "傳送", "變形", "騎乘", "走位");
     /** Skills a player carries at a time, besides the ultimate. */
     private static final int CARRIED = 5;
 
@@ -81,7 +78,7 @@ class SeriesContractTest {
             assertFalse(talent.name().contains("黑洞"), "This plugin must not contain a black hole skill");
         }
         Map<String, Integer> kinds = new HashMap<>();
-        for (Talent talent : tree.talents().values()) if (talent.type() == TalentType.ACTIVE) { assertTrue(KINDS.contains(talent.kind()), talent.id() + " kind " + talent.kind()); kinds.merge(talent.kind(), 1, Integer::sum); }
+        for (Talent talent : tree.talents().values()) if (talent.type() == TalentType.ACTIVE) { assertTrue(Kinds.ALL.contains(talent.kind()), talent.id() + " kind " + talent.kind()); kinds.merge(talent.kind(), 1, Integer::sum); }
         kinds.forEach((kind, times) -> assertTrue(times <= 2 || kind.equals("變身"), times + " skills of the kind " + kind));
         assertNotNull(org.bukkit.Material.matchMaterial(tree.focus()), "focus " + tree.focus());
         assertNotNull(org.bukkit.Material.matchMaterial(tree.signature().icon()), "signature icon");

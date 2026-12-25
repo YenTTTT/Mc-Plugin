@@ -22,6 +22,8 @@ public final class MobRewards {
     private static final TextColor GREEN = TextColor.color(0x8FCB6B);
     private static final class Earned {
         double experience;
+        /** How many shared it, at most. */
+        int sharers = 1;
         final Map<String, Integer> kills = new LinkedHashMap<>();
     }
     private final CustomRPG plugin;
@@ -38,7 +40,10 @@ public final class MobRewards {
     }
     /** A creature without a kind. It is worth little and nobody talks about it. */
     public void vanilla(LivingEntity mob, Player killer) {
-        if (mob instanceof Enemy) learn(killer, mob instanceof Wither || mob instanceof EnderDragon || mob instanceof Warden ? VANILLA_BOSS : VANILLA, null);
+        if (!(mob instanceof Enemy)) return;
+        List<Player> members = plugin.getParties().companions(killer);
+        double each = MobExperience.pot(mob instanceof Wither || mob instanceof EnderDragon || mob instanceof Warden ? VANILLA_BOSS : VANILLA, 1, members.size()) / members.size();
+        for (Player member : members) learn(member, each, null, members.size());
     }
 
     // ---- experience
@@ -52,7 +57,7 @@ public final class MobRewards {
             double part = dealt.entrySet().stream().filter(entry -> unit(entry.getKey()).equals(unit)).mapToDouble(Map.Entry::getValue).sum();
             double each = MobExperience.pot(worth, total > 0 ? part / total : 1, members.size()) / members.size();
             for (Player member : members)
-                learn(member, each * MobExperience.gap(kill.level(), plugin.getPlayerStatsManager().getStats(member).getLevel()), kind.name());
+                learn(member, each * MobExperience.gap(kill.level(), plugin.getPlayerStatsManager().getStats(member).getLevel()), kind.name(), members.size());
         });
     }
     /** The party somebody belongs to, or just themselves. */
@@ -60,14 +65,16 @@ public final class MobRewards {
         var party = plugin.getParties().of(player);
         return party == null ? player : party;
     }
-    private void learn(Player player, double experience, String name) {
+    private void learn(Player player, double experience, String name, int sharers) {
         if (experience <= 0) return;
         UUID id = player.getUniqueId();
         Earned mine = earned.computeIfAbsent(id, ignored -> {
             plugin.getServer().getScheduler().runTaskLater(plugin, () -> pay(id), MOMENT);
             return new Earned();
         });
-        mine.experience += experience * (plugin.getGearEffects() == null ? 1 : plugin.getGearEffects().lesson(player));
+        double gear = plugin.getGearEffects() == null ? 1 : plugin.getGearEffects().lesson(player), wish = plugin.getWorldEventManager() == null ? 1 : plugin.getWorldEventManager().blessings().lesson(player);
+        mine.experience += experience * gear * wish;
+        mine.sharers = Math.max(mine.sharers, sharers);
         if (name != null) mine.kills.merge(name, 1, Integer::sum);
     }
     /** Pays at once what is still open. */
@@ -79,7 +86,7 @@ public final class MobRewards {
         if (!mine.kills.isEmpty()) {
             var names = mine.kills.entrySet().stream().limit(NAMES).map(kill -> kill.getKey() + (kill.getValue() > 1 ? " ×" + kill.getValue() : "")).toList();
             player.sendMessage(Component.text("+" + experience + " 經驗", GREEN)
-                    .append(Component.text("　" + String.join("、", names) + (mine.kills.size() > NAMES ? "…" : ""), MobBody.GREY)));
+                    .append(Component.text("　" + String.join("、", names) + (mine.kills.size() > NAMES ? "…" : "") + (mine.sharers > 1 ? "　" + mine.sharers + " 人平分" : ""), MobBody.GREY)));
         }
         plugin.getPlayerStatsManager().addExp(player, experience);
     }

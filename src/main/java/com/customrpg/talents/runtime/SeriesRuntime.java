@@ -78,6 +78,8 @@ public abstract class SeriesRuntime implements TalentRuntime {
     protected final Spec active(String id, Executor executor) { return declare(id, new Spec(TalentType.ACTIVE, executor)); }
     protected final Spec ultimate(String id, Executor executor) { return declare(id, new Spec(TalentType.ULTIMATE, executor)); }
     protected final Spec passive(String id) { return declare(id, new Spec(TalentType.PASSIVE, null)); }
+    /** A part of another skill with a name and numbers of its own. Nobody casts it by itself, see {@link #further}. */
+    protected final Spec part(String id) { return declare(id, new Spec(TalentType.ACTIVE, null)); }
     private Spec declare(String id, Spec spec) { if (specs.put(id, spec) != null) throw new IllegalStateException("Declared twice: " + id); return spec; }
     /** A counter on targets that cleans up after itself. The painter may be null for an invisible one. */
     protected final Marks marks(MarkField.Painter painter) { Marks made = new Marks(hub, name, painter); marks.add(made); return made; }
@@ -89,6 +91,8 @@ public abstract class SeriesRuntime implements TalentRuntime {
     @Override public final String name() { return name; }
     /** Every skill declared here. */
     public final Set<String> skills() { return Collections.unmodifiableSet(specs.keySet()); }
+    /** The numbers a skill reads, each with the least and the most it can be. */
+    public final Map<String, double[]> ranges(String id) { return Collections.unmodifiableMap(specs.get(id).values); }
     @Override public final void validate(TalentTree tree) {
         if (!tree.talents().keySet().equals(specs.keySet())) {
             Set<String> missing = new TreeSet<>(specs.keySet()), unknown = new TreeSet<>(tree.talents().keySet());
@@ -122,12 +126,19 @@ public abstract class SeriesRuntime implements TalentRuntime {
         return spec.executor.cast(begin(player, talent.id(), talent, rank, talent.ultimate() ? DamagePool.ULTIMATE : DamagePool.TALENT));
     }
     /** Offers a second press: the same key within this time runs the action instead of a new cast, once and for free. */
-    protected final void again(Cast cast, int ticks, Runnable action) { windows.put(new Press(cast.source.getUniqueId(), cast.skill), new Window(cast, now + ticks, action)); }
+    protected final void again(Cast cast, int ticks, Runnable action) { windows.put(new Press(cast.source.getUniqueId(), cast.key), new Window(cast, now + ticks, action)); }
     /** Takes back what {@link #again} of this cast offered. */
-    protected final void close(Cast cast) { windows.computeIfPresent(new Press(cast.source.getUniqueId(), cast.skill), (press, window) -> window.cast == cast ? null : window); }
+    protected final void close(Cast cast) { windows.computeIfPresent(new Press(cast.source.getUniqueId(), cast.key), (press, window) -> window.cast == cast ? null : window); }
+    /** Goes on from here with the name and the numbers of a {@link #part}. It lives on when the first cast is stopped, and presses of the same key still belong to it. */
+    protected final Cast further(Cast cast, Talent part) { return begin(cast.source, part.id(), part, 1, cast.pool, cast.key); }
     @Override public final boolean open(Player player, Talent talent) {
         Window window = windows.get(new Press(player.getUniqueId(), talent.id()));
         return window != null && window.until > now && alive(window.cast);
+    }
+    /** Whether any skill of this player could be pressed again now. */
+    public final boolean offering(Player player) {
+        for (var window : windows.entrySet()) if (window.getKey().source.equals(player.getUniqueId()) && window.getValue().until > now && alive(window.getValue().cast)) return true;
+        return false;
     }
     @Override public final boolean again(Player player, Talent talent) {
         if (!open(player, talent)) return false;
@@ -146,9 +157,10 @@ public abstract class SeriesRuntime implements TalentRuntime {
     /** The state a player of this branch is in, or null. */
     protected final Mode mode(Player player) { return modes.get(player.getUniqueId()); }
     final void left(Mode mode) { modes.remove(mode.cast.source.getUniqueId(), mode); }
-    private Cast begin(Player player, String skill, Talent talent, int rank, DamagePool pool) {
+    private Cast begin(Player player, String skill, Talent talent, int rank, DamagePool pool) { return begin(player, skill, talent, rank, pool, skill); }
+    private Cast begin(Player player, String skill, Talent talent, int rank, DamagePool pool, String key) {
         long seed = ++order * 0x9E3779B97F4A7C15L ^ player.getUniqueId().getLeastSignificantBits();
-        return new Cast(player, skill, talent, rank, pool, seed, epoch(player));
+        return new Cast(player, skill, talent, rank, pool, seed, epoch(player), key);
     }
     private int epoch(Player player) { return epochs.getOrDefault(player.getUniqueId(), 0); }
     /** A cast for something that happens by itself: a passive, or the signature mechanic when the id is null. */
@@ -156,6 +168,8 @@ public abstract class SeriesRuntime implements TalentRuntime {
         Talent talent = talentId == null ? null : plugin.getTalentManager().findTalent(talentId);
         return begin(player, talent == null ? name : talentId, talent, talent == null ? 0 : Math.max(1, rank(player, talentId)), DamagePool.PROC);
     }
+    /** The same for a passive that belongs to no tree. */
+    protected final Cast trigger(Player player, Talent talent) { return begin(player, talent.id(), talent, 1, DamagePool.PROC); }
     /** The same for skills that belong to no tree. Burns and shields of different names do not replace each other. */
     protected final Cast named(Player player, String name) { return begin(player, name, null, 0, DamagePool.PROC); }
     protected final int rank(Player player, String talentId) { return plugin.getTalentManager().getPlayerTalents(player).getTalentLevel(talentId); }

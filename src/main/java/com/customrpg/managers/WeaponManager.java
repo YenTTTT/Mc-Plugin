@@ -86,8 +86,8 @@ public class WeaponManager {
     public WeaponData getWeaponData(String id) { return weapons.get(id); }
     public List<String> getWeaponKeys() { return new ArrayList<>(weapons.keySet()); }
     public int getWeaponCount() { return weapons.size(); }
-    /** A weapon whose skill cannot be performed is better off without one, and then says nothing about it. */
-    public void dropArt(String id) { weapons.computeIfPresent(id, (key, weapon) -> weapon.withoutArt()); }
+    /** Gives a weapon another skill, or none. One that cannot be performed is better left out, and then the item says nothing about it. */
+    public void rearm(String id, WeaponArt art) { weapons.computeIfPresent(id, (key, weapon) -> weapon.with(art)); }
 
     /** The id on the item, or null when it is none of these weapons. */
     public String getWeaponKey(ItemStack item) {
@@ -239,7 +239,7 @@ public class WeaponManager {
         public WeaponData balanced(int level, Map<String, Object> numbers) {
             return new WeaponData(key, displayName, material, lore, glint, numbers, level, rarity, category, theme, effect, art, source);
         }
-        WeaponData withoutArt() { return new WeaponData(key, displayName, material, lore, glint, extra, minLevel, rarity, category, theme, effect, null, source); }
+        WeaponData with(WeaponArt art) { return new WeaponData(key, displayName, material, lore, glint, extra, minLevel, rarity, category, theme, effect, art, source); }
 
         public String getKey() { return key; }
         public String getDisplayName() { return displayName; }

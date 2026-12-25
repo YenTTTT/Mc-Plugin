@@ -79,8 +79,8 @@ class BukkitVfxServiceTest {
         assertNull(show(points(Paint.dust(1, 1)), Mode.PREVIEW)); verify(world, never()).getChunkAt(anyInt(), anyInt());
     }
     @Test void previewsComeFromTheTalentItself() {
-        var manager = mock(com.customrpg.managers.TalentManager.class); var hub = mock(com.customrpg.talents.runtime.TalentRuntimes.class); var talent = mock(com.customrpg.talents.Talent.class);
-        when(plugin.getTalentManager()).thenReturn(manager); when(plugin.getTalentRuntimes()).thenReturn(hub); when(manager.findTalent("fire_wave")).thenReturn(talent); when(talent.branch()).thenReturn(com.customrpg.talents.TalentBranch.FIRE);
+        var manager = mock(com.customrpg.managers.TalentManager.class); var hub = mock(com.customrpg.talents.runtime.TalentRuntimes.class); var talent = com.customrpg.talents.runtime.Arena.bundled(com.customrpg.talents.TalentBranch.FIRE).talent("fire_wave");
+        when(plugin.getTalentManager()).thenReturn(manager); when(plugin.getTalentRuntimes()).thenReturn(hub); when(manager.findTalent("fire_wave")).thenReturn(talent);
         assertEquals(0, service.preview(player, "unknown")); assertEquals(0, service.preview(player, "fire_wave"));
         when(hub.preview(any(), eq("fire_wave"), anyLong())).thenReturn(new com.customrpg.talents.runtime.TalentRuntime.Preview(points(Paint.dust(1, 1)), com.customrpg.talents.runtime.TalentRuntime.Stand.AHEAD));
         assertEquals(30, service.preview(player, "fire_wave")); assertEquals(30, service.preview(player, "fire_wave")); assertEquals(1, service.runtime().stats().active()); service.stopPreview(player); assertEquals(0, service.runtime().stats().active());

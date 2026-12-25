@@ -59,7 +59,7 @@ commands:
     description: "看看現在發生什麼事、在哪裡，以及自己的事件貨幣；加 shop 直接打開事件商店"
     usage: "/events [shop]"
   skillbar:
-    description: "開關技能鍵：1～4 和 F 放天賦，5 放種族技能，6～9 拿東西"
+    description: "開關技能鍵：1～4 和 F 放天賦，5 和 Shift＋5 放種族技能，6～9 拿東西"
     usage: "/skillbar"
     permission: customrpg.skillbar
     permission-message: 你沒有權限用這個指令。

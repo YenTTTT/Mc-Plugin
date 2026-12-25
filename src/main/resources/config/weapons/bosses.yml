@@ -12,6 +12,7 @@ hollow_sword:
   effect: {type: echo, every: 4, power: 0.22}
   art:
     type: empty_copy
+    kind: 掃蕩
     name: 多砍一下
     text:
       - '你橫掃一劍。一副空盔甲從你背後走出來，照著再砍一次，比你大聲'
@@ -20,6 +21,14 @@ hollow_sword:
     mana: 10
     power: 1.0
     values: {range: 4.5}
+    again:
+      kind: 強化
+      name: 穿上它
+      text:
+        - '盔甲還站在那裡等。穿上它，{seconds} 秒少受 {less%} 傷害'
+        - '穿著的時候，下一次普攻它會跟著補一刀，{power%} 傷害'
+      power: 0.4
+      values: {seconds: 5, less: 0.15}
   source: 無面斥候長
 
 millstone_hammer:
@@ -33,6 +42,7 @@ millstone_hammer:
   effect: {type: stagger, every: 3, push: 0.5, power: 0.3}
   art:
     type: rolling_stone
+    kind: 投射
     name: 滾磨
     text:
       - '放出一塊磨盤，滾 {range} 格，再滾回來'
@@ -41,6 +51,14 @@ millstone_hammer:
     mana: 12
     power: 1.0
     values: {range: 8}
+    again:
+      kind: 騎乘
+      name: 騎上去
+      text:
+        - '跳上磨盤，往你看的地方滾 {seconds} 秒。準心上有人就先輾他'
+        - '輾到的人 {power%} 傷害。磨盤滾回來以後會在旁邊等你一下'
+      power: 0.5
+      values: {seconds: 1.5}
   source: 無面斥候長
 
 rotheart_bow:
@@ -54,6 +72,7 @@ rotheart_bow:
   effect: {type: venom, power: 0.09, seconds: 3, stacks: 3, spread: 4}
   art:
     type: seed_rain
+    kind: 佈置
     name: 種子雨
     text:
       - '瞄準的地方下四陣種子，落地就生根'
@@ -62,6 +81,13 @@ rotheart_bow:
     mana: 14
     power: 1.1
     values: {radius: 3.5, root: 1.5}
+    again:
+      kind: 引爆
+      name: 收成
+      text:
+        - '把種下去的一次拔出來，連土帶人往上拋。最大顆的還在跳'
+        - '種了幾陣就有幾成，四陣種滿是 {power%} 傷害'
+      power: 0.5
   source: 朽心樹靈
 
 thirteenth_branch:
@@ -75,6 +101,7 @@ thirteenth_branch:
   effect: {type: light, every: 3, heal: 0.012, range: 12}
   art:
     type: young_tree
+    kind: 治療
     name: 沒人砍的樹
     text:
       - '腳邊冒出一棵小樹，站 {seconds} 秒'
@@ -83,6 +110,15 @@ thirteenth_branch:
     mana: 18
     power: 0
     values: {radius: 4.5, seconds: 6, less: 0.2, heal: 0.01}
+    again:
+      kind: 定點
+      name: 搖樹
+      text:
+        - '樹上的東西全掉下來。水果歸樹下的朋友，回 {heal%} 生命'
+        - '蜂窩歸敵人，{power%} 傷害，還走不快'
+        - '搖完樹就禿了，沒得躲'
+      power: 0.5
+      values: {heal: 0.03}
   source: 朽心樹靈
 
 bell_hammer:
@@ -96,6 +132,7 @@ bell_hammer:
   effect: {type: toll, every: 13, radius: 5, power: 1}
   art:
     type: great_bell
+    kind: 束縛
     name: 大鐘當頭
     text:
       - '一口大鐘扣在敵人頭上，罩住 {stun} 秒，然後你去敲它'
@@ -104,6 +141,14 @@ bell_hammer:
     mana: 16
     power: 1.3
     values: {radius: 5, stun: 0.6}
+    again:
+      kind: 貫穿
+      name: 再敲一下
+      text:
+        - '再補一錘，鐘聲往你看的方向衝出去 {range} 格'
+        - '第一個人 {power%} 傷害，後面的輕一點，都被推著走'
+      power: 0.5
+      values: {range: 12}
   source: 鳴鐘者
 
 clapper_spear:
@@ -117,6 +162,7 @@ clapper_spear:
   effect: {type: shock, every: 3, power: 0.22, range: 5}
   art:
     type: clapper_leap
+    kind: 彈跳
     name: 鐘舌亂跳
     text:
       - '鐘舌飛出去，在最多 {targets} 個敵人之間跳，每個高一個音'
@@ -125,6 +171,14 @@ clapper_spear:
     mana: 12
     power: 1.0
     values: {targets: 5, range: 7}
+    again:
+      kind: 牽引
+      name: 收線
+      text:
+        - '碰過的人都還連著線。一收，全拉到你看的那個人身邊'
+        - '沒看人就拉到中間，只碰過一個就拉到你面前'
+        - '撞在一起，{power%} 傷害'
+      power: 0.4
   source: 鳴鐘者
 
 confession_scythe:
@@ -138,6 +192,7 @@ confession_scythe:
   effect: {type: execute, below: 0.25, power: 0.2}
   art:
     type: sentence
+    kind: 標記
     name: 宣判
     text:
       - '供詞繞著敵人攤開，唸完，刀就下來'
@@ -146,6 +201,14 @@ confession_scythe:
     mana: 14
     power: 1.1
     values: {more: 0.5}
+    again:
+      kind: 掃蕩
+      name: 上訴駁回
+      text:
+        - '刀還吊在那裡。放下來橫掃一圈，半徑 {radius} 格'
+        - '還站著的人再判一次，{power%} 傷害，一樣是血越少越重'
+      power: 0.45
+      values: {radius: 3.8}
   source: 守陵王
 
 tomb_key_sword:
@@ -159,6 +222,7 @@ tomb_key_sword:
   effect: {type: pierce, armor: 0.6, every: 5, power: 0.22}
   art:
     type: tomb_door
+    kind: 牽引
     name: 開門
     text:
       - '敵人背後開了一扇石門，裡面的手想要他進去'
@@ -167,6 +231,13 @@ tomb_key_sword:
     mana: 14
     power: 1.2
     values: {radius: 2.5}
+    again:
+      kind: 傳送
+      name: 從門裡走出來
+      text:
+        - '走進門裡，從他背後出來。鑰匙插進去，轉一下，{power%} 傷害'
+        - '門開著就能走。手還沒拉完的份，關門的時候一次算'
+      power: 0.5
   source: 守陵王
 
 champion_greataxe:
@@ -180,6 +251,7 @@ champion_greataxe:
   effect: {type: cleave, radius: 3, targets: 3, power: 0.12}
   art:
     type: arena_leap
+    kind: 突進
     name: 跳起來砍
     text:
       - '跳到 {range} 格內瞄準的地方，斧頭先到'
@@ -188,6 +260,14 @@ champion_greataxe:
     mana: 12
     power: 1.1
     values: {range: 8, radius: 3.5}
+    again:
+      kind: 掃蕩
+      name: 拔斧
+      text:
+        - '斧頭卡在地上 3 秒。拔出來的時候會帶起一塊鬥技場'
+        - '斧頭旁邊 {radius} 格 {power%} 傷害，人往你看的方向飛'
+      power: 0.45
+      values: {radius: 3.5}
   source: 鬥技場冠軍
 
 crowd_roar:
@@ -200,15 +280,25 @@ crowd_roar:
   theme: {color: '#D8452E', accent: '#FFE08A', block: red_wool}
   effect: {type: crowd, range: 6, power: 0.025, most: 5}
   art:
-    type: standing_ovation
-    name: 一百隻腳
+    type: full_house
+    kind: 束縛
+    name: 座無虛席
     text:
-      - '看不見的觀眾站起來跺腳，一次比一次遠，最後 {radius} 格'
-      - '三下一共 {power%} 傷害，腳邊的人走不快'
+      - '半徑 {radius} 格坐滿觀眾 {seconds} 秒。票都賣了，誰也不准走'
+      - '他們跺 {stamps} 次腳，一共 {power%} 傷害，場內的敵人走不快'
+      - '你每打中一下，下一腳馬上就到'
     cooldown: 14
     mana: 14
     power: 1.1
-    values: {radius: 6}
+    values: {radius: 5, seconds: 6, stamps: 5}
+    again:
+      kind: 引爆
+      name: 謝幕
+      text:
+        - '觀眾把手上的東西全丟進場裡，最多 {power%} 傷害'
+        - '看你打得越久丟得越多。花是給你的，回 {heal%} 生命'
+      power: 0.5
+      values: {heal: 0.03}
   source: 鬥技場冠軍
 
 weeping_greatsword:
@@ -222,6 +312,7 @@ weeping_greatsword:
   effect: {type: burn, power: 0.33, seconds: 3}
   art:
     type: molten_crest
+    kind: 貫穿
     name: 哭牆
     text:
       - '推出一道融化的金浪，浪頭上有幾張臉'
@@ -230,6 +321,15 @@ weeping_greatsword:
     mana: 14
     power: 1.1
     values: {range: 10, width: 5, burn: 0.4}
+    again:
+      kind: 防護
+      name: 凝固
+      text:
+        - '金浪停在原地變成玻璃牆，箭和敵人都過不去，站 {seconds} 秒'
+        - '牆邊的敵人 {power%} 傷害，腳黏住 {root} 秒'
+        - '早按擋在面前，晚按擋在遠處'
+      power: 0.4
+      values: {seconds: 5, root: 1}
   source: 熔鑄巨像
 
 crucible_staff:
@@ -243,6 +343,7 @@ crucible_staff:
   effect: {type: burn, power: 0.3, seconds: 3}
   art:
     type: tipped_crucible
+    kind: 佈置
     name: 倒過來拿
     text:
       - '瞄準的地方上面出現一口坩堝。它倒了'
@@ -251,6 +352,13 @@ crucible_staff:
     mana: 16
     power: 1.1
     values: {radius: 3.2, seconds: 4}
+    again:
+      kind: 引爆
+      name: 澆冷水
+      text:
+        - '一桶冷水倒進池子裡。蒸氣把上面的人噴起來'
+        - '池子還沒燙完的一次算清，再加 {power%} 傷害'
+      power: 0.45
   source: 熔鑄巨像
 
 truce_sword:
@@ -264,6 +372,7 @@ truce_sword:
   effect: {type: guard, rest: 6, less: 0.3}
   art:
     type: truce
+    kind: 防護
     name: 先坐下來談
     text:
       - '把劍插在地上，三族的盾繞著你轉 {seconds} 秒'
@@ -273,6 +382,14 @@ truce_sword:
     mana: 18
     power: 1.1
     values: {seconds: 5, less: 0.15, radius: 4}
+    again:
+      kind: 投射
+      name: 談完了
+      text:
+        - '九面盾一面接一面飛出去，你看哪裡就飛哪裡'
+        - '最後那一拍改成用飛的，另外再加 {power%} 傷害'
+        - '盾飛走以後就沒人擋了'
+      power: 0.4
   source: 無面元帥
 
 three_army_bow:
@@ -286,6 +403,7 @@ three_army_bow:
   effect: {type: trio, slow: 0.25, power: 0.2, fire: 0.3, seconds: 3}
   art:
     type: three_volleys
+    kind: 定點
     name: 總算同時到
     text:
       - '三支軍隊從三個方向射同一個地方'
@@ -295,6 +413,15 @@ three_army_bow:
     mana: 15
     power: 1.2
     values: {radius: 3.2, slow: 0.4}
+    again:
+      kind: 節奏
+      name: 哪一隊再來
+      text:
+        - '三軍輪流舉旗，一隊一秒。輪到誰的時候按，誰就往準星射'
+        - '{power%} 傷害。藍的釘住 {root} 秒，紫的讓他更怕痛，紅的點火'
+        - '剛好換旗的時候按，兩隊會搶著射'
+      power: 0.45
+      values: {root: 1.5}
   source: 無面元帥
 
 crown_of_none:
@@ -309,6 +436,7 @@ crown_of_none:
   effect: {type: shards, every: 3, power: 0.01, radius: 4.5, strike: 0.8}
   art:
     type: broken_crown
+    kind: 環身
     name: 碎冠
     text:
       - '王冠升起來，再碎一次。碎片飛出 {radius} 格，又回來找他'
@@ -317,6 +445,15 @@ crown_of_none:
     mana: 18
     power: 1.3
     values: {radius: 7}
+    again:
+      kind: 強化
+      name: 戴一下
+      text:
+        - '王冠落到你頭上 {seconds} 秒。你每打中一下，飛出去一根冠齒'
+        - '第 {hits} 下，整頂扣到他頭上'
+        - '打滿 {hits} 下一共 {power%} 傷害。還是沒有人叫你王'
+      power: 0.6
+      values: {seconds: 8, hits: 6}
   source: 無名王
 
 lamp_of_thirteen:
@@ -331,6 +468,7 @@ lamp_of_thirteen:
   effect: {type: light, every: 3, heal: 0.014, range: 16}
   art:
     type: thirteen_lamps
+    kind: 防護
     name: 點名
     text:
       - '十三盞燈一盞一盞亮起來，亮 {seconds} 秒'
@@ -340,4 +478,13 @@ lamp_of_thirteen:
     mana: 20
     power: 1.2
     values: {radius: 4.5, seconds: 8, less: 0.25, heal: 0.01}
+    again:
+      kind: 定點
+      name: 都過來
+      text:
+        - '燈一盞一盞飛到 {range} 格內你看的地方，在那裡繼續亮'
+        - '第十三盞最後到。它一到就一起亮，圈裡的敵人 {power%} 傷害'
+        - '原本的地方會暗下來'
+      power: 0.4
+      values: {range: 18}
   source: 無名王

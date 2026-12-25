@@ -61,17 +61,18 @@ class RaceManagerTest {
     @Test void everyRaceHasAHomeAnIconAndASkillOfItsOwn() {
         Set<String> names=new HashSet<>();
         for(var race:races.getAllRaces()) {
-            assertNotNull(race.getSkill(),race.getId()); assertTrue(names.add(race.getSkill().name())); assertEquals(race.getId(),race.getSkill().id());
-            assertNotNull(Material.matchMaterial(race.getIcon()),race.getIcon()); assertNotNull(Material.matchMaterial(race.getSkill().icon()),race.getSkill().icon());
+            assertFalse(race.getSkills().isEmpty(),race.getId()); assertEquals(1,race.getSkills().getFirst().level(),"something to begin with");
+            for(var skill:race.getSkills()) { assertTrue(names.add(skill.talent().name())); assertNotNull(Material.matchMaterial(skill.talent().icon()),skill.talent().icon()); }
+            assertNotNull(Material.matchMaterial(race.getIcon()),race.getIcon());
             assertTrue(race.getHome().contains("・"),race.getHome()); assertFalse(race.getDescription().isBlank());
         }
     }
     @Test void aBrokenSkillCostsARaceOnlyThatSkill() throws Exception {
         var file=directory.resolve("config/races.yml"); var yaml=YamlConfiguration.loadConfiguration(file.toFile());
-        yaml.set("races.elf.skill.text",null); yaml.set("races.orc.skill",null); yaml.save(file.toFile());
+        yaml.set("races.elf.skills.elf_wind.text",null); yaml.set("races.orc.skills",null); yaml.save(file.toFile());
         var log=mock(java.util.logging.Logger.class); when(plugin.getLogger()).thenReturn(log);
         assertTrue(races.reloadConfiguration()); assertEquals(12,races.getRaceCount());
-        assertNull(races.getRaceData("elf").getSkill()); assertNull(races.getRaceData("orc").getSkill()); assertNotNull(races.getRaceData("human").getSkill());
+        assertTrue(races.getRaceData("elf").getSkills().stream().noneMatch(skill->skill.talent().id().equals("elf_wind"))); assertTrue(races.getRaceData("orc").getSkills().isEmpty()); assertFalse(races.getRaceData("human").getSkills().isEmpty());
         verify(log).severe(contains("elf"));
     }
     @Test void oneTimeChoiceCommitsBeforeGrantingAndSurvivesFreshManager() throws Exception {

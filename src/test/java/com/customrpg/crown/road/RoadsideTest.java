@@ -219,6 +219,16 @@ class RoadsideTest {
         assertTrue(other.xp > 0 && hero.xp > 0);
         assertNull(road.running(other.player));
     }
+    @Test void aPartySharesWhatOneOfThemEarnsByTheRoad() {
+        Hero other = stage.join("小蘭");
+        Place place = road.book().place("10");
+        hero.walk(place.at(0, 0, 4)); other.walk(place.at(1, 0, 4));
+        stage.tick(40);
+        hero.touch(hero.box(place.at(0, 0, 2.75)));
+        stage.plugin.getParties().join(hero.player, other.player);
+        road.win(road.running(hero.player));
+        assertTrue(hero.xp > 0); assertEquals(hero.xp, other.xp); assertEquals(road.book().bounty(place.level()).xp() / 2.0, hero.xp, 1);
+    }
     @Test void aWrongAnswerCostsALittleTime() {
         Place place = road.book().place("5");
         hero.walk(front(place));

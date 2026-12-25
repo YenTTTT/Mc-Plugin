@@ -22,7 +22,6 @@ import java.util.List;
 public final class QuestService implements CrownPart, Conversation, Listener {
     /** Flags in the progress of a player: a gift still to be chosen, a character heard halfway, talent points handed over early. */
     private static final String CHOICE = "main.choose.", HEARD = "main.heard.", GIFT = "main.gift.";
-    private static final double PARTY_REACH = 48;
     private static final int ARROWS = 64;
     private final CustomRPG plugin;
     private final CrownModule crown;
@@ -196,9 +195,8 @@ public final class QuestService implements CrownPart, Conversation, Listener {
         for (String line : script.step(number).lesson()) player.sendMessage(Component.text("　" + line, NamedTextColor.AQUA));
     }
     private void tellParty(Player player, Step step) {
-        for (Player member : plugin.getParties().members(player))
-            if (!member.equals(player) && member.getWorld().equals(player.getWorld()) && member.getLocation().distance(player.getLocation()) <= PARTY_REACH
-                    && crown.progress().of(member).step() == step.number())
+        for (Player member : plugin.getParties().companions(player))
+            if (!member.equals(player) && crown.progress().of(member).step() == step.number())
                 member.sendMessage(Component.text(player.getName() + " 和" + crown.data().npcs().get(step.npc()).name() + "談完了。換你去聽聽。", NamedTextColor.AQUA));
     }
     /** Puts a player on any step, without rewards. One more than the last means the story is over. */

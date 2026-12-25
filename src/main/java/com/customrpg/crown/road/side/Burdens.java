@@ -4,6 +4,7 @@ import com.customrpg.CustomRPG;
 import com.customrpg.crown.CrownTags;
 import com.customrpg.crown.road.side.Errands.Now;
 import com.customrpg.crown.road.side.SideQuest.Carry;
+import com.customrpg.gui.ActionBar;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import org.bukkit.*;
@@ -99,7 +100,7 @@ final class Burdens implements Listener {
         }
         if (load.carry.care() > 0 && (load.hurt || player.isSprinting())) {
             if (--load.care <= 0) { lose(player); return; }
-            player.sendActionBar(Component.text(load.carry.load() + "晃了一下　" + "▮".repeat(load.care), NamedTextColor.GOLD));
+            ActionBar.say(player, Component.text(load.carry.load() + "晃了一下　" + "▮".repeat(load.care), NamedTextColor.GOLD));
             player.playSound(player.getLocation(), "block.decorated_pot.hit", .8f, 1.2f);
         }
         load.hurt = false;

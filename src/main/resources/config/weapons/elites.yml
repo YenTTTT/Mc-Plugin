@@ -12,6 +12,7 @@ lookout_dagger:
   effect: {type: backstab, power: 0.08}
   art:
     type: torn_shadow
+    kind: 傳送
     name: 換班
     text:
       - '撕開影子，一步走到 {range} 格內敵人的背後'
@@ -20,6 +21,13 @@ lookout_dagger:
     mana: 10
     power: 1.0
     values: {range: 8}
+    again:
+      kind: 回溯
+      name: 回崗
+      text:
+        - '留在原地的影子先衝過來，路上的人吃 {power%} 傷害'
+        - '然後你回到原來的位置。班表上寫的'
+      power: 0.4
   source: 老磨坊的無面哨兵
 
 honey_ladle:
@@ -33,6 +41,7 @@ honey_ladle:
   effect: {type: sticky, slow: 0.2, seconds: 2}
   art:
     type: honey_throw
+    kind: 投射
     name: 請你吃蜂蜜
     text:
       - '舀一大坨蜂蜜丟過去，{power%} 傷害'
@@ -41,6 +50,13 @@ honey_ladle:
     mana: 11
     power: .9
     values: {radius: 2.5, slow: 0.5, seconds: 3}
+    again:
+      kind: 召喚
+      name: 叫熊來
+      text:
+        - '熊掌下來把蜂蜜掃走，踩在上面的人吃 {power%} 傷害'
+        - '人會往你看的方向飛。熊只要蜂蜜，不用道謝'
+      power: 0.4
   source: 史萊姆鎮長
 
 black_flag:
@@ -54,6 +70,7 @@ black_flag:
   effect: {type: tax, chance: 0.08}
   art:
     type: black_banner
+    kind: 佈置
     name: 插旗
     text:
       - '把黑旗插在面前，{power%} 傷害。硬幣會跳出來，但是撿不到'
@@ -62,6 +79,13 @@ black_flag:
     mana: 14
     power: .8
     values: {radius: 5, seconds: 8, weaken: 0.15, rally: 0.04}
+    again:
+      kind: 貫穿
+      name: 拔旗
+      text:
+        - '旗子自己拔起來，飛回你手上'
+        - '旗桿旁邊和路上的人吃 {power%} 傷害。旗子拔了，好處就沒了'
+      power: 0.5
   source: 黑旗軍需官
 
 mist_fang:
@@ -74,15 +98,25 @@ mist_fang:
   theme: {color: '#8FA9B8', accent: '#E3F1F5', block: cobweb}
   effect: {type: venom, power: 0.08, seconds: 3, stacks: 3}
   art:
-    type: eight_legs
-    name: 八條腿
+    type: silk_pull
+    kind: 位移
+    name: 吐絲
     text:
-      - '化成霧，出現在 {range} 格內敵人的背後'
-      - '八條霧做的腿夾兩次，一共 {power%} 傷害'
+      - '絲線黏住 {range} 格內的敵人，把你拉過去咬一口，{power%} 傷害'
+      - '他旁邊沒地方站，就換他過來'
+      - '黏到牆或地面也可以，只是沒東西咬'
     cooldown: 12
     mana: 12
     power: 1.1
     values: {range: 9}
+    again:
+      kind: 束縛
+      name: 結繭
+      text:
+        - '把你看著的敵人包起來，{range} 格內。沒看人就包剛才那個'
+        - '{power%} 傷害，{hold} 秒走不動。首領太大隻，只會變慢'
+      power: 0.4
+      values: {range: 9, hold: 1.5}
   source: 霧蛛之母
 
 ring_staff:
@@ -96,6 +130,7 @@ ring_staff:
   effect: {type: toll, every: 7, radius: 3.5, power: 0.45}
   art:
     type: year_rings
+    kind: 環身
     name: 年輪
     text:
       - '地上長出五圈年輪，最後一圈開花'
@@ -104,6 +139,13 @@ ring_staff:
     mana: 13
     power: 1.0
     values: {radius: 4.5, heal: 0.03}
+    again:
+      kind: 牽引
+      name: 倒著數
+      text:
+        - '年輪往回縮，把還在圈裡的人拖到圓心，{power%} 傷害'
+        - '圓心在你剛才站的地方。你可以先走開'
+      power: 0.4
   source: 年輪守衛
 
 split_banner:
@@ -117,6 +159,7 @@ split_banner:
   effect: {type: faces, every: 4, power: 0.15, less: 0.12}
   art:
     type: two_faces
+    kind: 掃蕩
     name: 兩面人
     text:
       - '旗子轉起來。紫色那面打前方 {range} 格三次，一共 {power%} 傷害'
@@ -125,6 +168,14 @@ split_banner:
     mana: 13
     power: 1.0
     values: {range: 5, shield: 0.06}
+    again:
+      kind: 抉擇
+      name: 選一邊
+      text:
+        - '看著 {range} 格內的敵人：紫色那面拍下去，{power%} 傷害'
+        - '沒看敵人：藍色那面撐開，5 格內的朋友和你多 {shield%} 生命的護盾'
+      power: 0.4
+      values: {range: 6, shield: 0.08}
   source: 無面旗手
 
 foreman_pick:
@@ -138,6 +189,7 @@ foreman_pick:
   effect: {type: pierce, armor: 0.4, every: 4, power: 0.2}
   art:
     type: three_runs
+    kind: 貫穿
     name: 三班制
     text:
       - '三排碎石往前跑，在瞄準的地方碰頭'
@@ -146,6 +198,14 @@ foreman_pick:
     mana: 12
     power: 1.1
     values: {range: 10, radius: 2.5}
+    again:
+      kind: 束縛
+      name: 加班
+      text:
+        - '碰頭的地方撐不住了，整塊塌下去，{power%} 傷害'
+        - '掉進去的人 {hold} 秒爬不出來。加班費另計，就是沒有'
+      power: 0.4
+      values: {hold: 1.5}
   source: 無面工頭
 
 bog_lantern_staff:
@@ -159,6 +219,7 @@ bog_lantern_staff:
   effect: {type: mana, every: 3, mana: 3}
   art:
     type: lure_lantern
+    kind: 嘲諷
     name: 跟著光走
     text:
       - '燈籠飄出去，{reach} 格內的敵人會走過來看'
@@ -167,6 +228,13 @@ bog_lantern_staff:
     mana: 15
     power: 1.1
     values: {reach: 7, seconds: 3, radius: 3.5}
+    again:
+      kind: 操控
+      name: 帶路
+      text:
+        - '有人提起燈籠往準星走，跟著光的人也跟過去'
+        - '走到了就炸，比原本多 {power%} 傷害。導遊不負責'
+      power: 0.4
   source: 提燈沼魂
 
 oath_scythe:
@@ -179,15 +247,24 @@ oath_scythe:
   theme: {color: '#D9B24A', accent: '#7FF0E0', block: gilded_blackstone}
   effect: {type: leech, heal: 0.006}
   art:
-    type: faceless_guards
+    type: sworn_guards
+    kind: 召喚
     name: 守陵人
     text:
-      - '兩個沒有臉的金甲守衛繞著你割草'
-      - '{radius} 格內割四次，一共 {power%} 傷害'
+      - '兩個骨頭守衛跟著你 {seconds} 秒。你揮一下，他們就砍 {radius} 格內的人'
+      - '一共砍 {strokes} 下，合計 {power%} 傷害。你發呆，他們會自己來'
     cooldown: 12
     mana: 12
     power: 1.1
-    values: {radius: 3.8}
+    values: {radius: 3.8, strokes: 6, seconds: 8}
+    again:
+      kind: 操控
+      name: 去吧
+      text:
+        - '兩個一起撲向你看著的敵人，{range} 格內，{power%} 傷害'
+        - '還沒砍完的，這一趟一次砍完'
+      power: 0.45
+      values: {range: 14}
   source: 陵前傳令
 
 siege_crossbow:
@@ -201,6 +278,7 @@ siege_crossbow:
   effect: {type: stagger, every: 4, push: 0.6, power: 0.3}
   art:
     type: siege_bolt
+    kind: 貫穿
     name: 整根木頭
     text:
       - '射出一根包鐵的大木頭，穿過路上所有人，{power%} 傷害'
@@ -209,6 +287,13 @@ siege_crossbow:
     mana: 13
     power: 1.2
     values: {range: 26, root: 1.5}
+    again:
+      kind: 牽引
+      name: 拉回來
+      text:
+        - '木頭後面綁著繩子。絞盤一轉，它回到你現在站的地方'
+        - '路上的人再被撞一次，{power%} 傷害，一起拖到你面前'
+      power: 0.45
   source: 無面攻城手
 
 mane_claw:
@@ -222,6 +307,7 @@ mane_claw:
   effect: {type: momentum, power: 0.008, stacks: 5, speed: 0.12, fire: 0.12}
   art:
     type: three_leaps
+    kind: 連擊
     name: 三連撲
     text:
       - '朝敵人連撲三次，每次最多 {step} 格'
@@ -230,6 +316,14 @@ mane_claw:
     mana: 12
     power: 1.1
     values: {step: 3}
+    again:
+      kind: 走位
+      name: 還有一下
+      text:
+        - '往後空翻 {back} 格，腳上甩出三道火，往前燒 {range} 格，{power%} 傷害'
+        - '翻的時候少受 {less%} 傷害。撲到一半也能翻，剩下的就不撲了'
+      power: 0.4
+      values: {back: 4, range: 5, less: 0.25}
   source: 熔鬃獸王
 
 scorch_maul:
@@ -242,15 +336,24 @@ scorch_maul:
   theme: {color: '#C2441A', accent: '#FFC24A', block: magma_block}
   effect: {type: burn, power: 0.3, seconds: 3}
   art:
-    type: crust_break
+    type: crust_lift
+    kind: 近身
     name: 掀地皮
     text:
-      - '一錘敲開地殼，火從縫裡噴出來'
-      - '半徑 {radius} 格一共 {power%} 傷害，最後的 {burn%} 在 3 秒內慢慢燒'
+      - '把面前那塊地撬起來，連同上面的人，往前翻過去'
+      - '前方 {range} 格被壓到的人吃 {power%} 傷害，{root} 秒爬不出來'
     cooldown: 13
     mana: 13
     power: 1.2
-    values: {radius: 4, burn: 0.4}
+    values: {range: 6, root: 1}
+    again:
+      kind: 佈置
+      name: 底下是熱的
+      text:
+        - '那個洞還開著。火從裡面噴出來，正好站在洞上的人會飛起來'
+        - '洞口周圍 {radius} 格燒 {seconds} 秒，一共 {power%} 傷害'
+      power: 0.5
+      values: {radius: 3, seconds: 3}
   source: 焦土之心
 
 crucible_ladle:
@@ -264,6 +367,7 @@ crucible_ladle:
   effect: {type: burn, power: 0.27, seconds: 3}
   art:
     type: gold_fan
+    kind: 束縛
     name: 潑金
     text:
       - '往前潑一勺金水，{range} 格的扇形。金水會凝固，腳也會，{root} 秒'
@@ -272,6 +376,14 @@ crucible_ladle:
     mana: 13
     power: 1.1
     values: {range: 6, burn: 0.5, root: 1}
+    again:
+      kind: 引爆
+      name: 敲下來
+      text:
+        - '金子硬了。敲一下，身上的金子全部炸開，{power%} 傷害'
+        - '碎片噴到 {splash} 格內的人，算他們倒楣。敲掉以後就不燙了，別太早敲'
+      power: 0.45
+      values: {splash: 2.5}
   source: 無面坩堝
 
 tax_sword:
@@ -285,6 +397,7 @@ tax_sword:
   effect: {type: tax, chance: 0.15}
   art:
     type: tax_bill
+    kind: 標記
     name: 補稅通知
     text:
       - '先替 10 格內的敵人蓋章。{seconds} 秒後帳單到，一共 {power%} 傷害'
@@ -293,6 +406,14 @@ tax_sword:
     mana: 12
     power: 1.0
     values: {seconds: 3, rate: 0.1, most: 0.3}
+    again:
+      kind: 引爆
+      name: 連帶保證人
+      text:
+        - '帳單現在就到期，他 {reach} 格內還要有人作保：你看著的，不然就最近的'
+        - '保證人付 {power%} 傷害，再加一樣的加收。旁邊沒人，他就替自己作保'
+      power: 0.4
+      values: {reach: 8}
   source: 裂谷稅吏
 
 colonel_sabre:
@@ -306,6 +427,7 @@ colonel_sabre:
   effect: {type: momentum, power: 0.011, stacks: 5, speed: 0.1}
   art:
     type: pointed_charge
+    kind: 貫穿
     name: 我指，你衝
     text:
       - '你往前一指，三副空盔甲替你衝出去 {range} 格'
@@ -314,6 +436,13 @@ colonel_sabre:
     mana: 13
     power: 1.1
     values: {range: 12}
+    again:
+      kind: 回溯
+      name: 向後轉
+      text:
+        - '三副盔甲原地轉身，一路衝回來，路上的人再吃 {power%} 傷害'
+        - '衝到一半也能叫他們回頭。他們不會問為什麼'
+      power: 0.5
   source: 無面校官
 
 usher_scepter:
@@ -327,6 +456,7 @@ usher_scepter:
   effect: {type: echo, every: 4, power: 0.25}
   art:
     type: reserved_seat
+    kind: 束縛
     name: 請坐
     text:
       - '一張椅子滑到 {range} 格內的敵人底下，請他坐好'
@@ -335,6 +465,14 @@ usher_scepter:
     mana: 13
     power: 1.1
     values: {range: 10}
+    again:
+      kind: 貫穿
+      name: 換位子
+      text:
+        - '連人帶椅子，往你看的方向推 {range} 格，一路撞過去，{power%} 傷害'
+        - '布幕還沒掉的話，會掉在新位子上。首領太重，椅子推不動'
+      power: 0.4
+      values: {range: 7}
   source: 冠都引座人
 
 gate_greatsword:
@@ -348,6 +486,7 @@ gate_greatsword:
   effect: {type: guard, rest: 6, less: 0.35}
   art:
     type: falling_gate
+    kind: 佈置
     name: 關門
     text:
       - '一道大門從天上掉在你面前，壓到的人吃 {power%} 傷害'
@@ -356,4 +495,12 @@ gate_greatsword:
     mana: 15
     power: 1.1
     values: {seconds: 4}
+    again:
+      kind: 掃蕩
+      name: 推倒
+      text:
+        - '你把門往外一推。{range} 格內被壓到的人吃 {power%} 傷害，{root} 秒爬不出來'
+        - '門倒了就沒有門了'
+      power: 0.5
+      values: {range: 4, root: 1}
   source: 無名守門人

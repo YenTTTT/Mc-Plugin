@@ -49,6 +49,7 @@ final class PartyMenu implements Listener {
                 click -> { desk.toggleChat(player); open(player); });
         page.put(22, icon("glowstone_dust", desk.glowing(player) ? "隊友的光：開" : "隊友的光：關", PartyDesk.GROUP, "隔著牆也看得見隊友", "只有你看得到"),
                 click -> { desk.glow(player); open(player); });
+        page.put(24, icon("experience_bottle", "經驗平分", PartyDesk.GOLD, "離得近的隊友一起分，" + (int) PartyService.REACH + " 格內都算", "打怪時每多一個人，總共多四分之一", "只有任務的經驗各領各的"), null);
         page.put(26, icon("oak_door", "離開隊伍", NamedTextColor.RED, "門沒鎖"), click -> { player.closeInventory(); desk.leave(player); });
         player.openInventory(page.inventory);
     }

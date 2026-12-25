@@ -3,6 +3,7 @@ package com.customrpg.races;
 import com.customrpg.talents.Talent;
 import com.customrpg.utils.Explain;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Locale;
 import java.util.Collections;
@@ -14,7 +15,7 @@ import java.util.Objects;
  * 存儲種族的所有屬性：
  * - 基礎屬性加成
  * - 成長倍率
- * - 種族技能
+ * - 天性與種族技能
  * - 武器親和度
  */
 public class RaceData {
@@ -46,8 +47,9 @@ public class RaceData {
     private final double growthMana;         // 每級魔力成長
     private final double growthManaRegen;    // 每級魔力回復成長
 
-    /** 數字鍵 5 的種族技能；沒有或寫錯時是 null */
-    private final Talent skill;
+    /** What is always on, or null. */
+    private final Talent trait;
+    private final List<Skill> skills;
 
     // 武器類型傷害加成 (武器類型名稱 → 傷害倍率)
     // 例如: {"SWORD": 1.3, "BOW": 0.8, "AXE": 1.5}
@@ -86,7 +88,8 @@ public class RaceData {
         this.growthMana = builder.growthMana;
         this.growthManaRegen = builder.growthManaRegen;
 
-        this.skill = builder.skill;
+        this.trait = builder.trait;
+        this.skills = List.copyOf(builder.skills);
         Map<String,Double> bonuses=new LinkedHashMap<>();
         builder.weaponBonuses.forEach((key,value)->{
             String type=key.toUpperCase(Locale.ROOT);
@@ -169,8 +172,12 @@ public class RaceData {
     public double getGrowthMana() { return growthMana; }
     public double getGrowthManaRegen() { return growthManaRegen; }
 
-    /** What the race does on key 5, or null. */
-    public Talent getSkill() { return skill; }
+    /** A racial skill and the level that unlocks it. */
+    public record Skill(Talent talent, int level) {}
+    /** What is always on, or null when it is missing or broken. */
+    public Talent getTrait() { return trait; }
+    /** In the order of the file; a player carries two of them, see {@link RacialSkillManager}. */
+    public List<Skill> getSkills() { return skills; }
     public Map<String, Double> getWeaponBonuses() {
         Map<String,Double> result=new LinkedHashMap<>(); weaponBonuses.forEach((key,value)->result.put(key,Math.clamp(value,.98,1.02)));
         return Collections.unmodifiableMap(result);
@@ -262,7 +269,8 @@ public class RaceData {
         private double growthMana = 0.0;
         private double growthManaRegen = 0.0;
 
-        private Talent skill;
+        private Talent trait;
+        private List<Skill> skills = List.of();
         private Map<String, Double> weaponBonuses = new LinkedHashMap<>();
         private double defaultWeaponBonus = 1.0;
 
@@ -298,7 +306,8 @@ public class RaceData {
         public Builder growthMana(double v) { this.growthMana = v; return this; }
         public Builder growthManaRegen(double v) { this.growthManaRegen = v; return this; }
 
-        public Builder skill(Talent skill) { this.skill = skill; return this; }
+        public Builder trait(Talent trait) { this.trait = trait; return this; }
+        public Builder skills(List<Skill> skills) { this.skills = skills; return this; }
         public Builder weaponBonuses(Map<String, Double> bonuses) { this.weaponBonuses = bonuses; return this; }
         public Builder defaultWeaponBonus(double v) { this.defaultWeaponBonus = v; return this; }
 

@@ -3,6 +3,7 @@ package com.customrpg.mobs;
 import com.customrpg.listeners.MobListener;
 import com.customrpg.mobs.MobKind.Tier;
 import com.customrpg.rewards.MobSlainEvent;
+import com.customrpg.worldevent.*;
 import org.bukkit.entity.*;
 import org.bukkit.event.*;
 import org.junit.jupiter.api.Test;
@@ -12,6 +13,8 @@ import org.junit.jupiter.params.provider.CsvSource;
 import java.util.*;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.*;
 
 /** What a kill is worth, and to whom. */
 class MobRewardsTest {
@@ -84,6 +87,7 @@ class MobRewardsTest {
         assertEquals(0, learned(absent));
         assertEquals(Math.round(worth * (1.5 * .37 + .25)), learned(stranger));
         assertEquals(0, learned(bystander));
+        assertTrue(hero.messages.getLast().endsWith("老鼠　2 人平分"), "" + hero.messages); assertTrue(stranger.messages.getLast().endsWith("老鼠"), "" + stranger.messages);
         assertEquals(Set.of(hero.player(), healer.player(), stranger.player()), Set.copyOf(witness.kills.getFirst().credited()));
     }
     @Test void nothingIsLostWhenSomebodyLeavesOrTheServerStops() {
@@ -149,5 +153,21 @@ class MobRewardsTest {
         field.tick(20);
         assertEquals(105, learned(hero));
         assertTrue(hero.messages.isEmpty() && witness.kills.isEmpty());
+        var friend = field.join(10, 0);
+        field.parties.join(hero.player(), friend.player());
+        field.kill(field.wild(Warden.class, 3, 3), hero.player());
+        field.tick(20);
+        assertEquals(105 + 63, learned(hero)); assertEquals(63, learned(friend));
+    }
+    @Test void aWishMakesOnesOwnPartBigger() {
+        var friend = field.join(10, 0);
+        for (var somebody : List.of(hero, friend)) field.levels.put(somebody.id, 20);
+        field.parties.join(hero.player(), friend.player());
+        var blessings = mock(Blessings.class); when(blessings.lesson(any())).thenReturn(1.0); when(blessings.lesson(hero.player())).thenReturn(1.3);
+        var events = mock(WorldEventManager.class); when(events.blessings()).thenReturn(blessings); when(field.plugin.getWorldEventManager()).thenReturn(events);
+        field.kill(wounded("rat", 20, Map.of(hero, 60.0)), hero.player());
+        field.tick(20);
+        double half = (8 + 4.5 * 20) * 1.25 / 2;
+        assertEquals(Math.round(half * 1.3), learned(hero)); assertEquals(Math.round(half), learned(friend));
     }
 }

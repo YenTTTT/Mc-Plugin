@@ -114,7 +114,7 @@ public final class Treasures implements CrownPart, Listener {
         log.time(key, System.currentTimeMillis());
         lift(block);
         show(player, block, true);
-        tier.getValue().grant(plugin, player);
+        tier.getValue().share(plugin, player);
         crown.progress().settle(player);
     }
     private boolean guarded(Block block) {
@@ -133,11 +133,11 @@ public final class Treasures implements CrownPart, Listener {
         lift(block);
         show(player, block, false);
         tell(player, find.text);
-        find.reward.grant(plugin, player);
+        find.reward.share(plugin, player);
         Find more = milestones.get(log.add("homes", 1));
         if (more == null) return;
         player.sendMessage(Component.text("◆ " + more.text, NamedTextColor.GOLD));
-        more.reward.grant(plugin, player);
+        more.reward.share(plugin, player);
     }
     private static void tell(Player player, String text) { player.sendMessage(Component.text("　" + text, NamedTextColor.GRAY)); }
 

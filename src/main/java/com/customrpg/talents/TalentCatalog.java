@@ -2,7 +2,7 @@ package com.customrpg.talents;
 
 import com.customrpg.utils.Explain;
 import org.bukkit.Material;
-import org.bukkit.configuration.ConfigurationSection;
+import org.bukkit.configuration.*;
 
 import java.util.*;
 
@@ -13,7 +13,8 @@ import java.util.*;
 public final class TalentCatalog {
     private static final Set<String> KEYS = Set.of("name", "type", "kind", "icon", "slot", "max-rank", "points", "after", "cooldown", "mana",
             "power", "text", "values", "changes");
-    private static final Set<String> SKILL_KEYS = Set.of("name", "icon", "cooldown", "mana", "power", "text", "values");
+    private static final Set<String> SKILL_KEYS = Set.of("name", "kind", "icon", "cooldown", "mana", "power", "text", "values"), PART_KEYS = Set.of("name", "kind", "power", "text", "values"),
+            TRAIT_KEYS = Set.of("name", "icon", "text", "values");
     /** The tree view keeps these for navigation, the signature card, the word about variants and the player card. */
     public static final int SIGNATURE_SLOT = 4, VARIANT_SLOT = 9, BACK_SLOT = 45, PLAYER_SLOT = 53;
 
@@ -54,8 +55,24 @@ public final class TalentCatalog {
     /** A skill that belongs to no tree, such as that of a race or a weapon: one rank, no place in a menu, no conditions. */
     public static Talent skill(String id, ConfigurationSection s) {
         for (String key : s.getKeys(false)) if (!SKILL_KEYS.contains(key)) throw bad(id + "." + key, stranger(SKILL_KEYS));
-        return new Talent(id, text(s, "name"), lines(s, "text"), TalentType.ACTIVE, "", null, 1, 0, item(s, "icon"), 0, List.of(),
+        return new Talent(id, text(s, "name"), lines(s, "text"), TalentType.ACTIVE, s.contains("kind") ? kind(s) : "", null, 1, 0, item(s, "icon"), 0, List.of(),
                 number(s, "cooldown", .5, 300), number(s, "mana", 0, 200), ranked(s, "power", 1), values(s, 1));
+    }
+    /** What a second press of such a skill does. It has numbers of its own, but no price and no cooldown. */
+    public static Talent part(String id, String icon, ConfigurationSection s) {
+        for (String key : s.getKeys(false)) if (!PART_KEYS.contains(key)) throw bad(id + "." + key, stranger(PART_KEYS));
+        return new Talent(id, text(s, "name"), lines(s, "text"), TalentType.ACTIVE, s.contains("kind") ? kind(s) : "", null, 1, 0, icon, 0, List.of(), 0, 0, ranked(s, "power", 1), values(s, 1));
+    }
+    /** What is always on, such as the nature of a race. */
+    public static Talent trait(String id, ConfigurationSection s) {
+        for (String key : s.getKeys(false)) if (!TRAIT_KEYS.contains(key)) throw bad(id + "." + key, stranger(TRAIT_KEYS));
+        return new Talent(id, text(s, "name"), lines(s, "text"), TalentType.PASSIVE, "", null, 1, 0, item(s, "icon"), 0, List.of(), 0, 0, new double[0], values(s, 1));
+    }
+    /** A section under a name of its own, for messages, without the keys that somebody else reads. */
+    public static ConfigurationSection copy(ConfigurationSection from, String name, String... without) {
+        ConfigurationSection copy = new MemoryConfiguration().createSection(name);
+        for (String key : from.getKeys(false)) if (!List.of(without).contains(key)) copy.set(key, from.get(key));
+        return copy;
     }
     private static Map<String, double[]> values(ConfigurationSection s, int ranks) {
         Map<String, double[]> values = new LinkedHashMap<>();

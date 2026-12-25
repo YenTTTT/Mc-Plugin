@@ -114,6 +114,33 @@ class MonsterCombatTest {
         assertEquals(1, hits[0]); assertEquals(1, walls[0]);
         assertFalse(mob.dead());
     }
+    @Test void whoIsLeftAloneIsNeitherPickedNorHurt() {
+        var mob = monster(0, 4);
+        assertEquals(arena.player, combat.target(mob.body, 10));
+        combat.wound(mob.body, arena.player, "poison", 2, 100);
+        combat.spare(arena.player::equals);
+        assertFalse(combat.fair(arena.player));
+        assertNull(combat.target(mob.body, 10));
+        combat.strike(mob.body, arena.player, 1);
+        combat.strikeAll(mob.body, new Shape.Circle(CENTER, 5), 1, hit -> fail("nobody is struck"));
+        assertFalse(combat.stun(arena.player, 20));
+        arena.tick(60);
+        assertTrue(arena.hero.hits.isEmpty(), "The poison of before stops as well");
+        assertTrue(bite(mob.body).isCancelled());
+        var arrow = org.mockito.Mockito.mock(Arrow.class);
+        org.mockito.Mockito.when(arrow.getShooter()).thenReturn((Mob) mob.body);
+        assertTrue(bite(arrow).isCancelled());
+        assertFalse(bite(org.mockito.Mockito.mock(Player.class)).isCancelled(), "What players settle among themselves is their own affair");
+        combat.spare(player -> false);
+        assertFalse(bite(mob.body).isCancelled());
+        combat.strike(mob.body, arena.player, 1);
+        assertEquals(1, arena.hero.hits.size());
+    }
+    private org.bukkit.event.entity.EntityDamageByEntityEvent bite(Entity by) {
+        var event = new org.bukkit.event.entity.EntityDamageByEntityEvent(by, arena.player, org.bukkit.event.entity.EntityDamageEvent.DamageCause.ENTITY_ATTACK, org.mockito.Mockito.mock(org.bukkit.damage.DamageSource.class), 1);
+        combat.onBite(event);
+        return event;
+    }
     @Test void whoIsHiddenByASkillIsNotPickedButAnOldPreyStaysOne() {
         var mob = arena.foe(0, 4); var night = org.mockito.Mockito.mock(com.customrpg.talents.runtime.TalentRuntime.class); arena.hub.add(night);
         org.mockito.Mockito.when(night.overlooked(mob.body, arena.player)).thenReturn(true);

@@ -40,6 +40,7 @@ public final class NpcService implements CrownPart, Listener {
     private final Map<UUID, Question> questions = new HashMap<>();
     /** Which of the remarks a player hears next. */
     private final Map<UUID, Map<String, Integer>> heard = new HashMap<>();
+    private final Parley parley;
     private Answers answers;
     private People people;
     private BukkitTask clock;
@@ -47,6 +48,7 @@ public final class NpcService implements CrownPart, Listener {
     public NpcService(CustomRPG plugin, CrownModule crown) {
         this.plugin = plugin;
         this.crown = crown;
+        parley = new Parley(plugin, crown);
         answers = new AnswerWindow(plugin);
     }
     @Override public void start() {
@@ -54,6 +56,9 @@ public final class NpcService implements CrownPart, Listener {
         offer(50, new Counter());
         offer(100, this::gossip);
         plugin.getServer().getPluginManager().registerEvents(this, plugin);
+        plugin.getServer().getPluginManager().registerEvents(parley, plugin);
+        plugin.getMonsterCombat().spare(this::leftAlone);
+        if (plugin.getTalentRuntimes() != null) plugin.getTalentRuntimes().deeds(parley::acted);
         clock = plugin.getServer().getScheduler().runTaskTimer(plugin, this::tick, 2, 2);
         crown.command().add("npc", "npc <代號>　走到他面前", (sender, arguments) -> {
             Role role = arguments.isEmpty() ? null : roles.get(arguments.get(0));
@@ -65,6 +70,8 @@ public final class NpcService implements CrownPart, Listener {
     @Override public void shutdown() {
         if (clock != null) { clock.cancel(); clock = null; }
         HandlerList.unregisterAll(this);
+        HandlerList.unregisterAll(parley);
+        parley.clear();
         List.copyOf(talks.values()).forEach(Talk::close);
         stage.values().forEach(Actor::remove);
         talks.clear(); questions.clear(); stage.clear(); roles.clear(); offers.clear(); heard.clear();
@@ -145,6 +152,8 @@ public final class NpcService implements CrownPart, Listener {
         return role != null && role.person.figures().stream().anyMatch(figure -> figure.seen().contains(step(player)));
     }
     public boolean talking(Player player) { return talks.containsKey(player.getUniqueId()); }
+    /** True while this player is in the middle of a talk, a gift or a purchase. Monsters wait until it is over. */
+    public boolean leftAlone(Player player) { return parley.holds(player); }
     /** Breaks off whatever is being said or asked. */
     public void hush(Player player) {
         questions.remove(player.getUniqueId());
@@ -209,6 +218,7 @@ public final class NpcService implements CrownPart, Listener {
         return best;
     }
     private void tick() {
+        parley.tick(2, player -> talks.containsKey(player) || questions.containsKey(player));
         for (Talk talk : List.copyOf(talks.values())) {
             if (talks.get(talk.player.getUniqueId()) != talk) continue;
             if (!talk.player.isOnline() || talk.player.isDead()) hush(talk.player);
@@ -232,11 +242,13 @@ public final class NpcService implements CrownPart, Listener {
     private void meet(Player player, String npc) {
         Talk talk = talks.get(player.getUniqueId());
         if (talk != null && talk.npc.equals(npc)) {
+            parley.open(player);
             talk.skip();
             if (talk.over()) talks.remove(player.getUniqueId(), talk);
             return;
         }
         if (player.getGameMode() == GameMode.SPECTATOR || away(player, npc)) return;
+        parley.open(player);
         var news = offers.stream().map(Offer::with).filter(with -> with.sign(player, npc) != Sign.NONE).toList();
         if (news.size() > 1 && news.stream().noneMatch(with -> with.pressing(player, npc) && with.talk(player, npc))) {
             ask(player, npc, news.stream().map(with -> new Choice(with.topic(player, npc), "", () -> with.talk(player, npc))).toList());
@@ -283,6 +295,7 @@ public final class NpcService implements CrownPart, Listener {
     @EventHandler public void onLeash(PlayerLeashEntityEvent event) { if (who(event.getEntity()) != null) event.setCancelled(true); }
     @EventHandler public void onQuit(PlayerQuitEvent event) {
         hush(event.getPlayer());
+        parley.forget(event.getPlayer());
         heard.remove(event.getPlayer().getUniqueId());
         stage.values().forEach(actor -> actor.forget(event.getPlayer().getUniqueId()));
     }

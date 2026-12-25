@@ -53,11 +53,12 @@ class WeaponItemsTest {
         assertFalse(weapons.refreshRequiredLevelLore(hammer, -1), "a template belongs to nobody");
     }
     @Test void whatIsNotSwungSaysHowToShootAndGrowsWithAnAttributeOfTheSheet() {
-        for (var shot : java.util.Map.of("star_staff", "右鍵射出光彈", "star_bow", "身上要有箭", "star_musket", "左鍵開槍").entrySet())
+        for (var shot : java.util.Map.of("star_staff", "右鍵射出光彈", "star_bow", "身上要有箭", "star_musket", "左鍵開槍").entrySet()) {
             assertTrue(told(shot.getKey()).contains(shot.getValue()), told(shot.getKey()));
+            assertFalse(told("star_sword").contains(shot.getValue()), told("star_sword"));
+        }
         assertTrue(told("star_staff").contains("隨" + com.customrpg.players.Stat.MAGIC.label + "成長"), told("star_staff"));
         assertEquals(com.customrpg.players.Stat.MAGIC.label, com.customrpg.equipment.EquipmentAttribute.INTELLIGENCE.getDisplayName());
-        assertFalse(told("star_sword").contains("右鍵"), told("star_sword"));
     }
     private String told(String id) { return String.join("\n", WeaponText.lore(weapons.getWeaponData(id), 1).stream().map(PlainTextComponentSerializer.plainText()::serialize).toList()); }
     @Test void aWeaponOfTheOldDaysIsExchangedWithANoteButABrokenFileNeverTakesANewOne() {

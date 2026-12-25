@@ -1,4 +1,4 @@
-# 拾星村的八把武器。一級，沒有絕招，只有一點點小脾氣。
+# 拾星村的八把武器。一級，一點點小脾氣，絕招都是村民平常在做的事。
 # 格式、效果種類和絕招種類都寫在 docs/WEAPONS.md。傷害只看類別和等級，不寫在這裡。
 
 star_sword:
@@ -9,6 +9,25 @@ star_sword:
   rarity: common
   material: iron_sword
   theme: {color: '#C9D2DC', accent: '#FFF3B0', block: iron_block}
+  art:
+    type: toss_star
+    kind: 定點
+    name: 撿到一顆
+    text:
+      - '往前面丟一顆小星星，掉下來 {power%} 傷害，炸 {radius} 格'
+      - '{range} 格內有敵人的話，它自己會找頭'
+    cooldown: 10
+    mana: 8
+    power: 0.8
+    values: {range: 9, radius: 2.2}
+    again:
+      kind: 投射
+      name: 揮棒
+      text:
+        - '趁星星還在空中，一棒打出去，飛向準心，最遠 {reach} 格'
+        - '打中就炸開，比自己掉下來多 {power%} 傷害'
+      power: 0.4
+      values: {reach: 24}
   source: 拾星村的教頭
 
 star_axe:
@@ -20,6 +39,25 @@ star_axe:
   material: stone_axe
   theme: {color: '#8A6B3E', accent: '#D8C08A', block: oak_log}
   effect: {type: hunter, prey: plants, power: 0.06}
+  art:
+    type: split_log
+    kind: 掃蕩
+    name: 劈柴
+    text:
+      - '面前擺一根木頭，一斧劈開，前面 {range} 格 {power%} 傷害'
+      - '兩半往左右飛，撞到誰算誰倒楣'
+    cooldown: 10
+    mana: 8
+    power: 0.8
+    values: {range: 3.6}
+    again:
+      kind: 引爆
+      name: 添柴
+      text:
+        - '地上那兩半燒起來，飛回中間撞在一起'
+        - '中間 {radius} 格 {power%} 傷害，再燒 {burn} 秒'
+      power: 0.4
+      values: {radius: 2.5, burn: 2}
   source: 拾星村的教頭
 
 star_greatsword:
@@ -31,6 +69,25 @@ star_greatsword:
   material: wooden_sword
   theme: {color: '#A07845', accent: '#E6C88C', block: oak_planks}
   effect: {type: stagger, every: 5, push: 0.4}
+  art:
+    type: open_door
+    kind: 格檔
+    name: 先別進來
+    text:
+      - '把門往面前一摔，前面 {range} 格 {power%} 傷害'
+      - '門會跟著你 {seconds} 秒，擋掉前面來的 {knocks} 下攻擊，首領敲一下就破'
+    cooldown: 10
+    mana: 8
+    power: 0.8
+    values: {range: 3.4, knocks: 3, seconds: 1.5}
+    again:
+      kind: 近身
+      name: 歡迎光臨
+      text:
+        - '一腳把門踹開，{range} 格內 {power%} 傷害，人往後飛'
+        - '門每被敲過一下，再多 {more%}'
+      power: 0.35
+      values: {range: 4.5, more: 0.08}
   source: 拾星村的教頭
 
 star_scythe:
@@ -42,6 +99,25 @@ star_scythe:
   material: stone_hoe
   theme: {color: '#D8B84A', accent: '#FFF0B0', block: hay_block}
   effect: {type: cleave, radius: 2.5, targets: 1, power: 0.06}
+  art:
+    type: harvest
+    kind: 掃蕩
+    name: 收割
+    text:
+      - '前面半圈長出麥子，一刀割完，{radius} 格 {power%} 傷害'
+      - '割好的麥子會在地上放五秒'
+    cooldown: 10
+    mana: 8
+    power: 0.8
+    values: {radius: 3.6}
+    again:
+      kind: 治療
+      name: 做成麵包
+      text:
+        - '麥子變成麵包，趁熱吃，回 {heal%} 生命'
+        - '剩下的太硬，往前面 {range} 格敲下去，{power%} 傷害'
+      power: 0.4
+      values: {range: 4, heal: 0.06}
   source: 拾星村的教頭
 
 star_spear:
@@ -52,6 +128,26 @@ star_spear:
   rarity: common
   material: wooden_spear
   theme: {color: '#B59A6A', accent: '#FFFFFF', block: white_wool}
+  art:
+    type: pole_vault
+    kind: 位移
+    name: 撐竿
+    text:
+      - '竿子撐在 {range} 格內敵人的腳上，{power%} 傷害'
+      - '你從他頭上翻過去，落在他後面 {over} 格'
+    cooldown: 10
+    mana: 8
+    power: 0.8
+    values: {range: 5, over: 3}
+    again:
+      kind: 突進
+      name: 晾起來
+      text:
+        - '還在空中的時候，竿子朝下，戳向準星的地方'
+        - '半徑 {radius} 格 {power%} 傷害，洗好晾著，{root} 秒走不開'
+        - '最遠 {reach} 格。襪子也順便晾一下'
+      power: 0.4
+      values: {reach: 14, radius: 2.5, root: 1.2}
   source: 拾星村的教頭
 
 star_staff:
@@ -63,6 +159,26 @@ star_staff:
   material: blaze_rod
   theme: {color: '#F2B84A', accent: '#FFF2C0', block: lantern}
   effect: {type: light, every: 3, heal: 0.01}
+  art:
+    type: light_lamp
+    kind: 標記
+    name: 點燈
+    text:
+      - '把 {range} 格內一個敵人當成燈點起來'
+      - '火坐在他頭上燒 {seconds} 秒，一共 {power%} 傷害'
+    cooldown: 10
+    mana: 8
+    power: 0.8
+    values: {range: 20, seconds: 4}
+    again:
+      kind: 追獵
+      name: 越點越遠
+      text:
+        - '火跳到你看著的敵人頭上，{power%} 傷害，沒燒完的繼續燒'
+        - '跳得越遠越旺，跳 {far} 格就多 {more%}'
+        - '原本那個人倒了也沒關係，火會等你'
+      power: 0.4
+      values: {far: 8, more: 0.5}
   source: 燈伯
 
 star_bow:
@@ -73,6 +189,25 @@ star_bow:
   rarity: common
   material: bow
   theme: {color: '#8A6B3E', accent: '#EDE3CC', block: oak_planks}
+  art:
+    type: call_birds
+    kind: 召喚
+    name: 打不到的
+    text:
+      - '朝天上射一箭。沒打到鳥，但是鳥很介意'
+      - '三隻輪流衝向 {range} 格內的敵人，一共 {power%} 傷害'
+    cooldown: 10
+    mana: 8
+    power: 0.8
+    values: {range: 24}
+    again:
+      kind: 操控
+      name: 分心
+      text:
+        - '鳥停到你看著的敵人頭上，啄 {seconds} 秒，{power%} 傷害'
+        - '他沒空理你：走路慢 {slow%}，多受 {expose%} 技能傷害'
+      power: 0.4
+      values: {seconds: 2, slow: 0.35, expose: 0.1}
   source: 拾星村的教頭
 
 star_musket:
@@ -84,4 +219,24 @@ star_musket:
   material: crossbow
   theme: {color: '#D8452E', accent: '#FFD86A', block: red_concrete}
   effect: {type: burn, power: 0.05, seconds: 2, burst: 6, burst-power: 0.15, burst-radius: 2.5}
+  art:
+    type: fireworks
+    kind: 操控
+    name: 過年
+    text:
+      - '放一支慢慢飛的煙火，你看哪裡它就往哪裡飛'
+      - '碰到人會黏住，{fuse} 秒後炸開'
+      - '半徑 {radius} 格 {power%} 傷害'
+    cooldown: 10
+    mana: 8
+    power: 0.8
+    values: {radius: 3, fuse: 1.2}
+    again:
+      kind: 引爆
+      name: 現在
+      text:
+        - '不等了，飛到哪裡就在哪裡炸'
+        - '三種顏色，半徑變成 {wide} 格，再多 {power%} 傷害'
+      power: 0.4
+      values: {wide: 4.5}
   source: 拾星村的教頭

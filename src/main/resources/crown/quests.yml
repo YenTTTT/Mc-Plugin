@@ -37,6 +37,7 @@ steps:
              "weapon:star_spear", "weapon:star_staff", "weapon:star_bow", "weapon:star_musket"]
     lesson:
       - 1～5 是招式，手上拿不了東西。武器、食物和藥水放 6～9。
+      - 武器自己也有一招，按右鍵。弓按左鍵，法杖先蹲下。看到綠字就再按一次。
       - 地上亮起來的地方，等一下會很痛。走出去就好。
   5:
     reward: {xp: 150, items: ["armor:star_chestplate", "armor:star_leggings", "vanilla:emerald*4"]}

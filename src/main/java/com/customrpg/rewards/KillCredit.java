@@ -2,6 +2,7 @@ package com.customrpg.rewards;
 
 import com.customrpg.CustomRPG;
 import com.customrpg.balance.CombatBalance;
+import com.customrpg.party.PartyService;
 import org.bukkit.entity.LivingEntity;
 import org.bukkit.entity.Player;
 import org.bukkit.event.*;
@@ -16,7 +17,7 @@ import java.util.*;
 public final class KillCredit implements Listener {
     /** Less than this share of all damage is a bystander's arrow. */
     public static final double SHARE = .05;
-    public static final double REACH = 64, PARTY_REACH = 48;
+    public static final double REACH = 64;
     private static final String BOSS = com.customrpg.mobs.MobKind.Tier.BOSS.name();
     private final CustomRPG plugin;
     private final Map<UUID, Map<UUID, Double>> damage = new HashMap<>();
@@ -69,7 +70,7 @@ public final class KillCredit implements Listener {
     public List<Player> credited(LivingEntity target, List<Player> fighters) {
         var result = new LinkedHashSet<>(fighters);
         if (plugin.getParties() != null) for (Player fighter : fighters)
-            for (Player member : plugin.getParties().members(fighter)) if (near(target, member, PARTY_REACH)) result.add(member);
+            for (Player member : plugin.getParties().members(fighter)) if (near(target, member, PartyService.REACH)) result.add(member);
         return List.copyOf(result);
     }
     /** Fires the event everything else listens to. */

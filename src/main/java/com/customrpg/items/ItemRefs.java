@@ -1,6 +1,7 @@
 package com.customrpg.items;
 
 import com.customrpg.CustomRPG;
+import com.customrpg.gui.ActionBar;
 import com.customrpg.managers.SkillBarManager;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
@@ -85,7 +86,7 @@ public final class ItemRefs {
                 bag.setItem(from, null);
                 return;
             }
-            player.sendActionBar(Component.text("6～9 都滿了。打開背包，把新東西換過去才拿得到手上。", NamedTextColor.YELLOW));
+            ActionBar.say(player, Component.text("6～9 都滿了。打開背包，把新東西換過去才拿得到手上。", NamedTextColor.YELLOW));
             return;
         }
     }

@@ -274,6 +274,7 @@ public class CustomRPG extends JavaPlugin {
         listen(talentMainMenuGUI);
         listen(new TalentListener(talentManager));
         listen(damageNumbers);
+        listen(manaDisplayManager);
         listen(new ZoneListener(this));
         listen(new WildSpawns(this));
         listen(raceGUI);

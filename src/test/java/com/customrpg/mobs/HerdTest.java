@@ -67,6 +67,40 @@ class HerdTest {
         field.tick(20);
         assertEquals(false, wolf.memory.get("Angry"));
     }
+    /** The straw dummies stand around the trainer, who has something to say. */
+    @Test void aStrawDummyOnlyStrikesBack() {
+        var dummy = field.spawn("straw_dummy", 0, 0, 1);
+        var other = field.spawn("straw_dummy", 3, 3, 1);
+        var captain = field.spawn("straw_captain", 40, 40, 2);
+        var hero = field.join(4, 0);
+        field.tick(200);
+        assertNull(dummy.memory.get("Target"));
+        field.hit(hero.body, dummy, 1);
+        assertEquals(hero.player(), dummy.memory.get("Target"));
+        field.tick(100);
+        assertEquals(hero.player(), dummy.memory.get("Target"), "It does not forget at once");
+        assertNull(other.memory.get("Target"), "The others mind their own business");
+        field.tick(120);
+        assertNull(dummy.memory.get("Target"), "Nobody has struck it for ten seconds");
+        hero.at = field.at(38, 38);
+        field.tick(20);
+        assertEquals(hero.player(), captain.memory.get("Target"), "The captain takes it more seriously");
+    }
+    @Test void whoeverIsLeftAloneIsNotHuntedAnyMore() {
+        var wolf = field.spawn("hollow_wolf", 0, 0, 36);
+        var hero = field.join(6, 0);
+        field.tick(20);
+        assertEquals(hero.player(), wolf.memory.get("Target"));
+        when(field.combat.spares(hero.player())).thenReturn(true);
+        when(field.combat.fair(hero.player())).thenReturn(false);
+        field.tick(20);
+        assertNull(wolf.memory.get("Target"));
+        assertTrue(field.plugin.getMobLeashManager().shouldCancelTarget(wolf.mob(), hero.player()));
+        when(field.combat.spares(hero.player())).thenReturn(false);
+        when(field.combat.fair(hero.player())).thenReturn(true);
+        field.tick(20);
+        assertEquals(hero.player(), wolf.memory.get("Target"));
+    }
     @Test void bossesOfTheStoryAreLeftToTheirFight() {
         field.join(6, 0);
         var boss = field.spawn("boss_mill", 0, 0, 7);

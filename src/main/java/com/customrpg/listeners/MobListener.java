@@ -4,6 +4,7 @@ import com.customrpg.CustomRPG;
 import com.customrpg.balance.CombatBalance;
 import com.customrpg.balance.VirtualHealthProjection;
 import com.customrpg.managers.MobManager;
+import com.customrpg.mobs.MobKind;
 import com.customrpg.mobs.MobRewards;
 import com.customrpg.utils.ControlledSummons;
 import org.bukkit.entity.*;
@@ -51,7 +52,12 @@ public final class MobListener implements Listener {
     /** Our monsters go for players and their companions only. Golems, wolves and other monsters leave them alone and are left alone. */
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true) public void onTarget(EntityTargetEvent event) {
         Entity hunter = event.getEntity(), prey = event.getTarget();
-        if (prey != null && (ours(hunter) ? !friend(prey) : ours(prey) && !friend(hunter))) event.setCancelled(true);
+        if (prey != null && (ours(hunter) ? !friend(prey) || begins(hunter, event.getReason()) : ours(prey) && !friend(hunter))) event.setCancelled(true);
+    }
+    /** Somebody patient who picks a fight without having been struck. */
+    private boolean begins(Entity hunter, EntityTargetEvent.TargetReason why) {
+        return why != EntityTargetEvent.TargetReason.TARGET_ATTACKED_ENTITY && why != EntityTargetEvent.TargetReason.CUSTOM
+                && mobs.getMobData(mobs.getCustomMobKey(hunter)) instanceof MobKind kind && kind.is(MobKind.PATIENT);
     }
     @EventHandler(priority = EventPriority.LOW, ignoreCancelled = true) public void onHarm(EntityDamageEvent event) {
         if (!ours(event.getEntity())) return;

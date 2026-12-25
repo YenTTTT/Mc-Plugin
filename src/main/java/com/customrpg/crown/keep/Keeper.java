@@ -3,6 +3,7 @@ package com.customrpg.crown.keep;
 import com.customrpg.CustomRPG;
 import com.customrpg.crown.CrownModule;
 import com.customrpg.crown.CrownPart;
+import com.customrpg.gui.ActionBar;
 import org.bukkit.*;
 import org.bukkit.block.Block;
 import org.bukkit.entity.*;
@@ -98,7 +99,7 @@ public final class Keeper implements CrownPart, Listener {
     @EventHandler(priority = EventPriority.LOW, ignoreCancelled = true) public void onSleep(PlayerBedEnterEvent event) {
         if (!crown.world().is(event.getPlayer().getWorld())) return;
         event.setCancelled(true);
-        event.getPlayer().sendActionBar(net.kyori.adventure.text.Component.text("床是別人的。而且還是溫的。", net.kyori.adventure.text.format.NamedTextColor.GRAY));
+        ActionBar.say(event.getPlayer(), net.kyori.adventure.text.Component.text("床是別人的。而且還是溫的。", net.kyori.adventure.text.format.NamedTextColor.GRAY));
     }
 
     // ---- pictures, frames and armour stands

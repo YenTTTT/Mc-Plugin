@@ -42,6 +42,7 @@ public final class TalentRuntimes implements Listener {
     private final Map<UUID, Long> nextMana = new HashMap<>();
     private final Map<UUID, Boolean> usable = new HashMap<>();
     private final Faults faults = new Faults();
+    private Consumer<Player> deeds = player -> {};
     private BukkitTask task;
     private long now;
 
@@ -101,11 +102,14 @@ public final class TalentRuntimes implements Listener {
         if (runtime == null) throw new IllegalArgumentException("插件裡沒有 " + tree.branch().name().toLowerCase(Locale.ROOT) + " 這一系的技能");
         runtime.validate(tree);
     }
+    /** Told whenever a player lands an ordinary hit or uses a skill of any kind: of a talent, a race or a weapon. */
+    public void deeds(Consumer<Player> listener) { deeds = listener; }
     public boolean cast(Player player, Talent talent, int rank) { return cast(runtimes.get(talent.branch()), player, talent, rank); }
     public boolean cast(TalentRuntime runtime, Player player, Talent talent, int rank) {
         if (runtime == null || !usable(runtime, player) || controls.stunned(player)) return false;
         Object hidden = stealth.state(player);
         boolean done = runtime.cast(player, talent, rank);
+        if (done) deeds.accept(player);
         if (done) for (TalentRuntime other : everyone) guarded(other, () -> other.casted(player, talent));
         // A skill that hides its caster keeps them hidden; any other use gives them away.
         if (done && hidden != null && hidden == stealth.state(player)) stealth.reveal(player);
@@ -114,7 +118,9 @@ public final class TalentRuntimes implements Listener {
     /** A second press of a skill whose first use is still open. Free, and allowed while it cools down. */
     public boolean again(Player player, Talent talent) { return again(runtimes.get(talent.branch()), player, talent); }
     public boolean again(TalentRuntime runtime, Player player, Talent talent) {
-        return runtime != null && usable(runtime, player) && !controls.stunned(player) && runtime.again(player, talent);
+        boolean done = runtime != null && usable(runtime, player) && !controls.stunned(player) && runtime.again(player, talent);
+        if (done) deeds.accept(player);
+        return done;
     }
     public boolean open(Player player, Talent talent) { TalentRuntime runtime = runtimes.get(talent.branch()); return runtime != null && runtime.open(player, talent); }
     /** Alive, playing, and outside towns. Asked often, so the answer is kept for the rest of the tick. */
@@ -171,7 +177,13 @@ public final class TalentRuntimes implements Listener {
     }
     public boolean press(Player player, int key) {
         if (!usable(player) || controls.stunned(player)) return false;
-        for (TalentRuntime runtime : everyone) { var keys = runtime.keys(player); if (keys != null) return key < keys.size() && runtime.press(player, key); }
+        for (TalentRuntime runtime : everyone) {
+            var keys = runtime.keys(player);
+            if (keys == null) continue;
+            boolean done = key < keys.size() && runtime.press(player, key);
+            if (done) deeds.accept(player);
+            return done;
+        }
         return false;
     }
     /** Whether a monster misses this player: it is running for its life, or a skill or a garment hides them. */
@@ -237,6 +249,7 @@ public final class TalentRuntimes implements Listener {
     // ---- combat, called by BalanceCombatListener
 
     public void basicHit(Player source, LivingEntity target, double damage) {
+        deeds.accept(source);
         if (nextMana.getOrDefault(source.getUniqueId(), 0L) <= now && plugin.getManaManager() != null) {
             nextMana.put(source.getUniqueId(), now + MANA_GATE);
             plugin.getManaManager().restoreMana(source, MANA_PER_HIT);

@@ -117,6 +117,14 @@ class EventStoriesTest {
         assertTrue(world.events.balance(hero.player(), "blood_moon_essence") > 0);
         over(true, 6);
     }
+    @Test void aPartySharesTheExperienceOfAnEvent() {
+        begin("blood_moon", 1);
+        var friend = world.join(2, -1, 20);
+        world.field.parties.join(hero.player(), friend.player());
+        play(700, () -> world.slay(event, hero));
+        over(true, 6);
+        assertTrue(world.field.experience.get(hero.id) > 0); assertEquals(world.field.experience.get(hero.id), world.field.experience.get(friend.id));
+    }
     @Test void townsAreSparedByTheRedMoon() {
         begin("blood_moon", 1);
         when(world.field.zones.isSafeZone(any())).thenReturn(true);
@@ -146,14 +154,9 @@ class EventStoriesTest {
         }
         over(true, 10);
         assertEquals(Blessings.Blessing.WISDOM, world.events.blessings().of(hero.player()));
-        long before = world.field.experience.get(hero.id);
-        var mob = world.field.spawn("bandit_cutter", 3, 3, 10);
-        world.field.credit.record((LivingEntity) mob.body, hero.player(), 5);
-        world.field.credit.slain((LivingEntity) mob.body, "bandit_cutter", "NORMAL", 10, hero.player());
-        assertEquals(before + 16, world.field.experience.get(hero.id));
-        world.field.kill(mob, hero.player());
+        assertEquals(1.3, world.events.blessings().lesson(hero.player()), 1e-9);
         world.seconds(16 * 60);
-        assertNull(world.events.blessings().of(hero.player()));
+        assertNull(world.events.blessings().of(hero.player())); assertEquals(1, world.events.blessings().lesson(hero.player()), 1e-9);
     }
     @ParameterizedTest @ValueSource(ints = {1, 4}) void thirteenIsTheRightAnswer(int players) {
         begin("fog_bell", players);

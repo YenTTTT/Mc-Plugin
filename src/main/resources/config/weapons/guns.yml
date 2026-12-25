@@ -11,6 +11,7 @@ gun_scout:
   theme: {color: '#8A6B3E', accent: '#FFE0A0', block: spruce_planks}
   art:
     type: powder_jump
+    kind: 位移
     name: 開完就跑
     text:
       - '近距離轟一槍，{range} 格內 {power%} 傷害，後座力把你往後送'
@@ -19,6 +20,15 @@ gun_scout:
     mana: 10
     power: 1.0
     values: {range: 6, back: 0.9}
+    again:
+      kind: 投射
+      name: 空中補槍
+      text:
+        - '人還在空中，再補一槍在腿上：{range} 格內 {power%} 傷害'
+        - '他腿軟兩秒，慢 {slow%}。你又往後飄一點'
+        - '落地以後也能補，只是傷害剩 {ground%}'
+      power: 0.45
+      values: {range: 24, slow: 0.3, ground: 0.6}
   source: 商店
 
 gun_dwarf:
@@ -32,6 +42,7 @@ gun_dwarf:
   effect: {type: cleave, radius: 3, targets: 1, power: 0.12}
   art:
     type: both_barrels
+    kind: 近身
     name: 兩根一起
     text:
       - '兩根管子一起開，前面 {range} 格 {power%} 傷害'
@@ -40,6 +51,15 @@ gun_dwarf:
     mana: 11
     power: 1.2
     values: {range: 5.5}
+    again:
+      kind: 貫穿
+      name: 第三根
+      text:
+        - '底下還藏了一根。從來沒有人數過管子'
+        - '一顆實心彈直直穿過 {range} 格，{power%} 傷害'
+        - '排在一起的人都會中，沒瞄準的少一點'
+      power: 0.5
+      values: {range: 20}
   source: 鐵砧堡軍械
 
 gun_bell:
@@ -53,6 +73,7 @@ gun_bell:
   effect: {type: toll, every: 6, radius: 4, power: 0.5}
   art:
     type: bell_bullet
+    kind: 彈跳
     name: 會響的子彈
     text:
       - '瞄準 26 格內的敵人。子彈在最多 {targets} 個人之間彈，一次比一次大聲'
@@ -61,6 +82,13 @@ gun_bell:
     mana: 12
     power: 1.1
     values: {targets: 5, range: 7}
+    again:
+      kind: 回溯
+      name: 回音
+      text:
+        - '子彈原路彈回來，路上的人再聽一次'
+        - '回到第一個人身上那一聲最大，{power%} 傷害'
+      power: 0.45
   source: 鐵砧堡軍械
 
 gun_ember:
@@ -74,6 +102,7 @@ gun_ember:
   effect: {type: burn, power: 0.3, seconds: 3}
   art:
     type: eight_embers
+    kind: 引導
     name: 一次打完
     text:
       - '連開八槍，邊打邊瞄，一共 {power%} 傷害，還會點火'
@@ -82,6 +111,14 @@ gun_ember:
     mana: 13
     power: 1.2
     values: {range: 26}
+    again:
+      kind: 環身
+      name: 散熱
+      text:
+        - '管子燒紅了，打開來透透氣'
+        - '熱風把身邊 {radius} 格的人吹開，{power%} 傷害，還會點火'
+      power: 0.45
+      values: {radius: 4.5}
   source: 燼鱗火山的鐵匠
 
 gun_siege:
@@ -95,6 +132,7 @@ gun_siege:
   effect: {type: stagger, every: 3, push: 0.8, power: 0.25}
   art:
     type: mortar
+    kind: 定點
     name: 對空鳴槍
     text:
       - '一顆鐵球往上打。過一會兒它會下來'
@@ -103,6 +141,14 @@ gun_siege:
     mana: 15
     power: 1.3
     values: {range: 24, radius: 4}
+    again:
+      kind: 操控
+      name: 改落點
+      text:
+        - '球還在天上，你看別的地方，它就改去那裡'
+        - '拐過彎的球轉得很兇，正中央 {core} 格多 {power%} 傷害'
+      power: 0.4
+      values: {core: 1.8}
   source: 焦獄裂谷的黑市
 
 gun_silent:
@@ -116,6 +162,7 @@ gun_silent:
   effect: {type: backstab, power: 0.12, silent: 1}
   art:
     type: hole_in_the_world
+    kind: 貫穿
     name: 沒有聲音
     text:
       - '先安靜。再一槍，{range} 格，{power%} 傷害，路上的人都會中'
@@ -124,4 +171,12 @@ gun_silent:
     mana: 15
     power: 1.3
     values: {range: 32}
+    again:
+      kind: 傳送
+      name: 鑽洞
+      text:
+        - '從子彈打出來的洞鑽過去。有打到人，就從他背後出來'
+        - '洞在你身後關上，夾到 {radius} 格內的人，{power%} 傷害'
+      power: 0.45
+      values: {radius: 2.8}
   source: 冠都地下的商人

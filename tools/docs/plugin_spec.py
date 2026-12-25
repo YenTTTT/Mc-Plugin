@@ -17,11 +17,11 @@ def plain(text): return re.sub('§.', '', text)
 def main():
     races, total = load('races.yml')['races'], 0
     out = ['# 插件的種族與天賦', '', '這份總覽由 `tools/docs/plugin_spec.py` 從設定檔產生，請不要手動修改。每個天賦的完整說明和數字在 [TALENT_LIST.md](TALENT_LIST.md)。', '',
-           f'## 種族（{len(races)}）', '', '每個種族有自己的成長方式、擅長的武器，和一個放在數字鍵 5 的種族技能。', '', '| 種族 | 家鄉 | 種族技能 | 擅長 |', '|---|---|---|---|']
+           f'## 種族（{len(races)}）', '', '每個種族有自己的成長方式、擅長的武器、一個一直有效的天性，和三個種族技能。技能帶兩個在身上，放在數字鍵 5 和 Shift＋5。說明和數字在 [RACES.md](RACES.md)。', '', '| 種族 | 家鄉 | 天性 | 種族技能（1、10、25 級） | 擅長 |', '|---|---|---|---|---|']
     kinds = dict(SWORD='劍', AXE='斧', SPEAR='長矛', BOW='弓', STAFF='法杖', SCYTHE='鐮刀', TWO_HAND_SWORD='雙手劍', TWO_HAND_AXE='雙手斧', TWO_HAND_SCYTHE='雙手鐮刀', TWO_HAND_STAFF='雙手法杖', FIREARM='槍械')
     for race in races.values():
         good = sorted(((v, kinds.get(k, k)) for k, v in race['weapon']['bonuses'].items() if v > 1), reverse=True)
-        out.append(f"| {plain(race['name'])} | {race['home']} | {race['skill']['name']} | {'、'.join(name for _, name in good) or '沒有特別擅長的'} |")
+        out.append(f"| {plain(race['name'])} | {race['home']} | {race['trait']['name']} | {'、'.join(skill['name'] for skill in race['skills'].values())} | {'、'.join(name for _, name in good) or '沒有特別擅長的'} |")
     body = []
     for branch in ORDER:
         file = load(f'talents/{branch}.yml'); talents = list(file['talents'].values()); total += len(talents)

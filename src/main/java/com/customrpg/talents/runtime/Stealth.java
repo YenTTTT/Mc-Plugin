@@ -21,8 +21,10 @@ public final class Stealth implements Listener {
 
     /** Hides a player. The end action runs once, whether time runs out or something reveals the player. */
     public void hide(Player player, int ticks, Runnable end) {
-        Hidden before = hidden.put(player.getUniqueId(), new Hidden(player, hub.now() + ticks, end));
+        // What an earlier hiding promised for its end comes first: that may well show the player.
+        Hidden before = hidden.remove(player.getUniqueId());
         if (before != null) before.end.run();
+        hidden.put(player.getUniqueId(), new Hidden(player, hub.now() + ticks, end));
         player.getPersistentDataContainer().set(HIDDEN, PersistentDataType.BYTE, (byte) 1);
         player.setInvisible(true);
         equipment(player, false);

@@ -8,7 +8,7 @@ import org.bukkit.entity.Player;
 
 import java.util.*;
 
-/** The only way out of an event for experience, money, currency and items. Everybody gets a share of their own. */
+/** The only way out of an event for experience, money, currency and items. Everybody gets a share of their own, and a party shares the experience. */
 final class EventPay {
     /** A lost fight is not worth nothing. */
     private static final double CONSOLATION = .35;
@@ -16,6 +16,7 @@ final class EventPay {
     EventPay(CustomRPG plugin) { this.plugin = plugin; }
 
     void pay(WorldEvent event, boolean won) {
+        Map<Player, Reward> earned = new LinkedHashMap<>();
         for (UUID id : event.contribution().players()) {
             double factor = event.share(id) * (won ? 1 : CONSOLATION);
             if (factor <= 0) continue;
@@ -28,10 +29,11 @@ final class EventPay {
             Player player = plugin.getServer().getPlayer(id);
             if (player == null || !player.isOnline()) continue;
             player.sendMessage(Component.text(event.spec().name() + (won ? "結束。" : "沒有守住。"), event.spec().color()).append(Component.text(remark(factor, won), NamedTextColor.GRAY)));
-            reward(event, player, factor, won).grant(plugin, player);
-            if (plugin.getCrownModule() != null) plugin.getCrownModule().progress().settleSoon(player);
+            earned.put(player, reward(event, player, factor, won));
             if (!currency.isEmpty()) player.sendMessage(Component.text("收進錢包 ", NamedTextColor.GOLD).append(Component.text(String.join("、", currency), NamedTextColor.WHITE)));
         }
+        Reward.share(plugin, earned);
+        if (plugin.getCrownModule() != null) earned.keySet().forEach(plugin.getCrownModule().progress()::settleSoon);
     }
     private static String remark(double factor, boolean won) {
         return !won ? "辛苦費還是有的。" : factor >= 1.15 ? "大半是你做的，大家都看到了。" : factor >= .75 ? "你出了力。" : "你有來，這也算。";

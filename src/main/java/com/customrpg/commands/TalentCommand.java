@@ -69,7 +69,9 @@ public class TalentCommand implements CommandExecutor, TabCompleter {
     }
     private void ready(CommandSender sender, Player target) {
         plugin.getTalentSkillManager().resetCooldowns(target);
-        sender.sendMessage("§a" + target.getName() + " 的天賦全部冷卻完畢。");
+        if (plugin.getRacialSkillManager() != null) plugin.getRacialSkillManager().resetCooldowns(target);
+        if (plugin.getWeaponService() != null) plugin.getWeaponService().arts().resetCooldowns(target);
+        sender.sendMessage("§a" + target.getName() + " 的天賦、種族技能和武器絕招全部冷卻完畢。");
     }
     private void info(CommandSender sender, Player target) {
         PlayerTalents own = talents.getPlayerTalents(target);
@@ -96,7 +98,7 @@ public class TalentCommand implements CommandExecutor, TabCompleter {
         sender.sendMessage("§e/talent give <玩家> <點數> §7給天賦點數");
         sender.sendMessage("§e/talent reset [玩家] §7重置天賦，不收費");
         sender.sendMessage("§e/talent info [玩家] §7查看學了什麼");
-        sender.sendMessage("§e/talent ready [玩家] §7冷卻全部歸零，試招用");
+        sender.sendMessage("§e/talent ready [玩家] §7天賦、種族技能和武器絕招的冷卻全部歸零，試招用");
         sender.sendMessage("§e/talent reload §7重新載入設定");
     }
     @Override public List<String> onTabComplete(CommandSender sender, Command command, String alias, String[] args) {

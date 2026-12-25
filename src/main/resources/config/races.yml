@@ -8,13 +8,17 @@
 #   growth       升級時另外十八點怎麼分，也是比重
 #   weapon       武器親和。實際效果限制在 98% 到 102%，不會逼人換武器
 #   passives     被動加成。最多只算到：暴擊率 1%、暴擊傷害 5%、移動速度正負 3%，寫再大也一樣
-#   skill        種族技能，數字鍵 5 施放
-#     power      整個技能對一個敵人的傷害，以「一秒普攻」為 1
+#   trait        天性，一直有效。寫成 trait: false 就是沒有
+#   skills       種族技能，最多三個。玩家帶其中兩個，放在數字鍵 5 和 Shift＋5
+#     level      幾級學會
+#     kind       玩法，最多四個字，只用來顯示
+#     power      好好打完，整個技能對一個敵人的傷害，以「一秒普攻」為 1
 #     text       說明文字，{名稱} 會換成 values 裡的數字，{名稱%} 換成百分比
 #     values     技能用到的數字。比例寫小數（0.2 是 20%），時間寫秒
 #   enabled      設成 false 可以停用一個種族（已經選了的玩家不受影響）
 #
-# 改完用 /race reload 套用。寫錯的技能會寫進記錄檔，其他種族照常運作。
+# 自己加的種族也能用這裡的技能：把整段技能搬過去，代號照抄。天性則多寫一行 type，例如 type: elf。
+# 改完用 /race reload 套用。寫錯的技能或天性會寫進記錄檔，那一族只少那一樣，其他照常。
 
 settings:
   passive-health-regen-base: 0.5      # 脫戰後每秒回復的基礎值
@@ -33,18 +37,59 @@ races:
       default: 1
       bonuses: {SWORD: 1.1, AXE: 1.05, SPEAR: 1.05, BOW: 1, STAFF: 1}
     passives: {crit-chance: 0, crit-damage: 0, move-speed: 0, health-regen: 0}
-    skill:
-      name: 不屈戰意
-      icon: BLUE_BANNER
-      cooldown: 45
-      mana: 0
-      power: 0
+    trait:
+      name: 樣樣都會
+      icon: IRON_SWORD
       text:
-        - "戰旗插進地裡，再背到身上。"
-        - "{seconds} 秒內武器傷害 +{bonus%}，立刻回 {mana} 魔力。"
-        - "期間生命低於 {below%} 時，"
-        - "得到一次 {shield%} 生命的護盾。"
-      values: {seconds: 10, bonus: 0.2, mana: 15, below: 0.3, shield: 0.15}
+        - "換一種武器之後，"
+        - "第一下普攻傷害 +{bonus%}。"
+        - "每 {pause} 秒最多一次。"
+      values: {bonus: 0.25, pause: 5}
+    skills:
+      human_resolve:
+        level: 1
+        kind: 強化
+        name: 不屈戰意
+        icon: BLUE_BANNER
+        cooldown: 45
+        mana: 0
+        power: 0
+        text:
+          - "戰旗插進地裡，再背到身上。"
+          - "{seconds} 秒內武器傷害 +{bonus%}，立刻回 {mana} 魔力。"
+          - "期間生命低於 {below%} 時，"
+          - "得到一次 {shield%} 生命的護盾。"
+        values: {seconds: 10, bonus: 0.2, mana: 15, below: 0.3, shield: 0.15}
+      human_quarrel:
+        level: 10
+        kind: 節奏
+        name: 吵架
+        icon: WRITABLE_BOOK
+        cooldown: 22
+        mana: 10
+        power: 0.9
+        text:
+          - "跟準心上 {range} 格內的敵人吵三回合。"
+          - "他沒空打人；首領和玩家只會傷害 -{weaken%}。"
+          - "再按一次：等他說完那一瞬間，回嘴。"
+          - "回三句共 {power}，他啞口無言 {speechless} 秒。"
+          - "插嘴就算你輸。"
+        values: {range: 12, weaken: 0.2, speechless: 1}
+      human_ranks:
+        level: 25
+        kind: 陣形
+        name: 變陣
+        icon: SHIELD
+        cooldown: 30
+        mana: 14
+        power: 0.9
+        text:
+          - "五個光做的士兵圍著你 {seconds} 秒。"
+          - "盾牆：受到傷害 -{guard%}。"
+          - "再按一次：挺槍往前刺，武器傷害 +{bonus%}。"
+          - "再按一次：舉盾往外撞，變回盾牆。"
+          - "每 {pause} 秒一道命令，三道都中共 {power}。"
+        values: {seconds: 12, guard: 0.2, bonus: 0.15, pause: 4}
 
   elf:
     name: "§a精靈"
@@ -57,16 +102,56 @@ races:
       default: 0.85
       bonuses: {BOW: 1.35, STAFF: 1.25, SCYTHE: 1.15, SWORD: 0.9, AXE: 0.75, TWO_HAND_AXE: 0.7, SPEAR: 1}
     passives: {crit-chance: 3, crit-damage: 0, move-speed: 0.1, health-regen: 0}
-    skill:
-      name: 疾風祝福
-      icon: FEATHER
-      cooldown: 40
-      mana: 20
-      power: 0
+    trait:
+      name: 記性很好
+      icon: AZALEA_LEAVES
       text:
-        - "風纏上你的腳，也纏上你的箭。"
-        - "{seconds} 秒內移動 +{speed%}，射擊傷害 +{bonus%}。"
-      values: {seconds: 10, speed: 0.3, bonus: 0.25}
+        - "記得最近打傷你的 {enemies} 個敵人，記 {seconds} 秒。"
+        - "他們頭上會長一片小葉子，"
+        - "你的普攻對他們傷害 +{bonus%}。"
+      values: {enemies: 3, seconds: 20, bonus: 0.08}
+    skills:
+      elf_wind:
+        level: 1
+        kind: 強化
+        name: 疾風祝福
+        icon: FEATHER
+        cooldown: 40
+        mana: 20
+        power: 0
+        text:
+          - "風纏上你的腳，也纏上你的箭。"
+          - "{seconds} 秒內移動 +{speed%}，射擊傷害 +{bonus%}。"
+        values: {seconds: 10, speed: 0.3, bonus: 0.25}
+      elf_leaves:
+        level: 10
+        kind: 位移
+        name: 踏葉
+        icon: BIG_DRIPLEAF
+        cooldown: 16
+        mana: 10
+        power: 0
+        text:
+          - "踩著葉子跳起來，落地不會受傷。"
+          - "再按一次：腳下長出葉子，把你彈向準心。"
+          - "一共 {steps} 次，要在空中才踩得到。"
+          - "在空中和落地後 {after} 秒內，射擊傷害 +{bonus%}。"
+        values: {steps: 3, bonus: 0.25, after: 1}
+      elf_ledger:
+        level: 25
+        kind: 追獵
+        name: 討債
+        icon: WRITTEN_BOOK
+        cooldown: 24
+        mana: 12
+        power: 1.1
+        text:
+          - "向準心上 {range} 格內的敵人討債，最多 {power}。"
+          - "不欠你的也要付 {base%}。{seconds} 秒內打過你的，"
+          - "每一下多付 {each%}，最多算 {most} 下。"
+          - "你在哪裡挨打，哪裡就有你的影子放箭，"
+          - "所有的箭一起到。"
+        values: {range: 24, base: 0.5, each: 0.12, most: 5, seconds: 10}
 
   orc:
     name: "§c獸人"
@@ -79,18 +164,58 @@ races:
       default: 0.9
       bonuses: {AXE: 1.35, TWO_HAND_AXE: 1.45, SWORD: 1.2, SPEAR: 1.1, SCYTHE: 1, TWO_HAND_SCYTHE: 1.05, BOW: 0.7, STAFF: 0.6}
     passives: {crit-chance: 2, crit-damage: 0.15, move-speed: 0, health-regen: 0.5}
-    skill:
-      name: 狂戰怒吼
-      icon: GOAT_HORN
-      cooldown: 45
-      mana: 20
-      power: 0
+    trait:
+      name: 先動手
+      icon: BONE
       text:
-        - "張開大嘴吼一聲，"
-        - "{radius} 格內的敵人全看向你，"
-        - "{weak} 秒內傷害 -{weaken%}。"
-        - "你 {seconds} 秒內近戰 +{bonus%}，受到傷害 +{taken%}。"
-      values: {seconds: 8, bonus: 0.35, taken: 0.15, radius: 6, weaken: 0.15, weak: 4}
+        - "對還沒受傷的敵人，"
+        - "第一下普攻傷害 +{bonus%}，把他推開一點。"
+      values: {bonus: 0.4}
+    skills:
+      orc_roar:
+        level: 1
+        kind: 嘲諷
+        name: 狂戰怒吼
+        icon: GOAT_HORN
+        cooldown: 45
+        mana: 20
+        power: 0
+        text:
+          - "張開大嘴吼一聲，"
+          - "{radius} 格內的敵人全看向你，"
+          - "{weak} 秒內傷害 -{weaken%}。"
+          - "你 {seconds} 秒內近戰 +{bonus%}，受到傷害 +{taken%}。"
+        values: {seconds: 8, bonus: 0.35, taken: 0.15, radius: 6, weaken: 0.15, weak: 4}
+      orc_charge:
+        level: 10
+        kind: 突進
+        name: 衝撞
+        icon: GOAT_SPAWN_EGG
+        cooldown: 18
+        mana: 10
+        power: 1.1
+        text:
+          - "低頭往前衝 {seconds} 秒，視線只能慢慢帶彎。"
+          - "撞上的第一個敵人扛著走，一共 {power}。"
+          - "其他人頂開。首領扛不動，就地全力一撞。"
+          - "撞牆再加 {wall%}，還會暈 {stun} 秒。"
+          - "再按一次：朝視線方向丟出去，沒扛到人就停下。"
+        values: {seconds: 2.5, wall: 0.5, stun: 1.2}
+      orc_duel:
+        level: 25
+        kind: 對決
+        name: 單挑
+        icon: BONE_BLOCK
+        cooldown: 40
+        mana: 12
+        power: 0
+        text:
+          - "和準星上 {range} 格內的敵人單挑 {seconds} 秒。"
+          - "你們互相傷害 +{bonus%}，別人打你 -{less%}。"
+          - "獠牙圈立在原地：他跑不掉，會被頂回來；"
+          - "你先出圈 1 秒，單挑就結束。"
+          - "他倒下：回復 {heal%} 生命，冷卻退回 {refund%}。"
+        values: {seconds: 8, range: 16, bonus: 0.2, less: 0.5, heal: 0.2, refund: 0.5}
 
   dwarf:
     name: "§6矮人"
@@ -103,16 +228,57 @@ races:
       default: 0.9
       bonuses: {AXE: 1.3, TWO_HAND_AXE: 1.35, SWORD: 1.15, SPEAR: 1.1, SCYTHE: 0.95, BOW: 0.75, STAFF: 0.85}
     passives: {crit-chance: 0, crit-damage: 0, move-speed: -0.05, health-regen: 1}
-    skill:
-      name: 山脈壁壘
-      icon: SHIELD
-      cooldown: 50
-      mana: 20
-      power: 0
+    trait:
+      name: 站得住
+      icon: COBBLED_DEEPSLATE
       text:
-        - "四塊岩板從地下升起，繞著你轉。"
-        - "{seconds} 秒內少受 {less%} 傷害，移動 -{slow%}。"
-      values: {seconds: 10, less: 0.35, slow: 0.15}
+        - "站著不動 {wait} 秒，腳邊會疊起小石頭："
+        - "受到的傷害 -{less%}，也不會被推開。"
+        - "走一步就垮，轉頭不算。"
+      values: {wait: 1.2, less: 0.12}
+    skills:
+      dwarf_bulwark:
+        level: 1
+        kind: 防護
+        name: 山脈壁壘
+        icon: SHIELD
+        cooldown: 50
+        mana: 20
+        power: 0
+        text:
+          - "四塊岩板從地下升起，繞著你轉。"
+          - "{seconds} 秒內少受 {less%} 傷害，移動 -{slow%}。"
+        values: {seconds: 10, less: 0.35, slow: 0.15}
+      dwarf_tunnel:
+        level: 10
+        kind: 遁地
+        name: 鑽地
+        icon: IRON_SHOVEL
+        cooldown: 18
+        mana: 10
+        power: 0.9
+        text:
+          - "鑽進地下跑 {seconds} 秒，速度 +{speed%}。"
+          - "沒人看得到你、打得到你，只看得到一堆土。"
+          - "時間到就破土而出：{radius} 格內 {power}，"
+          - "站得越近飛得越高。出手也會害你冒出來。"
+          - "再按一次：現在就出來。"
+        values: {seconds: 2.5, speed: 0.4, radius: 2.8}
+      dwarf_forge:
+        level: 25
+        kind: 鍛造
+        name: 打鐵
+        icon: ANVIL
+        cooldown: 35
+        mana: 12
+        power: 0
+        text:
+          - "面前擺好鐵砧，鎚子會落下三次。"
+          - "鎚子落下時再按一次就算敲準，一鎚只能按一次。"
+          - "每敲準一鎚，武器每秒多燒 {heat%}，"
+          - "熱度維持 {seconds} 秒，普攻打中才燒。"
+          - "中途走開也行，敲準幾鎚算幾鎚。"
+        values: {seconds: 10, heat: 0.06}
 
   undead:
     name: "§8不死族"
@@ -125,17 +291,59 @@ races:
       default: 0.85
       bonuses: {STAFF: 1.4, SCYTHE: 1.3, TWO_HAND_SCYTHE: 1.35, SWORD: 1, AXE: 0.85, BOW: 0.8, SPEAR: 0.9}
     passives: {crit-chance: 0, crit-damage: 0.1, move-speed: 0, health-regen: -0.5}
-    skill:
-      name: 靈魂汲取
-      icon: BONE
-      cooldown: 30
-      mana: 20
-      power: 0.9
+    trait:
+      name: 先欠著
+      icon: SOUL_TORCH
       text:
-        - "骨手抓住 {range} 格內瞄準的敵人，"
-        - "{seconds} 秒內把魂抽過來。"
-        - "造成 {power} 傷害，你回復 {heal%} 生命。"
-      values: {range: 12, seconds: 1.5, heal: 0.12}
+        - "敵人打你，傷害的 {share%} 先欠著，"
+        - "分 {seconds} 秒慢慢還，還到剩半顆心為止。"
+        - "還沒還完就殺了誰，剩下的一筆勾銷。"
+        - "摔傷、燒傷、中毒不能賒帳。"
+      values: {share: 0.25, seconds: 5}
+    skills:
+      undead_drain:
+        level: 1
+        kind: 引導
+        name: 靈魂汲取
+        icon: BONE
+        cooldown: 30
+        mana: 20
+        power: 0.9
+        text:
+          - "骨手抓住 {range} 格內瞄準的敵人，"
+          - "{seconds} 秒內把魂抽過來。"
+          - "造成 {power} 傷害，你回復 {heal%} 生命。"
+        values: {range: 12, seconds: 1.5, heal: 0.12}
+      undead_head:
+        level: 10
+        kind: 投射
+        name: 丟頭
+        icon: SKELETON_SKULL
+        cooldown: 14
+        mana: 8
+        power: 0.9
+        text:
+          - "把自己的頭丟出去，最遠 {range} 格。"
+          - "它飛過去咬一口，躺 {wait} 秒，"
+          - "再飛回來，擋在路上的又被咬一口。"
+          - "兩口都中共 {power} 傷害。"
+          - "再按一次：身體過去找頭，它就不飛回來。"
+        values: {range: 18, wait: 1.5}
+      undead_grave:
+        level: 25
+        kind: 後手
+        name: 留後路
+        icon: SOUL_LANTERN
+        cooldown: 120
+        mana: 15
+        power: 0
+        text:
+          - "在腳下替自己挖好墳，留 {seconds} 秒。"
+          - "這段時間被打死，會帶 {health%} 生命"
+          - "從墳裡爬出來。掉進虛空就沒辦法了。"
+          - "再按一次：馬上回到墳邊，墳就用掉了。"
+          - "沒用到的話，冷卻退還 {refund%}。"
+        values: {seconds: 20, health: 0.25, refund: 0.5}
 
   demon:
     name: "§4惡魔族"
@@ -148,17 +356,58 @@ races:
       default: 1
       bonuses: {SWORD: 1.3, AXE: 1.25, TWO_HAND_AXE: 1.3, SCYTHE: 1.2, TWO_HAND_SCYTHE: 1.25, STAFF: 1.1, BOW: 0.85, SPEAR: 1.05}
     passives: {crit-chance: 5, crit-damage: 0.2, move-speed: 0.05, health-regen: -0.3}
-    skill:
-      name: 煉獄爆發
-      icon: MAGMA_CREAM
-      cooldown: 40
-      mana: 30
-      power: 1
+    trait:
+      name: 燙手
+      icon: BLAZE_POWDER
       text:
-        - "三圈火角由內往外頂出地面。"
-        - "{radius} 格內的敵人受 {power} 傷害，"
-        - "並燃燒 {burn} 秒。"
-      values: {radius: 5, burn: 4}
+        - "近戰打到你的敵人會燙到手，"
+        - "燃燒 {burn} 秒。同一個敵人每 {pause} 秒一次。"
+        - "你受到的火焰和岩漿傷害 -{cool%}。"
+      values: {burn: 2, pause: 4, cool: 0.6}
+    skills:
+      demon_burst:
+        level: 1
+        kind: 環身
+        name: 煉獄爆發
+        icon: MAGMA_CREAM
+        cooldown: 40
+        mana: 30
+        power: 1
+        text:
+          - "三圈火角由內往外頂出地面。"
+          - "{radius} 格內的敵人受 {power} 傷害，"
+          - "並燃燒 {burn} 秒。"
+        values: {radius: 5, burn: 4}
+      demon_circle:
+        level: 10
+        kind: 圈地
+        name: 畫圈
+        icon: FIRE_CHARGE
+        cooldown: 18
+        mana: 12
+        power: 1.1
+        text:
+          - "{seconds} 秒內跑快 {speed%}，腳後留下火線。"
+          - "頭尾接起來，圈裡的敵人受 {power} 傷害。"
+          - "圈空了沒關係，時間內可以再畫。"
+          - "再按一次：火線本身燒起來，傷害 {line%}。"
+          - "兩種都中的話，後面那下打折。"
+        values: {seconds: 5, speed: 0.25, line: 0.5}
+      demon_possess:
+        level: 25
+        kind: 操控
+        name: 附身
+        icon: WITHER_ROSE
+        cooldown: 32
+        mana: 14
+        power: 1
+        text:
+          - "鑽進 {range} 格內的敵人 {seconds} 秒，沒人碰得到你。"
+          - "他會去打你看著的敵人，一下 {blow%}。"
+          - "時間到你炸出來：{power}，旁人受其中 {splash%}。"
+          - "再按一次：提早出來，待越短傷害越少。"
+          - "首領和玩家塞不下你，改掛在他背上。"
+        values: {range: 12, seconds: 2.5, blow: 0.15, splash: 0.35}
 
   angel:
     name: "§b天使族"
@@ -171,17 +420,58 @@ races:
       default: 0.85
       bonuses: {STAFF: 1.4, BOW: 1.15, SPEAR: 1.1, SWORD: 1, SCYTHE: 0.9, AXE: 0.8, TWO_HAND_AXE: 0.75}
     passives: {crit-chance: 0, crit-damage: 0, move-speed: 0.05, health-regen: 2}
-    skill:
-      name: 聖光庇佑
-      icon: GOLDEN_APPLE
-      cooldown: 45
-      mana: 30
-      power: 0
+    trait:
+      name: 摔得慢
+      icon: FEATHER
       text:
-        - "雙翼合攏，蓋住 {radius} 格內的同伴，"
-        - "自己和同伴回復 {heal%} 生命。"
-        - "你在 {seconds} 秒內少受 {less%} 傷害。"
-      values: {radius: 6, heal: 0.12, seconds: 6, less: 0.2}
+        - "往下掉 {fall} 格，翅膀自己張開，"
+        - "慢慢飄下去，落地不受傷。"
+        - "蹲下就收起來，接著摔。"
+      values: {fall: 4}
+    skills:
+      angel_shelter:
+        level: 1
+        kind: 治療
+        name: 聖光庇佑
+        icon: GOLDEN_APPLE
+        cooldown: 45
+        mana: 30
+        power: 0
+        text:
+          - "雙翼合攏，蓋住 {radius} 格內的同伴，"
+          - "自己和同伴回復 {heal%} 生命。"
+          - "你在 {seconds} 秒內少受 {less%} 傷害。"
+        values: {radius: 6, heal: 0.12, seconds: 6, less: 0.2}
+      angel_scales:
+        level: 10
+        kind: 裁決
+        name: 天平
+        icon: GOLD_INGOT
+        cooldown: 20
+        mana: 12
+        power: 1.0
+        text:
+          - "秤 {range} 格內準星敵人和你剩下的血量比例。"
+          - "他比你多 {gap%}：{power} 傷害，你回 {heal%} 生命。"
+          - "差得少都跟著少。沒比你多：砸 {least%}，不回。"
+          - "再按一次：手指偷偷壓住他那邊，"
+          - "多砸 {thumb%}，頂多砸滿，但不回生命。"
+        values: {range: 16, least: 0.5, gap: 0.6, heal: 0.12, thumb: 0.3}
+      angel_lift:
+        level: 25
+        kind: 舉起
+        name: 舉高
+        icon: QUARTZ_PILLAR
+        cooldown: 26
+        mana: 14
+        power: 1.0
+        text:
+          - "{range} 格內準星旁 {most} 個敵人被舉高 {height} 格，"
+          - "動不了，{hold} 秒後摔下：{power} 傷害。"
+          - "首領太重：易傷 {expose%} {seconds} 秒，照樣挨打。"
+          - "再按一次：砸向你看的地方，最遠 {carry} 格，"
+          - "旁邊的人也挨這招的 {splash%}。"
+        values: {range: 18, most: 3, hold: 1.5, height: 4, carry: 5, splash: 0.35, expose: 0.15, seconds: 4}
 
   dragonkin:
     name: "§6龍裔"
@@ -194,18 +484,59 @@ races:
       default: 0.95
       bonuses: {SPEAR: 1.25, SWORD: 1.15, TWO_HAND_SWORD: 1.2, AXE: 1.1, STAFF: 1.05, BOW: 0.8}
     passives: {crit-chance: 0, crit-damage: 0.1, move-speed: -0.03, health-regen: 0.4}
-    skill:
-      name: 龍翼覺醒
-      icon: DRAGON_BREATH
-      cooldown: 60
-      mana: 35
-      power: 0
+    trait:
+      name: 鱗片
+      icon: TURTLE_SCUTE
       text:
-        - "張開龍翼，飛行 {seconds} 秒。"
-        - "跳躍鍵上升，蹲下鍵下降，落地不受傷。"
-        - "期間武器每次命中，"
-        - "再燒掉每秒傷害的 {fire%}。"
-      values: {seconds: 12, fire: 0.1}
+        - "肩上 {scales} 片鱗，每片替你擋掉"
+        - "一次攻擊的 {less%} 傷害，然後掉下來。"
+        - "{seconds} 秒沒挨打，一片一片長回來。"
+        - "中毒、著火、摔傷不擋。"
+      values: {scales: 3, less: 0.2, seconds: 6}
+    skills:
+      dragonkin_wings:
+        level: 1
+        kind: 變身
+        name: 龍翼覺醒
+        icon: DRAGON_BREATH
+        cooldown: 60
+        mana: 35
+        power: 0
+        text:
+          - "張開龍翼，飛行 {seconds} 秒。"
+          - "跳躍鍵上升，蹲下鍵下降，落地不受傷。"
+          - "期間武器每次命中，"
+          - "再燒掉每秒傷害的 {fire%}。"
+        values: {seconds: 12, fire: 0.1}
+      dragonkin_tail:
+        level: 10
+        kind: 背擊
+        name: 掃尾
+        icon: BONE
+        cooldown: 15
+        mana: 10
+        power: 1.1
+        text:
+          - "尾巴掃過身後和兩側 {range} 格，把人推開。"
+          - "掃到的敵人先吃 {sweep%}。正前方掃不到。"
+          - "{seconds} 秒內再按：從肩上往前砸，補滿剩下的。"
+          - "沒掃到人，力氣還在：這一砸有 {kept%}。"
+          - "全部加起來 {power} 傷害。"
+        values: {range: 4.5, sweep: 0.64, seconds: 3, kept: 0.9}
+      dragonkin_real:
+        level: 25
+        kind: 召喚
+        name: 飛越
+        icon: DRAGON_EGG
+        cooldown: 50
+        mana: 16
+        power: 1.3
+        text:
+          - "真的龍從背後飛過頭頂，順著你看的方向噴火："
+          - "長 {length} 格、寬 {width} 格，再燒 {seconds} 秒。"
+          - "站著燒完 {power} 傷害，噴到那下占 {breath%}。"
+          - "再按一次：牠轉向你現在看的地方。"
+        values: {length: 24, width: 5, seconds: 3, breath: 0.55}
 
   beastkin:
     name: "§e獸裔"
@@ -218,16 +549,57 @@ races:
       default: 0.9
       bonuses: {BOW: 1.2, AXE: 1.15, SWORD: 1.1, SPEAR: 1.1, TWO_HAND_AXE: 0.95, STAFF: 0.65}
     passives: {crit-chance: 3, crit-damage: 0.1, move-speed: 0.08, health-regen: 0.3}
-    skill:
-      name: 獵獸突襲
-      icon: RABBIT_HIDE
-      cooldown: 30
-      mana: 15
-      power: 0
+    trait:
+      name: 聞得到
+      icon: BEEF
       text:
-        - "像野獸一樣撲出去。"
-        - "{seconds} 秒內第一次近戰命中 +{bonus%} 傷害。"
-      values: {seconds: 6, bonus: 0.6}
+        - "{range} 格內生命低於 {below%} 的敵人，"
+        - "你隔著牆也聞得到，只有你看得見標記。"
+        - "往他們跑的時候快 {speed%}。"
+      values: {below: 0.4, range: 24, speed: 0.1}
+    skills:
+      beastkin_pounce:
+        level: 1
+        kind: 突進
+        name: 獵獸突襲
+        icon: RABBIT_HIDE
+        cooldown: 30
+        mana: 15
+        power: 0
+        text:
+          - "像野獸一樣撲出去。"
+          - "{seconds} 秒內第一次近戰命中 +{bonus%} 傷害。"
+        values: {seconds: 6, bonus: 0.6}
+      beastkin_bone:
+        level: 10
+        kind: 佈置
+        name: 埋骨頭
+        icon: BONE
+        cooldown: 8
+        mana: 8
+        power: 0.9
+        text:
+          - "埋一根骨頭，放 {seconds} 秒，最多 {bones} 根。"
+          - "敵人踩到會被咬，造成 {power}，"
+          - "定住 {hold} 秒（首領只會變慢）。"
+          - "受傷時走回來挖：回復 {heal%} 生命，"
+          - "{rest} 秒最多吃一根。藏太多會忘記。"
+        values: {bones: 3, seconds: 60, hold: 1.2, heal: 0.05, rest: 16}
+      beastkin_run:
+        level: 25
+        kind: 變身
+        name: 狂奔
+        icon: LEATHER_BOOTS
+        cooldown: 30
+        mana: 14
+        power: 1
+        text:
+          - "四腳著地跑 {seconds} 秒，快 {speed%}，"
+          - "一格高的地方直接踩上去。"
+          - "擦身而過就抓一爪，每個敵人最多兩爪，"
+          - "兩爪共 {power}（第二個人起六成）。"
+          - "再按一次：撲向準星，補一爪，不跑了。"
+        values: {seconds: 6, speed: 0.45}
 
   dark_elf:
     name: "§5暗精靈"
@@ -240,17 +612,58 @@ races:
       default: 0.85
       bonuses: {STAFF: 1.25, SCYTHE: 1.25, TWO_HAND_SCYTHE: 1.2, BOW: 1.1, SWORD: 0.95, AXE: 0.7}
     passives: {crit-chance: 3, crit-damage: 0.15, move-speed: 0.04, health-regen: -0.2}
-    skill:
-      name: 暗影帷幕
-      icon: AMETHYST_CLUSTER
-      cooldown: 40
-      mana: 20
-      power: 0
+    trait:
+      name: 踮腳
+      icon: BLACK_WOOL
       text:
-        - "影簾落下，人就不見了，最多 {hidden} 秒。"
-        - "{seconds} 秒內第一次近戰命中 +{bonus%} 傷害，"
-        - "期間少受 {less%} 傷害。"
-      values: {seconds: 8, hidden: 4, bonus: 0.5, less: 0.2}
+        - "蹲著走的時候，怪物離你 {near} 格內才會發現你。"
+        - "已經在追你的不會忘，首領不吃這套。"
+        - "打過架或用過技能，要先安靜 {quiet} 秒。"
+      values: {near: 5, quiet: 5}
+    skills:
+      dark_elf_veil:
+        level: 1
+        kind: 隱身
+        name: 暗影帷幕
+        icon: AMETHYST_CLUSTER
+        cooldown: 40
+        mana: 20
+        power: 0
+        text:
+          - "影簾落下，人就不見了，最多 {hidden} 秒。"
+          - "{seconds} 秒內第一次近戰命中 +{bonus%} 傷害，"
+          - "期間少受 {less%} 傷害。"
+        values: {seconds: 8, hidden: 4, bonus: 0.5, less: 0.2}
+      dark_elf_sleep:
+        level: 10
+        kind: 束縛
+        name: 哄睡
+        icon: GLOWSTONE_DUST
+        cooldown: 20
+        mana: 12
+        power: 0.7
+        text:
+          - "{range} 格內準星上的敵人睡著，最多 {seconds} 秒。"
+          - "一受傷就醒，不管是誰打的，"
+          - "而且多痛 {power}。起床氣很重。"
+          - "首領和玩家只會打瞌睡：慢 {doze%}、"
+          - "傷害 -{doze%}，下一擊一樣多痛。"
+        values: {range: 14, seconds: 4, doze: 0.25}
+      dark_elf_moths:
+        level: 25
+        kind: 位移
+        name: 化蛾
+        icon: PHANTOM_MEMBRANE
+        cooldown: 24
+        mana: 12
+        power: 0.6
+        text:
+          - "散成一群蛾，{seconds} 秒內往你看的方向飛，"
+          - "最遠 {range} 格，誰也碰不到你。"
+          - "穿過的敵人慢 {slow%}，持續 {slowed} 秒，"
+          - "碰到和變回來時各咬一口，共 {power}（其他六成）。"
+          - "再按一次：馬上變回來。"
+        values: {seconds: 1.5, range: 14, slow: 0.3, slowed: 2}
 
   halfling:
     name: "§a半身人"
@@ -263,18 +676,60 @@ races:
       default: 0.9
       bonuses: {BOW: 1.25, SWORD: 1.1, SCYTHE: 1.05, SPEAR: 0.9, AXE: 0.8, TWO_HAND_AXE: 0.65, STAFF: 1}
     passives: {crit-chance: 4, crit-damage: 0.05, move-speed: 0.12, health-regen: 0.1}
-    skill:
-      name: 幸運閃避
-      icon: CAKE
-      cooldown: 35
-      mana: 15
-      power: 0
+    trait:
+      name: 手氣
+      icon: QUARTZ_BLOCK
       text:
-        - "拋一枚硬幣。{seconds} 秒內移動 +{speed%}。"
-        - "下一次直接攻擊會打空，"
-        - "原地只剩一塊蛋糕。"
-        - "真的閃掉了，冷卻退還 {refund%}。"
-      values: {seconds: 8, speed: 0.25, refund: 0.5}
+        - "每第 {hits} 下普攻會擲一顆骰子。"
+        - "1 點：什麼都沒發生。"
+        - "2 點傷害 +{step%}，每多 1 點再 +{step%}。"
+        - "6 點傷害 +{six%}。記得裝作是實力。"
+      values: {hits: 6, step: 0.1, six: 1}
+    skills:
+      halfling_luck:
+        level: 1
+        kind: 閃避
+        name: 幸運閃避
+        icon: CAKE
+        cooldown: 35
+        mana: 15
+        power: 0
+        text:
+          - "拋一枚硬幣。{seconds} 秒內移動 +{speed%}。"
+          - "下一次直接攻擊會打空，"
+          - "原地只剩一塊蛋糕。"
+          - "真的閃掉了，冷卻退還 {refund%}。"
+        values: {seconds: 8, speed: 0.25, refund: 0.5}
+      halfling_pot:
+        level: 10
+        kind: 治療
+        name: 煮飯
+        icon: CAULDRON
+        cooldown: 28
+        mana: 10
+        power: 0
+        text:
+          - "架一口鍋，{seconds} 秒。你和隊友在 {reach} 格內"
+          - "普攻會打下食材，每人半秒一樣，最多 {parts} 樣。"
+          - "滿了、時間到或再按一次：開飯。{radius} 格內"
+          - "的自己人每樣料回血 {heal%}。料滿了，"
+          - "還會跑快 {speed%}，{full} 秒。空鍋只有水。"
+        values: {seconds: 12, reach: 10, parts: 6, radius: 6, heal: 0.025, speed: 0.08, full: 8}
+      halfling_steal:
+        level: 25
+        kind: 搶奪
+        name: 偷
+        icon: LEATHER
+        cooldown: 26
+        mana: 10
+        power: 0.9
+        text:
+          - "摸走準心敵人的傢伙，{range} 格內都搆得到。"
+          - "他 {seconds} 秒內傷害 -{less%}，兩手空空。"
+          - "再按一次：朝準心丟回去，傷害 {power}，"
+          - "越晚丟越輕，最後只剩 {late%}。丟了或時間到，"
+          - "東西就算還他，力氣也回來了。"
+        values: {range: 7, less: 0.3, seconds: 6, late: 0.4}
 
   golem:
     name: "§7魔像族"
@@ -287,14 +742,55 @@ races:
       default: 0.85
       bonuses: {AXE: 1.2, TWO_HAND_AXE: 1.3, TWO_HAND_SWORD: 1.2, SPEAR: 1.1, SWORD: 1.05, BOW: 0.6, STAFF: 0.6}
     passives: {crit-chance: 0, crit-damage: 0, move-speed: -0.12, health-regen: 1}
-    skill:
-      name: 大地震盪
-      icon: CHISELED_STONE_BRICKS
-      cooldown: 45
-      mana: 25
-      power: 0.9
+    trait:
+      name: 很重
+      icon: ANVIL
       text:
-        - "兩隻鐵拳砸在身旁，"
-        - "{radius} 格內的敵人受 {power} 傷害並被震飛。"
-        - "你 {seconds} 秒內少受 {less%} 傷害。"
-      values: {radius: 4.5, seconds: 8, less: 0.25}
+        - "摔不傷。從 3 格以上落地，地面會震："
+        - "{radius} 格內的敵人受 {hit%} 傷害，每秒最多一次。"
+        - "挨打時少退 {firm%}。"
+      values: {hit: 0.25, radius: 3, firm: 0.5}
+    skills:
+      golem_quake:
+        level: 1
+        kind: 環身
+        name: 大地震盪
+        icon: CHISELED_STONE_BRICKS
+        cooldown: 45
+        mana: 25
+        power: 0.9
+        text:
+          - "兩隻鐵拳砸在身旁，"
+          - "{radius} 格內的敵人受 {power} 傷害並被震飛。"
+          - "你 {seconds} 秒內少受 {less%} 傷害。"
+        values: {radius: 4.5, seconds: 8, less: 0.25}
+      golem_throw:
+        level: 10
+        kind: 抓取
+        name: 丟人
+        icon: PISTON
+        cooldown: 16
+        mana: 10
+        power: 1.1
+        text:
+          - "把 {range} 格內準心上的敵人舉過頭，最多 {hold} 秒。"
+          - "他在上面什麼都做不了。"
+          - "再按一次：朝準心丟。他受 {power} 傷害，"
+          - "落點 {radius} 格內的人受六成。不按，時間到也丟。"
+          - "太重的、是玩家的、搆不到的，改丟石頭。"
+        values: {range: 4, hold: 3, radius: 2.2}
+      golem_word:
+        level: 25
+        kind: 言語
+        name: 說話
+        icon: STONE_BRICKS
+        cooldown: 28
+        mana: 14
+        power: 0.9
+        text:
+          - "對前方 {angle} 度、{range} 格說「停」：傷害 {first%}，"
+          - "停 {stop} 秒。4 秒內再按一次，說「滾」：把人"
+          - "轟退 {blocks} 格，兩個字一共 {power} 傷害。"
+          - "再按一次，說「嗯」：護盾 {shield%}，{seconds} 秒。"
+          - "首領只會變慢，不會滾。今天的話說完了。"
+        values: {range: 8, angle: 70, first: 0.4, stop: 1.2, blocks: 5, shield: 0.08, seconds: 6}

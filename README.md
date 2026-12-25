@@ -12,11 +12,11 @@ Paper 1.21.11 的 MMORPG 插件，加上一張用 Python 生成的 1536 × 1536 
 |---|---|---|
 | 主線 | 40 步，35 個會說話的人物，有開場和結局 | [STORY_IN_GAME](docs/STORY_IN_GAME.md) |
 | 支線 | 40 條，另有 15 塊每天換內容的佈告欄 | [SIDE_QUESTS](docs/SIDE_QUESTS.md) |
-| 種族 | 12 族，各有成長方式和一個種族技能 | [plugin-spec](docs/plugin-spec.md) |
+| 種族 | 12 族，各有成長方式、一個天性和三個種族技能 | [RACES](docs/RACES.md) |
 | 天賦 | 17 系、289 個，每一系 10 招主動、1 個大絕、3 個被動、3 個變招，有別系沒有的招牌機制和攻擊方式 | [plugin-spec](docs/plugin-spec.md)、[TALENT_LIST](docs/TALENT_LIST.md) |
 | 怪物 | 71 種和 8 個首領，24 種會預警的招式，分布在 18 個怪物區 | [MOB_ABILITIES](docs/MOB_ABILITIES.md) |
 | 首領 | 8 場，每一場要學不一樣的事 | [BOSSES](docs/BOSSES.md) |
-| 武器 | 68 把，60 種絕招 | [WEAPONS](docs/WEAPONS.md) |
+| 武器 | 68 把，每一把有自己的絕招，放出去以後還能再按一次 | [WEAPONS](docs/WEAPONS.md)、[WEAPON_ARTS](docs/WEAPON_ARTS.md) |
 | 裝備 | 14 套、32 件飾品，效果都真的會動 | [EQUIPMENT](docs/EQUIPMENT.md) |
 | 合成與商店 | 196 件可以合成的裝備、10 種藥水和飲料、22 家店 | [CRAFTING_AND_SHOPS](docs/CRAFTING_AND_SHOPS.md) |
 | 路邊 | 37 個地點，從祝福碑到會走路的旅人 | [ROADSIDE](docs/ROADSIDE.md) |
@@ -34,16 +34,17 @@ Paper 1.21.11 的 MMORPG 插件，加上一張用 Python 生成的 1536 × 1536 
 |---|---|
 | `1`～`4`、`F` | 五個天賦技能 |
 | `Shift` + `F` | 天賦大絕 |
-| `5` | 種族技能 |
+| `5`、`Shift` + `5` | 兩個種族技能，在 `/race` 換 |
 | `6`～`9` | 拿武器和物品 |
-| 右鍵 | 絕招（法杖是蹲下 + 右鍵，弓是左鍵） |
+| 右鍵 | 武器絕招（法杖是蹲下 + 右鍵，弓是左鍵） |
+| 同一個鍵再按一次 | 技能列出現 `▶`，或畫面下方出現綠字的時候，還有下一招。不花魔力 |
 
 | 指令 | 做什麼 |
 |---|---|
 | `/menu` | 所有畫面的入口 |
 | `/quest` | 任務日誌 |
 | `/talent`、`/race`、`/stats`、`/equipment` | 天賦、種族、屬性、裝備 |
-| `/party` | 組隊，經驗和任務擊殺一起算 |
+| `/party` | 組隊，最多 6 人。經驗平分（任務的各領各的），任務擊殺一起算 |
 | `/events` | 現在哪裡有事 |
 | `/rpgcraft` | 工坊：看做法、製作、升階 |
 | `/skillbar` | 開關快捷技能列 |
@@ -65,6 +66,7 @@ Paper 1.21.11 的 MMORPG 插件，加上一張用 Python 生成的 1536 × 1536 
 | 主線獎勵、人物、傳送石、怪物區 | `crown/*.yml` | `/crown reload` |
 | 首領 | `crown/bosses.yml` | `/crown reload` |
 | 天賦 | `config/talents/<系>.yml` | `/talent reload` |
+| 種族、天性、種族技能 | `config/races.yml` | `/race reload` |
 | 怪物 | `config/mobs/*.yml` | `/custommob reload` |
 | 武器 | `config/weapons/*.yml` | `/weapon reload` |
 | 世界事件 | `config/world_events.yml` | `/mmorpg event reload` |
@@ -79,7 +81,7 @@ Paper 1.21.11 的 MMORPG 插件，加上一張用 Python 生成的 1536 × 1536 
 需要 Java 21 和 Maven。
 
 ```bash
-mvn package               # 做出 target/CustomRPG-1.0.jar，順便跑完測試，大約 5 分鐘
+mvn package               # 做出 target/CustomRPG-1.0.jar，順便跑完測試，大約 3 分鐘
 mvn package -DskipTests   # 只改了數字、想快點試的時候
 ```
 

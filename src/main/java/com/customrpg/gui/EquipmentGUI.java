@@ -100,7 +100,7 @@ public final class EquipmentGUI implements Listener {
             }
             result = equipment.unequip(player, place);
         }
-        player.sendActionBar(result.message());
+        ActionBar.say(player, result.message());
         player.playSound(player.getLocation(), !result.done() ? Sound.BLOCK_NOTE_BLOCK_BASS : slot == ENHANCE ? Sound.BLOCK_ANVIL_USE : Sound.ITEM_ARMOR_EQUIP_GENERIC, .6f, 1.2f);
         draw(player, screen);
     }

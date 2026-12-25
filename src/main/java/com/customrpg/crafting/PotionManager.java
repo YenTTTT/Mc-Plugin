@@ -2,6 +2,7 @@ package com.customrpg.crafting;
 
 import com.customrpg.CustomRPG;
 import com.customrpg.crafting.PotionCatalog.*;
+import com.customrpg.gui.ActionBar;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.*;
 import org.bukkit.*;
@@ -83,5 +84,5 @@ public final class PotionManager implements Listener {
         var type = Registry.MOB_EFFECT.get(NamespacedKey.minecraft(effect.id()));
         if (type != null) player.addPotionEffect(new PotionEffect(type, effect.seconds() * 20, effect.level() - 1, false, false, true));
     }
-    private static void say(Player player, String text, TextColor color) { player.sendActionBar(Component.text(text, color)); }
+    private static void say(Player player, String text, TextColor color) { ActionBar.say(player, Component.text(text, color)); }
 }

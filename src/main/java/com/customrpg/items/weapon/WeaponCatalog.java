@@ -65,7 +65,6 @@ public final class WeaponCatalog {
         for (String key : List.of("effect", "art")) if (s.contains(key) && s.getConfigurationSection(key) == null) throw Fields.bad(key, "要寫成 {type: …} 的樣子，沒有就整行拿掉");
         if (s.contains("glint") && !s.isBoolean("glint")) throw Fields.bad("glint", "要寫 true 或 false");
         WeaponArt skill = art == null ? null : WeaponArt.parse(art, material.name());
-        if (skill != null) skill.text();
         return new WeaponData(id, Fields.text(s, "name", 16), material, about,
                 (int) Fields.number(s, "", "level", 1, 60),
                 Fields.choice(s, "", "rarity", WeaponRarity.class, List.of(WeaponRarity.values())),

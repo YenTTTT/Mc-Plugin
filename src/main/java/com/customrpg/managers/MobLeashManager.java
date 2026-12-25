@@ -7,9 +7,10 @@ import org.bukkit.World;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.LivingEntity;
 import org.bukkit.entity.Mob;
+import org.bukkit.entity.Player;
 import org.bukkit.persistence.PersistentDataType;
 
-/** Monsters belong somewhere. They give up a hunt that leads too far away or into a town, and walk home. */
+/** Monsters belong somewhere. They give up a hunt that leads too far away, into a town or to somebody who is left alone, and walk home. */
 public class MobLeashManager {
     public static final double DEFAULT_RANGE = 48;
     private static final String NAMESPACE = "customrpg";
@@ -44,6 +45,7 @@ public class MobLeashManager {
     /** True when the monster must not go after this target. Monsters without a home follow vanilla rules, towns excepted. */
     public boolean shouldCancelTarget(Mob mob, LivingEntity target) {
         if (target == null) return false;
+        if (target instanceof Player player && plugin.getMonsterCombat() != null && plugin.getMonsterCombat().spares(player)) return true;
         Location home = getHome(mob), at = target.getLocation();
         if (home == null) return plugin.getMobManager().getCustomMobKey(mob) != null && plugin.getWorldZoneManager().isSafeZone(at);
         return !home.getWorld().equals(at.getWorld()) || plugin.getWorldZoneManager().isSafeZone(at)
@@ -52,7 +54,10 @@ public class MobLeashManager {
     /** Called now and then for every tracked monster: sends strays home and takes away those that are hopelessly lost. */
     public void update(LivingEntity entity) {
         Location home = getHome(entity);
-        if (home == null) return;
+        if (home == null) {
+            if (entity instanceof Mob mob && shouldCancelTarget(mob, mob.getTarget())) mob.setTarget(null);
+            return;
+        }
         boolean elsewhere = !home.getWorld().equals(entity.getWorld());
         double distance = elsewhere ? Double.MAX_VALUE : home.distance(entity.getLocation()), range = range(entity);
         boolean forbidden = plugin.getWorldZoneManager().isSafeZone(entity.getLocation());

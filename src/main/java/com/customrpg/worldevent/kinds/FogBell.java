@@ -1,5 +1,6 @@
 package com.customrpg.worldevent.kinds;
 
+import com.customrpg.gui.ActionBar;
 import com.customrpg.rewards.MobSlainEvent;
 import com.customrpg.vfx.*;
 import com.customrpg.worldevent.*;
@@ -109,9 +110,9 @@ public final class FogBell extends WorldEvent {
         player.sendMessage(Component.text("霧裡的人：", spec.color()).append(Component.text(spec.line("echoes"), NamedTextColor.WHITE)));
         if (met.add(player.getUniqueId() + "/" + actor.getUniqueId())) contribution.add(player.getUniqueId(), .5);
     }
-    @Override protected void struck(Player player, Entity actor) { if (running()) player.sendActionBar(Component.text("手穿過去了，有點涼。", NamedTextColor.GRAY)); }
+    @Override protected void struck(Player player, Entity actor) { if (running()) ActionBar.say(player, Component.text("手穿過去了，有點涼。", NamedTextColor.GRAY)); }
     private void ask(Player player) {
-        if (patience.getOrDefault(player.getUniqueId(), 0) > now()) { player.sendActionBar(Component.text("他還在數。等一下再問。", NamedTextColor.GRAY)); return; }
+        if (patience.getOrDefault(player.getUniqueId(), 0) > now()) { ActionBar.say(player, Component.text("他還在數。等一下再問。", NamedTextColor.GRAY)); return; }
         patience.put(player.getUniqueId(), now() + 10);
         boolean[] answered = {false};
         plugin.getWorldEventManager().choices().ask(player, Component.text("數數的人", spec.color()), spec.line("question"), List.of("十二族。", "十三族。", "你數到哪裡了？"), number -> {

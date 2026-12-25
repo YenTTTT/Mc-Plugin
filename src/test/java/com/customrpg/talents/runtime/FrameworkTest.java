@@ -43,6 +43,14 @@ class FrameworkTest {
         assertEquals(1, walls.size()); assertEquals(6, walls.getFirst().getZ(), .01);
         assertEquals(List.of(near.body), series.targeting.around(arena.player, new Location(arena.world, 0, 64, 5), 6));
     }
+    @Test void aSlideNeverEndsHalfInsideAStep() {
+        arena.wall(-3, 5, 3, 9, 1); arena.wall(-3, 9, 3, 10, 5);
+        for (double far = .5; far <= 12; far += .25) {
+            Location goal = series.targeting.slide(arena.player, new Vector(0, 0, 1), far);
+            assertFalse(arena.player.collidesAt(goal), "after " + far + " at " + goal.toVector());
+            assertEquals(far < 5 ? Arena.FLOOR : Arena.FLOOR + 1, goal.getY(), .05, "after " + far + " at " + goal.toVector());
+        }
+    }
     @Test void marksRunOutByThemselvesButStayReadableForTheKillThatEndsThem() {
         Marks marks = series.marks(null); List<Object> expired = new ArrayList<>(); marks.onExpire((source, target) -> expired.add(target));
         assertEquals(2, marks.add(arena.player, near.body, 2, 3, 10)); assertEquals(3, marks.add(arena.player, near.body, 5, 3, 10));
@@ -67,7 +75,7 @@ class FrameworkTest {
     @Test void aSecondPressWorksOnceAndOnlyInTime() {
         Talent talent = arena.tree.talent("fire_spark"); AtomicInteger count = new AtomicInteger();
         assertTrue(arena.cast("fire_spark")); assertFalse(arena.again("fire_spark"));
-        Cast own = new Cast(arena.player, "fire_spark", talent, 1, DamagePool.TALENT, 1, 0);
+        Cast own = new Cast(arena.player, "fire_spark", talent, 1, DamagePool.TALENT, 1, 0, "fire_spark");
         series.again(own, 10, count::incrementAndGet); arena.tick(5);
         assertTrue(arena.open("fire_spark")); assertTrue(arena.again("fire_spark")); assertFalse(arena.again("fire_spark")); assertEquals(1, count.get());
         series.again(own, 10, count::incrementAndGet); arena.tick(11); assertFalse(arena.again("fire_spark")); assertEquals(1, count.get());
@@ -135,6 +143,12 @@ class FrameworkTest {
         Fighter boss = arena.monster(Wither.class, org.bukkit.entity.EntityType.WITHER, 0, 4);
         var summon = arena.hub.summons().call(cast(), Zombie.class, chest(2), new Summons.Nature("test", .5, .2, 10, 2, 1, 5000), body -> {}).brave();
         assertEquals(0, lured(boss, summon)); assertTrue(boss.taken() > 1, "it was hit all the time: " + boss.taken());
+    }
+    /** A dark elf who turns into moths while the curtain is still falling stayed invisible for good. */
+    @Test void hidingAgainWhileHiddenLeavesNobodyInvisible() {
+        var stealth = arena.hub.stealth(); stealth.hide(arena.player, 100, () -> stealth.reveal(arena.player));
+        stealth.hide(arena.player, 5, () -> {}); assertTrue(stealth.hidden(arena.player)); assertEquals(true, arena.hero.memory.get("Invisible"));
+        arena.tick(6); assertFalse(stealth.hidden(arena.player)); assertNotEquals(true, arena.hero.memory.get("Invisible"));
     }
     @Test void attackingOrBeingHurtEndsStealth() {
         AtomicInteger ended = new AtomicInteger();

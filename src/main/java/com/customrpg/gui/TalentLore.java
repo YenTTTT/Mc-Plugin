@@ -45,6 +45,8 @@ public final class TalentLore {
         }
         return lines;
     }
+    /** Only the sentences, with the numbers of the first rank. */
+    public static List<String> text(Talent talent) { return talent.text().stream().map(line -> "§7" + fill(talent, line, 1, talent.maxRank())).toList(); }
     private interface PerRank { String at(int rank); }
     /** "80% → 95%" while a next rank exists, so the player sees what a point buys. */
     private static String grow(Talent talent, int learned, PerRank text) {

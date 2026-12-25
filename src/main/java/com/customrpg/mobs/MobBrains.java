@@ -136,7 +136,7 @@ public final class MobBrains implements Listener {
         self.refresh();
         if (mind.cast != null || mind.skills.isEmpty()) return;
         MonsterCombat combat = plugin.getMonsterCombat();
-        Player target = combat.target(self.body, mind.sight);
+        Player target = self.kind.is(MobKind.PATIENT) ? combat.prey(self.body, mind.sight) : combat.target(self.body, mind.sight);
         if (target == null || combat.sheltered(self.body.getLocation())) { rest(mind); return; }
         if (mind.seen == Long.MIN_VALUE) mind.pause = now + 20 + random.nextInt(41);
         mind.seen = now;

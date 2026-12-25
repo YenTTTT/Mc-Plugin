@@ -11,13 +11,12 @@ import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.inventory.*;
 
 import java.util.*;
-import java.util.stream.IntStream;
+import java.util.stream.*;
 
 /** The twelve peoples, one row for each alliance, and a page for every one of them. Choosing is final and takes two clicks. */
 public class RaceGUI implements Listener {
-    static final int STATS = 19, GROWTH = 20, SKILL = 22, PASSIVES = 24, WEAPONS = 25, BACK = 36, CHOOSE = 40;
+    static final int TRAIT = 13, STATS = 19, SKILLS = 21, WEAPONS = 25, GROWTH = 28, PASSIVES = 34, BACK = 36, CHOOSE = 40;
     private static final int ROWS = 4, PER_ROW = 6;
-    private static final String KEY = "§8按數字鍵 5 施放，/skillbar 開關快捷列";
     private static final Map<String, Material> BANNERS = Map.of("曙光同盟", Material.YELLOW_BANNER, "深岩同盟", Material.PURPLE_BANNER, "赤焰同盟", Material.RED_BANNER);
     private static final Map<String, String> WEAPON_NAMES = new LinkedHashMap<>();
     static {
@@ -62,6 +61,11 @@ public class RaceGUI implements Listener {
         show(player, new View(inventory, null, slots, false));
         player.playSound(player.getLocation(), Sound.UI_BUTTON_CLICK, 1f, 1f);
     }
+    /** What /race shows: his own people with the skills he can carry, or everybody as long as he has not chosen. */
+    public void openOwn(Player player) {
+        RaceData own = races.getPlayerRaceData(player);
+        if (own == null) open(player); else openRace(player, own.getId());
+    }
     /** The page of one race, also opened by its pedestal. Does nothing when there is no such race. */
     public void openRace(Player player, String id) {
         if (races.getRaceData(id) == null) return;
@@ -72,20 +76,25 @@ public class RaceGUI implements Listener {
         RaceData race = races.getRaceData(id);
         if (race == null) { open(player); return; }
         Inventory inventory = page(45, "§6§l" + ChatColor.stripColor(race.getDisplayName()), Material.GRAY_STAINED_GLASS_PANE);
-        int level = level(player);
+        int level = level(player); boolean own = race.getId().equals(races.getPlayerRaceId(player));
         inventory.setItem(4, TalentTreeGUI.icon(TalentTreeGUI.material(race.getIcon()), race.getDisplayName(), List.of("§7" + race.getDescription(), "§8家鄉：" + race.getHome())));
         inventory.setItem(STATS, TalentTreeGUI.icon(Material.DIAMOND, "§e種族額外加成", attributeLore(race, level)));
         inventory.setItem(GROWTH, TalentTreeGUI.icon(Material.EXPERIENCE_BOTTLE, "§6成長預覽", growthLore(race)));
-        inventory.setItem(SKILL, skill(race.getSkill()));
+        inventory.setItem(TRAIT, trait(race.getTrait()));
+        List<Talent> carried = own ? plugin.getRacialSkillManager().carried(player) : List.of(); Map<Integer, String> slots = new HashMap<>();
+        for (RaceData.Skill skill : race.getSkills()) {
+            int slot = SKILLS + slots.size(); slots.put(slot, skill.talent().id());
+            inventory.setItem(slot, skill(skill, level, own, carried.indexOf(skill.talent())));
+        }
+        if (slots.isEmpty()) inventory.setItem(SKILLS + 1, TalentTreeGUI.icon(Material.BOOK, "§7沒有種族技能", List.of("§7至少很誠實。")));
         inventory.setItem(PASSIVES, TalentTreeGUI.icon(Material.BEACON, "§2被動", passiveLore(race)));
         inventory.setItem(WEAPONS, TalentTreeGUI.icon(Material.IRON_SWORD, "§3武器親和", weaponLore(race)));
         inventory.setItem(BACK, TalentTreeGUI.icon(Material.ARROW, "§e看看別的種族", List.of()));
-        boolean own = race.getId().equals(races.getPlayerRaceId(player));
         inventory.setItem(CHOOSE, own ? TalentTreeGUI.icon(Material.LIME_STAINED_GLASS_PANE, "§a這就是你", List.of())
                 : races.hasRace(player) ? TalentTreeGUI.icon(Material.RED_STAINED_GLASS_PANE, "§c你已經有種族了", List.of("§7種族只能選一次，想換請找管理員。"))
                 : armed ? TalentTreeGUI.icon(Material.LIME_CANDLE, "§a§l確定，我是" + ChatColor.stripColor(race.getDisplayName()), List.of("§c選了就不能改。", "§e再點一次"))
                 : TalentTreeGUI.icon(Material.LIME_DYE, "§a我是" + ChatColor.stripColor(race.getDisplayName()), List.of("§7種族只能選一次。", "§e點擊選擇")));
-        show(player, new View(inventory, race.getId(), Map.of(), armed && !races.hasRace(player)));
+        show(player, new View(inventory, race.getId(), slots, armed && !races.hasRace(player)));
     }
     private void show(Player player, View view) { views.put(player.getUniqueId(), view); player.openInventory(view.inventory); }
     private static Inventory page(int size, String title, Material background) {
@@ -101,7 +110,8 @@ public class RaceGUI implements Listener {
     private ItemStack overview(Player player, RaceData race) {
         int[] bonus = race.effectiveStats(level(player));
         List<String> lore = new ArrayList<>(List.of("§7" + race.getDescription(), "§8家鄉：" + race.getHome(), ""));
-        if (race.getSkill() != null) lore.add("§d技能：" + race.getSkill().name());
+        if (race.getTrait() != null) lore.add("§6天性：" + race.getTrait().name());
+        if (!race.getSkills().isEmpty()) lore.add("§d技能：" + race.getSkills().stream().map(skill -> skill.talent().name()).collect(Collectors.joining("、")));
         lore.add("§c力量 +" + bonus[0] + "　§b魔法 +" + bonus[1] + "　§a敏捷 +" + bonus[2]);
         lore.add("§d體力 +" + bonus[3] + "　§9防禦 +" + bonus[4] + "　§5精神 +" + bonus[5]);
         lore.add(""); lore.add("§e點擊看詳情");
@@ -111,11 +121,23 @@ public class RaceGUI implements Listener {
         if (own && meta != null) { meta.setEnchantmentGlintOverride(true); item.setItemMeta(meta); }
         return item;
     }
-    private static ItemStack skill(Talent skill) {
-        if (skill == null) return TalentTreeGUI.icon(Material.BOOK, "§7沒有種族技能", List.of("§7至少很誠實。"));
-        List<String> lore = new ArrayList<>(TalentLore.describe(skill, 1, KEY));
+    private static ItemStack trait(Talent trait) {
+        if (trait == null) return TalentTreeGUI.icon(Material.BOOK, "§7沒有天性", List.of("§7後天努力就好。"));
+        List<String> lore = new ArrayList<>(List.of("§6天性§7，一直有效"));
+        lore.addAll(TalentLore.text(trait));
+        return TalentTreeGUI.icon(TalentTreeGUI.material(trait.icon()), "§6§l" + trait.name(), lore);
+    }
+    /** @param key where the player carries it, or -1 */
+    private static ItemStack skill(RaceData.Skill skill, int level, boolean own, int key) {
+        Talent talent = skill.talent(); boolean locked = skill.level() > level;
+        List<String> lore = new ArrayList<>(TalentLore.describe(talent, 1, !own ? "§8" + skill.level() + " 級學會。學會的技能裡挑兩招帶著" : locked ? "§c" + skill.level() + " 級學會"
+                : key >= 0 ? "§a放在" + RacialSkillManager.KEY_NAMES.get(key) : "§8沒有帶著"));
+        if (own && !locked) lore.add("§7左鍵放到 5，右鍵放到 Shift＋5");
         lore.add("§7按 Q 看動畫");
-        return TalentTreeGUI.icon(TalentTreeGUI.material(skill.icon()), "§d§l" + skill.name(), lore);
+        ItemStack item = TalentTreeGUI.icon(own && locked ? Material.GRAY_DYE : TalentTreeGUI.material(talent.icon()), (own && locked ? "§7§l" : "§d§l") + talent.name(), lore);
+        var meta = item.getItemMeta();
+        if (key >= 0 && meta != null) { meta.setEnchantmentGlintOverride(true); item.setItemMeta(meta); }
+        return item;
     }
     static List<String> attributeLore(RaceData race, int level) {
         level = Math.clamp(level, 1, 60);
@@ -167,14 +189,24 @@ public class RaceGUI implements Listener {
         if (view.race == null) { if (view.slots.containsKey(slot)) openRace(player, view.slots.get(slot)); return; }
         boolean watch = event.getClick() == ClickType.DROP || event.getClick() == ClickType.CONTROL_DROP;
         if (slot == BACK) open(player);
-        else if (slot == SKILL && watch) demonstrate(player, view.race);
+        else if (view.slots.containsKey(slot)) {
+            if (watch) demonstrate(player, view.race, view.slots.get(slot));
+            else if (event.isLeftClick() || event.isRightClick()) carry(player, view.race, view.slots.get(slot), event.isRightClick() ? 1 : 0);
+        }
         else if (slot == CHOOSE && event.isLeftClick() && !races.hasRace(player)) { if (view.armed) choose(player, view.race); else race(player, view.race, true); }
     }
-    private void demonstrate(Player player, String id) {
+    private void carry(Player player, String id, String skill, int key) {
+        if (!id.equals(races.getPlayerRaceId(player))) return;
+        if (plugin.getRacialSkillManager().carry(player, skill, key)) { race(player, id, false); player.playSound(player.getLocation(), Sound.ITEM_ARMOR_EQUIP_LEATHER, 1f, 1.2f); }
+        else player.playSound(player.getLocation(), Sound.ENTITY_VILLAGER_NO, .7f, 1f);
+    }
+    private void demonstrate(Player player, String id, String skill) {
         RaceData race = races.getRaceData(id);
-        if (race == null || race.getSkill() == null) return;
-        int ticks = plugin.getVfxService().preview(player, id, plugin.getRacialSkillManager().preview(race.getSkill()));
-        if (ticks > 0) plugin.getTalentTreeGUI().demonstrate(player, race.getSkill().name(), ticks, () -> race(player, id, false));
+        if (race == null) return;
+        for (RaceData.Skill one : race.getSkills()) if (one.talent().id().equals(skill)) {
+            int ticks = plugin.getVfxService().preview(player, skill, plugin.getRacialSkillManager().preview(one.talent()));
+            if (ticks > 0) plugin.getTalentTreeGUI().demonstrate(player, one.talent().name(), ticks, () -> race(player, id, false));
+        }
     }
     private void choose(Player player, String id) {
         RaceData race = races.getRaceData(id);
@@ -185,9 +217,11 @@ public class RaceGUI implements Listener {
             return;
         }
         player.sendMessage("§a你是" + race.getDisplayName() + "§a了。§7燈伯說，他早就猜到了。");
-        if (race.getSkill() != null) {
-            player.sendMessage("§7種族技能 §d" + race.getSkill().name() + "§7，按數字鍵 5 施放。");
-            plugin.getVfxService().preview(player, id, plugin.getRacialSkillManager().preview(race.getSkill()));
+        if (race.getTrait() != null) player.sendMessage("§7天性 §6" + race.getTrait().name() + "§7，一直有效。");
+        if (!race.getSkills().isEmpty()) {
+            Talent first = race.getSkills().getFirst().talent();
+            player.sendMessage("§7種族技能 §d" + first.name() + "§7，按" + RacialSkillManager.KEY_NAMES.getFirst() + " 施放。");
+            plugin.getVfxService().preview(player, first.id(), plugin.getRacialSkillManager().preview(first));
         }
         player.playSound(player.getLocation(), Sound.UI_TOAST_CHALLENGE_COMPLETE, 1f, 1f);
     }

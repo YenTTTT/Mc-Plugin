@@ -2,6 +2,7 @@ package com.customrpg.crown.boss;
 
 import com.customrpg.CustomRPG;
 import com.customrpg.crown.*;
+import com.customrpg.gui.ActionBar;
 import com.customrpg.mobs.combat.Act;
 import com.customrpg.rewards.MobSlainEvent;
 import net.kyori.adventure.bossbar.BossBar;
@@ -83,7 +84,7 @@ final class Lair {
         if (fight != null) return false;
         Fight next = maker.apply(new Fight.Setting(plugin, boss, plan, arena, cast, new Random()));
         clearOut();
-        if (!next.begin()) { plugin.getLogger().warning("[Crown] 叫不醒 " + boss.name() + "，場地放不下：" + boss.at()); return false; }
+        if (!next.begin()) { plugin.getLogger().warning("[Crown] 叫不醒 " + boss.name() + "，那裡放不下，或是還沒載入：" + boss.at()); return false; }
         fight = next;
         winners = null;
         away.clear();
@@ -122,7 +123,7 @@ final class Lair {
         if (player == null) { away.remove(id); return; }
         int seconds = away.merge(id, 1, Integer::sum);
         if (seconds < AWAY && !player.isDead()) {
-            player.sendActionBar(Component.text("你離開了牠的地盤。" + (AWAY - seconds) + " 秒內回來，還算數。", NamedTextColor.RED));
+            ActionBar.say(player, Component.text("你離開了牠的地盤。" + (AWAY - seconds) + " 秒內回來，還算數。", NamedTextColor.RED));
             return;
         }
         away.remove(id);

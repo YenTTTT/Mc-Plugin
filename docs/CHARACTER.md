@@ -1,4 +1,15 @@
-# 角色：屬性、升級、選單、存檔
+# 角色：種族、屬性、升級、選單、存檔
+
+## 種族
+
+主線第二步在命運殿挑一族，之後打 `/race` 看自己的、換技能。每一族的內容和數字在 [RACES](RACES.md)。
+
+- **天性**：選了就有，不用按。
+- **種族技能**：三個，1、10、25 級各學會一個。身上帶兩個，放在數字鍵 `5` 和 `Shift＋5`。剛學會第二個時會自動放好；第三個要自己到 `/race` 換上。左鍵放到 `5`，右鍵放到 `Shift＋5`，按 Q 看示範。
+- 有些技能放出去以後可以再按一次同一個鍵，技能列會變成綠色的 `▶`。這一下不花魔力。
+- 換掉身上的技能不會讓冷卻重算。
+
+改內容在 `config/races.yml`，檔案開頭有說明，改完打 `/race reload`。寫錯一個技能只會少那一個，原因寫在記錄檔。舊版的檔案少了天性和新技能時，會先用內建的補上。
 
 ## 屬性
 
@@ -44,6 +55,7 @@
 | `/menu`、`/menu item` | 所有人 | 選單、選單指南針 |
 | `/stats`（也可以打 `/stat`） | 所有人 | 屬性畫面 |
 | `/skillbar` | 所有人 | 快捷技能開或關 |
+| `/race`、`/race reload` | 所有人、管理員 | 種族畫面、重讀設定 |
 | `/rpg addxp <玩家> <經驗>` | 管理員 | 給經驗，照常升級 |
 | `/rpg setlevel <玩家> <等級>` | 管理員 | 換等級，點數照新等級重算 |
 | `/rpg setstat <玩家> <屬性> <數值>` | 管理員 | 直接改一項屬性 |
@@ -76,4 +88,5 @@
 - 存檔：`players/PlayerFiles`、`managers/PlayerStatsManager`
 - 升級：`players/LevelUp`（文字和聲音）、`players/FallingStar`（星星）
 - 畫面：`gui/Window`（底座）、`gui/StatsGUI`、`gui/MenuGUI`
+- 種族：`races/`。讀檔在 `RaceCatalog`，按鍵和冷卻在 `RacialSkillManager`，每一族的天性和技能在 `races/people/`，一族一對檔案
 - 數字：`players/CharacterSheet`，公式在 `balance/InitialBalanceModel`

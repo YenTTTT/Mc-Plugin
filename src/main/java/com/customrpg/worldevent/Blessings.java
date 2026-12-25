@@ -41,12 +41,10 @@ public final class Blessings {
             } else if (player != null && entry.getValue().what == Blessing.MANA && !player.isDead()) plugin.getManaManager().restoreMana(player, MANA);
         }
     }
+    /** What the experience this player gets from a monster is multiplied with. */
+    public double lesson(Player player) { return of(player) == Blessing.WISDOM ? 1 + SHARE : 1; }
     void slain(MobSlainEvent event) {
-        double worth = (8 + 4.5 * event.level()) * switch (event.tier()) { case "BOSS" -> 10; case "ELITE" -> 3; default -> 1; };
-        for (Player player : event.credited()) {
-            Blessing own = of(player);
-            if (own == Blessing.WISDOM) plugin.getPlayerStatsManager().addExp(player, Math.round(worth * SHARE));
-            else if (own == Blessing.FORTUNE && ThreadLocalRandom.current().nextDouble() < LUCK) plugin.getItemRefs().give(player, "vanilla:emerald", 1);
-        }
+        for (Player player : event.credited())
+            if (of(player) == Blessing.FORTUNE && ThreadLocalRandom.current().nextDouble() < LUCK) plugin.getItemRefs().give(player, "vanilla:emerald", 1);
     }
 }

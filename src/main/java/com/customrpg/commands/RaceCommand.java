@@ -3,6 +3,7 @@ package com.customrpg.commands;
 import com.customrpg.CustomRPG;
 import com.customrpg.gui.*;
 import com.customrpg.races.*;
+import com.customrpg.talents.Talent;
 import org.bukkit.command.*;
 import org.bukkit.entity.Player;
 
@@ -21,7 +22,7 @@ public class RaceCommand implements CommandExecutor, TabCompleter {
         String what = args.length == 0 ? "" : args[0].toLowerCase(Locale.ROOT);
         if (List.of("set", "reset", "reload").contains(what) && !sender.hasPermission(ADMIN)) { sender.sendMessage("§c你沒有權限。"); return true; }
         switch (what) {
-            case "" -> { if (sender instanceof Player player) menu.open(player); else sender.sendMessage("§c選種族要本人來。"); }
+            case "" -> { if (sender instanceof Player player) menu.openOwn(player); else sender.sendMessage("§c選種族要本人來。"); }
             case "info" -> { Player target = target(sender, args); if (target != null) info(sender, target); }
             case "list" -> races.getAllRaces().forEach(race -> sender.sendMessage("§e" + race.getId() + " §7" + race.getDisplayName() + " §8" + race.getHome()));
             case "set" -> {
@@ -44,7 +45,7 @@ public class RaceCommand implements CommandExecutor, TabCompleter {
             }
             case "reload" -> sender.sendMessage(races.reloadConfiguration() ? "§a已重新讀取 " + races.getRaceCount() + " 個種族，線上玩家也更新了。" : "§c讀取失敗，先沿用舊的設定。" + races.getLastError());
             default -> {
-                sender.sendMessage("§e/race §7選種族");
+                sender.sendMessage("§e/race §7選種族、換種族技能");
                 sender.sendMessage("§e/race info [玩家] §7看種族加成");
                 sender.sendMessage("§e/race list §7所有種族");
                 if (sender.hasPermission(ADMIN)) sender.sendMessage("§c/race set <玩家> <種族>、/race reset <玩家>、/race reload");
@@ -66,11 +67,14 @@ public class RaceCommand implements CommandExecutor, TabCompleter {
         sender.sendMessage("§e" + target.getName() + " §7是" + race.getDisplayName() + " §8" + race.getHome());
         sender.sendMessage("§7Lv." + stats.getLevel() + " 的種族加成：§c力量 +" + stats.getRaceStrength() + " §b魔法 +" + stats.getRaceMagic() + " §a敏捷 +" + stats.getRaceAgility()
                 + " §d體力 +" + stats.getRaceVitality() + " §9防禦 +" + stats.getRaceDefense() + " §5精神 +" + stats.getRaceSpirit());
-        if (race.getSkill() != null) {
-            sender.sendMessage("§d" + race.getSkill().name());
-            TalentLore.describe(race.getSkill(), 1, "§8按數字鍵 5 施放").forEach(line -> { if (!line.isEmpty()) sender.sendMessage("　" + line); });
+        if (race.getTrait() != null) tell(sender, "§6天性・" + race.getTrait().name(), race.getTrait());
+        List<Talent> carried = plugin.getRacialSkillManager().carried(target);
+        for (RaceData.Skill skill : race.getSkills()) {
+            int key = carried.indexOf(skill.talent());
+            tell(sender, "§d" + skill.talent().name() + (skill.level() > stats.getLevel() ? "　§8" + skill.level() + " 級學會" : key < 0 ? "　§8沒有帶著" : "　§a" + RacialSkillManager.KEY_NAMES.get(key)), skill.talent());
         }
     }
+    private static void tell(CommandSender sender, String title, Talent gift) { sender.sendMessage(title); TalentLore.text(gift).forEach(line -> sender.sendMessage("　" + line)); }
     @Override public List<String> onTabComplete(CommandSender sender, Command command, String alias, String[] args) {
         boolean admin = sender.hasPermission(ADMIN);
         List<String> choices = switch (args.length) {

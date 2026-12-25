@@ -3,6 +3,7 @@ package com.customrpg.players;
 import com.customrpg.CustomRPG;
 import com.customrpg.balance.InitialBalanceModel;
 import com.customrpg.managers.PlayerStatsManager;
+import com.customrpg.races.*;
 import com.customrpg.talents.Talent;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.event.ClickEvent;
@@ -60,6 +61,11 @@ public final class LevelUp implements PlayerStatsManager.Ascent {
 
     private List<String> news(Player player, int from, int to) {
         List<String> news = new ArrayList<>(milestones(from, to));
+        RaceData race = plugin.getRaceManager() == null ? null : plugin.getRaceManager().getPlayerRaceData(player);
+        if (race != null) for (RaceData.Skill skill : race.getSkills()) if (skill.level() > from && skill.level() <= to) {
+            int key = plugin.getRacialSkillManager().carried(player).indexOf(skill.talent());
+            news.add("學會種族技能「" + skill.talent().name() + "」，" + (key < 0 ? "到 /race 換上。" : "按 " + RacialSkillManager.KEYS.get(key) + "。"));
+        }
         var talents = plugin.getTalentManager();
         if (talents == null) return news;
         int need = talents.getAllTalentTrees().values().stream().flatMap(tree -> tree.talents().values().stream()).filter(Talent::ultimate).mapToInt(Talent::needPoints).min().orElse(0);

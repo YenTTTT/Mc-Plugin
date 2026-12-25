@@ -12,6 +12,15 @@ public final class TestKinds {
     private TestKinds() {}
 
     public static synchronized MobKinds bundled() { return bundled == null ? bundled = MobKinds.load(FOLDER.toFile(), ability -> {}) : bundled; }
+    private static final Map<MobKind.Tier, MobKind> ANYBODY = new EnumMap<>(MobKind.Tier.class);
+    /**
+     * Somebody of whom only the tier matters. A real one: as soon as a test mocks a record, Mockito looks at every record that anybody
+     * makes from then on, and the effects make millions of them.
+     */
+    public static synchronized MobKind anybody(MobKind.Tier tier) {
+        if (!ANYBODY.containsKey(tier)) ANYBODY.put(tier, kind("anybody", "tier: " + tier.name().toLowerCase(Locale.ROOT)));
+        return ANYBODY.get(tier);
+    }
     /** Everything left out is a plain husk of any level that lives nowhere. */
     public static MobKind kind(String id, String yaml) {
         var kinds = kinds(Map.of(id, yaml));

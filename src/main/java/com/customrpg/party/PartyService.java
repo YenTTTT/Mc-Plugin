@@ -13,6 +13,8 @@ import java.util.function.LongSupplier;
  */
 public final class PartyService {
     public static final int MAX_MEMBERS = 6;
+    /** Blocks within which members have a part in what one of them earns. */
+    public static final double REACH = 48;
     static final long INVITATION = 60_000, ABSENCE = 5 * 60_000;
 
     /** How an attempt ended. */
@@ -59,6 +61,11 @@ public final class PartyService {
     public List<Player> members(Player player) {
         var party = parties.get(player.getUniqueId());
         return party == null ? List.of(player) : party.members.keySet().stream().map(plugin.getServer()::getPlayer).filter(Objects::nonNull).toList();
+    }
+    /** The player and the members who are close enough to have a part in what he earns. */
+    public List<Player> companions(Player player) {
+        return members(player).stream().filter(member -> member.equals(player) || member.isOnline() && member.getWorld().equals(player.getWorld())
+                && member.getLocation().distanceSquared(player.getLocation()) <= REACH * REACH).toList();
     }
     private boolean leads(UUID player) { var party = parties.get(player); return party == null || party.leader.equals(player); }
 

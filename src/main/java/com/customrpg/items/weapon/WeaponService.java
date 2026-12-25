@@ -25,6 +25,7 @@ public final class WeaponService {
         arts = new WeaponArts(plugin, hub, effects.wards);
         adopt();
     }
+    public WeaponArts arts() { return arts; }
     private void adopt() { arts.adopt(weapons).forEach(plugin.getLogger()::warning); }
     /** Reads the weapon files again. */
     public void reload() { weapons.reloadWeapons(); adopt(); }

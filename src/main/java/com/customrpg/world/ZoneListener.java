@@ -1,6 +1,7 @@
 package com.customrpg.world;
 
 import com.customrpg.CustomRPG;
+import com.customrpg.gui.ActionBar;
 import org.bukkit.Location;
 import org.bukkit.entity.*;
 import org.bukkit.event.*;
@@ -54,7 +55,7 @@ public final class ZoneListener implements Listener {
         Zone zone = plugin.getWorldZoneManager().getZone(at);
         String line = plugin.getWorldZoneManager().getDescription(at);
         // Open country is worth a line at the bottom, a place with a name deserves the middle of the screen.
-        if (zone.kind() == Zone.Kind.WILD) player.sendActionBar(net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer.legacySection()
+        if (zone.kind() == Zone.Kind.WILD) ActionBar.say(player, net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer.legacySection()
                 .deserialize("§6" + zone.name() + " §8| " + line));
         else player.sendTitle((zone.safe() ? "§a" : "§6") + zone.name(), line, 8, 45, 14);
     }

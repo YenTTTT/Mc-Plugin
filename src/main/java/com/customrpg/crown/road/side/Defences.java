@@ -4,6 +4,7 @@ import com.customrpg.CustomRPG;
 import com.customrpg.crown.CrownTags;
 import com.customrpg.crown.road.side.Errands.Now;
 import com.customrpg.crown.road.side.SideQuest.Guard;
+import com.customrpg.gui.ActionBar;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import org.bukkit.Location;
@@ -71,7 +72,7 @@ final class Defences {
         stand.deserted = 0;
         if (stand.countdown > 0) {
             stand.countdown--;
-            for (Player player : stand.people) player.sendActionBar(Component.text(stand.wave < 0 ? "有東西靠過來了……" : "還有。別收刀。", NamedTextColor.GOLD));
+            for (Player player : stand.people) ActionBar.say(player, Component.text(stand.wave < 0 ? "有東西靠過來了……" : "還有。別收刀。", NamedTextColor.GOLD));
             return false;
         }
         if (stand.waiting.isEmpty() && stand.foes.isEmpty()) next(stand);
