@@ -1,0 +1,77 @@
+# 龍骨鍛場。王冠是在這裡鑄的。金子到現在還沒有冷。
+area: forge
+family: faceless
+lines: [ember]
+kinds:
+  faceless_smith:
+    name: 無面鍛工
+    about: 敲了三百年同一塊鐵。快好了，他說。
+    levels: [41, 45]
+    areas: 5
+    body: {entity: husk, invisible: true, silent: true}
+    look:
+      head: netherite_helmet
+      chest: {item: leather_chestplate, color: '#2A2622'}
+      legs: {item: leather_leggings, color: '#2A2622'}
+      feet: {item: leather_boots, color: '#1A1612'}
+      hand: iron_axe
+    voice: {ambient: block.anvil.hit, hurt: block.chain.hit, death: entity.armor_stand.break, pitch: .8}
+    stats: {health: 1.1}
+    theme: {color: '#4A4440', accent: '#FF9A3C', block: polished_blackstone}
+    abilities:
+      - {type: slam, every: 9, range: [0, 3.2], windup: 17, damage: 1.2, radius: 3.2, touch: fire}
+      - {type: bolt, every: 10, range: [3, 16], windup: 17, damage: 1, touch: fire, shot: rock}
+    drops: ['material:faceless_scrap@0.4', 'vanilla:coal*1-3@0.3']
+  ember_remnant:
+    name: 爐中殘火
+    about: 爐子熄了。它沒有。
+    levels: [41, 45]
+    areas: 3
+    family: spirit
+    wild: {weight: 4, when: any, where: [nether]}
+    body: {entity: blaze}
+    stats: {health: .85}
+    theme: {color: '#FF7A1A', accent: '#FFE9A0', block: shroomlight}
+    abilities:
+      - {type: volley, every: 9, range: [2, 18], windup: 16, damage: 1, count: 5, touch: fire, shot: orb}
+      - {type: ring, every: 13, range: [0, 6], windup: 19, damage: 1, radius: 6, touch: fire}
+    drops: ['material:scorch_shard@0.3', 'vanilla:blaze_powder*1-2@0.35']
+  gold_weeper:
+    name: 泣金者
+    about: 金子裡有人在哭。他把哭聲穿在身上。
+    levels: [42, 45]
+    areas: 3
+    family: spirit
+    body: {entity: husk, invisible: true, silent: true}
+    look:
+      head: gold_block
+      chest: {item: golden_chestplate, trim: silence/quartz}
+      legs: {item: golden_leggings, trim: silence/quartz}
+    voice: {ambient: entity.ghast.ambient, hurt: entity.ghast.hurt, death: entity.ghast.death, pitch: 1.6}
+    stats: {speed: -.15}
+    theme: {color: '#E2AE2C', accent: '#FFF6C8', block: gold_block}
+    abilities:
+      - {type: pool, every: 8, range: [1, 12], windup: 19, damage: 1, radius: 2.6, touch: fire, shot: orb}
+      - {type: snare, every: 13, range: [1, 10], windup: 17, damage: .5, radius: 2, form: chains}
+    drops: ['material:weeping_gold*1-2@0.45', 'vanilla:gold_nugget*2-6@0.4']
+  faceless_crucible:
+    name: 無面坩堝
+    about: 他負責倒金子。有幾次，他倒的時候閉上了不存在的眼睛。
+    tier: elite
+    levels: [45, 46]
+    body: {entity: husk, scale: 1.5, invisible: true, silent: true}
+    look:
+      head: blast_furnace
+      chest: {item: netherite_chestplate, trim: flow/gold}
+      legs: {item: netherite_leggings, trim: flow/gold}
+      feet: {item: netherite_boots, trim: flow/gold}
+      hand: golden_shovel
+    voice: {ambient: block.anvil.hit, hurt: block.netherite_block.hit, death: block.anvil.break, pitch: .6}
+    stats: {speed: -.1, knockback: .6}
+    theme: {color: '#E8841C', accent: '#FFF0A8', block: gold_block}
+    abilities:
+      - {type: breath, every: 11, range: [0, 8], windup: 20, damage: 1.8, radius: 8, touch: fire}
+      - {type: pool, every: 8, range: [1, 13], windup: 23, damage: 1.2, radius: 3.4, touch: fire, shot: rock}
+      - {type: slam, every: 8, range: [0, 4.2], windup: 20, damage: 1.6, radius: 4.2, touch: shock}
+      - {type: call, every: 24, range: [0, 18], windup: 20, kind: gold_weeper, count: 2, below: .6}
+    drops: ['weapon:crucible_ladle@0.18', 'accessory:crucible_tongs@0.22', 'material:weeping_gold*3-5', 'armor:ember_oath_helmet@0.12']

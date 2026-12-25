@@ -1,0 +1,63 @@
+# 冠都。碎冠那晚的宴會，到現在還沒有散。
+area: crown
+family: spirit
+lines: [nameless]
+kinds:
+  crown_echo:
+    name: 冠都殘影
+    about: 還在跳那一晚的舞。伸手想邀你，忘了手裡拿著劍。
+    levels: [52, 55]
+    areas: 5
+    wild: {weight: 4, when: any, where: [end]}
+    body: {entity: husk, invisible: true, silent: true}
+    look:
+      chest: {item: leather_chestplate, color: '#E8E6DF'}
+      legs: {item: leather_leggings, color: '#E8E6DF'}
+      feet: {item: leather_boots, color: '#C8C2B0'}
+      hand: iron_sword
+    voice: {ambient: entity.allay.ambient_without_item, hurt: entity.allay.hurt, death: entity.allay.death, pitch: .5}
+    stats: {speed: .1}
+    theme: {color: '#C9C6BC', accent: '#FFF2C8', block: smooth_quartz}
+    abilities:
+      - {type: blink, every: 9, range: [0, 12], windup: 10, damage: 1}
+      - {type: cleave, every: 9, range: [0, 3.8], windup: 15, damage: 1.1, radius: 3.8}
+    drops: ['material:crown_dust*1-2@0.45']
+  crown_echo_archer:
+    name: 冠都殘影弓手
+    about: 城牆早就塌了。他站在牆原本的高度。
+    levels: [52, 55]
+    areas: 3
+    wild: {weight: 2, when: any, where: [end]}
+    body: {entity: stray, invisible: true, silent: true}
+    look:
+      chest: {item: leather_chestplate, color: '#D8DCE8'}
+      legs: {item: leather_leggings, color: '#D8DCE8'}
+      hand: bow
+    voice: {ambient: entity.allay.ambient_without_item, hurt: entity.allay.hurt, death: entity.allay.death, pitch: .7}
+    stats: {health: .85}
+    theme: {color: '#B9C3DA', accent: '#FFFFFF', block: calcite}
+    abilities:
+      - {type: volley, every: 9, range: [2, 20], windup: 16, damage: 1.1, count: 5, shot: arrow}
+      - {type: beam, every: 14, range: [1, 16], windup: 20, damage: 1.2, length: 16}
+    drops: ['material:crown_dust@0.45', 'vanilla:spectral_arrow*2-6@0.3']
+  crown_usher:
+    name: 冠都引座人
+    about: 宴會還沒有結束。您的位子在地下，請跟我來。
+    tier: elite
+    levels: [55, 56]
+    body: {entity: husk, scale: 1.25, invisible: true, silent: true}
+    look:
+      head: {item: golden_helmet, trim: silence/quartz, glint: true}
+      chest: {item: leather_chestplate, color: '#F4F0E4', trim: silence/gold}
+      legs: {item: leather_leggings, color: '#F4F0E4'}
+      feet: {item: golden_boots, trim: silence/quartz}
+      hand: golden_shovel
+    voice: {ambient: block.bell.resonate, hurt: entity.allay.hurt, death: entity.allay.death, pitch: .5}
+    theme: {color: '#D9C98A', accent: '#FFFFFF', block: chiseled_quartz_block}
+    abilities:
+      - {type: pull, every: 10, range: [3, 15], windup: 18, damage: 1.2, length: 15}
+      - {type: ring, every: 9, range: [0, 8], windup: 22, damage: 1.5, radius: 8}
+      - {type: snare, every: 12, range: [1, 14], windup: 18, damage: .8, radius: 2.8, form: chains}
+      - {type: call, every: 22, range: [0, 18], windup: 20, kind: crown_echo, count: 2, below: .7}
+      - {type: beam, every: 13, range: [1, 16], windup: 22, damage: 1.7, length: 16, below: .6}
+    drops: ['weapon:usher_scepter@0.18', 'accessory:usher_gloves@0.22', 'material:crown_dust*3-5']

@@ -1,0 +1,54 @@
+# 長眠沼。泥巴記得每一個腳印，而且不打算還。
+area: bog
+family: undead
+lines: [deep]
+kinds:
+  bog_bones:
+    name: 泥沼骸骨
+    about: 骨頭是乾淨的，泥巴每天替他洗。
+    levels: [26, 29]
+    areas: 5
+    wild: {weight: 5, when: night, where: [swamp]}
+    body: {entity: bogged}
+    look:
+      head: {item: leather_helmet, color: '#3A4A2A'}
+      hand: bow
+    theme: {color: '#5F7042', accent: '#C5D88A', block: moss_block}
+    abilities:
+      - {type: volley, every: 10, range: [2, 18], windup: 16, damage: .9, count: 5, touch: poison, shot: thorn}
+    drops: ['material:bog_moss*1-2@0.45', 'vanilla:bone*1-2@0.3']
+  bog_drowned:
+    name: 沉睡的溺者
+    about: 他請你下來坐坐。水不冷，他說，過一會就不冷了。
+    levels: [26, 29]
+    areas: 4
+    wild: {weight: 5, when: any, where: [ocean, swamp]}
+    body: {entity: drowned}
+    look: {chest: {item: leather_chestplate, color: '#2E4A48'}, hand: nautilus_shell}
+    stats: {health: 1.15}
+    theme: {color: '#2F6F6A', accent: '#8FE3D4', block: mud}
+    abilities:
+      - {type: pull, every: 11, range: [3, 12], windup: 17, damage: .9, length: 12}
+      - {type: pool, every: 12, range: [1, 9], windup: 18, damage: .7, radius: 2.4, touch: frost, shot: orb}
+    drops: ['material:bog_moss@0.4', 'vanilla:rotten_flesh@0.2']
+  bog_lantern:
+    name: 提燈沼魂
+    about: 跟著他的光走，就能離開沼澤。沒有人回來說他騙人。
+    tier: elite
+    family: spirit
+    levels: [29, 30]
+    wild: {weight: 1, when: night, where: [swamp]}
+    body: {entity: husk, scale: 1.25, invisible: true, silent: true}
+    look:
+      head: verdant_froglight
+      chest: {item: leather_chestplate, color: '#22362E'}
+      legs: {item: leather_leggings, color: '#22362E'}
+      hand: lantern
+    voice: {ambient: block.lantern.hit, hurt: entity.allay.hurt, death: entity.allay.death, pitch: .6}
+    theme: {color: '#6FBF7A', accent: '#E6FFC2', block: verdant_froglight}
+    abilities:
+      - {type: blink, every: 9, range: [0, 14], windup: 12, damage: .8, weapon: claw, to: beside}
+      - {type: beam, every: 12, range: [1, 14], windup: 22, damage: 1.6, length: 14}
+      - {type: pool, every: 10, range: [1, 12], windup: 21, damage: 1, radius: 3, touch: poison, shot: flask}
+      - {type: call, every: 24, range: [0, 18], windup: 20, kind: bog_bones, count: 2, below: .6}
+    drops: ['weapon:bog_lantern_staff@0.18', 'accessory:bog_bottle@0.22', 'material:bog_moss*3-5', 'armor:deep_oath_boots@0.12']

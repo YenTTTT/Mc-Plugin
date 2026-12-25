@@ -10,9 +10,9 @@ class RaceDataTest {
         assertEquals(4,race.calculateAgilityBonus(Integer.MIN_VALUE));
     }
     @Test void builderCopiesCollectionsAndNormalizesIdsIndependentOfLocale() {
-        var skills=new ArrayList<>(List.of("focus")); var weapons=new LinkedHashMap<>(Map.of("sword",1.2));
-        var race=new RaceData.Builder("HUMAN").skills(skills).weaponBonuses(weapons).build(); skills.clear(); weapons.clear();
-        assertEquals("human",race.getId()); assertEquals(List.of("focus"),race.getSkills()); assertEquals(1.02,race.getWeaponBonus("SWORD"));
+        var weapons=new LinkedHashMap<>(Map.of("sword",1.2));
+        var race=new RaceData.Builder("HUMAN").weaponBonuses(weapons).build(); weapons.clear();
+        assertEquals("human",race.getId()); assertNull(race.getSkill()); assertEquals(1.02,race.getWeaponBonus("SWORD"));
         assertThrows(UnsupportedOperationException.class,()->race.getWeaponBonuses().clear());
     }
     @Test void invalidRatesAndWeaponCategoriesAreRejected() {

@@ -1,0 +1,194 @@
+# 冰霜系
+# 威力 power：整招全部命中一個目標時，相當於幾秒的普攻傷害（1.0 = 一秒）。大絕上限 8，一般技能上限 2.5。
+# 說明 text 可以寫 {數值名稱}，例如 {range}；加 % 會顯示成百分比，例如 {shield%}。
+# 一個數字代表每一級都相同；寫成清單就是每一級各一個。
+# 玩法：先立冰晶、疊霜層，再用一道光打遍全場。霜層滿 5 層會冰封，光束打到冰封的敵人就碎冰。
+branch: FROST
+version: 1
+focus: PRISMARINE_CRYSTALS
+signature:
+  name: 折光
+  icon: LIGHT_BLUE_STAINED_GLASS
+  lines:
+    - '場上最多立 3 座冰晶。光束碰到冰晶會折射，'
+    - '射向附近的敵人和下一座冰晶，一次最多折出 3 道。'
+    - '普攻和冰系技能會結霜，每層緩速 6%，滿 5 層就冰封。'
+    - '光束打中冰封的敵人會碎冰，波及旁邊的敵人。'
+talents:
+  frost_nova:
+    name: 寒棘追獵
+    type: ACTIVE
+    icon: PACKED_ICE
+    slot: 11
+    max-rank: 3
+    cooldown: 7
+    mana: 8
+    power: [1.00, 1.15, 1.30]
+    text:
+      - '冰棘貼著地面追向瞄準的敵人，最遠 {range} 格。'
+      - '刺中的敵人結 2 層霜，身後長出一座冰晶。'
+    values:
+      range: [10, 11, 12]
+  frost_shard:
+    name: 極冰穿心
+    type: ACTIVE
+    icon: PRISMARINE_SHARD
+    slot: 13
+    max-rank: 3
+    cooldown: 2.5
+    mana: 4
+    power: [0.50, 0.58, 0.66]
+    text:
+      - '射出一道冰光，貫穿 {range} 格內的敵人，各結 1 層霜。'
+      - '碰到冰晶就折射。'
+    values:
+      range: 20
+  frost_step:
+    name: 霜影瞬步
+    type: ACTIVE
+    icon: LEATHER_BOOTS
+    slot: 15
+    max-rank: 3
+    cooldown: 12
+    mana: 8
+    power: [0.50, 0.60, 0.70]
+    text:
+      - '往移動的方向滑行 {distance} 格，原地留下自己的冰像。'
+      - '冰像也能折射光束。{life} 秒後或再按一次就炸開，'
+      - '{radius} 格內的敵人結 2 層霜。'
+    values:
+      distance: [6, 7, 8]
+      life: [5, 6, 7]
+      radius: 3
+  frost_lance:
+    name: 冰縛十字
+    type: ACTIVE
+    icon: TRIDENT
+    slot: 20
+    max-rank: 3
+    points: 3
+    after: [frost_nova]
+    cooldown: 10
+    mana: 12
+    power: [1.10, 1.25, 1.40]
+    text:
+      - '四支冰槍交叉刺向瞄準的敵人，釘住 {hold} 秒，結 2 層霜。'
+      - '{reach} 格內的每座冰晶各多射一支，多結 1 層霜。'
+    values:
+      range: 14
+      hold: [1.2, 1.5, 1.8]
+      reach: 12
+  frost_facets:
+    name: 多重晶格
+    type: PASSIVE
+    icon: QUARTZ
+    slot: 22
+    max-rank: 3
+    points: 3
+    after: [frost_shard]
+    text:
+      - '冰晶上限增加 {crystals} 座。'
+      - '每次最多多折出 {rays} 道光。'
+    values:
+      crystals: [1, 1, 2]
+      rays: [1, 2, 2]
+  frost_mirror:
+    name: 凝晶護鏡
+    type: ACTIVE
+    icon: LIGHT_BLUE_STAINED_GLASS_PANE
+    slot: 24
+    max-rank: 3
+    points: 3
+    after: [frost_step]
+    cooldown: 16
+    mana: 10
+    power: [0.60, 0.70, 0.80]
+    text:
+      - '四面冰鏡護身 {duration} 秒，並給你 {shield%} 生命的護盾。'
+      - '挨打就碎一面鏡子，朝對方反射一道冰光。'
+      - '時間到還有鏡子，就在身前合成一座冰晶。'
+    values:
+      duration: [6, 7, 8]
+      shield: [0.08, 0.10, 0.12]
+  frost_blizzard:
+    name: 寒潮霧域
+    type: ACTIVE
+    icon: POWDER_SNOW_BUCKET
+    slot: 29
+    max-rank: 3
+    points: 8
+    after: [frost_lance]
+    cooldown: 13
+    mana: 14
+    power: [1.20, 1.35, 1.50]
+    text:
+      - '寒氣在 {radius} 格的地面結成霜花，維持 {duration} 秒。'
+      - '裡面的敵人每秒受傷並結 1 層霜。'
+      - '霜花上的冰晶不會融化。'
+    values:
+      range: 14
+      radius: [3.5, 4, 4.5]
+      duration: [5, 5, 6]
+  frost_prism:
+    name: 冰棱折光
+    type: ACTIVE
+    icon: DIAMOND
+    slot: 31
+    max-rank: 3
+    points: 8
+    after: [frost_facets]
+    cooldown: 14
+    mana: 10
+    power: [0.60, 0.70, 0.80]
+    text:
+      - '在瞄準的地面立起大冰晶，維持 {life} 秒，'
+      - '並立刻對附近的敵人射出三色光。'
+      - '之後光束每次經過它，都會分成三道。'
+    values:
+      range: 14
+      life: [10, 12, 14]
+  frost_splinter:
+    name: 冰屑四濺
+    type: PASSIVE
+    icon: ICE
+    slot: 33
+    max-rank: 3
+    points: 8
+    after: [frost_mirror]
+    text:
+      - '碎冰時，冰屑飛向 {radius} 格內最多 {targets} 個敵人，'
+      - '各結 {layers} 層霜。'
+    values:
+      radius: [4, 5, 6]
+      targets: [2, 3, 4]
+      layers: [1, 2, 2]
+  frost_crown:
+    name: 零度王權
+    type: ULTIMATE
+    icon: BLUE_ICE
+    slot: 40
+    max-rank: 1
+    points: 15
+    after: [frost_prism]
+    cooldown: 110
+    mana: 60
+    power: 6.0
+    text:
+      - '冰柱圍成半徑 {radius} 格的王冠，光在柱子之間折射六次，'
+      - '每次都讓裡面的敵人結 1 層霜。'
+      - '最後王冠崩碎，冰封的敵人一起碎冰。'
+    values:
+      range: 18
+      radius: 7
+  frost_remnant:
+    name: 殘晶
+    type: PASSIVE
+    icon: SNOW_BLOCK
+    slot: 42
+    max-rank: 3
+    points: 15
+    after: [frost_splinter]
+    text:
+      - '碎冰之後，敵人腳下留下一座冰晶，維持 {life} 秒。'
+    values:
+      life: [6, 9, 12]

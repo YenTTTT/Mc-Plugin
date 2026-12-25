@@ -1,0 +1,204 @@
+# 赤血操術系
+# 威力 power：整招全部命中一個目標時，相當於幾秒的普攻傷害（1.0 = 一秒）。大絕上限 8，一般技能上限 2.5。
+# 說明 text 可以寫 {數值名稱}，例如 {range}；加 % 會顯示成百分比，例如 {cost%}。
+# 一個數字代表每一級都相同；寫成清單就是每一級各一個。
+# cost 是施放時付出的最大生命比例。付出後會低於一成生命時就不抽血，威力改為七成。
+branch: BLOOD
+version: 1
+focus: REDSTONE
+signature:
+  name: 血池
+  icon: REDSTONE_BLOCK
+  lines:
+    - '技能用自己的生命當彈藥，打中敵人會濺出血窪。'
+    - '受傷時踩上血窪，一灘收回 2.5% 生命。'
+    - '血窪最多 8 灘，留 10 秒。別的技能也用得到它。'
+    - '生命剩不到一成就不抽血，但威力只剩七成。'
+talents:
+  blood_blade:
+    name: 血刃
+    type: ACTIVE
+    icon: RED_DYE
+    slot: 11
+    max-rank: 3
+    cooldown: 3.5
+    mana: 2
+    power: [0.52, 0.60, 0.68]
+    text:
+      - '付出 {cost%} 生命，甩出一片血鋸，飛出去再飛回來。'
+      - '去程和回程各切一次，去程會濺出血窪。'
+      - '回程碰到的血窪會一起帶回來。'
+    values:
+      cost: 0.02
+      range: [10, 11, 12]
+  blood_pierce:
+    name: 穿血
+    type: ACTIVE
+    icon: TRIDENT
+    slot: 13
+    max-rank: 3
+    cooldown: 7
+    mana: 4
+    power: [1.05, 1.20, 1.35]
+    text:
+      - '付出 {cost%} 生命，把血壓緊再射成細流，持續 1.2 秒。'
+      - '血流跟著準星甩，掃到誰就切誰，射程 {range} 格。'
+      - '掃到的敵人濺出血窪，停得夠久再多一灘。'
+    values:
+      cost: 0.04
+      range: [15, 16.5, 18]
+  blood_return:
+    name: 血回收
+    type: ACTIVE
+    icon: GHAST_TEAR
+    slot: 15
+    max-rank: 3
+    cooldown: 9
+    mana: 6
+    power: [1.10, 1.25, 1.40]
+    text:
+      - '{range} 格內的血窪全部飛回你身上，每灘照樣回血。'
+      - '炸開的血窪和飛過的血都會傷到敵人。'
+      - '同一個敵人最多吃 4 道，4 道就是全部威力。'
+    values:
+      range: [20, 22, 24]
+  blood_orbs:
+    name: 血星
+    type: ACTIVE
+    icon: FIRE_CORAL
+    slot: 20
+    max-rank: 3
+    points: 3
+    after: [blood_blade]
+    cooldown: 11
+    mana: 5
+    power: [1.10, 1.26, 1.42]
+    text:
+      - '付出 {cost%} 生命，凝出 {orbs} 顆血星，留在身邊 {duration} 秒。'
+      - '再按一次射一顆，蹲著按就全部射出。'
+      - '打中時每兩顆濺出一灘血窪。'
+      - '時間到還沒用完的，每顆還你 0.8% 生命。'
+    values:
+      cost: 0.04
+      orbs: [4, 5, 5]
+      duration: 10
+      range: 18
+  blood_wave:
+    name: 血潮
+    type: ACTIVE
+    icon: FIRE_CORAL_FAN
+    slot: 22
+    max-rank: 3
+    points: 3
+    after: [blood_pierce]
+    cooldown: 9
+    mana: 5
+    power: [1.20, 1.36, 1.52]
+    text:
+      - '付出 {cost%} 生命，腳下湧出半圈血浪，往前推 {range} 格。'
+      - '沿路的血窪會被沖走，沖到敵人身上就再撞一次。'
+      - '浪本身占七成威力，每灘再加一成，最多三灘。'
+    values:
+      cost: 0.04
+      range: [6, 6.5, 7]
+  blood_brink:
+    name: 背水
+    type: PASSIVE
+    icon: SPIDER_EYE
+    slot: 24
+    max-rank: 3
+    points: 3
+    after: [blood_return]
+    text:
+      - '生命低於 {below%} 時，血系技能的傷害提高 {more%}。'
+    values:
+      below: [0.40, 0.45, 0.50]
+      more: [0.08, 0.12, 0.16]
+  blood_scale:
+    name: 赤鱗
+    type: ACTIVE
+    icon: REDSTONE
+    slot: 29
+    max-rank: 3
+    points: 8
+    after: [blood_orbs]
+    cooldown: 16
+    mana: 6
+    power: [1.00, 1.15, 1.30]
+    text:
+      - '長出 {scales} 片紅晶，維持 {duration} 秒，少受 {guard%} 傷害。'
+      - '普攻震碎一片：多一段傷害，濺出一灘血窪。'
+      - '每碎一片，自己也付出 1% 生命。'
+    values:
+      scales: [6, 7, 8]
+      duration: 10
+      guard: [0.08, 0.10, 0.12]
+  blood_bind:
+    name: 血縛
+    type: ACTIVE
+    icon: STRING
+    slot: 31
+    max-rank: 3
+    points: 8
+    after: [blood_wave]
+    cooldown: 12
+    mana: 8
+    power: [1.20, 1.38, 1.56]
+    text:
+      - '付出 {cost%} 生命，目標旁的血窪射出血絲把他纏住。'
+      - '每灘多纏 0.3 秒、多一成威力，最多四灘。'
+      - '旁邊 {others} 個敵人也會被纏上。'
+      - '時間一到血絲勒緊，再傷一次。血窪不會用掉。'
+    values:
+      cost: 0.03
+      range: 16
+      others: [1, 2, 3]
+  blood_share:
+    name: 共飲
+    type: PASSIVE
+    icon: GLASS_BOTTLE
+    slot: 33
+    max-rank: 3
+    points: 8
+    after: [blood_brink]
+    text:
+      - '血窪多留 {linger} 秒。'
+      - '夥伴也能踩血窪，回復 {friend%} 生命，你拿回一半。'
+    values:
+      linger: [2, 4, 6]
+      friend: [0.03, 0.035, 0.04]
+  blood_moon:
+    name: 血海無涯
+    type: ULTIMATE
+    icon: NETHER_STAR
+    slot: 40
+    max-rank: 1
+    points: 15
+    after: [blood_bind]
+    cooldown: 110
+    mana: 60
+    power: 6.0
+    text:
+      - '付出 {cost%} 生命，空中的血珠砸下，淹沒 {radius} 格。'
+      - '血海拖慢敵人，五次從他們腳下刺出血晶。'
+      - '最後整片海捲走敵人，連同血窪流回你身上。'
+      - '流回來的海再回復 {heal%} 生命。'
+    values:
+      cost: 0.08
+      range: 18
+      radius: 7
+      heal: 0.10
+  blood_brim:
+    name: 滿溢
+    type: PASSIVE
+    icon: HONEY_BOTTLE
+    slot: 42
+    max-rank: 3
+    points: 15
+    after: [blood_share]
+    text:
+      - '收回的血超過上限時變成護盾，維持 {hold} 秒。'
+      - '護盾最多 {cap%} 生命。滿血時也能踩血窪。'
+    values:
+      cap: [0.08, 0.11, 0.14]
+      hold: [6, 7, 8]

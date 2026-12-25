@@ -1,0 +1,87 @@
+# 地圖上的箱子。改完打 /crown reload。
+#
+# 副本裡的寶箱（地圖用原版戰利品表標記的那幾個）：每個人各有一份，隔 refill-hours 小時可以再開。
+# 旁邊還有怪物的時候打不開。dungeons 底下的數字是等級，取不超過那個地方最高等級的最後一段。
+# 獎勵的寫法跟任務一樣：'種類:代號*最少-最多@機率'。
+refill-hours: 20
+
+dungeons:
+  1:
+    xp: 60
+    items: ['vanilla:emerald*3-6', 'potion:health_crude*1-2', 'material:dawn_essence_t1*2-4', 'material:binding_t1', 'accessory:mill_weight@0.05']
+  12:
+    xp: 200
+    items: ['vanilla:emerald*5-9', 'potion:health_crude*2-3', 'potion:mana_crude*1-2', 'material:dawn_essence_t2*3-5', 'material:binding_t2*1-2', 'accessory:ring_of_rings@0.05']
+  22:
+    xp: 350
+    items: ['vanilla:emerald*7-12', 'potion:health_refined*1-2', 'material:deep_essence_t3*3-5', 'material:binding_t3*1-2', 'accessory:foreman_whistle@0.05']
+  30:
+    xp: 500
+    items: ['vanilla:emerald*9-15', 'potion:health_refined*2-3', 'potion:mana_refined*1-2', 'material:deep_essence_t4*3-5', 'material:binding_t4*1-2', 'accessory:tomb_rosary@0.05']
+  42:
+    xp: 800
+    items: ['vanilla:emerald*12-20', 'potion:health_elixir*1-2', 'material:ember_essence_t5*3-5', 'material:binding_t5*1-2', 'accessory:crucible_tongs@0.05']
+
+# 民宅裡的空箱子，大約兩百個。每個人每個箱子只能翻到一次東西。
+# 哪個箱子裝哪一段由位置決定，大家看到的都一樣。沒寫 items 就是什麼都沒有，只有一句話。
+homes:
+  - {text: '三雙襪子，都是左腳。'}
+  - {text: '一塊麵包，上面插著紙條：「給翻箱子的人。洗手了嗎？」', items: ['vanilla:bread']}
+  - {text: '半袋麵粉，和一隻覺得自己住得很好的蛾。'}
+  - {text: '一封沒寄出去的信：「等仗打完，我就回去。」日期是三十年前。'}
+  - {text: '兩顆綠寶石，用手帕包著。手帕上繡了字：不要跟你爸說。', items: ['vanilla:emerald*2']}
+  - {text: '一本帳簿。最後一頁寫著：「今天沒有客人。昨天也沒有。」'}
+  - {text: '空的。箱底刻了一行字：「我就知道你會翻。」'}
+  - {text: '一條很舊的圍巾，打了十二個結。旁邊有第十三個，被人拆開了。'}
+  - {text: '一把鑰匙。這棟房子沒有一扇門是鎖著的。'}
+  - {text: '積木做的王冠，少了一塊。'}
+  - {text: '一顆蘋果。有人咬過一口，想了想，又放回來了。', items: ['vanilla:apple']}
+  - {text: '一疊宣戰公告，背面拿來記菜錢。'}
+  - {text: '一顆綠寶石黏在箱底。你摳了很久。', items: ['vanilla:emerald']}
+  - {text: '一張畫到一半的地圖。沒畫的地方寫著：「這裡有龍，大概。」'}
+  - {text: '幾支火把，綁著一張紙條：「看得見路的人先走。」', items: ['vanilla:torch*4']}
+  - {text: '一件小小的盔甲，是給貓穿的。貓顯然不同意。'}
+  - {text: '一包種子。標籤寫著：「等沒有人踩田的時候再種。」', items: ['vanilla:wheat_seeds*3']}
+  - {text: '三張欠條，欠的都是同一個人。寫欠條的也是那個人。'}
+  - {text: '一把斷掉的木劍，握柄上有很小的牙印。'}
+  - {text: '一個玻璃瓶，標籤寫著「聖水（自己裝的）」。', items: ['vanilla:glass_bottle']}
+  - {text: '一個音樂盒。轉起來有十二個音，然後空了一拍。'}
+  - {text: '一塊餅乾。旁邊畫了箭頭，指向另一塊已經不在的餅乾。', items: ['vanilla:cookie']}
+  - {text: '一疊小孩的畫，畫的都是同一盞燈。'}
+  - {text: '一條麻繩、一頂假鬍子，和一張紙：「計畫取消。」'}
+  - {text: '一只盔甲手套。你搖了搖，裡面沒有手，也沒有人來要。'}
+  - {text: '五顆雞蛋，用棉花包得比人還仔細。', items: ['vanilla:egg*5']}
+  - {text: '一本《如何與鄰國相處》，只有第一頁。'}
+  - {text: '一袋鹽，寫著：「灑在門口可以擋無面者。」門口確實很鹹。'}
+  - {text: '兩根蠟燭，和一張許願的紙。紙是空白的。', items: ['vanilla:candle*2']}
+  - {text: '一顆鈕扣、一顆牙齒、一顆綠寶石。看起來是同一筆交易。', items: ['vanilla:emerald']}
+  - {text: '一本食譜。每一頁都寫著「加鹽」。'}
+  - {text: '祖傳的盾牌，祖傳的洞。'}
+  - {text: '一張全家福，有個人的臉被刮掉了。刮的人很小心，沒有碰到旁邊的人。'}
+  - {text: '一把梳子，上面有三種顏色的毛，還有兩根羽毛。'}
+  - {text: '一個小木盒，寫著「不要打開」。你打開了，裡面寫著「唉」。'}
+  - {text: '戰時配給表：每人每天半條麵包。「半條」兩個字被人描粗過。', items: ['vanilla:bread']}
+  - {text: '一根釣竿，線打了死結。主人看來也放棄了。'}
+  - {text: '滿滿一箱石頭。每一顆都有名字。'}
+  - {text: '一個鐘，指針停在三十年前的那個晚上。'}
+  - {text: '一張折好的紙：「看到這個，代表我回來過，又走了。」'}
+  - {text: '兩顆綠寶石，和一張收據。收據上寫「封口費」。', items: ['vanilla:emerald*2']}
+  - {text: '一頂太小的帽子。孩子早就長大了，帽子還留著。'}
+  - {text: '烤馬鈴薯，還是溫的。快走。', items: ['vanilla:baked_potato*2']}
+  - {text: '一本日記，只寫了三個字：「親愛的」。墨水還剩很多。'}
+  - {text: '冬天的靴子，裡面塞著夏天的花。'}
+  - {text: '十二根湯匙。盒子上有十三格。'}
+  - {text: '一疊寫著「尋人」的告示。名字那一欄，每張都是空的。'}
+
+# 已經翻過的箱子
+again:
+  - '翻過了。裡面只剩你的指紋。'
+  - '還是空的。你在期待什麼？'
+  - '蛾不在家。'
+  - '上次拿走的就是最後一個。'
+
+# 翻滿幾個箱子的時候
+milestones:
+  25: {text: '二十五個箱子。附近的人開始把襪子收好。', items: ['vanilla:emerald*5']}
+  75: {text: '七十五個箱子。有人在城門口貼了你的畫像，畫得不太像。', items: ['vanilla:emerald*12', 'potion:health_refined*2']}
+  150: {text: '一百五十個箱子。第十三族要是留了東西，你早就找到了。……不過你還是每個都看了。', items: ['vanilla:emerald*30', 'potion:health_elixir*2']}

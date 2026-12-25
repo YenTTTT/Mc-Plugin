@@ -44,6 +44,21 @@ class WorldZoneManagerTest {
         }
     }
 
+    /** One wrong number here used to keep the whole plugin from starting. */
+    @Test void aFileWithAMistakeIsReplacedByTheOneInTheJar() throws Exception {
+        CustomRPG plugin = mock(CustomRPG.class);
+        var silent = java.util.logging.Logger.getAnonymousLogger();
+        silent.setUseParentHandlers(false);
+        when(plugin.getLogger()).thenReturn(silent);
+        when(plugin.getDataFolder()).thenReturn(directory.toFile());
+        when(plugin.getResource("config/world_zones.yml")).thenAnswer(call -> Files.newInputStream(Path.of("src/main/resources/config/world_zones.yml")));
+        Path file = directory.resolve("config/world_zones.yml");
+        for (String text : new String[]{"zones: {}\n", Files.readString(file).replace("max-distance: 700", "max-distance: 650")}) {
+            Files.writeString(file, text);
+            assertEquals("starter", new WorldZoneManager(plugin).getZone(new Location(world, 1690, 64, -500)).id());
+            assertEquals(text, Files.readString(file));
+        }
+    }
     @Test void levelVariationNeverEscapesZoneAndRespectsDimensionMinimum() {
         for (int distance = 150; distance <= 10_000; distance += 11) {
             Location location = new Location(world, 1000 + distance, 64, -500);
@@ -58,9 +73,5 @@ class WorldZoneManagerTest {
         assertEquals(50, manager.getBaseLevel(new Location(world, 1000, 64, -500)));
     }
 
-    @Test void invalidReloadRetainsPreviouslyValidatedZones() throws Exception {
-        Files.writeString(directory.resolve("config/world_zones.yml"), "zones: {}\n");
-        assertThrows(IllegalArgumentException.class, manager::reload);
-        assertEquals("frontier", manager.getZone(new Location(world, 1700, 64, -500)).id());
-    }
+
 }

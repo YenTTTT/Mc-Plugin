@@ -2,49 +2,19 @@ package com.customrpg.listeners;
 
 import com.customrpg.managers.TalentManager;
 import org.bukkit.entity.Player;
-import org.bukkit.event.EventHandler;
-import org.bukkit.event.EventPriority;
-import org.bukkit.event.Listener;
-import org.bukkit.event.player.PlayerJoinEvent;
-import org.bukkit.event.player.PlayerQuitEvent;
+import org.bukkit.event.*;
+import org.bukkit.event.player.*;
 
-/**
- * TalentListener - 天賦系統事件監聽器
- *
- * 處理玩家登入時自動應用天賦效果
- */
+/** Loads a player's talents after login and writes them when they leave. */
 public class TalentListener implements Listener {
+    private final TalentManager talents;
+    public TalentListener(TalentManager talents) { this.talents = talents; }
 
-    private final TalentManager talentManager;
-
-    public TalentListener(TalentManager talentManager) {
-        this.talentManager = talentManager;
-    }
-
-    /**
-     * 玩家加入時自動應用天賦效果
-     */
-    @EventHandler
-    public void onPlayerJoin(PlayerJoinEvent event) {
+    @EventHandler public void onJoin(PlayerJoinEvent event) {
         Player player = event.getPlayer();
-
-        // 延遲應用天賦效果，確保玩家完全載入
-        talentManager.getPlugin().getServer().getScheduler().runTaskLater(
-            talentManager.getPlugin(),
-            () -> {
-                if (player.isOnline()) {
-                    talentManager.applyTalentEffects(player);
-                }
-            },
-            40L // 2秒後執行
-        );
+        // Two seconds later, so the message is not lost among the login messages.
+        talents.getPlugin().getServer().getScheduler().runTaskLater(talents.getPlugin(), () -> { if (player.isOnline()) talents.announceRefund(player); }, 40L);
     }
-
-    /**
-     * 玩家離線時儲存天賦並釋放快取
-     */
     @EventHandler(priority = EventPriority.MONITOR)
-    public void onPlayerQuit(PlayerQuitEvent event) {
-        talentManager.unloadPlayer(event.getPlayer().getUniqueId());
-    }
+    public void onQuit(PlayerQuitEvent event) { talents.unloadPlayer(event.getPlayer().getUniqueId()); }
 }

@@ -1,139 +1,189 @@
 package com.customrpg.crafting;
 
 import com.customrpg.CustomRPG;
-import org.bukkit.*;
-import org.bukkit.command.*;
+import com.customrpg.crafting.CraftingCatalog.*;
+import com.customrpg.items.*;
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.format.NamedTextColor;
+import org.bukkit.Material;
 import org.bukkit.entity.Player;
-import org.bukkit.event.*;
-import org.bukkit.event.inventory.*;
-import org.bukkit.inventory.*;
+import org.bukkit.inventory.ItemStack;
+
 import java.util.*;
 
-/** Read-only guide. Players craft in a real crafting table, never by taking preview items. */
-public final class CraftingBrowser implements Listener, CommandExecutor, TabCompleter {
-    private final CustomRPG plugin; private final CraftingCatalog catalog; private final CraftingItems items; private final VillageMerchantManager merchants;
-    private final PotionManager potions;
-    private record View(Inventory inventory, int page, List<String> ids, boolean materials, boolean recipe) {}
-    private final Map<UUID,View> views = new HashMap<>();
-    public CraftingBrowser(CustomRPG plugin, CraftingCatalog catalog, CraftingItems items, VillageMerchantManager merchants) {
-        this(plugin, catalog, items, merchants, null);
+/** The book of the workshop: what there is, what is missing, and one click to make it. */
+public final class CraftingBrowser extends Menu {
+    enum Tab {
+        SUIT("首領套裝", Material.NETHERITE_HELMET, "核心、綁材、那個地方的怪物素材"), POTION("藥水和飲料", Material.POTION, "大部分在拾星村就做得出來"),
+        BINDING("綁材", Material.STRING, "三份搓成高一階，或把核心拆開"), MATERIAL("素材", Material.ECHO_SHARD, "從哪裡來、能做什麼"), UPGRADE("升階", Material.SMITHING_TABLE, "做好的東西帶到下一階，強化保留一半");
+        final String title, hint; final Material look;
+        Tab(String title, Material look, String hint) { this.title = title; this.look = look; this.hint = hint; }
     }
-    public CraftingBrowser(CustomRPG plugin, CraftingCatalog catalog, CraftingItems items, VillageMerchantManager merchants, PotionManager potions) {
-        this.plugin = plugin; this.catalog = catalog; this.items = items; this.merchants = merchants;
-        this.potions = potions;
+    private static final int FIRST = 18, MAKE = 33, RESULT = 24, BACK = 45, SHEET = 27, MANY = 8;
+    private static final Map<String, Material> BANNERS = Map.of("dawn", Material.YELLOW_BANNER, "deep", Material.PURPLE_BANNER, "ember", Material.RED_BANNER, "nameless", Material.LIGHT_GRAY_BANNER);
+    private final CraftingModule module;
+    private final Workshop workshop;
+    /** The line on show, or null when a tab is. */
+    private String line;
+    private int tier, page;
+    private Tab tab;
+    private Formula detail;
+    private int piece = -1;
+
+    CraftingBrowser(CustomRPG plugin, Player player, CraftingModule module) {
+        super(plugin, player, 6, "工坊");
+        this.module = module; workshop = module.workshop();
+        int level = plugin.getPlayerStatsManager().getStats(player).getLevel();
+        // The book opens where the player is in the story.
+        Craft now = module.catalog().crafts().values().stream().filter(craft -> craft.tier().level() <= level).max(Comparator.comparingInt(craft -> craft.tier().id())).orElse(null);
+        if (now == null) tab = Tab.POTION; else { line = now.line().id(); tier = now.tier().id(); }
     }
-    private boolean potion(String id) { return potions != null && potions.catalog().potions().containsKey(id); }
-    private ItemStack product(String id) { return potion(id) ? potions.items().create(id, 1) : items.product(id); }
-    @Override public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
-        if (args.length > 0 && args[0].equalsIgnoreCase("status")) {
-            sender.sendMessage("§e工坊：" + catalog.gear().size() + " 件裝備／" + catalog.materials().size() + " 種素材。");
-            if (potions != null) sender.sendMessage("§e藥水：" + potions.catalog().potions().size() + " 種；/rpgcraft potions 查看配方。");
-            sender.sendMessage("§e" + merchants.status()); return true;
-        }
-        if (args.length > 0 && args[0].equalsIgnoreCase("give")) return give(sender, args);
-        if (!(sender instanceof Player player)) { sender.sendMessage("/rpgcraft status 或 /rpgcraft give <玩家> <素材或藥水ID> [數量]"); return true; }
-        try {
-            if (args.length > 0 && args[0].equalsIgnoreCase("potions") && potions != null) {
-                page(player, List.copyOf(potions.catalog().potions().keySet()), 0, false); return true;
-            }
-            if (args.length > 0 && args[0].equalsIgnoreCase("recipe")) {
-                if (args.length < 2 || !catalog.gear().containsKey(args[1]) && !potion(args[1])) { player.sendMessage("§c請提供有效裝備或藥水 ID，或用 /rpgcraft 開啟圖鑑。"); return true; }
-                recipe(player, args[1], new View(null, 0, potion(args[1]) ? List.copyOf(potions.catalog().potions().keySet()) : List.copyOf(catalog.gear().keySet()), false, false)); return true;
-            }
-            if (args.length > 0 && args[0].equalsIgnoreCase("materials")) {
-                page(player, List.copyOf(catalog.materials().keySet()), args.length >= 2 ? Integer.parseInt(args[1]) - 1 : 0, true); return true;
-            }
-            String theme = args.length >= 2 ? args[1].toLowerCase(Locale.ROOT) : "all";
-            int tier = args.length >= 3 ? Integer.parseInt(args[2]) : 0, requestedPage = args.length >= 4 ? Integer.parseInt(args[3]) - 1 : 0;
-            if (!theme.equals("all") && !catalog.themes().containsKey(theme) || tier < 0 || tier > catalog.tiers().size()) throw new IllegalArgumentException();
-            List<String> ids = catalog.gear().values().stream().filter(g -> (theme.equals("all") || g.theme().id().equals(theme)) && (tier == 0 || g.tier().id() == tier))
-                    .map(CraftingCatalog.Gear::id).toList(); page(player, ids, requestedPage, false);
-        } catch (IllegalArgumentException error) { player.sendMessage("§c用法：/rpgcraft recipes [all|地形] [階級1～" + catalog.tiers().size() + "] [頁碼]，或 /rpgcraft materials [頁碼]"); }
-        return true;
-    }
-    private boolean give(CommandSender sender, String[] args) {
-        if (!sender.hasPermission("customrpg.crafting.admin")) { sender.sendMessage("§c沒有給予物品的權限。"); return true; }
-        try {
-            if (args.length < 3) throw new IllegalArgumentException();
-            Player player = plugin.getServer().getPlayerExact(args[1]); if (player == null) throw new IllegalArgumentException();
-            int amount = args.length >= 4 ? Integer.parseInt(args[3]) : 1;
-            ItemStack stack = potion(args[2]) ? potions.items().create(args[2], amount) : items.material(args[2], amount);
-            var remainder = player.getInventory().addItem(stack);
-            for (ItemStack extra : remainder.values()) player.getWorld().dropItemNaturally(player.getLocation(), extra);
-            sender.sendMessage("§a物品已交付給 " + player.getName());
-        } catch (IllegalArgumentException error) { sender.sendMessage("§c用法：/rpgcraft give <線上玩家> <素材或藥水ID> [數量]；素材1..64，藥水1..16"); }
-        return true;
-    }
-    private ItemStack button(Material material, String name, String... lore) {
-        ItemStack stack = new ItemStack(material); var meta = stack.getItemMeta(); meta.setDisplayName(name); meta.setLore(List.of(lore)); stack.setItemMeta(meta); return stack;
-    }
-    private void page(Player player, List<String> ids, int requested, boolean materials) {
-        int page = Math.clamp(requested, 0, Math.max(0, (ids.size() - 1) / 45));
-        Inventory inventory = Bukkit.createInventory(null, 54, "§6工坊" + (materials ? "素材" : "配方") + "圖鑑 §7第 " + (page + 1) + " 頁");
-        for (int index = 0; index < 45 && page * 45 + index < ids.size(); index++) {
-            String id = ids.get(page * 45 + index); ItemStack stack = materials ? items.material(id, 1) : product(id);
-            var meta = stack.getItemMeta(); List<String> lore = meta.hasLore() ? new ArrayList<>(meta.getLore()) : new ArrayList<>();
-            lore.add("§8ID: " + id); if (!materials) lore.add("§e點擊查看配方；需至工作台合成"); meta.setLore(lore); stack.setItemMeta(meta); inventory.setItem(index, stack);
-        }
-        inventory.setItem(45, button(Material.ARROW, "§e上一頁")); inventory.setItem(53, button(Material.ARROW, "§e下一頁"));
-        inventory.setItem(49, button(Material.CRAFTING_TABLE, "§6配方圖鑑", "§7圖鑑物品不能取走", "§7/rpgcraft recipes plains 1", "§7/rpgcraft materials 查看素材", "§7/rpgcraft potions 查看藥水"));
-        show(player, new View(inventory, page, ids, materials, false));
-    }
-    private void recipe(Player player, String id, View previous) {
-        if (potion(id)) {
-            var potion = potions.catalog().potions().get(id);
-            Inventory inventory = Bukkit.createInventory(null, 54, "§6合成配方 §7" + potion.name());
-            for (int i = 0; i < potion.inputs().size(); i++) inventory.setItem(10 + i / 3 * 9 + i % 3, potions.ingredient(potion.inputs().get(i)));
-            inventory.setItem(24, product(id)); inventory.setItem(49, button(Material.ARROW, "§e返回藥水圖鑑"));
-            inventory.setItem(40, button(Material.CRAFTING_TABLE, "§e工作台無序合成", "§7左側每格代表一份材料，排列不限", "§7自製素材不可用改名原版物品替代", "§7每次合成1瓶，所有品級共用冷卻"));
-            show(player, new View(inventory, previous.page, previous.ids, false, true)); return;
-        }
-        var gear = catalog.gear().get(id); Inventory inventory = Bukkit.createInventory(null, 54, "§6合成配方 §7" + gear.name());
-        for (int y = 0; y < 3; y++) for (int x = 0; x < 3; x++) inventory.setItem(10 + y * 9 + x, items.ingredient(gear, gear.kind().shape.get(y).charAt(x)));
-        inventory.setItem(24, items.product(id)); inventory.setItem(49, button(Material.ARROW, "§e返回圖鑑"));
-        inventory.setItem(40, button(Material.CRAFTING_TABLE, "§e照左側排列放入工作台", "§7相同素材需同地形與階級", "§7需求等級：" + gear.tier().level(), "§7新素材不可用改名原版物品替代"));
-        show(player, new View(inventory, previous.page, previous.ids, false, true));
-    }
-    private void show(Player player, View view) { views.put(player.getUniqueId(), view); player.openInventory(view.inventory); }
-    private View owned(UUID player, Inventory inventory) { var view = views.get(player); return view != null && view.inventory == inventory ? view : null; }
-    @EventHandler public void onClick(InventoryClickEvent event) {
-        if (!(event.getWhoClicked() instanceof Player player)) return;
-        var view = owned(player.getUniqueId(), event.getView().getTopInventory()); if (view == null) return;
-        event.setCancelled(true); int slot = event.getRawSlot();
-        if (view.recipe) { if (slot == 49) page(player, view.ids, view.page, view.materials); return; }
-        if (slot == 45 || slot == 53) { page(player, view.ids, view.page + (slot == 45 ? -1 : 1), view.materials); return; }
-        int index = view.page * 45 + slot;
-        if (!view.materials && slot >= 0 && slot < 45 && index < view.ids.size()) recipe(player, view.ids.get(index), view);
-        if (view.materials && slot >= 0 && slot < 45 && index < view.ids.size() && view.ids.get(index).startsWith("boss_core_t")) {
-            String id = view.ids.get(index); int tier = catalog.materials().get(id).tier();
-            Inventory inventory = Bukkit.createInventory(null, 54, "§6核心拆解配方");
-            inventory.setItem(20, items.material(id, 1)); inventory.setItem(24, items.material("monster_binding_t" + tier, 8));
-            inventory.setItem(49, button(Material.ARROW, "§e返回素材圖鑑"));
-            inventory.setItem(40, button(Material.CRAFTING_TABLE, "§e將一顆核心放入工作台", "§7可拆解為 8 份同階魔物纖維"));
-            show(player, new View(inventory, view.page, view.ids, true, true));
+    CraftingBrowser on(Tab tab) { show(tab); return this; }
+    private void show(Tab tab) { this.tab = tab; line = null; page = 0; detail = null; piece = -1; }
+    private void show(String line, int tier) { this.line = line; this.tier = tier; tab = null; detail = null; piece = -1; }
+
+    @Override protected void draw() {
+        if (detail != null) { detail(); return; }
+        if (piece >= 0) { raise(); return; }
+        tabs();
+        if (line != null) craft();
+        else switch (tab) {
+            case SUIT -> list(module.formulas().making("armor"));
+            case POTION -> list(module.formulas().making("potion"));
+            case BINDING -> list(module.formulas().making("material"));
+            case MATERIAL -> sheet(module.catalog().materials().keySet().stream().map(id -> module.items().material(id, 1)).toList());
+            case UPGRADE -> pieces();
         }
     }
-    @EventHandler public void onDrag(InventoryDragEvent event) {
-        if (owned(event.getWhoClicked().getUniqueId(), event.getView().getTopInventory()) != null) event.setCancelled(true);
-    }
-    @EventHandler public void onClose(InventoryCloseEvent event) {
-        if (owned(event.getPlayer().getUniqueId(), event.getInventory()) != null) views.remove(event.getPlayer().getUniqueId());
-    }
-    @Override public List<String> onTabComplete(CommandSender sender, Command command, String alias, String[] args) {
-        List<String> choices = new ArrayList<>();
-        if (args.length == 1) { choices.addAll(List.of("recipes", "recipe", "materials", "potions", "status")); if (sender.hasPermission("customrpg.crafting.admin")) choices.add("give"); }
-        else if (args.length == 2 && args[0].equalsIgnoreCase("recipes")) { choices.add("all"); choices.addAll(catalog.themes().keySet()); }
-        else if (args.length == 2 && args[0].equalsIgnoreCase("recipe")) { if (potions != null) choices.addAll(potions.catalog().potions().keySet()); choices.addAll(catalog.gear().keySet()); }
-        else if (args.length == 3 && args[0].equalsIgnoreCase("recipes")) for (var tier : catalog.tiers()) choices.add(String.valueOf(tier.id()));
-        else if (sender.hasPermission("customrpg.crafting.admin") && args[0].equalsIgnoreCase("give")) {
-            if (args.length == 2) plugin.getServer().getOnlinePlayers().forEach(p -> choices.add(p.getName()));
-            if (args.length == 3) { if (potions != null) choices.addAll(potions.catalog().potions().keySet()); choices.addAll(catalog.materials().keySet()); }
+    private void tabs() {
+        int slot = 0;
+        for (Line each : module.catalog().lines().values()) {
+            if (slot > 3) break;
+            List<Integer> own = tiers(each.id());
+            if (own.isEmpty()) continue;
+            boolean here = each.id().equals(line);
+            button(slot++, picture(BANNERS.getOrDefault(each.id(), Material.WHITE_BANNER), Component.text(each.name() + (here ? "　◀" : ""), net.kyori.adventure.text.format.TextColor.color(each.theme().color())),
+                    List.of(Component.text(CraftingItems.numeral(own.getFirst()) + (own.size() > 1 ? "到" + CraftingItems.numeral(own.getLast()) : "") + "階", HINT), Component.text("武器都有「" + each.effect().kind().label + "」", HINT))),
+                    shift -> show(each.id(), own.contains(tier) ? tier : own.getFirst()));
         }
-        String prefix = args.length == 0 ? "" : args[args.length - 1].toLowerCase(Locale.ROOT);
-        return choices.stream().filter(s -> s.startsWith(prefix)).limit(40).toList();
+        for (Tab each : Tab.values()) button(4 + each.ordinal(), picture(each.look, each.title + (each == tab ? "　◀" : ""), GOLD, each.hint), shift -> show(each));
     }
-    public void shutdown() {
-        for (Player player : plugin.getServer().getOnlinePlayers()) if (owned(player.getUniqueId(), player.getOpenInventory().getTopInventory()) != null) player.closeInventory();
-        views.clear();
+    private List<Integer> tiers(String line) { return module.catalog().crafts().values().stream().filter(craft -> craft.line().id().equals(line)).map(craft -> craft.tier().id()).sorted().toList(); }
+
+    private void craft() {
+        List<Integer> own = tiers(line);
+        for (int i = 0; i < own.size(); i++) {
+            int number = own.get(i);
+            Craft craft = module.catalog().crafts().get(line + "_t" + number);
+            button(9 + i, picture(number == tier ? Material.LIME_STAINED_GLASS_PANE : Material.GRAY_STAINED_GLASS_PANE, CraftingItems.numeral(number) + "階　" + craft.people(), GOLD, craft.tier().level() + " 級可以用"), shift -> show(line, number));
+        }
+        Bag bag = Bag.of(player);
+        for (Kind kind : Kind.values()) offer(kind.weapon() ? FIRST + kind.ordinal() : FIRST + 1 + kind.ordinal() + (kind.slot().isArmor() ? 0 : 1), module.formulas().get(line + "_t" + tier + "_" + kind.id()), bag);
+        hint("綠色的現在就做得出來", "點一下看材料");
+    }
+    private void list(List<Formula> formulas) {
+        List<Formula> known = formulas.stream().filter(formula -> plugin.getItemRefs().known(formula.result())).toList();
+        Bag bag = Bag.of(player);
+        pages(known.size());
+        for (int i = page * SHEET; i < Math.min(known.size(), (page + 1) * SHEET); i++) offer(9 + i % SHEET, known.get(i), bag);
+        if (known.isEmpty()) icon(22, picture(Material.COBWEB, "這一頁還是空的", HINT));
+        hint("綠色的現在就做得出來", "點一下看材料");
+    }
+    private void sheet(List<ItemStack> items) {
+        pages(items.size());
+        for (int i = page * SHEET; i < Math.min(items.size(), (page + 1) * SHEET); i++) icon(9 + i % SHEET, items.get(i));
+    }
+    private void pages(int count) {
+        page = Math.clamp(page, 0, Math.max(0, (count - 1) / SHEET));
+        if (page > 0) button(45, picture(Material.ARROW, "上一頁", GOLD), shift -> page--);
+        if ((page + 1) * SHEET < count) button(53, picture(Material.ARROW, "下一頁", GOLD), shift -> page++);
+    }
+    private void hint(String... lines) { icon(49, picture(Material.BOOK, "工坊", GOLD, lines)); }
+
+    private void offer(int slot, Formula formula, Bag bag) {
+        if (formula == null) return;
+        ItemStack item = plugin.getItemRefs().create(formula.result(), formula.amount());
+        if (item == null) return;
+        boolean ready = workshop.affords(bag, formula.needs());
+        button(slot, noted(item, List.of(ready ? Component.text("✔ 材料齊了", GOOD) : Component.text("還缺 " + missing(bag, formula.needs()), BAD))), shift -> detail = formula);
+    }
+    private String missing(Bag bag, List<Need> needs) {
+        return String.join("、", needs.stream().filter(need -> workshop.has(bag, need) < need.amount()).map(need -> name(need) + " " + (need.amount() - workshop.has(bag, need))).toList());
+    }
+    private String name(Need need) { return String.join(" 或 ", need.refs().stream().map(module::name).toList()); }
+    private List<Component> list(Bag bag, List<Need> needs) {
+        List<Component> lines = new ArrayList<>();
+        for (Need need : needs) {
+            int own = workshop.has(bag, need);
+            lines.add(Component.text((own >= need.amount() ? "✔ " : "✘ ") + name(need) + "　" + own + " / " + need.amount(), own >= need.amount() ? GOOD : BAD));
+        }
+        return lines;
+    }
+    private void back() { button(BACK, picture(Material.ARROW, "回去", GOLD), shift -> { detail = null; piece = -1; }); }
+
+    private void detail() {
+        Formula formula = detail;
+        List<Need> grid = formula.grid();
+        for (int i = 0; i < 9; i++) if (grid.get(i) != null) icon(10 + i / 3 * 9 + i % 3, plugin.getItemRefs().create(grid.get(i).refs().getFirst(), 1));
+        icon(RESULT, plugin.getItemRefs().create(formula.result(), formula.amount()));
+        Bag bag = Bag.of(player);
+        boolean stack = !formula.result().startsWith("gear:") && !formula.result().startsWith("armor:");
+        List<Component> lines = list(bag, formula.needs());
+        lines.add(Component.empty());
+        lines.add(Component.text(stack ? "點一下做一次，Shift 做 " + MANY + " 次" : "點一下就做", HINT));
+        button(MAKE, picture(workshop.affords(bag, formula.needs()) ? Material.CRAFTING_TABLE : Material.BARRIER, Component.text("動手", GOLD), lines), shift -> make(formula, shift && stack ? MANY : 1));
+        icon(49, picture(Material.CRAFTING_TABLE, "也可以去工作台做", GOLD, formula.shape().isEmpty() ? "左邊這些東西放進去，怎麼排都行" : "照左邊的樣子排"));
+        back();
+    }
+    private void make(Formula formula, int times) {
+        int made = 0;
+        Workshop.Answer answer = Workshop.Answer.DONE;
+        while (made < times && (answer = workshop.make(player, formula)) == Workshop.Answer.DONE) made++;
+        if (made == 0) { refuse(why(answer)); return; }
+        sound("block.smithing_table.use", 1.1f);
+        say("做好了：" + module.name(formula.result()) + (made * formula.amount() > 1 ? " ×" + made * formula.amount() : ""), GOOD);
+    }
+    private static String why(Workshop.Answer answer) {
+        return switch (answer) { case MISSING -> "材料不夠。差的那幾樣寫在按鈕上。"; case FULL -> "背包滿了。先清出位置，材料還在你身上。"; default -> "東西不在原來的地方了。再看一次。"; };
+    }
+
+    private void pieces() {
+        var pieces = workshop.pieces(player);
+        if (pieces.isEmpty()) icon(22, picture(Material.COBWEB, "背包裡沒有能升階的東西", HINT, "只認工坊做的裝備。穿在身上的先脫下來。", "無名那一階已經到頂了。"));
+        int slot = 9;
+        Bag bag = Bag.of(player);
+        for (var entry : pieces.entrySet()) {
+            if (slot > 44) break;
+            Gear next = workshop.next(entry.getValue());
+            boolean ready = workshop.affords(bag, workshop.price(next));
+            button(slot++, noted(bag.at(entry.getKey()), List.of(Component.text("→ " + next.name() + "（" + next.tier().level() + " 級）", GOLD),
+                    ready ? Component.text("✔ 材料齊了", GOOD) : Component.text("還缺 " + missing(bag, workshop.price(next)), BAD))), shift -> piece = entry.getKey());
+        }
+        hint("材料只要重做的一半，也不用核心", "強化等級和附魔跟著走，強化留一半");
+    }
+    private void raise() {
+        Bag bag = Bag.of(player);
+        String id = module.items().productId(bag.at(piece));
+        Gear next = id == null ? null : workshop.next(module.catalog().gear().get(id));
+        if (next == null) { piece = -1; show(Tab.UPGRADE); draw(); return; }
+        int slot = piece;
+        icon(20, bag.at(slot));
+        icon(22, picture(Material.ARROW, "變成", GOLD));
+        icon(RESULT, workshop.raised(bag.at(slot), next));
+        List<Component> lines = list(bag, workshop.price(next));
+        lines.add(Component.empty());
+        int enhanced = CraftingItems.enhanced(bag.at(slot));
+        if (enhanced > 0) lines.add(Component.text("強化 +" + enhanced + " 會變成 +" + workshop.kept(enhanced), NamedTextColor.YELLOW));
+        int level = plugin.getPlayerStatsManager().getStats(player).getLevel();
+        if (level < next.tier().level()) lines.add(Component.text("你現在 " + level + " 級，升完要 " + next.tier().level() + " 級才能用", BAD));
+        lines.add(Component.text("點一下就升，舊的不會還你", HINT));
+        button(MAKE, picture(Material.SMITHING_TABLE, Component.text("升階", GOLD), lines), shift -> {
+            var answer = workshop.upgrade(player, slot, id);
+            piece = -1;
+            if (answer != Workshop.Answer.DONE) { refuse(why(answer)); return; }
+            sound("block.anvil.use", 1.2f);
+            say("它換了一個名字：" + next.name(), GOOD);
+        });
+        back();
     }
 }

@@ -1,22 +1,17 @@
-# CustomRPG Configuration File
-# This is the main configuration file for general settings
-# Specific configurations for weapons, skills, and mobs are in the configs/ folder:
-#   - configs/weapons/scythes.yml
-#   - configs/weapons/swords.yml
-#   - configs/weapons/axes.yml
-#   - configs/skills.yml
-#   - configs/mobs.yml
+# CustomRPG 主要設定
 
-# ===========================================
-# GENERAL SETTINGS
-# ===========================================
+# 《碎冠紀元》劇情世界。
+#   auto  自動尋找：名為 crown_era 的世界，或出生點與地圖相同的主世界
+#   none  不啟用劇情
+#   其他  指定世界名稱
+crown:
+  world: auto
+  # 保護手工地圖。只有創造模式、而且有 customrpg.build 權限的人能改方塊；
+  # 其他人以生存模式進來時會換成冒險模式，離開這個世界再換回來。
+  protect-map: true
+  # 玩家能不能互相攻擊。false 是整個劇情世界都不行；true 是野外可以，城鎮和同隊的人永遠不行。
+  pvp: false
 
-settings:
-  debug-mode: false
-  enable-custom-weapons: true
-  enable-skills: true
-  enable-custom-mobs: true
-
-# Combat balance v2 is active; enable logging only when checking damage in a test server.
+# 只在測試伺服器查傷害時打開，會大量寫入記錄。
 balance:
   debug-damage: false

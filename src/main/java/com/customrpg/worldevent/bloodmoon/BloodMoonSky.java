@@ -6,7 +6,7 @@ import org.bukkit.plugin.java.JavaPlugin;
 import java.io.*;
 import java.nio.file.*;
 import java.util.*;
-import com.customrpg.worldevent.persistence.WorldEventRepository;
+import com.customrpg.worldevent.Wallets;
 
 /** 1.21.11 native environment timelines; no biome edits, resource pack, or NMS packets. */
 public final class BloodMoonSky implements AutoCloseable {
@@ -20,7 +20,7 @@ public final class BloodMoonSky implements AutoCloseable {
         this.plugin=plugin;
         var manager=plugin.getServer().getDatapackManager();
         available=manager!=null&&manager.getEnabledPacks().stream().anyMatch(p->p.getName().equals("file/"+PACK));
-        if(!available) plugin.getLogger().warning("[BloodMoon] Sky datapack is not loaded; restart required for red sky. Combat remains available.");
+        if(!available) plugin.getLogger().warning("[BloodMoon] 紅色天空的資料包還沒載入，重開一次伺服器就有。血月的怪物照常。");
     }
     /** Best-effort installation; already loaded dynamic registries require a full restart. */
     public static void install(JavaPlugin plugin) throws IOException {
@@ -32,8 +32,8 @@ public final class BloodMoonSky implements AutoCloseable {
         Path directory=world.resolve("datapacks").resolve(PACK);
         for(String file:List.of("pack.mcmeta","data/minecraft/tags/timeline/in_overworld.json","data/customrpg/timeline/blood_moon.json")) {
             try(var in=plugin.getResource("bloodmoon-pack/"+file)) {
-                if(in==null) throw new IOException("Missing blood moon datapack resource: "+file);
-                WorldEventRepository.writeDurably(directory.resolve(file),new String(in.readAllBytes(),java.nio.charset.StandardCharsets.UTF_8));
+                if(in==null) throw new IOException("插件裡少了 bloodmoon-pack/"+file);
+                Wallets.replace(directory.resolve(file),new String(in.readAllBytes(),java.nio.charset.StandardCharsets.UTF_8));
             }
         }
     }

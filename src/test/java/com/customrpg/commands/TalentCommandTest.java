@@ -2,48 +2,56 @@ package com.customrpg.commands;
 
 import com.customrpg.CustomRPG;
 import com.customrpg.gui.*;
-import com.customrpg.managers.*;
-import com.customrpg.talents.TalentBranch;
+import com.customrpg.managers.TalentManager;
+import com.customrpg.players.PlayerTalents;
+import com.customrpg.talents.*;
 import org.bukkit.Server;
-import org.bukkit.command.Command;
+import org.bukkit.command.*;
 import org.bukkit.entity.Player;
 import org.junit.jupiter.api.*;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.CsvSource;
-import java.util.List;
+
+import java.util.*;
+
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 class TalentCommandTest {
-    CustomRPG plugin; TalentManager talents; TalentCommand command; Player player; TalentTreeGUI trees;
+    final CustomRPG plugin = mock(CustomRPG.class); final TalentManager talents = mock(TalentManager.class);
+    final TalentMainMenuGUI menu = mock(TalentMainMenuGUI.class); final TalentTreeGUI trees = mock(TalentTreeGUI.class);
+    final Server server = mock(Server.class); final Player player = mock(Player.class), admin = mock(Player.class); final List<String> messages = new ArrayList<>();
+    TalentCommand command;
+
     @BeforeEach void setup() {
-        plugin = mock(CustomRPG.class); talents = mock(TalentManager.class); trees = mock(TalentTreeGUI.class);
-        when(plugin.getTalentTreeGUI()).thenReturn(trees); player = mock(Player.class);
-        command = new TalentCommand(plugin, talents, mock(TalentMainMenuGUI.class));
+        when(plugin.getServer()).thenReturn(server); when(plugin.getTalentTreeGUI()).thenReturn(trees); when(admin.hasPermission("customrpg.talent.admin")).thenReturn(true);
+        when(admin.getName()).thenReturn("Admin"); when(player.getName()).thenReturn("Yen"); when(server.getPlayerExact("Yen")).thenReturn(player);
+        when(talents.getPlayerTalents(any(Player.class))).thenReturn(new PlayerTalents()); when(talents.getTalentTree(any())).thenAnswer(call -> TalentTree.empty(call.getArgument(0)));
+        doReturn(List.of(player, admin)).when(server).getOnlinePlayers();
+        for (Player who : List.of(player, admin)) doAnswer(call -> messages.add(call.getArgument(0))).when(who).sendMessage(anyString());
+        command = new TalentCommand(plugin, talents, menu);
     }
-    @ParameterizedTest @CsvSource({"frost,FROST", "storm,STORM", "earth,EARTH", "light,LIGHT", "warrior,WEAPON", "mage,FIRE", "nature,NATURE", "hunter,HUNTER"})
-    void branchCommandsAndLegacyAliasesOpenRealTrees(String argument, TalentBranch branch) {
-        assertTrue(command.onCommand(player, mock(Command.class), "talent", new String[]{argument})); verify(trees).open(player, branch);
+    private void run(CommandSender sender, String... words) { assertTrue(command.onCommand(sender, mock(Command.class), "talent", words)); }
+    private List<String> tab(CommandSender sender, String... words) { return command.onTabComplete(sender, mock(Command.class), "talent", words); }
+
+    @Test void playersOpenTheMenuOrOneBranch() {
+        run(player); verify(menu).open(player); run(player, "Fire"); verify(trees).open(player, TalentBranch.FIRE);
+        ConsoleCommandSender console = mock(ConsoleCommandSender.class); run(console); run(console, "fire"); verify(console, times(2)).sendMessage(anyString());
     }
-    @Test void tabCompletionIncludesAllFourNewTrees() {
-        var result = command.onTabComplete(player, mock(Command.class), "talent", new String[]{""});
-        assertTrue(result.containsAll(List.of("frost", "storm", "earth", "light", "hunter"))); assertFalse(result.contains("reload")); assertFalse(result.contains("core"));
+    @Test void playersCannotUseAdministratorWords() {
+        for (String word : List.of("give", "reset", "info", "reload")) run(player, word, "Yen", "5");
+        verify(talents, never()).givePoints(any(), anyInt()); verify(talents, never()).resetAllTalents(any()); verify(talents, never()).reloadConfigurations();
+        verify(menu).open(player); assertFalse(tab(player, "").contains("give")); assertTrue(tab(player, "give", "").isEmpty());
     }
-    @Test void failedReloadRetainsRunningSessionsAndReportsFailure() {
-        when(player.hasPermission("customrpg.talent.admin")).thenReturn(true);
-        command.onCommand(player, mock(Command.class), "talent", new String[]{"reload"});
-        verify(talents).reloadConfigurations(); verify(plugin, never()).getTalentSkillManager();
-        verify(player).sendMessage(contains("已保留原設定"));
+    @Test void givingNeedsAPlayerAndASensibleNumber() {
+        for (String[] wrong : new String[][]{{"give"}, {"give", "Yen"}, {"give", "Yen", "x"}, {"give", "Yen", "-3"}, {"give", "Yen", "0"}, {"give", "Yen", "99999999"}, {"give", "Nobody", "3"}}) run(admin, wrong);
+        verify(talents, never()).givePoints(any(), anyInt()); run(admin, "give", "Yen", "3"); verify(talents).givePoints(player, 3);
     }
-    @Test void successfulReloadClearsSessionsAndActuallyReloadsDefinitions() {
-        when(player.hasPermission("customrpg.talent.admin")).thenReturn(true); when(talents.reloadConfigurations()).thenReturn(true);
-        var skills = mock(TalentSkillManager.class); var expansion = mock(ExpandedTalentSkills.class); when(skills.getExpansion()).thenReturn(expansion); when(plugin.getTalentSkillManager()).thenReturn(skills);
-        var hunter = mock(HunterTalentSkills.class); when(skills.getHunter()).thenReturn(hunter);
-        var server = mock(Server.class); when(plugin.getServer()).thenReturn(server); doReturn(List.of()).when(server).getOnlinePlayers();
-        command.onCommand(player, mock(Command.class), "talent", new String[]{"reload"});
-        verify(talents).reloadConfigurations(); verify(expansion).clear(); verify(hunter).clear();
+    @Test void administratorsResetLookAndReload() {
+        when(talents.resetAllTalents(player)).thenReturn(true); run(admin, "reset", "Yen"); verify(talents).resetAllTalents(player); assertTrue(messages.getLast().contains("管理員"));
+        run(admin, "info", "Yen"); assertTrue(messages.getLast().contains("Yen"));
+        when(talents.reloadConfigurations()).thenReturn(false); run(admin, "reload"); verify(menu).cleanup(); verify(trees).cleanup(); assertTrue(messages.getLast().contains("錯誤"));
     }
-    @Test void nonAdminCannotReloadDefinitions() {
-        command.onCommand(player, mock(Command.class), "talent", new String[]{"reload"}); verifyNoInteractions(talents);
+    @Test void wordsAreCompletedStepByStep() {
+        assertEquals(List.of("fire"), tab(admin, "fi")); assertEquals(List.of("Yen"), tab(admin, "give", "y")); assertEquals(List.of("1", "10"), tab(admin, "give", "Yen", "1"));
+        assertTrue(tab(admin, "reload", "").isEmpty()); run(admin, "what"); assertTrue(messages.stream().anyMatch(line -> line.contains("/talent give")));
     }
 }

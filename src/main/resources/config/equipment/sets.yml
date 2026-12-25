@@ -1,0 +1,255 @@
+# 十四套護甲。改完打 /equipment reload，寫錯的那一套會跳過，原因寫在伺服器紀錄裡。格式和每種效果見 docs/EQUIPMENT.md。
+# look：[材質, 染色或 紋飾/紋飾材料]。材質寫 leather、chainmail、iron、golden、diamond、netherite。
+# pieces：[名字, 一句話]。two、four：穿兩件、四件時多出來的效果。屬性只看等級，不用寫。
+
+star:
+  name: 拾星村舊衣
+  level: 1
+  rarity: common
+  source: 主線贈送、稻草隊長、史萊姆鎮長
+  look:
+    helmet: [leather, '#B59A6A']
+    chestplate: [leather, '#4E6B8A']
+    leggings: [leather, '#6B5A42']
+    boots: [leather, '#3A2E22']
+  pieces:
+    helmet: [補過的帽子, 補丁是燈伯縫的。針腳很醜，從來沒有掉過。]
+    chestplate: [大了兩號的外套, '「你會長大的。」燈伯每年都這麼說。']
+    leggings: [膝蓋磨平的長褲, 爬過屋頂、穀倉和三棵不該爬的樹。]
+    boots: [左右不同雙的靴子, 兩隻都是左腳。走久了就習慣了。]
+  two: {type: stroll, speed: 0.08}
+  four: {type: lamp, below: 0.25, shield: 0.15, seconds: 8, rest: 60}
+
+mill:
+  name: 空甲
+  level: 7
+  rarity: rare
+  source: 無面斥候長
+  look:
+    helmet: [chainmail]
+    chestplate: [chainmail]
+    leggings: [chainmail]
+    boots: [chainmail]
+  pieces:
+    helmet: [沒有臉的頭盔, 戴上去的時候，裡面先有人讓開。]
+    chestplate: [會呼吸的鎖甲, 你吸氣的時候它也吸氣。比你慢半拍。]
+    leggings: [自己站著的護腿, 晚上放在椅子上，早上在門口。]
+    boots: [不留腳印的靴子, 留下的是兩雙。]
+  two: {type: tough, less: 0.04}
+  four: {type: phase, chance: 0.08}
+
+dawn_oath:
+  name: 曙光之誓
+  level: 15
+  rarity: uncommon
+  source: 曙光同盟的委託、無面旗手、合成
+  look:
+    helmet: [iron, host/lapis]
+    chestplate: [iron, host/gold]
+    leggings: [iron, host/lapis]
+    boots: [iron, host/gold]
+  pieces:
+    helmet: [守夜人的頭盔, '誓詞第一句是「我會醒著」。']
+    chestplate: [第一道光的胸甲, 正面擦得很亮，因為背後有人。]
+    leggings: [不後退的護腿, 騎士說膝蓋的關節是單向的。他在開玩笑，大概。]
+    boots: [先到的靴子, 天亮之前就要到。誓詞沒說到哪裡。]
+  two: {type: blessing, more: 0.05}
+  four: {type: vow, range: 12, shield: 0.05, seconds: 5, rest: 5}
+
+tree:
+  name: 年輪
+  level: 17
+  rarity: rare
+  source: 朽心樹靈
+  look:
+    helmet: [leather, '#5A4A2E']
+    chestplate: [leather, '#4A5A2A']
+    leggings: [leather, '#5A4A2E']
+    boots: [leather, '#3A2E1C']
+  pieces:
+    helmet: [樹皮兜帽, 裡面有一隻蝸牛。牠先來的。]
+    chestplate: [十三圈的胸甲, 十二圈很整齊，最裡面那一圈被人刮過。]
+    leggings: [根鬚護腿, 站太久會有點捨不得走。]
+    boots: [苔蘚靴, 走路沒有聲音。樹走路本來就沒有聲音。]
+  two: {type: rooted, less: 0.3}
+  four: {type: rings, step: 0.03, back: 0.12}
+
+mine:
+  name: 第十三下
+  level: 26
+  rarity: rare
+  source: 鳴鐘者
+  look:
+    helmet: [golden, rib/copper]
+    chestplate: [iron, rib/copper]
+    leggings: [iron, rib/copper]
+    boots: [iron, rib/copper]
+  pieces:
+    helmet: [工頭帽, 帽燈還亮著。已經三百年了，沒有人知道燒的是什麼。]
+    chestplate: [鐘銅胸甲, 輕敲一下，會有很遠的回音，而且回得太晚。]
+    leggings: [礦工護腿, '口袋裡有一張便條：「別挖了。」']
+    boots: [踩得很輕的靴子, 怕吵醒下面的。]
+  two: {type: sturdy, push: 0.7, less: 0.03}
+  four: {type: toll, every: 13, radius: 4, power: 0.8, stagger: 0.5}
+
+deep_oath:
+  name: 深岩之誓
+  level: 30
+  rarity: uncommon
+  source: 深岩同盟的委託、無面工頭、合成
+  look:
+    helmet: [iron, sentry/amethyst]
+    chestplate: [iron, sentry/copper]
+    leggings: [iron, sentry/amethyst]
+    boots: [iron, sentry/copper]
+  pieces:
+    helmet: [低頭盔, 矮人的門都很矮。這是第一條誓言的由來。]
+    chestplate: [一整塊的胸甲, 沒有接縫。矮人問你為什麼需要脫下來。]
+    leggings: [石柱護腿, '誓詞是「我在這裡」。非常短，非常重。']
+    boots: [不走的靴子, 其實可以走，只是它覺得沒有必要。]
+  two: {type: still, wait: 1.5, less: 0.08}
+  four: {type: stone, hits: 3, window: 5, seconds: 4, less: 0.35, thorns: 0.12, rest: 14}
+
+crypt:
+  name: 先王的侍衛
+  level: 33
+  rarity: epic
+  source: 守陵王
+  look:
+    helmet: [golden, ward/diamond]
+    chestplate: [golden, ward/diamond]
+    leggings: [golden, ward/diamond]
+    boots: [golden, ward/diamond]
+  pieces:
+    helmet: [殉葬的頭盔, 尺寸是先量好的。]
+    chestplate: [刻滿名字的胸甲, 有一個名字的位置是空的，摸起來是熱的。]
+    leggings: [跪了三百年的護腿, 站起來的時候，喀的一聲。]
+    boots: [陵道之靴, 只認得往下走的路。]
+  two: {type: health, more: 0.03}
+  four: {type: king, rest: 18, less: 0.8, power: 0.4}
+
+moon:
+  name: 血月的請帖
+  level: 35
+  rarity: epic
+  source: 血月商店、血月伯爵
+  look:
+    helmet: [leather, '#3A0C12']
+    chestplate: [netherite, raiser/redstone]
+    leggings: [leather, '#5A1016']
+    boots: [netherite, raiser/redstone]
+  pieces:
+    helmet: [半遮面的帽子, 伯爵說看見全臉就不有趣了。]
+    chestplate: [紅裡子的禮服甲, 外面是黑的，這樣才看不出來。]
+    leggings: [舞會長褲, 裁縫只在晚上量尺寸。]
+    boots: [不踩影子的靴子, 因為那是別人的。]
+  two: {type: leech, share: 0.05}
+  four: {type: frenzy, below: 0.5, speed: 0.12}
+
+meteor:
+  name: 隕鐵
+  level: 35
+  rarity: epic
+  source: 隕石商店、隕核守護者
+  look:
+    helmet: [netherite, bolt/amethyst]
+    chestplate: [iron, bolt/amethyst]
+    leggings: [iron, bolt/amethyst]
+    boots: [netherite, bolt/amethyst]
+  pieces:
+    helmet: [看過地平線的頭盔, 內側結了一層霜。夏天也一樣。]
+    chestplate: [燒穿天空的胸甲, 正中央有一個洞的形狀，但沒有洞。]
+    leggings: [三千年沒落地的護腿, 剛開始會有點不會站。]
+    boots: [砸出坑的靴子, 請從低的地方開始跳。]
+  two: {type: spell, more: 0.05}
+  four: {type: meteor, every: 5, power: 1.0, radius: 2.5}
+
+arena:
+  name: 滿場
+  level: 40
+  rarity: epic
+  source: 血岩鬥技場冠軍
+  look:
+    helmet: [golden, dune/redstone]
+    chestplate: [leather, '#B5622A']
+    leggings: [golden, dune/redstone]
+    boots: [leather, '#8A3A1A']
+  pieces:
+    helmet: [看得見觀眾的頭盔, 視野很窄，剛好是最前排。]
+    chestplate: [只護一半的胸甲, 獸人說另一半是誠意。]
+    leggings: [開場的護腿, 走進沙地的時候要慢。這是規矩。]
+    boots: [跺腳的靴子, 跺三下，全場會跟著跺。]
+  two: {type: hunt, power: 0.08}
+  four: {type: crowd, range: 8, power: 0.04, less: 0.02, most: 5}
+
+ember_oath:
+  name: 赤焰之誓
+  level: 44
+  rarity: rare
+  source: 赤焰同盟的委託、熔鬃獸王、焦土之心、合成
+  look:
+    helmet: [netherite, wild/copper]
+    chestplate: [iron, wild/redstone]
+    leggings: [iron, wild/redstone]
+    boots: [netherite, wild/copper]
+  pieces:
+    helmet: [不怕燙的頭盔, 誓詞是用燒的，不是用唸的。]
+    chestplate: [火口胸甲, 中間那塊摸不得。獸裔說摸了才算入夥。]
+    leggings: [灰燼護腿, 走過以後，草會想很久要不要長回來。]
+    boots: [燒出來的路, 沒有路的時候就這樣做。]
+  two: {type: embers, power: 0.08, seconds: 2}
+  four: {type: wildfire, range: 6, targets: 2, power: 0.35, seconds: 3}
+
+forge:
+  name: 泣金
+  level: 46
+  rarity: epic
+  source: 熔鑄巨像
+  look:
+    helmet: [golden, flow/resin]
+    chestplate: [golden, flow/resin]
+    leggings: [golden, flow/resin]
+    boots: [golden, flow/resin]
+  pieces:
+    helmet: [流淚的頭盔, 擦掉以後，隔天又有。]
+    chestplate: [還沒冷的胸甲, 冬天很受歡迎。]
+    leggings: [鑄痕護腿, '模具上寫著「第七次嘗試」。']
+    boots: [滴金靴, 走過的地方很值錢。請不要回頭撿。]
+  two: {type: shieldwork, more: 0.1, longer: 0.3}
+  four: {type: molten, step: 0.15, shield: 0.06, seconds: 8, radius: 3.5, power: 0.5, rest: 8}
+
+marshal:
+  name: 三色制服
+  level: 52
+  rarity: legendary
+  source: 無面元帥
+  look:
+    helmet: [diamond, spire/lapis]
+    chestplate: [diamond, spire/redstone]
+    leggings: [diamond, spire/amethyst]
+    boots: [diamond, spire/gold]
+  pieces:
+    helmet: [哪一邊都認得的頭盔, 兩邊都會先敬禮，再開始懷疑。]
+    chestplate: [翻面三次的胸甲, 藍的、紅的、紫的。第四面是空的。]
+    leggings: [行軍護腿, 繞著同一個平原走了三十年。]
+    boots: [第四支軍隊的靴子, 找不到第四支軍隊。]
+  two: {type: pivot, speed: 0.15, seconds: 3}
+  four: {type: uniform, seconds: 8, power: 0.2, less: 0.15, speed: 0.15}
+
+nameless:
+  name: 被刮掉的名字
+  level: 58
+  rarity: mythic
+  source: 無名王、無名守門人
+  look:
+    helmet: [netherite, silence/quartz]
+    chestplate: [netherite, silence/gold]
+    leggings: [netherite, silence/quartz]
+    boots: [netherite, silence/gold]
+  pieces:
+    helmet: [沒有人認得的臉, 戴上以後，連你媽都要想一下。]
+    chestplate: [空白的胸甲, 應該刻家徽的地方，磨得比鏡子還平。]
+    leggings: [從地下走上來的護腿, 每一階都數過。]
+    boots: [回家的靴子, 走得最快的時候，是往拾星村的方向。]
+  two: {type: unseen, range: 8}
+  four: {type: forgotten, seconds: 3, power: 1.0, rest: 10}

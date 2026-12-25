@@ -23,6 +23,9 @@ public final class VfxMath {
     public record Frame(V origin,V right,V up,V forward) {
         public V point(V local){return origin.add(vector(local));}
         public V vector(V local){return right.mul(local.x).add(up.mul(local.y)).add(forward.mul(local.z));}
+        public Quat rotation(){return Quat.basis(right,up,forward);}
+        /** Inverse of point(): world position into this local frame. */
+        public V local(V world){V d=world.sub(origin);return new V(d.dot(right),d.dot(up),d.dot(forward));}
         public static Frame facing(V origin,V direction,double yawRadians) {
             V forward=direction.unit();
             V right=V.UP.cross(forward);
@@ -32,6 +35,50 @@ public final class VfxMath {
             return new Frame(origin,right,forward.cross(right).unit(),forward);
         }
     }
+    /** Unit quaternion in the same right-handed convention as Frame; used to orient display models. */
+    public record Quat(double x,double y,double z,double w) {
+        public Quat { if(!Double.isFinite(x)||!Double.isFinite(y)||!Double.isFinite(z)||!Double.isFinite(w))throw new IllegalArgumentException("Non-finite rotation"); }
+        public static final Quat IDENTITY=new Quat(0,0,0,1);
+        public static Quat axis(V axis,double radians){
+            if(axis.length()<1e-9)return IDENTITY;V n=axis.unit();double s=Math.sin(radians/2);
+            return new Quat(n.x*s,n.y*s,n.z*s,Math.cos(radians/2));
+        }
+        /** The combined rotation: b first, then this. */
+        public Quat mul(Quat b){
+            return new Quat(w*b.x+x*b.w+y*b.z-z*b.y,w*b.y-x*b.z+y*b.w+z*b.x,w*b.z+x*b.y-y*b.x+z*b.w,w*b.w-x*b.x-y*b.y-z*b.z).unit();
+        }
+        public Quat unit(){double l=Math.sqrt(x*x+y*y+z*z+w*w);return l<1e-9?IDENTITY:new Quat(x/l,y/l,z/l,w/l);}
+        public V rotate(V v){V q=new V(x,y,z),t=q.cross(v).mul(2);return v.add(t.mul(w)).add(q.cross(t));}
+        /** Orientation whose +Z points along forward and whose +Y stays as close to up as possible. */
+        public static Quat look(V forward,V up){
+            V f=forward.unit(),r=up.cross(f);
+            if(r.length()<1e-7)r=(Math.abs(f.y)>.9?new V(1,0,0):V.UP).cross(f);
+            if(r.length()<1e-7)r=new V(1,0,0);
+            r=r.unit();return basis(r,f.cross(r).unit(),f);
+        }
+        public static Quat look(V forward){return look(forward,V.UP);}
+        /** Orientation whose +Y points along direction; suits pillars, spikes and upright blades. */
+        public static Quat stand(V direction){return between(V.UP,direction);}
+        public static Quat between(V from,V to){
+            V a=from.unit(),b=to.unit();double d=a.dot(b);
+            if(d>1-1e-9)return IDENTITY;
+            if(d<-1+1e-9){V side=Math.abs(a.x)>.9?V.UP:new V(1,0,0);return axis(a.cross(side),Math.PI);}
+            V c=a.cross(b);return new Quat(c.x,c.y,c.z,1+d).unit();
+        }
+        static Quat basis(V r,V u,V f){
+            double t=r.x+u.y+f.z,s;
+            if(t>0){s=Math.sqrt(t+1)*2;return new Quat((u.z-f.y)/s,(f.x-r.z)/s,(r.y-u.x)/s,s/4).unit();}
+            if(r.x>u.y&&r.x>f.z){s=Math.sqrt(1+r.x-u.y-f.z)*2;return new Quat(s/4,(u.x+r.y)/s,(f.x+r.z)/s,(u.z-f.y)/s).unit();}
+            if(u.y>f.z){s=Math.sqrt(1+u.y-r.x-f.z)*2;return new Quat((u.x+r.y)/s,s/4,(f.y+u.z)/s,(f.x-r.z)/s).unit();}
+            s=Math.sqrt(1+f.z-r.x-u.y)*2;return new Quat((f.x+r.z)/s,(f.y+u.z)/s,s/4,(r.y-u.x)/s).unit();
+        }
+        public Quat slerp(Quat b,double t){
+            double d=x*b.x+y*b.y+z*b.z+w*b.w;Quat e=d<0?new Quat(-b.x,-b.y,-b.z,-b.w):b;
+            return new Quat(x+(e.x-x)*t,y+(e.y-y)*t,z+(e.z-z)*t,w+(e.w-w)*t).unit();
+        }
+    }
+    /** A point on a circle around the local vertical axis. Angle 0 is forward, positive turns toward local +x, the caster's left. */
+    public static V polar(double radius,double angle,double height){return new V(Math.sin(angle)*radius,height,Math.cos(angle)*radius);}
     public static V rotate(V vector,V axis,double radians){
         if(axis.length()<1e-9)return vector;
         V n=axis.unit();double c=Math.cos(radians),s=Math.sin(radians);

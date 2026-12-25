@@ -40,36 +40,10 @@ public class PlayerStats {
     private int raceDefense;
     private int raceSpirit;
 
-    // Transient talent sources; never mixed into persisted free allocations.
-    private int talentStrength;
-    public int getTalentStrength() { return talentStrength; }
-    public void setTalentStrength(int value) { talentStrength = Math.max(0, value); }
-    private int talentMagic;
-    public int getTalentMagic() { return talentMagic; }
-    public void setTalentMagic(int value) { talentMagic = Math.max(0, value); }
-    private int talentAgility;
-    public int getTalentAgility() { return talentAgility; }
-    public void setTalentAgility(int value) { talentAgility = Math.max(0, value); }
-    private int talentVitality;
-    public int getTalentVitality() { return talentVitality; }
-    public void setTalentVitality(int value) { talentVitality = Math.max(0, value); }
-    private int talentDefense;
-    public int getTalentDefense() { return talentDefense; }
-    public void setTalentDefense(int value) { talentDefense = Math.max(0, value); }
-    private int talentSpirit;
-    public int getTalentSpirit() { return talentSpirit; }
-    public void setTalentSpirit(int value) { talentSpirit = Math.max(0, value); }
-
     // 其他屬性加成（未來可擴展：天賦、BUFF等）
     private double bonusAttackDamage;
     private double bonusDefenseValue;
     private double bonusMaxHealth;
-    private double formMaxHealth;
-    public double getFormMaxHealth() { return formMaxHealth; }
-    public void setFormMaxHealth(double value) { formMaxHealth=Math.max(0,value); }
-    private double talentMaxHealth;
-    public double getTalentMaxHealth() { return talentMaxHealth; }
-    public void setTalentMaxHealth(double value) { talentMaxHealth=Math.max(0,value); }
     private double bonusCritChance;
     private double bonusCritDamage;
     private double bonusMaxMana;
@@ -302,42 +276,42 @@ public class PlayerStats {
      * 獲取總力量（基礎 + 裝備 + 種族）
      */
     public int getTotalStrength() {
-        return strength + equipmentStrength + raceStrength + talentStrength;
+        return strength + equipmentStrength + raceStrength;
     }
 
     /**
      * 獲取總魔法（基礎 + 裝備 + 種族）
      */
     public int getTotalMagic() {
-        return magic + equipmentMagic + raceMagic + talentMagic;
+        return magic + equipmentMagic + raceMagic;
     }
 
     /**
      * 獲取總敏捷（基礎 + 裝備 + 種族）
      */
     public int getTotalAgility() {
-        return agility + equipmentAgility + raceAgility + talentAgility;
+        return agility + equipmentAgility + raceAgility;
     }
 
     /**
      * 獲取總生命力（基礎 + 裝備 + 種族）
      */
     public int getTotalVitality() {
-        return vitality + equipmentVitality + raceVitality + talentVitality;
+        return vitality + equipmentVitality + raceVitality;
     }
 
     /**
      * 獲取總防禦（基礎 + 裝備 + 種族）
      */
     public int getTotalDefense() {
-        return defense + equipmentDefense + raceDefense + talentDefense;
+        return defense + equipmentDefense + raceDefense;
     }
 
     /**
      * 獲取總精神（基礎 + 裝備 + 種族）
      */
     public int getTotalSpirit() {
-        return spirit + equipmentSpirit + raceSpirit + talentSpirit;
+        return spirit + equipmentSpirit + raceSpirit;
     }
 
     // ===== 其他加成 Getters & Setters =====

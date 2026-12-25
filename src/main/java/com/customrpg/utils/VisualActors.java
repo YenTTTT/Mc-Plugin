@@ -4,7 +4,7 @@ import org.bukkit.NamespacedKey;
 import org.bukkit.entity.Entity;
 import org.bukkit.persistence.PersistentDataType;
 
-/** Noncombat, nonpersistent actors used solely for vanilla guardian beam rendering. */
+/** Nonpersistent bodies that are only there to be looked at. */
 public final class VisualActors {
     public static final NamespacedKey FIREARM_BEAM=new NamespacedKey("customrpg","firearm_beam_visual");
     private VisualActors() {}

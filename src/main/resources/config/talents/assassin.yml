@@ -1,0 +1,195 @@
+# 刺客系
+# 威力 power：整招（連同分身那幾份）全部命中一個目標時，相當於幾秒的普攻傷害。背刺加成另外算。
+# 說明 text 可以寫 {數值名稱}，例如 {range}；加 % 會顯示成百分比，例如 {guard%}。
+# 一個數字代表每一級都相同；寫成清單就是每一級各一個。
+branch: ASSASSIN
+version: 1
+focus: ECHO_SHARD
+signature:
+  name: 分身
+  icon: BLACK_CONCRETE
+  lines:
+    - '多數技能會在出手的地方留下分身，最多 3 個，站 8 秒。'
+    - '分身跟著你出手。普攻時，附近的一個分身也補一刀。'
+    - '從背後打中就是背刺：傷害多三成，敵人 3 秒內更怕你的技能。'
+    - '擊殺也留下分身，技能冷卻少 1 秒。'
+talents:
+  assassin_step:
+    name: 暗影步
+    type: ACTIVE
+    icon: ENDER_PEARL
+    slot: 11
+    max-rank: 3
+    cooldown: 7
+    mana: 6
+    power: [0.60, 0.70, 0.80]
+    text:
+      - '閃到瞄準的敵人背後捅一刀，原地留下分身。'
+      - '{window} 秒內再按一次就換回來，'
+      - '被你留在敵人背後的分身會再補一刀。'
+      - '瞄準自己的分身，則直接和它換位。'
+    values:
+      range: [12, 14, 16]
+      window: 4
+  assassin_cross:
+    name: 十字刃
+    type: ACTIVE
+    icon: IRON_SWORD
+    slot: 13
+    max-rank: 3
+    cooldown: 5
+    mana: 6
+    power: [0.85, 0.97, 1.10]
+    text:
+      - '你和每個分身同時擲出彎刃，在瞄準處交會。'
+      - '彎刃會穿過沿路的敵人。'
+      - '出手的地方留下一個分身。'
+    values:
+      range: 18
+  assassin_flurry:
+    name: 快速斬擊
+    type: ACTIVE
+    icon: FEATHER
+    slot: 15
+    max-rank: 3
+    cooldown: 6
+    mana: 8
+    power: [1.00, 1.15, 1.30]
+    text:
+      - '半秒內向前連砍七刀，再補一刀收尾並拖慢敵人。'
+      - '{reach} 格內的分身會撲上來一起收尾。'
+      - '每一刀各自判定背刺，砍到一半也能繞背。'
+    values:
+      range: 4
+      reach: [6, 7, 8]
+  assassin_vigil:
+    name: 影衛
+    type: PASSIVE
+    icon: ARMOR_STAND
+    slot: 20
+    max-rank: 3
+    points: 3
+    text:
+      - '可以多留 {count} 個分身，每個多站 {linger} 秒。'
+    values:
+      count: 1
+      linger: [1, 2, 4]
+  assassin_smoke:
+    name: 煙幕彈
+    type: ACTIVE
+    icon: GRAY_DYE
+    slot: 22
+    max-rank: 3
+    points: 3
+    after: [assassin_cross]
+    cooldown: 13
+    mana: 12
+    power: [0.90, 1.05, 1.20]
+    text:
+      - '丟出煙幕，罩住 {radius} 格，維持 {duration} 秒。'
+      - '煙裡的敵人變慢、變弱，小怪會忘記要打誰。'
+      - '你打中煙裡的敵人，一律算背刺。'
+      - '煙裡還有東西會自己動刀，一次最多兩個敵人。'
+    values:
+      range: 14
+      radius: [3, 3.3, 3.6]
+      duration: [5, 5.5, 6]
+  assassin_stealth:
+    name: 隱身
+    type: ACTIVE
+    icon: PHANTOM_MEMBRANE
+    slot: 24
+    max-rank: 3
+    points: 3
+    after: [assassin_flurry]
+    cooldown: 15
+    mana: 10
+    power: [0.60, 0.70, 0.80]
+    text:
+      - '消失 {duration} 秒，留下分身引開追你的小怪。'
+      - '出手才會現身，那一擊是伏擊：追加傷害並算背刺。'
+      - '被打中也會現身，而且沒有伏擊。'
+    values:
+      duration: [3, 3.5, 4]
+  assassin_mark:
+    name: 死印
+    type: ACTIVE
+    icon: WITHER_ROSE
+    slot: 29
+    max-rank: 3
+    points: 8
+    after: [assassin_step]
+    cooldown: 12
+    mana: 10
+    power: [1.15, 1.32, 1.50]
+    text:
+      - '分身現身敵人背後捅一刀，四面各懸起一把匕首。'
+      - '從哪一面打中，那一面的匕首就刺進去。'
+      - '{duration} 秒內四把都刺入，便一起引爆。'
+    values:
+      range: [12, 14, 16]
+      duration: [10, 11, 12]
+  assassin_rush:
+    name: 幻影連斬
+    type: ACTIVE
+    icon: NETHERITE_SWORD
+    slot: 31
+    max-rank: 3
+    points: 8
+    after: [assassin_smoke]
+    cooldown: 11
+    mana: 12
+    power: [1.20, 1.35, 1.50]
+    text:
+      - '用掉所有分身，一個接一個穿過敵人，最後輪到你。'
+      - '分身越多越痛；沒有分身就只剩你那一刀。'
+      - '原地留下一個新的分身。'
+    values:
+      range: 14
+  assassin_edge:
+    name: 背後一刀
+    type: PASSIVE
+    icon: SPIDER_EYE
+    slot: 33
+    max-rank: 3
+    points: 8
+    after: [assassin_stealth]
+    text:
+      - '背刺再多 {bonus%} 傷害。'
+      - '自己背刺時回復 {heal%} 生命，每 2 秒最多一次。'
+    values:
+      bonus: [0.05, 0.10, 0.15]
+      heal: [0.01, 0.015, 0.02]
+  assassin_massacre:
+    name: 鬼哭神嚎
+    type: ULTIMATE
+    icon: WITHER_SKELETON_SKULL
+    slot: 40
+    max-rank: 1
+    points: 15
+    after: [assassin_rush]
+    cooldown: 110
+    mana: 60
+    power: 5.6
+    text:
+      - '你消失 4 秒，誰也傷不到你，也不能用刺客技能。'
+      - '黑影從四面撲殺敵人周圍 {radius} 格，越來越快。'
+      - '一瞬安靜之後，你出現在牠背後，補上最後一刀。'
+      - '中途動手會提早現身，失去保護。'
+    values:
+      range: 16
+      radius: 6
+  assassin_feint:
+    name: 虛步
+    type: PASSIVE
+    icon: RABBIT_FOOT
+    slot: 42
+    max-rank: 3
+    points: 15
+    after: [assassin_mark]
+    text:
+      - '用技能閃現或換位後 {window} 秒內，'
+      - '下一次挨打的傷害減少 {guard%}。'
+    values:
+      window: [1, 1.5, 2]
+      guard: [0.50, 0.65, 0.80]

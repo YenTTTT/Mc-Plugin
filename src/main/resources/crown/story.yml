@@ -1,0 +1,200 @@
+# 《碎冠紀元》插件端設定。地圖座標在 crown-era-data.yml（由 src/yamlout.py 產生，重建地圖後直接覆蓋即可），
+# 這裡只放地圖不知道的東西：等級、地下城高度、安靜的營地、傳送石與重生點。
+# 想調整等級曲線：改這個檔案，再執行 /crown reload。
+
+# 沒有特別設定的野外，依最近據點的難度決定怪物等級。
+difficulty:
+  0: [1, 3]
+  1: [3, 8]
+  2: [8, 18]
+  3: [18, 28]
+  4: [28, 38]
+  5: [38, 50]
+  6: [50, 60]
+
+# 怪物區。height 是最低與最高的 Y，地下城用它和頭頂上的地面區分。
+# 在一個區裡殺滿 12 隻，那裡的精英就會來找人。elite-line 是牠出現時，附近的人看到的那一句。
+areas:
+  training: {levels: [1, 2], height: [60, 110], elite-line: '稻草堆裡站起來一個，帽子比別人的新。'}
+  slime:    {levels: [2, 4], height: [60, 110], elite-line: '草坡抖了一下。鎮長來收清潔費了。'}
+  mill:     {levels: [3, 6], height: [40, 63], elite-line: '樓梯那頭，有人在數你們殺了幾個。'}
+  bandit:   {levels: [8, 11], height: [60, 110], elite-line: '帳棚裡有人放下算盤。少了十二個人，他要扣錢。'}
+  spider:   {levels: [10, 13], height: [60, 110], elite-line: '霧裡的絲全部繃緊。屋主回來了。'}
+  tree:     {levels: [12, 16], height: [36, 70], elite-line: '年輪轉了一圈。有東西記住你了。'}
+  north:    {levels: [18, 21], height: [50, 110], elite-line: '一面旗子立起來，正反兩面顏色不一樣。'}
+  mine:     {levels: [21, 25], height: [30, 70], elite-line: '哨子響了。死了十二個工人，工頭只問誰來補班。'}
+  bog:      {levels: [26, 29], height: [50, 110], elite-line: '沼面上亮起一盞燈。沒有人提著它。'}
+  crypt:    {levels: [28, 32], height: [30, 57], elite-line: '報喪的來了。這次報的是你們。'}
+  west:     {levels: [33, 36], height: [50, 110], elite-line: '渡口的地在震。有人把攻城的東西推過來了。'}
+  hunt:     {levels: [35, 38], height: [60, 120], elite-line: '草全倒向同一邊。最大的那隻聞到你了。'}
+  scorch:   {levels: [37, 40], height: [70, 120], elite-line: '焦土底下有東西在跳，一下，一下。'}
+  forge:    {levels: [41, 45], height: [36, 72], elite-line: '鐵鎚聲停了。坩堝自己走了過來。'}
+  imp:      {levels: [46, 48], height: [60, 110], elite-line: '稅吏到了。殺一隻小惡魔，課兩顆綠寶石。'}
+  treaty:   {levels: [48, 51], height: [50, 110], elite-line: '「誰准你們停戰的？」上校走進場子。'}
+  crown:    {levels: [52, 55], height: [50, 140], elite-line: '有人清了清喉嚨：「請各位就座。」'}
+  nameless: {levels: [55, 58], height: [-40, 34], elite-line: '門鎖響了。三百年來的第一聲。'}
+
+# 首領。area 是牠所屬的怪物區，空白代表獨立場地。
+bosses:
+  mill:     {level: 7, area: mill}
+  tree:     {level: 17, area: tree}
+  mine:     {level: 26, area: mine}
+  crypt:    {level: 33, area: crypt}
+  arena:    {level: 40, area: ''}
+  forge:    {level: 46, area: forge}
+  marshal:  {level: 52, area: treaty}
+  nameless: {level: 60, area: nameless}
+
+# 危險地帶裡的安靜角落：圈內不打架。at 是中心的 x、z，後面可以再加最低與最高的 Y。
+camps:
+  dwarf_hall: {name: 鐵砧堡大殿, at: [-20, -582], radius: 42}
+  mine_gate:  {name: 礦坑工棚, at: [-159, -404, 80, 120], radius: 6}
+  north_dawn: {name: 曙光軍營, at: [146, -310], radius: 8}
+  north_deep: {name: 深岩軍營, at: [60, -309], radius: 8}
+  west_south: {name: 赤焰軍營, at: [-320, 112], radius: 8}
+  west_north: {name: 渡口碼頭, at: [-320, 18], radius: 8}
+  treaty:     {name: 三族帳棚, at: [186, 278], radius: 7}
+  crown:      {name: 冠都南門, at: [0, 74], radius: 18}
+
+# 傳送石：主線完成這一步之後可以使用。
+waystones:
+  start: 0
+  half: 9
+  human: 10
+  elf: 12
+  angel: 15
+  dwarf: 17
+  golem: 20
+  delf: 21
+  undead: 22
+  beast: 26
+  orc: 28
+  dragon: 30
+  demon: 33
+  crown: 35
+
+# 傳送石清單裡的圖示：任何原版物品的代號。
+waystone-icons:
+  start: lantern
+  half: bread
+  human: shield
+  elf: oak_sapling
+  angel: feather
+  dwarf: iron_pickaxe
+  golem: poppy
+  delf: ender_eye
+  undead: bone
+  beast: rabbit_foot
+  orc: iron_axe
+  dragon: blaze_powder
+  demon: nether_wart
+  crown: golden_helmet
+
+# 傳送石的票價（綠寶石）。同一章之內免費，鄰近的章節算 near，更遠的算 far。
+fares: {near: 1, far: 2}
+
+# 倒下的人在最近、而且已經開通的傳送石旁醒來。最近的一塊也超過 near 格時，改用下面 hubs 的那一座。
+# {place} 會換成地名。boss-lines 是倒在首領場地時說的，first 是每個人第一次倒下時多說的一句。
+respawn:
+  near: 450
+  first: 東西都還在身上，任務也沒有退回去。走回去就好。
+  lines:
+    - '你在{place}醒來。有人把你的鞋擺得很整齊。'
+    - '{place}。地板是涼的，天空還在原來的地方。'
+    - '有人把你拖回{place}，沒有留名字，只留了拖痕。'
+    - '你在{place}睜開眼睛。傳送石說不客氣。'
+  boss-lines:
+    - '你在{place}醒來。牠沒有追來，牠根本沒有注意到。'
+    - '{place}。傷口縫好了，縫線的人大概也在趕時間。'
+    - '你回到{place}。至少現在知道牠會哪幾招了。'
+
+# 主線完成這一步之後，重生點改到這座城鎮的傳送石。
+hubs:
+  0: start
+  9: half
+  10: human
+  12: elf
+  15: angel
+  17: dwarf
+  20: golem
+  21: delf
+  22: undead
+  26: beast
+  28: orc
+  30: dragon
+  33: demon
+  35: crown
+  40: start
+
+# 封印。範圍和開啟的步驟在地圖資料裡；behind 是封印後面的地點，用別的方法跳進去的人也會被請出來。
+gates:
+  nameless_seal:
+    behind: nameless
+    shut: '十二道鎖都認得你。第十三道在問：是誰？'
+    opens: '封印想了一下，讓開了。它等有人問路，等了三百年。'
+
+# 捷徑。主線完成 step 之後才看得見。from 是發光的地方，to 是走出來的位置（x, y, z, 面向）。
+doors:
+  nameless_up:   {step: 38, from: [8, -33, -64], to: [7, 69, 15, 180], label: 回議事廳, welcome: 風還在數。數到十三，停了。}
+  nameless_down: {step: 38, from: [6, 69, 13], to: [7, -33, -62, 180], label: 下去無名城, welcome: 門這次沒有鎖。}
+
+# 灰燼渡口的船。fare 是船票（綠寶石），付不出來的人自己划。to 是靠岸的位置（x, y, z, 面向）。
+# at 只有地圖上沒有的人才要寫。長相和閒話在 people.yml。
+ferry:
+  fare: 1
+  banks:
+    ferryman:
+      to: [-322, 69, 108, 0]
+      lines: ['去南岸？上來。別站在船頭裝英雄，會掉下去。']
+      welcome: 南岸到了。老顧說，回程找他徒弟，船票一樣。
+    ferrymate:
+      name: 小顧
+      at: [-324, 69, 108, 180]
+      to: [-318, 68, 19, 180]
+      lines: ['回北岸？我划得比師父快，也比較濕。']
+      welcome: 北岸到了。小顧把船停歪了，假裝是風。
+
+# 開場。新玩家第一次進到故事的世界時播一次。
+beginning:
+  dark: 有人在數星星。數到你，停了一下。
+  title: 序章　拾星村
+  lines:
+    - 你在星泉邊醒來。水是溫的，石頭也是。
+    - 昨晚那顆流星還浮在泉水上面。看起來，像是什麼東西的一角。
+  hint: 提燈的那位是村長燈伯。走過去，對他按右鍵。
+
+# 結局。主線走完後，人在拾星村裡就會播一次。credits 每行是「標題|副標題」，{player} 會換成玩家的名字。
+ending:
+  walk: 燈伯把燈提起來，往命運殿走。他走得很慢，這次不是因為年紀。
+  name: 「{name}。」燈伯念了一次，又念了一次。
+  credits:
+    - 碎冠紀元|第十三席，有人坐了
+    - 十二個族|吵了三十年，現在改吵菜單
+    - 無名王|他有名字了。很久沒人叫，他愣了一下
+    - 燈伯|那罐燈油，晚了三百年，還是送到了
+    - 十三個孩子|一個都沒少
+    - "{player}|拾星村的孩子"
+  thanks:
+    - 小蘭把第十三行寫完，吹乾墨水，說手痠。
+    - 老鐵說，姿勢還是不標準，但是可以了。
+    - 阿咕送來一籃蛋。他說是母雞的意思。
+  after: 故事說完了，世界沒有。首領還在老地方，路邊的事也還在路邊。想聽什麼，村裡的人都記得你。
+
+# 地下城的出入口。任務在地底時，星路羅盤先帶你到入口（in）；人在地底而任務在外面時，帶你去入口和出口（out）裡比較近的那個。
+# 沒寫 in 的，入口就是地圖資料裡的抵達點。out 是回到地面的氣泡柱。
+ways:
+  mill:     {out: [440, 53, 257]}
+  tree:     {out: [312, 48, -125]}
+  mine:     {out: [-128, 49, -409]}
+  crypt:    {out: [-392, 41, 6]}
+  forge:    {out: [-9, 48, 377]}
+  nameless: {in: [2, 69, 7], out: [30, -33, -62]}
+
+# 命運殿的種族基座與星碑園的天賦石碑：圓心、第一座的方向（從北方順時針幾度）、相鄰兩座的角度、離圓心幾格。
+# 座標由地圖的 src/s1.py 決定，搬動命運殿時要一起改。
+monuments:
+  races:   {center: [455, 405], first: 0, step: 22.5, radius: 10.4}
+  talents: {center: [535, 405], first: -81, step: 18, radius: 12.4}
+
+# 第十三族的名字。走完主線的玩家會在命運殿的第十三座基座上看到它。
+thirteenth: 掌燈人

@@ -1,0 +1,796 @@
+package com.customrpg.talents.series.weapon;
+
+import com.customrpg.talents.TalentBranch;
+import com.customrpg.talents.runtime.*;
+import com.customrpg.talents.series.weapon.Arms.*;
+import com.customrpg.talents.series.weapon.Arms.Pose;
+import com.customrpg.talents.series.weapon.WeaponVfx.*;
+import com.customrpg.utils.TalentMitigation;
+import com.customrpg.vfx.*;
+import com.customrpg.vfx.VfxMath.*;
+import org.bukkit.Location;
+import org.bukkit.entity.*;
+import org.bukkit.event.entity.EntityDamageEvent;
+import org.bukkit.util.Vector;
+
+import java.util.*;
+import java.util.function.IntConsumer;
+
+import static com.customrpg.talents.series.weapon.Arms.*;
+
+/**
+ * Every skill is a different weapon, and every weapon stays where it struck. Weapons in the ground fight on when an
+ * ordinary hit wakes them, some skills move them about, and the recall brings them all home through whatever stands
+ * in between. The question is always how many to plant, and on which side of the enemy.
+ */
+public final class WeaponSeries extends SeriesRuntime {
+    private static final int CAP = 6, STAY = 240, HOP_GATE = 12, PARRY_GATE = 8, RHYTHM = 120, STEPS = 3, WARD = 120, GUARDS = 4, SLOWED = 30;
+    /** How near a weapon must stand to be woken by a hit, what such blows are worth, and how far weapons may be left behind. */
+    private static final double WAKE = 5, NIP = .07, COUNTER = .1, LEASH = 29;
+    private static final Vector SOUTH = new Vector(0, 0, 1);
+
+    private record Beat(String skill, int steps, long until) {}
+    /** Recalled weapons that circle their owner. */
+    private static final class Guard { final Cast cast; final List<Arm> arms; final long until; long next; Guard(Cast cast, List<Arm> arms, long until) { this.cast = cast; this.arms = arms; this.until = until; } }
+    /** Everything one player has out. The items know what stands in the ground; this also knows what is in the air. */
+    private static final class Armoury {
+        final Player owner; final Anchor body; final List<Arm> arms = new ArrayList<>();
+        Arsenal stage; V pitched; Guard guard; int beat, next; long check, nextHop;
+        Armoury(Player owner, V at) { this.owner = owner; body = new Anchor(at); }
+    }
+    /** One recall. All weapons on their way home share it. */
+    private static final class Homeward {
+        final Cast cast; final Armoury own; final double k; final int total; final Strikes strikes = new Strikes(true); final List<Arm> home = new ArrayList<>(); int open;
+        Homeward(Cast cast, Armoury own, double k, int total) { this.cast = cast; this.own = own; this.k = k; this.total = total; open = total; }
+    }
+    private final Placed<Arm> standing = placed();
+    private final Map<UUID, Armoury> armouries = new HashMap<>();
+    private final Map<UUID, Beat> beats = new HashMap<>();
+
+    public WeaponSeries(TalentRuntimes hub) {
+        super(hub, TalentBranch.WEAPON);
+        active("weapon_spear", this::spear).value("range", 5, 16);
+        active("weapon_axe", this::axe).value("length", 3, 10);
+        active("weapon_recall", this::recall).value("variety", 0, .15);
+        active("weapon_twin", this::twin).value("duration", 1, 6).value("radius", 2, 4);
+        active("weapon_bolts", this::bolts).value("range", 10, 30).value("slow", 0, .5);
+        active("weapon_shield", this::wall).value("guard", 0, .15).value("hold", 1, 6).value("distance", 3, 10);
+        active("weapon_hammer", this::hammer).value("range", 5, 14).value("radius", 1.5, 4).value("stun", .4, 1.5);
+        ultimate("weapon_rain", this::rain).value("range", 10, 30).value("radius", 4, 7);
+        passive("weapon_rack").value("more", 0, 2).value("linger", 0, 8);
+        passive("weapon_rhythm").value("bonus", 0, .1);
+        passive("weapon_guard").value("duration", 2, 10).value("block", 0, .4);
+    }
+
+    // ---- the armoury
+
+    private Armoury armoury(Player owner) {
+        Armoury own = armouries.computeIfAbsent(owner.getUniqueId(), id -> new Armoury(owner, v(owner.getLocation())));
+        own.body.move(v(owner.getLocation())).turn(v(Targeting.flat(owner)));
+        return own;
+    }
+    /** Brings a weapon on stage. There is room for 64 parts, so the ones already leaving, then the oldest, give way. */
+    private Arm fetch(Cast cast, Kind kind, Motion motion) {
+        Armoury own = armoury(cast.source);
+        Arm arm = new Arm(kind, cast, own.next++ % 90, motion, now());
+        own.arms.add(arm);
+        int parts = own.arms.stream().mapToInt(Arm::count).sum();
+        while (parts > Arsenal.BUDGET) {
+            Arm out = own.arms.stream().filter(other -> other.gone != Long.MAX_VALUE).findFirst().orElse(own.arms.getFirst());
+            if (out.item != null) standing.remove(out.item);
+            own.arms.remove(out); parts -= out.count();
+        }
+        if (own.stage == null || own.stage.over) raise(own);
+        return arm;
+    }
+    /** Sets up the display of all weapons around their owner. */
+    private void raise(Armoury own) {
+        if (own.stage != null) own.stage.over = true;
+        own.body.move(v(own.owner.getLocation()));
+        own.stage = new Arsenal(own.body, own.arms); own.pitched = own.body.at(); own.beat = 0; own.check = now() + 10;
+        stage(proc(own.owner, null), own, own.stage, VisualStage.ULTIMATE);
+    }
+    private void stage(Cast cast, Armoury own, Stage picture, int priority) { show(cast, place(own.owner, own.body.at()), SOUTH, picture, priority); }
+    /** From now on the weapon stands in the world: it counts, wakes up, can be called, and serves its time. */
+    private void plant(Arm arm, Location at) {
+        Player owner = arm.cast.source;
+        if (arm.gone != Long.MAX_VALUE || !armoury(owner).arms.contains(arm)) return;
+        arm.item = standing.add(arm.cast, at, arm, CAP + (int) passive(owner, "weapon_rack", "more", 0), STAY + (int) (20 * passive(owner, "weapon_rack", "linger", 0)));
+        arm.detail = Detail.STANDING; arm.until = Long.MAX_VALUE; arm.busy = Math.max(arm.busy, now() + 4);
+    }
+    private void leave(Arm arm) {
+        if (arm.item != null) { standing.remove(arm.item); arm.item = null; }
+        if (arm.gone != Long.MAX_VALUE) return;
+        arm.play(fade(arm.pose(now())), now()); arm.gone = now() + FADE + 1;
+    }
+    /** A standing weapon leaps at an enemy and comes down on its far side. */
+    private Motion jump(Cast cast, Arm arm, LivingEntity target, double k, Strikes strikes) {
+        Player source = cast.source;
+        Location feet = target.getLocation(), chest = Targeting.chest(target);
+        Vector away = feet.toVector().subtract(source.getLocation().toVector()).setY(0), way = away.lengthSquared() < .01 ? Targeting.flat(source) : away.normalize();
+        Location land = targeting.ground(feet.clone().add(way.clone().multiply(1.2 + target.getWidth() / 2)), 1, 3);
+        if (land == null || targeting.protectedAt(land) || !targeting.clear(chest, land.clone().add(0, .6, 0))) land = arm.item.at.clone();
+        V ahead = v(way);
+        Motion leap = hop(arm.kind, arm.pose(now()), v(chest), rest(arm.kind, v(land), ahead, 1), ahead);
+        arm.play(leap, now()); arm.busy = now() + HOP + 4; arm.detail = Detail.TRAVELLING;
+        later(cast, HOP + 1, () -> { if (arm.item != null) arm.detail = Detail.STANDING; });
+        arm.item.at.set(land.getX(), land.getY(), land.getZ());
+        later(cast, CHOP + 1, () -> { if (targeting.enemy(source, target) && v(Targeting.chest(target)).sub(v(chest)).length() < 2.5) cut(cast, strikes, target, k, ahead); });
+        return leap;
+    }
+
+    // ---- small helpers
+
+    /** Runs when the picture of a skill reaches an age. A key press falls between two ticks, so its picture begins one tick later. */
+    private void when(Cast cast, int age, Runnable action) { later(cast, age + 1, action); }
+    private boolean cut(Cast cast, Strikes strikes, LivingEntity target, double k, V way) {
+        strikes.add(v(Targeting.chest(target)), way);
+        return hit(cast, target, k);
+    }
+    private static Vector vector(V at) { return new Vector(at.x(), at.y(), at.z()); }
+    private static Location place(Player near, V at) { return new Location(near.getWorld(), at.x(), at.y(), at.z()); }
+    private static Frame facing(Location feet, Vector way) { return Frame.facing(v(feet), v(way), 0); }
+    /** The ground at a place in front of the caster, or as near to it as walls and edges allow. */
+    private Location ahead(Player source, Frame frame, V wanted) {
+        Location feet = source.getLocation();
+        double free = targeting.reach(feet.clone().add(0, 1, 0), vector(frame.forward()), wanted.z() + .5) - .5;
+        for (double d = Math.min(wanted.z(), free); d > .7; d -= .8) {
+            Location ground = targeting.ground(place(source, frame.point(new V(wanted.x(), 0, d))), 1, 3);
+            if (ground != null && !targeting.protectedAt(ground)) return ground;
+        }
+        return feet;
+    }
+    /** Follows the ground one block at a time until a wall, a hole or a town ends it. */
+    private List<Location> track(Location from, Vector way, double length) {
+        List<Location> path = new ArrayList<>();
+        Location last = from;
+        for (int i = 1; i <= length; i++) {
+            Location next = targeting.ground(last.clone().add(way), 1, 2);
+            if (next == null || targeting.protectedAt(next) || !targeting.clear(last.clone().add(0, 1.1, 0), next.clone().add(0, 1.1, 0))) break;
+            path.add(last = next);
+        }
+        return path;
+    }
+    private int steps(Player source) { Beat beat = beats.get(source.getUniqueId()); return beat == null || beat.until <= now() ? 0 : beat.steps; }
+    private double rhythm(Player source) { return 1 + steps(source) * passive(source, "weapon_rhythm", "bonus", 0); }
+    /** The power of this cast. Another weapon than last time adds a step, the same one breaks the rhythm. */
+    private double force(Cast cast) {
+        Player source = cast.source;
+        if (!knows(source, "weapon_rhythm")) return cast.power();
+        Beat last = beats.get(source.getUniqueId());
+        int steps = last == null || last.until <= now() || last.skill.equals(cast.skill) ? 0 : Math.min(STEPS, last.steps + 1);
+        beats.put(source.getUniqueId(), new Beat(cast.skill, steps, now() + RHYTHM));
+        return cast.power() * rhythm(source);
+    }
+    private int tint(Player source) { return WeaponVfx.tint(steps(source) / (double) STEPS); }
+
+    // ---- skills that plant a weapon
+
+    private boolean spear(Cast cast) {
+        Player source = cast.source;
+        Location eye = source.getEyeLocation();
+        Vector aim = eye.getDirection();
+        double force = force(cast), range = cast.value("range"), reach = targeting.reach(eye, aim, range);
+        Location end = eye.clone().add(aim.clone().multiply(Math.max(.6, reach - .1))), ground = targeting.ground(end, 1, 6);
+        // Stopped by a wall and not by the floor: there it sticks.
+        boolean wall = reach < range - .05 && (ground == null || end.getY() - ground.getY() > 1);
+        Location spot = wall ? end : ground, stand = spot == null || targeting.protectedAt(spot) ? null : spot;
+        Frame frame = facing(source.getLocation(), Targeting.flat(source));
+        V way = frame.local(frame.origin().add(v(aim))), point = frame.local(v(stand == null ? end : stand));
+        Pose rest = wall || stand == null ? new Pose(point.sub(way.mul(1.85)), along(way), 1) : rest(Kind.SPEAR, point, way, 1);
+        int flight = Spear.flight(rest.at().length());
+        Motion motion = Spear.motion(way, rest, flight);
+        Strikes strikes = new Strikes(true);
+        Arm arm = fetch(cast, Kind.SPEAR, motion.in(frame));
+        show(cast, new Spear(motion, flight, point, stand != null, strikes, tint(source)));
+        when(cast, Spear.DRAW, () -> {
+            List<LivingEntity> line = targeting.along(source, eye, aim, reach, .55);
+            for (int i = 0; i < line.size(); i++) {
+                LivingEntity target = line.get(i);
+                double k = i == 0 ? force : force * SECONDARY;
+                later(cast, 1 + (int) (target.getLocation().distance(eye) / Math.max(1, reach) * flight), () -> cut(cast, strikes, target, k, v(aim)));
+            }
+        });
+        when(cast, Spear.DRAW + flight + 1, () -> { if (stand == null) leave(arm); else plant(arm, stand); });
+        return true;
+    }
+
+    private boolean axe(Cast cast) {
+        Player source = cast.source;
+        Vector flat = Targeting.flat(source);
+        Frame frame = facing(source.getLocation(), flat);
+        Location bite = ahead(source, frame, Cleave.BITE);
+        List<Location> crack = track(bite, flat, cast.value("length"));
+        V local = frame.local(v(bite));
+        double force = force(cast);
+        Motion motion = Cleave.motion(local, rest(Kind.AXE, local, Cleave.way(local), 1));
+        Strikes strikes = new Strikes(true);
+        Arm arm = fetch(cast, Kind.AXE, motion.in(frame));
+        arm.busy = now() + Cleave.FALL + 14;
+        show(cast, new Cleave(motion, local, crack.stream().map(at -> frame.local(v(at))).toList(), strikes, tint(source)));
+        Set<LivingEntity> seen = new HashSet<>();
+        // The bite itself, then the crack one step further every tick.
+        every(cast, Cleave.FALL + 2, 1, crack.size() + 1, i -> {
+            for (LivingEntity target : targeting.around(source, i == 0 ? bite : crack.get(i - 1), i == 0 ? 1.9 : 1.3, 2.5)) {
+                if (!seen.add(target)) continue;
+                cut(cast, strikes, target, seen.size() == 1 ? force : force * SECONDARY, V.UP);
+                shove(cast, target, source.getLocation(), .15, .55);
+            }
+        });
+        when(cast, Cleave.FALL + 1, () -> plant(arm, bite));
+        return true;
+    }
+
+    private boolean twin(Cast cast) {
+        Player source = cast.source;
+        Armoury own = armoury(source);
+        int ticks = cast.ticks("duration");
+        double force = force(cast), radius = cast.value("radius");
+        Vector flat = Targeting.flat(source);
+        double start = Math.atan2(flat.getX(), flat.getZ()) + Math.PI / 2;
+        List<Motion> blades = List.of(Whirl.motion(own.body, start, radius), Whirl.motion(own.body, start + Math.PI, radius));
+        List<Arm> pair = List.of(fetch(cast, Kind.SILVER, blades.getFirst()), fetch(cast, Kind.SHADOW, blades.getLast()));
+        Strikes strikes = new Strikes(true);
+        stage(cast, own, new Whirl(own.body, own.body, blades, ticks, strikes, tint(source)), VisualStage.SKILL);
+        // Two blades pass every direction once in half a turn, and cut whoever stands there at that moment.
+        double k = force / (Math.floor(ticks * Whirl.TURN / Math.PI) + 1);
+        Map<UUID, Long> rested = new HashMap<>();
+        every(cast, Whirl.OPEN, 1, ticks - Whirl.OPEN, i -> {
+            double angle = start + Whirl.TURN * (i + Whirl.OPEN - 2);
+            Location here = source.getLocation();
+            List<LivingEntity> near = targeting.around(source, here, radius, 2.2);
+            for (int n = 0; n < near.size(); n++) {
+                LivingEntity target = near.get(n);
+                Vector to = target.getLocation().toVector().subtract(here.toVector());
+                double passed = ((angle - Math.atan2(to.getX(), to.getZ())) % Math.PI + Math.PI) % Math.PI;
+                if (passed > Whirl.TURN || rested.getOrDefault(target.getUniqueId(), 0L) > now()) continue;
+                rested.put(target.getUniqueId(), now() + 5);
+                cut(cast, strikes, target, n == 0 ? k : k * SECONDARY, VfxMath.polar(1, Math.atan2(to.getX(), to.getZ()) + Math.PI / 2, .1));
+            }
+        });
+        when(cast, ticks, () -> {
+            for (int i = 0; i < 2; i++) {
+                Arm arm = pair.get(i);
+                Vector way = Targeting.flat(source).rotateAroundY(Math.toRadians(i == 0 ? 50 : -50));
+                Location land = ahead(source, facing(source.getLocation(), way), new V(0, 0, 4.6));
+                arm.play(toss(arm.kind, arm.pose(now()), rest(arm.kind, v(land), v(way), 1), 8, 1.1, V.UP, 1), now());
+                later(cast, 9, () -> settle(cast, arm, land, way, 1.5, k));
+            }
+        });
+        return true;
+    }
+    /** A thrown weapon has come down: whoever stands there is cut, and it stays. */
+    private List<LivingEntity> settle(Cast cast, Arm arm, Location land, Vector way, double radius, double k) {
+        Strikes strikes = new Strikes(true);
+        show(cast, land, way, new Landing(1, strikes));
+        List<LivingEntity> near = targeting.around(cast.source, land, radius, 2);
+        for (int i = 0; i < near.size(); i++) cut(cast, strikes, near.get(i), i == 0 ? k : k * SECONDARY, v(way));
+        plant(arm, land);
+        return near;
+    }
+
+    private boolean bolts(Cast cast) {
+        Player source = cast.source;
+        Armoury own = armoury(source);
+        double force = force(cast), range = cast.value("range"), slow = cast.value("slow"), k = force / (Volley.SHOTS + 1);
+        Anchor sight = new Anchor(v(source.getEyeLocation())).turn(v(source.getEyeLocation().getDirection()));
+        List<Bolt> bolts = new ArrayList<>();
+        Strikes strikes = new Strikes(true);
+        Arm arm = fetch(cast, Kind.CROSSBOW, Volley.hover(own.body, sight, 0));
+        stage(cast, own, new Volley(own.body, own.body, sight, bolts, strikes), VisualStage.SKILL);
+        every(cast, 1, 1, Volley.THROW, i -> sight.turn(v(source.getEyeLocation().getDirection())));
+        every(cast, Volley.FIRST + 1, Volley.GAP, Volley.SHOTS, i -> {
+            Location eye = source.getEyeLocation(), muzzle = place(source, Volley.muzzle(own.body, sight, i % 3));
+            if (!targeting.clear(eye, muzzle)) muzzle = eye;
+            LivingEntity aimed = targeting.aim(source, range);
+            Location goal = aimed != null ? Targeting.chest(aimed) : eye.clone().add(eye.getDirection().multiply(targeting.reach(eye, eye.getDirection(), range)));
+            Vector way = goal.toVector().subtract(muzzle.toVector());
+            if (way.lengthSquared() < .25) way = eye.getDirection();
+            Shot shot = shoot(cast, muzzle, way.normalize().multiply(2.4)).thickness(.3).life((int) (range / 2.4) + 2);
+            Bolt bolt = new Bolt(shot.anchor);
+            bolts.add(bolt);
+            launch(shot.onHit((flying, met) -> {
+                cut(cast, strikes, met, k, v(flying.velocity()));
+                controls.slow(source, met, slow, SLOWED);
+                return true;
+            }).onWall(at -> bolt.stuck = true));
+        });
+        when(cast, Volley.THROW, () -> {
+            Location aimed = targeting.aimGround(source, range), land = aimed != null ? aimed : ahead(source, facing(source.getLocation(), Targeting.flat(source)), new V(0, 0, 4));
+            Vector way = land.toVector().subtract(source.getLocation().toVector()).setY(0), flat = way.lengthSquared() < .01 ? Targeting.flat(source) : way.normalize();
+            int ticks = 2 * Math.max(3, (int) Math.round(land.distance(source.getLocation()) / 3.4));
+            arm.play(toss(arm.kind, arm.pose(now()), rest(arm.kind, v(land), v(flat), 1), ticks, 1.4, V.UP.cross(v(flat)), 1), now());
+            later(cast, ticks + 1, () -> settle(cast, arm, land, flat, 1.5, k).forEach(target -> controls.slow(source, target, slow, SLOWED)));
+        });
+        return true;
+    }
+
+    private boolean hammer(Cast cast) {
+        Player source = cast.source;
+        Location at = targeting.aimGround(source, cast.value("range")), feet = source.getLocation();
+        if (at == null) return noGround(source);
+        Vector line = at.toVector().subtract(feet.toVector()).setY(0);
+        double distance = line.length(), radius = cast.value("radius");
+        Vector way = distance < .3 ? Targeting.flat(source) : line.normalize();
+        // The caster comes down one step short of the blow.
+        Location stand = targeting.landing(source, at.clone().subtract(way.clone().multiply(Math.min(1.7, distance))));
+        if (stand == null) return noGround(source);
+        double force = force(cast);
+        Frame frame = facing(feet, way);
+        V landing = frame.local(v(stand)), target = frame.local(v(at));
+        Motion motion = Smash.motion(landing, target, rest(Kind.HAMMER, target, V.FORWARD, 1));
+        Strikes strikes = new Strikes(true);
+        List<V> called = new ArrayList<>();
+        Arm arm = fetch(cast, Kind.HAMMER, motion.in(frame));
+        arm.busy = now() + Smash.LEAP + 16;
+        show(cast, feet, way, new Smash(motion, target, radius, called, strikes, tint(source)));
+        every(cast, 1, 1, Smash.LEAP + 1, i -> {
+            source.setFallDistance(0);
+            if (i == Smash.LEAP) { source.setVelocity(new Vector(0, 0, 0)); return; }
+            // Along the arc the hammer draws, with a gentle pull back onto it.
+            V now = frame.point(Smash.leap(landing, i / (double) Smash.LEAP)), next = frame.point(Smash.leap(landing, (i + 1.0) / Smash.LEAP));
+            Vector step = vector(next.sub(now).add(now.sub(v(source.getLocation())).mul(.25)));
+            source.setVelocity(step.length() > 2.4 ? step.normalize().multiply(2.4) : step);
+        });
+        when(cast, Smash.LEAP + 1, () -> {
+            List<LivingEntity> near = targeting.around(source, at, radius, 3);
+            for (int i = 0; i < near.size(); i++) {
+                cut(cast, strikes, near.get(i), i == 0 ? force : force * SECONDARY, V.UP);
+                controls.stun(source, near.get(i), cast.ticks("stun"));
+            }
+            // The blow shakes every weapon that stands around awake.
+            List<LivingEntity> prey = targeting.around(source, at, 8, 4);
+            int n = 0;
+            if (!prey.isEmpty()) for (Placed.Item<Arm> item : standing.near(source, at, 8)) {
+                if (item.data.busy > now()) continue;
+                called.add(frame.local(v(item.at)));
+                jump(cast, item.data, prey.get(n++ % prey.size()), NIP, strikes);
+            }
+            plant(arm, at);
+        });
+        return true;
+    }
+
+    private boolean wall(Cast cast) {
+        Player source = cast.source;
+        Frame frame = facing(source.getLocation(), Targeting.flat(source));
+        Location at = ahead(source, frame, new V(0, 0, Bulwark.AHEAD));
+        V place = frame.local(v(at));
+        double force = force(cast);
+        int hold = cast.ticks("hold");
+        Arm arm = fetch(cast, Kind.SHIELD, Bulwark.motion(rest(Kind.SHIELD, place, V.FORWARD, Bulwark.SIZE)).in(frame));
+        List<Player> kept = targeting.allies(source, source.getLocation(), 3.5);
+        Anchor signal = new Anchor(v(at));
+        show(cast, new Bulwark(signal, place, kept.stream().map(friend -> frame.local(v(friend.getLocation()))).toList(), Bulwark.DROP + hold));
+        when(cast, Bulwark.DROP + 1, () -> kept.forEach(friend -> shield(cast, friend, cast.value("guard"), WARD)));
+        boolean[] kicked = {false};
+        Runnable kick = () -> { if (!kicked[0]) { kicked[0] = true; signal.end(); bash(cast, arm, at, force); } };
+        when(cast, Bulwark.DROP + 2, () -> again(cast, hold - 2, () -> later(cast, 1, kick)));
+        when(cast, Bulwark.DROP + hold, kick);
+        return true;
+    }
+    /** The shield runs along the ground, throws enemies ahead of it and takes the weapons on its way along. */
+    private void bash(Cast cast, Arm arm, Location from, double force) {
+        Player source = cast.source;
+        Vector way = Targeting.flat(source);
+        List<Location> path = new ArrayList<>(List.of(from));
+        path.addAll(track(from, way, cast.value("distance")));
+        Location end = path.getLast();
+        Frame frame = facing(from, way);
+        List<V> steps = path.stream().map(at -> frame.local(v(at))).toList();
+        Motion motion = Bash.motion(arm.pose(now()).local(frame), steps, rest(Kind.SHIELD, steps.getLast(), V.FORWARD, .9));
+        Strikes strikes = new Strikes(true);
+        arm.play(motion.in(frame), now());
+        show(cast, from, way, new Bash(motion, steps, strikes, tint(source)));
+        Set<LivingEntity> seen = new HashSet<>();
+        Set<Arm> carried = new HashSet<>();
+        every(cast, Bash.TILT + 1, 1, path.size(), i -> {
+            for (LivingEntity target : targeting.around(source, path.get(i), 1.4, 2)) {
+                if (!seen.add(target)) continue;
+                cut(cast, strikes, target, seen.size() == 1 ? force : force * SECONDARY, v(way));
+                controls.push(target, way.clone().multiply(1.1).setY(.34));
+            }
+            for (Placed.Item<Arm> item : standing.near(source, path.get(i), 1.6)) {
+                if (item.data.busy > now() || !carried.add(item.data)) continue;
+                Vector side = way.clone().rotateAroundY(carried.size() % 2 == 0 ? 1.4 : -1.4).multiply(.6 + .5 * carried.size());
+                Location spot = targeting.ground(end.clone().add(side), 1, 2), land = spot == null || targeting.protectedAt(spot) || !targeting.clear(end.clone().add(0, 1, 0), spot.clone().add(0, 1, 0)) ? end : spot;
+                Arm swept = item.data;
+                swept.play(toss(swept.kind, swept.pose(now()), rest(swept.kind, v(land), v(way), 1), 12, 1.6, V.UP.cross(v(way)), 1), now());
+                swept.busy = now() + 16;
+                item.at.set(land.getX(), land.getY(), land.getZ());
+            }
+        });
+        later(cast, Bash.TILT + path.size() + 1, () -> plant(arm, end));
+    }
+
+    private boolean rain(Cast cast) {
+        Player source = cast.source;
+        Location at = targeting.aimGround(source, cast.value("range"));
+        if (at == null) return noGround(source);
+        // It counts as a weapon of its own, but the limit of an ultimate has no room for more.
+        force(cast);
+        double force = cast.power(), radius = cast.value("radius");
+        Vector flat = Targeting.flat(source);
+        Frame frame = facing(at, flat);
+        show(cast, at, flat, new Rain(radius));
+        for (int wave = 0; wave < Rain.WAVES; wave++) when(cast, Rain.lands(wave) + 1, () -> hitAll(cast, targeting.around(source, at, radius, 6), force * .1));
+        when(cast, Rain.STRIKE + 1, () -> {
+            for (LivingEntity target : hitAll(cast, targeting.around(source, at, radius, 6), force * (1 - .1 * Rain.WAVES))) {
+                controls.stun(source, target, 20);
+                controls.push(target, new Vector(0, .42, 0));
+            }
+        });
+        // One weapon of every kind leaps out of the impact. What has stood longest makes room for them first.
+        Kind[] kinds = {Kind.SPEAR, Kind.HAMMER, Kind.SILVER, Kind.AXE, Kind.CROSSBOW, Kind.SHIELD};
+        when(cast, Rain.SOW - FADE, () -> {
+            List<Placed.Item<Arm>> old = standing.of(source);
+            int room = CAP + (int) passive(source, "weapon_rack", "more", 0) - kinds.length;
+            for (int i = 0; i < old.size() - room; i++) leave(old.get(i).data);
+        });
+        for (int i = 0; i < kinds.length; i++) {
+            Kind kind = kinds[i];
+            V out = frame.vector(VfxMath.polar(1, Math.PI / 6 + i * Math.PI / 3, 0));
+            when(cast, Rain.SOW + 1 + i * 2, () -> {
+                Location spot = targeting.ground(at.clone().add(vector(out.mul(3.3))), 1, 3);
+                Location land = spot == null || targeting.protectedAt(spot) || !targeting.clear(at.clone().add(0, 1, 0), spot.clone().add(0, 1, 0)) ? at : spot;
+                Pose from = new Pose(v(at).add(new V(0, .8, 0)), along(out.add(V.UP)), .25);
+                Arm arm = fetch(cast, kind, toss(kind, from, rest(kind, v(land), out, kind == Kind.SHIELD ? .9 : 1), 10, 2.4, V.UP.cross(out), 1));
+                later(cast, 11, () -> plant(arm, land));
+            });
+        }
+        return true;
+    }
+
+    // ---- the way home
+
+    private boolean recall(Cast cast) {
+        Player source = cast.source;
+        List<Placed.Item<Arm>> called = new ArrayList<>(standing.of(source));
+        if (called.isEmpty()) return refuse(source, "場上沒有插著的武器。");
+        Armoury own = armoury(source);
+        called.sort(Comparator.<Placed.Item<Arm>>comparingDouble(item -> item.at.distanceSquared(source.getLocation())).reversed());
+        long kinds = called.stream().map(item -> item.data.kind.family()).distinct().count();
+        double k = cast.power() * rhythm(source) * (1 + cast.value("variety") * (kinds - 1)) / CAP;
+        Homeward all = new Homeward(cast, own, k, called.size());
+        List<Flight> flights = new ArrayList<>();
+        for (int i = 0; i < called.size(); i++) {
+            Placed.Item<Arm> item = called.get(i);
+            Arm arm = item.data;
+            int index = i, start = Return.RATTLE + i * Return.GAP;
+            Flight flight = new Flight(start, v(item.at));
+            flights.add(flight);
+            standing.remove(item); arm.item = null; arm.until = now() + start + 100;
+            arm.play(rattle(arm.kind, arm.pose(now()), start), now());
+            when(cast, start, () -> {
+                Pose torn = arm.pose(now());
+                arm.detail = Detail.TRAVELLING;
+                V toward = Return.hand(own.body, index).sub(torn.at()).unit();
+                flight.path.move(torn.at()).turn(toward);
+                arm.play(fly(arm.kind, flight.path, index % 2 == 0 ? 1 : -1).from(torn, 3), now());
+                leg(all, arm, flight, index, place(source, torn.at()), vector(toward.add(new V(0, .2, 0)).unit().mul(.75)), new HashSet<>(), 0, now() + 40);
+            });
+        }
+        stage(cast, own, new Return(own.body, own.body, flights, all.strikes, tint(source)), VisualStage.SKILL);
+        return true;
+    }
+    /** One leg of the way home. It bends to enemies close to the way until it has met them; a wall is climbed, four steps at most. */
+    private void leg(Homeward all, Arm arm, Flight flight, int index, Location from, Vector speed, Set<UUID> met, int climbs, long hunting) {
+        Player source = all.cast.source;
+        Shot shot = shoot(all.cast, from, speed).thickness(.7).life(80);
+        boolean[] over = {false};
+        // At the border of a safe zone a shot ends without a word.
+        every(all.cast, 1, 1, 82, i -> { if (shot.finished() && !over[0]) { over[0] = true; lose(all, arm, flight); } });
+        shot.onStep(flying -> {
+            Vector at = flying.at().toVector(), home = vector(Return.hand(all.own.body, index)).subtract(at), wish = home;
+            flight.path.move(v(at)).turn(v(flying.velocity()));
+            if (home.length() < 1.7) { over[0] = true; flying.finish(); arrive(all, arm, flight); return; }
+            boolean blade = arm.kind.blade();
+            if (now() < hunting) for (LivingEntity near : targeting.around(source, flying.at(), blade ? 6 : 3, 4)) {
+                Vector to = Targeting.chest(near).toVector().subtract(at);
+                if (met.contains(near.getUniqueId()) || !blade && to.dot(home) <= 0) continue;
+                wish = to; break;
+            }
+            Vector heading = flying.velocity(), goal = wish.clone().normalize();
+            // A weapon that has to turn sharply slows down, or it would circle around its goal.
+            double pace = Math.clamp(heading.length() + (heading.clone().normalize().dot(goal) > .6 ? .15 : -.25), .7, 1.7);
+            flying.velocity(heading.normalize().multiply(.55).add(goal.multiply(.45)).normalize().multiply(pace));
+        }).onHit((flying, target) -> {
+            if (met.add(target.getUniqueId())) pierce(all, arm, target, v(flying.velocity()), met.size() == 1);
+            return false;
+        }).onWall(at -> {
+            over[0] = true;
+            Vector heading = shot.velocity().normalize();
+            Location back = at.clone().subtract(heading.clone().multiply(.5));
+            if (climbs >= 4 || targeting.reach(back, new Vector(0, 1, 0), 1.5) < 1.45) { lose(all, arm, flight); return; }
+            heading.setY(0);
+            leg(all, arm, flight, index, back.add(0, 1.4, 0), (heading.lengthSquared() < .01 ? Targeting.flat(source) : heading.normalize()).multiply(.8), met, climbs + 1, hunting);
+        }).onEnd(at -> { over[0] = true; lose(all, arm, flight); });
+        if (!launch(shot)) { over[0] = true; lose(all, arm, flight); }
+    }
+    /** Every kind of weapon treats those it passes in its own way. */
+    private void pierce(Homeward all, Arm arm, LivingEntity target, V way, boolean first) {
+        Player source = all.cast.source;
+        cut(all.cast, all.strikes, target, first || arm.kind == Kind.SPEAR ? all.k : all.k * SECONDARY, way);
+        switch (arm.kind) {
+            case AXE -> controls.push(target, new Vector(0, .55, 0));
+            case HAMMER -> { if (target.getLocation().distance(source.getLocation()) > 2.5) shove(all.cast, target, source.getLocation(), -.75, .22); }
+            case CROSSBOW -> controls.slow(source, target, arm.cast.skill.equals("weapon_bolts") ? arm.cast.value("slow") : .2, SLOWED);
+            default -> {}
+        }
+    }
+    private void arrive(Homeward all, Arm arm, Flight flight) {
+        flight.home = true; arm.until = now() + 60;
+        arm.play(fan(all.own.body, all.home.size(), all.total).from(arm.pose(now()), 5), now());
+        all.home.add(arm);
+        if (arm.kind == Kind.SHIELD) shield(all.cast, all.cast.source, .05, WARD / 2);
+        gather(all);
+    }
+    private void lose(Homeward all, Arm arm, Flight flight) { flight.lost = true; leave(arm); gather(all); }
+    /** When the last one is home they go back to where they came from, or stand guard. */
+    private void gather(Homeward all) {
+        if (--all.open > 0) return;
+        Player source = all.cast.source;
+        later(all.cast, 14, () -> {
+            if (all.own.guard != null) { all.own.guard.arms.forEach(this::leave); all.own.guard = null; }
+            // Those that came first may have been sent away while the last was still under way.
+            all.home.removeIf(arm -> arm.gone != Long.MAX_VALUE || !all.own.arms.contains(arm));
+            int count = knows(source, "weapon_guard") ? Math.min(GUARDS, all.home.size()) : 0;
+            for (Arm arm : all.home.subList(count, all.home.size())) leave(arm);
+            if (count == 0) return;
+            Cast cast = proc(source, "weapon_guard");
+            int ticks = cast.ticks("duration");
+            for (int i = 0; i < count; i++) {
+                Arm arm = all.home.get(i);
+                arm.play(orbit(all.own.body, i, count, 0).from(arm.pose(now()), 8), now()); arm.until = now() + ticks + 20;
+            }
+            all.own.guard = new Guard(cast, new ArrayList<>(all.home.subList(0, count)), now() + ticks);
+        });
+    }
+
+    // ---- what happens by itself
+
+    @Override public void basicHit(Player source, LivingEntity target, double damage) {
+        if (!invested(source)) return;
+        Armoury own = armouries.get(source.getUniqueId());
+        if (own == null || own.nextHop > now()) return;
+        // The one that has rested longest answers, so they take turns.
+        Arm woken = standing.near(source, target.getLocation(), WAKE).stream().map(item -> item.data).filter(arm -> arm.busy <= now()).min(Comparator.comparingLong(arm -> arm.busy)).orElse(null);
+        if (woken == null) return;
+        own.nextHop = now() + HOP_GATE;
+        Cast cast = proc(source, null);
+        // Hits are reported before this branch has its turn in the tick; from there on both clocks agree.
+        later(cast, 1, () -> {
+            if (woken.item == null || woken.item.gone()) return;
+            Strikes strikes = new Strikes(true);
+            V from = v(woken.item.at);
+            Motion leap = jump(cast, woken, target, NIP, strikes);
+            stage(cast, own, new Chop(own.body, woken.kind, leap, from, v(woken.item.at), strikes, tint(source)), VisualStage.STATUS);
+        });
+    }
+    @Override public void mitigate(EntityDamageEvent event, Player victim, LivingEntity attacker, double baseline) {
+        Armoury own = armouries.get(victim.getUniqueId());
+        Guard guard = own == null ? null : own.guard;
+        if (guard == null || attacker == null || guard.arms.isEmpty() || guard.until <= now() || guard.next > now()) return;
+        guard.next = now() + PARRY_GATE;
+        TalentMitigation.reduce(event, guard.cast.value("block"));
+        V foe = v(Targeting.chest(attacker)), chest = v(victim.getLocation()).add(new V(0, 1.05, 0)), way = foe.sub(chest);
+        Arm arm = guard.arms.stream().min(Comparator.comparingDouble(a -> a.pose(now()).at().sub(foe).length())).orElseThrow();
+        guard.arms.remove(arm);
+        V meet = chest.add(new V(way.x(), 0, way.z()).unit().mul(1.1));
+        boolean near = way.length() < 5;
+        // Shots from afar are turned away, but nobody is there to be stabbed.
+        Motion motion = Parry.motion(arm.pose(now()), meet, near ? foe : meet.add(way.unit().mul(1.2)), .62);
+        Strikes strikes = new Strikes(true);
+        arm.play(motion, now()); arm.gone = now() + Parry.HIT + FADE + 2;
+        stage(guard.cast, own, new Parry(own.body, arm.kind, motion, meet, strikes, tint(victim)), VisualStage.SKILL);
+        if (near) when(guard.cast, Parry.HIT + 1, () -> cut(guard.cast, strikes, attacker, COUNTER, way));
+    }
+    @Override public String gauge(Player player) {
+        int count = standing.of(player).size(), steps = steps(player);
+        return count == 0 && steps == 0 ? null : "§f兵器 " + count + (steps == 0 ? "" : " §6節奏 " + steps);
+    }
+    @Override protected void onTick(long now) {
+        for (Armoury own : armouries.values()) {
+            own.body.move(v(own.owner.getLocation())).turn(v(Targeting.flat(own.owner)));
+            own.arms.removeIf(arm -> arm.gone <= now || !alive(arm.cast));
+            for (Arm arm : own.arms) if (arm.until <= now || arm.item != null && (arm.item.gone() || v(arm.item.at).sub(own.body.at()).length() > LEASH)) leave(arm);
+            if (own.guard != null && (own.guard.until <= now || own.guard.arms.isEmpty())) { own.guard.arms.forEach(this::leave); own.guard = null; }
+            if (own.stage == null || own.stage.over) continue;
+            if (own.arms.isEmpty()) { own.stage.over = true; continue; }
+            if (now < own.check) continue;
+            // Set up again when it was taken away, or when its owner has walked far from where it was set up.
+            boolean stopped = own.stage.beat == own.beat;
+            own.beat = own.stage.beat; own.check = now + 10;
+            if (stopped || own.body.at().sub(own.pitched).length() > 24) raise(own);
+        }
+    }
+    private static void close(Armoury own) { own.arms.clear(); own.guard = null; if (own.stage != null) own.stage.over = true; }
+    @Override protected void onCancel(Player player) { Armoury own = armouries.remove(player.getUniqueId()); if (own != null) close(own); beats.remove(player.getUniqueId()); }
+    @Override protected void onClear() { armouries.values().forEach(WeaponSeries::close); armouries.clear(); beats.clear(); }
+
+    // ---- demonstrations
+
+    /** A demonstration has an armoury of its own, in local space. */
+    private static final class Demo {
+        final Anchor body = new Anchor(V.ZERO).turn(V.FORWARD); final List<Arm> arms = new ArrayList<>(); final Strikes cuts = new Strikes(false);
+        private final Timeline line;
+        Demo(int ticks) {
+            line = Timeline.of(ticks).add(0, new Arsenal(arms, ticks));
+            at(ticks - FADE - 1, t -> arms.forEach(arm -> arm.play(fade(arm.pose(t)), t)));
+        }
+        Arm arm(int tick, Kind kind, Motion motion) { Arm arm = new Arm(kind, null, arms.size(), motion, tick); arms.add(arm); return arm; }
+        Demo at(int tick, IntConsumer run) { line.each(t -> { if (t == tick) run.accept(t); }); return this; }
+        Demo cut(int tick, V at, V way) { return at(tick, t -> cuts.add(at, way)); }
+        Demo play(int tick, VfxRuntime.Effect effect) { line.add(tick, effect); return this; }
+        Demo dummy(int ticks, V at, int... blows) { line.add(0, new Dummy(ticks, blows), at); return this; }
+        Preview end() { return new Preview(line, Stand.FEET); }
+    }
+    @Override public Preview preview(String skill, long seed) {
+        int steel = WeaponVfx.tint(0);
+        return switch (skill) {
+            case "weapon_spear" -> {
+                V aim = new V(0, -.1, 1).unit(), point = new V(0, 0, 9);
+                int flight = Spear.flight(10);
+                Motion motion = Spear.motion(aim, rest(Kind.SPEAR, point, aim, 1), flight);
+                Demo demo = new Demo(46);
+                demo.arm(0, Kind.SPEAR, motion);
+                yield demo.dummy(46, new V(0, 0, 5), Spear.DRAW + 3).cut(Spear.DRAW + 3, new V(0, 1.1, 5), aim).play(0, new Spear(motion, flight, point, true, demo.cuts, steel)).end();
+            }
+            case "weapon_axe" -> {
+                List<V> crack = new ArrayList<>();
+                for (int i = 1; i <= 7; i++) crack.add(Cleave.BITE.add(new V(0, 0, i)));
+                Motion motion = Cleave.motion(Cleave.BITE, rest(Kind.AXE, Cleave.BITE, Cleave.way(Cleave.BITE), 1));
+                Demo demo = new Demo(58);
+                demo.arm(0, Kind.AXE, motion);
+                yield demo.dummy(58, new V(.1, 0, 6.6), Cleave.FALL + 4).cut(Cleave.FALL + 4, new V(.1, 1.1, 6.6), V.UP).play(0, new Cleave(motion, Cleave.BITE, crack, demo.cuts, steel)).end();
+            }
+            case "weapon_recall" -> recallDemo();
+            case "weapon_twin" -> {
+                int ticks = 60;
+                Demo demo = new Demo(ticks + 34);
+                List<Motion> blades = List.of(Whirl.motion(demo.body, Math.PI / 2, 3), Whirl.motion(demo.body, -Math.PI / 2, 3));
+                List<Arm> pair = List.of(demo.arm(0, Kind.SILVER, blades.getFirst()), demo.arm(0, Kind.SHADOW, blades.getLast()));
+                for (int i = 0; i < 2; i++) {
+                    Arm arm = pair.get(i);
+                    V way = VfxMath.polar(1, i == 0 ? .87 : -.87, 0), land = way.mul(4.6);
+                    demo.at(ticks, t -> arm.play(toss(arm.kind, arm.pose(t), rest(arm.kind, land, way, 1), 8, 1.1, V.UP, 1), t));
+                    demo.line.add(ticks + 9, new Landing(1, new Strikes(false)), land, way);
+                }
+                yield demo.play(0, new Whirl(null, demo.body, blades, ticks, demo.cuts, steel)).end();
+            }
+            case "weapon_bolts" -> boltsDemo();
+            case "weapon_shield" -> {
+                int kick = 34;
+                V place = new V(0, 0, Bulwark.AHEAD);
+                Pose rest = rest(Kind.SHIELD, place, V.FORWARD, Bulwark.SIZE);
+                List<V> path = new ArrayList<>();
+                for (int i = 0; i <= 7; i++) path.add(place.add(new V(0, 0, i)));
+                Motion bash = Bash.motion(rest, path, rest(Kind.SHIELD, path.getLast(), V.FORWARD, .9));
+                Anchor signal = new Anchor(V.ZERO);
+                Demo demo = new Demo(kick + 44);
+                Arm arm = demo.arm(0, Kind.SHIELD, Bulwark.motion(rest));
+                demo.at(kick, t -> { signal.end(); arm.play(bash, t); });
+                yield demo.play(0, new Bulwark(signal, place, List.of(V.ZERO), kick + 20)).play(kick, new Bash(bash, path, demo.cuts, steel)).end();
+            }
+            case "weapon_hammer" -> {
+                V target = new V(0, 0, 8), landing = new V(0, 0, 6.3);
+                Motion motion = Smash.motion(landing, target, rest(Kind.HAMMER, target, V.FORWARD, 1));
+                Demo demo = new Demo(Smash.LEAP + 46);
+                demo.arm(0, Kind.HAMMER, motion);
+                yield demo.dummy(Smash.LEAP + 46, new V(-1.7, 0, 8.9), Smash.LEAP + 1).cut(Smash.LEAP + 1, new V(-1.7, 1.1, 8.9), V.UP).play(0, new Smash(motion, target, 2.9, List.of(), demo.cuts, steel)).end();
+            }
+            case "weapon_rain" -> {
+                V center = new V(0, 0, 9);
+                Demo demo = new Demo(Rain.STRIKE + 62);
+                Kind[] kinds = {Kind.SPEAR, Kind.HAMMER, Kind.SILVER, Kind.AXE, Kind.CROSSBOW};
+                for (int i = 0; i < kinds.length; i++) {
+                    Kind kind = kinds[i];
+                    V out = VfxMath.polar(1, Math.PI / 5 + i * Math.PI * 2 / 5, 0);
+                    Motion leap = toss(kind, new Pose(center.add(new V(0, .8, 0)), along(out.add(V.UP)), .25), rest(kind, center.add(out.mul(3.3)), out, 1), 10, 2.4, V.UP.cross(out), 1);
+                    demo.at(Rain.STRIKE + 20 + i * 2, t -> demo.arm(t, kind, leap));
+                }
+                demo.line.add(0, new Rain(5.5), center);
+                yield demo.end();
+            }
+            case "weapon_rack" -> {
+                Demo demo = new Demo(90);
+                Kind[] kinds = Kind.values();
+                for (int i = 0; i < kinds.length; i++) {
+                    Kind kind = kinds[i];
+                    V out = VfxMath.polar(1, (i - 3) * .42, 0);
+                    demo.at(i * 4, t -> demo.arm(t, kind, toss(kind, new Pose(new V(0, 1.6, 0), along(out.add(V.UP)), .2), rest(kind, out.mul(4.5), out, 1), 10, 2.6, V.UP.cross(out), 1)));
+                }
+                yield demo.end();
+            }
+            case "weapon_rhythm" -> {
+                // Three weapons strike one after the other, each trail more golden than the last.
+                Demo demo = new Demo(76);
+                V foe = new V(0, 0, 4.5);
+                Kind[] kinds = {Kind.SILVER, Kind.AXE, Kind.HAMMER};
+                for (int i = 0; i < kinds.length; i++) {
+                    Kind kind = kinds[i];
+                    V side = VfxMath.polar(1, (i - 1) * 1.1, 0), from = new V((1 - i) * 2.2, 0, 2.6), to = foe.add(side.mul(1.6));
+                    Motion leap = hop(kind, rest(kind, from, V.FORWARD, 1), foe.add(new V(0, 1, 0)), rest(kind, to, side, 1), side);
+                    Arm arm = demo.arm(0, kind, stand(kind, rest(kind, from, V.FORWARD, 1), 0));
+                    int go = 10 + i * 14;
+                    demo.at(go, t -> arm.play(leap, t)).cut(go + CHOP + 1, foe.add(new V(0, 1.1, 0)), side).play(go, new Chop(null, kind, leap, from, to, i == 0 ? demo.cuts : new Strikes(false), WeaponVfx.tint((i + 1) / 3.0)));
+                }
+                yield demo.dummy(76, foe, 10 + CHOP, 24 + CHOP, 38 + CHOP).end();
+            }
+            case "weapon_guard" -> {
+                Demo demo = new Demo(86);
+                Kind[] kinds = {Kind.SILVER, Kind.SHIELD, Kind.AXE, Kind.SPEAR};
+                for (int i = 0; i < kinds.length; i++) demo.arm(0, kinds[i], orbit(demo.body, i, kinds.length, 0));
+                V foe = new V(0, 1, 3.2), meet = new V(0, 1.05, 1.1);
+                Arm arm = demo.arms.getFirst();
+                int blow = 40;
+                Motion motion = t -> Parry.motion(arms(arm, blow), meet, foe, .62).at(t);
+                demo.at(blow, t -> arm.play(motion, t));
+                yield demo.dummy(86, new V(0, 0, 3.2), blow + Parry.HIT).cut(blow + Parry.HIT + 1, foe, V.FORWARD).play(blow, new Parry(null, arm.kind, motion, meet, demo.cuts, steel)).end();
+            }
+            default -> null;
+        };
+    }
+    /** Where a circling weapon of a demonstration is when the blow falls. */
+    private static Pose arms(Arm arm, int tick) { return orbit(new Anchor(V.ZERO).turn(V.FORWARD), 0, 4, 0).at(tick); }
+
+    private static Preview recallDemo() {
+        int call = 10;
+        V foe = new V(0, 0, 4);
+        Demo demo = new Demo(66);
+        Kind[] kinds = {Kind.SPEAR, Kind.AXE, Kind.SILVER, Kind.HAMMER};
+        List<Flight> flights = new ArrayList<>();
+        int[] blows = new int[kinds.length];
+        for (int i = 0; i < kinds.length; i++) {
+            Kind kind = kinds[i];
+            int index = i, start = Return.RATTLE + i * Return.GAP, go = call + start;
+            V way = VfxMath.polar(1, (i - 1.5) * .5, 0), foot = way.mul(i % 2 == 0 ? 8.5 : 6.8);
+            Arm arm = demo.arm(0, kind, stand(kind, rest(kind, foot, way, 1), 0));
+            Flight flight = new Flight(start, foot);
+            flights.add(flight);
+            V[] speed = {V.ZERO}; boolean[] through = {false};
+            blows[i] = go + 5;
+            demo.at(call, t -> arm.play(rattle(kind, arm.pose(t), start), t));
+            demo.at(go, t -> {
+                Pose torn = arm.pose(t);
+                speed[0] = foe.add(V.UP).sub(torn.at()).unit().mul(.75);
+                flight.path.move(torn.at()).turn(speed[0]);
+                arm.play(fly(kind, flight.path, index % 2 == 0 ? 1 : -1).from(torn, 3), t);
+            });
+            demo.line.each(t -> {
+                if (t <= go || flight.home) return;
+                V at = flight.path.at().add(speed[0]), goal = Return.hand(demo.body, index);
+                if (!through[0] && at.sub(foe.add(V.UP)).length() < 1.1) { through[0] = true; demo.cuts.add(foe.add(V.UP), speed[0]); }
+                V wish = (through[0] ? goal : foe.add(V.UP)).sub(at).unit();
+                speed[0] = speed[0].unit().mul(.55).add(wish.mul(.45)).unit().mul(Math.min(1.7, speed[0].length() + .15));
+                flight.path.move(at).turn(speed[0]);
+                if (at.sub(goal).length() < 1.7) { flight.home = true; arm.play(fan(demo.body, index, kinds.length).from(arm.pose(t), 5), t); }
+            });
+        }
+        return demo.dummy(66, foe, blows).play(call, new Return(null, demo.body, flights, demo.cuts, WeaponVfx.tint(0))).end();
+    }
+    private static Preview boltsDemo() {
+        V foe = new V(0, 0, 10);
+        Demo demo = new Demo(Volley.THROW + 44);
+        Anchor sight = new Anchor(new V(0, 1.6, 0)).turn(new V(0, -.06, 1));
+        List<Bolt> bolts = new ArrayList<>();
+        Arm arm = demo.arm(0, Kind.CROSSBOW, Volley.hover(demo.body, sight, 0));
+        int[] blows = new int[Volley.SHOTS];
+        for (int i = 0; i < Volley.SHOTS; i++) {
+            int bow = i % 3, shot = i, at = Volley.FIRST + i * Volley.GAP;
+            blows[i] = at + 4;
+            demo.at(at, t -> bolts.add(new Bolt(new Anchor(Volley.muzzle(demo.body, sight, bow)))));
+            demo.line.each(t -> {
+                if (t < at || t > at + 4) return;
+                Anchor path = bolts.get(shot).path;
+                V way = foe.add(new V(0, 1.1, 0)).sub(path.start());
+                path.move(path.start().add(way.mul(Math.min(1, (t - at + .6) / 4)))).turn(way);
+                if (t == at + 4) { path.end(); if (shot % 2 == 0) demo.cuts.add(foe.add(new V(0, 1.1, 0)), way); }
+            });
+        }
+        V land = new V(.6, 0, 8.6);
+        demo.at(Volley.THROW, t -> arm.play(toss(arm.kind, arm.pose(t), rest(arm.kind, land, V.FORWARD, 1), 6, 1.4, new V(1, 0, 0), 1), t));
+        demo.line.add(Volley.THROW + 7, new Landing(1, new Strikes(false)), land);
+        return demo.dummy(Volley.THROW + 40, foe, blows).play(0, new Volley(null, demo.body, sight, bolts, demo.cuts)).end();
+    }
+}

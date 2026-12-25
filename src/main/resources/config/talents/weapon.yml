@@ -1,0 +1,193 @@
+# 武器系
+# 威力 power：整招全部命中一個目標時，相當於幾秒的普攻傷害（1.0 = 一秒）。大絕上限 8，一般技能上限 2.5。
+# 說明 text 可以寫 {數值名稱}，例如 {range}；加 % 會顯示成百分比，例如 {block%}。
+# 一個數字代表每一級都相同；寫成清單就是每一級各一個。
+# 固定寫在程式裡的數字：場上最多 6 把、各留 12 秒；普攻叫醒武器的距離 5 格，每次 0.07 秒普攻傷害。
+branch: WEAPON
+version: 1
+focus: IRON_INGOT
+signature:
+  name: 萬兵
+  icon: ANVIL
+  lines:
+    - '每一招都是一把不同的武器，用完就插在落點。'
+    - '場上最多 6 把，各留 12 秒；你走遠了就收走。'
+    - '普攻會叫醒敵人身邊的一把：跳起來補一刀，落到敵人背後。'
+    - '萬兵歸位把它們一次拔回來，沿路貫穿敵人。'
+talents:
+  weapon_spear:
+    name: 破陣槍
+    type: ACTIVE
+    icon: IRON_SPEAR
+    slot: 11
+    max-rank: 3
+    cooldown: 3
+    mana: 4
+    power: [0.50, 0.58, 0.66]
+    text:
+      - '長槍從肩上刺出，貫穿 {range} 格內整排敵人。'
+      - '歸位時，穿過的每個敵人都吃全額威力。'
+    values:
+      range: [9, 10, 11]
+  weapon_axe:
+    name: 裂地斧
+    type: ACTIVE
+    icon: IRON_AXE
+    slot: 13
+    max-rank: 3
+    cooldown: 7
+    mana: 8
+    power: [1.00, 1.15, 1.30]
+    text:
+      - '巨斧當頭劈下，裂縫往前跑 {length} 格，把敵人掀起來。'
+      - '歸位時，把沿路的敵人拋上天。'
+    values:
+      length: [6, 7, 8]
+  weapon_recall:
+    name: 萬兵歸位
+    type: ACTIVE
+    icon: LODESTONE
+    slot: 15
+    max-rank: 3
+    cooldown: 8
+    mana: 8
+    power: [1.15, 1.30, 1.50]
+    text:
+      - '拔起場上所有武器，貫穿敵人飛回你身邊。'
+      - '威力以 6 把計算，少一把就少一份。'
+      - '每多一種不同的武器，全部再加 {variety%} 威力。'
+    values:
+      variety: 0.05
+  weapon_rack:
+    name: 兵器架
+    type: PASSIVE
+    icon: ARMOR_STAND
+    slot: 20
+    max-rank: 3
+    points: 3
+    text:
+      - '場上多插 {more} 把，每把多留 {linger} 秒。'
+    values:
+      more: 1
+      linger: [2, 4, 6]
+  weapon_twin:
+    name: 旋風雙刃
+    type: ACTIVE
+    icon: NETHERITE_SWORD
+    slot: 22
+    max-rank: 3
+    points: 3
+    after: [weapon_axe]
+    cooldown: 11
+    mana: 12
+    power: [1.20, 1.38, 1.56]
+    text:
+      - '一黑一白兩把劍繞著你轉 {duration} 秒，近身就砍。'
+      - '轉完飛向左前方和右前方插下。'
+      - '歸位時會多繞路，去砍遠一點的敵人。'
+    values:
+      duration: [3, 3.5, 4]
+      radius: [2.8, 3, 3.2]
+  weapon_bolts:
+    name: 連弩壓制
+    type: ACTIVE
+    icon: CROSSBOW
+    slot: 24
+    max-rank: 3
+    points: 3
+    after: [weapon_spear]
+    cooldown: 9
+    mana: 10
+    power: [1.05, 1.20, 1.36]
+    text:
+      - '三把連弩跟著準心連射，射中的敵人慢 {slow%}。'
+      - '射完收成一把丟過去，插在落點。'
+      - '歸位時，擦過的敵人再慢一次。'
+    values:
+      range: 20
+      slow: [0.20, 0.25, 0.30]
+  weapon_shield:
+    name: 鐵壁盾
+    type: ACTIVE
+    icon: SHIELD
+    slot: 29
+    max-rank: 3
+    points: 8
+    after: [weapon_bolts]
+    cooldown: 15
+    mana: 12
+    power: [0.55, 0.63, 0.70]
+    text:
+      - '塔盾砸在面前，你和身旁隊友得到 {guard%} 護盾 6 秒。'
+      - '再按一次，或等 {hold} 秒：盾牌衝出去，撞飛敵人。'
+      - '它衝 {distance} 格，沿路的武器也一起帶走。'
+      - '歸位接住它時，再得到一層小護盾。'
+    values:
+      guard: [0.08, 0.10, 0.12]
+      hold: 3
+      distance: [6, 7, 8]
+  weapon_hammer:
+    name: 隕鐵錘
+    type: ACTIVE
+    icon: MACE
+    slot: 31
+    max-rank: 3
+    points: 8
+    after: [weapon_twin]
+    cooldown: 13
+    mana: 12
+    power: [0.65, 0.75, 0.85]
+    text:
+      - '躍向準心，戰錘同時落地，震暈 {radius} 格內的敵人。'
+      - '附近插著的武器會被震起來，各砍一刀。'
+      - '歸位時，把沿路的敵人往你這邊拖。'
+    values:
+      range: [8, 10, 12]
+      radius: [2.6, 2.9, 3.2]
+      stun: [0.8, 1, 1.2]
+  weapon_rhythm:
+    name: 連環換手
+    type: PASSIVE
+    icon: CLOCK
+    slot: 33
+    max-rank: 3
+    points: 8
+    after: [weapon_recall]
+    text:
+      - '6 秒內換一種武器出招，威力多 {bonus%}，最多疊 3 次。'
+      - '連用同一招就從頭算。歸位吃加成但不算一招，大絕反過來。'
+    values:
+      bonus: [0.04, 0.05, 0.06]
+  weapon_rain:
+    name: 終極劍雨
+    type: ULTIMATE
+    icon: DIAMOND_SWORD
+    slot: 40
+    max-rank: 1
+    points: 15
+    after: [weapon_hammer]
+    cooldown: 110
+    mana: 60
+    power: 6.0
+    text:
+      - '滿天刀劍分四波落在 {radius} 格內，最後插下一把巨劍。'
+      - '巨劍震暈敵人。'
+      - '雨停之後，六種武器各留一把在場上。'
+    values:
+      range: 24
+      radius: 5.5
+  weapon_guard:
+    name: 護身兵刃
+    type: PASSIVE
+    icon: IRON_CHESTPLATE
+    slot: 42
+    max-rank: 3
+    points: 15
+    after: [weapon_shield]
+    text:
+      - '歸位的武器繞身護衛 {duration} 秒，最多 4 把。'
+      - '你每挨一下，一把上前格擋，少受 {block%} 傷害。'
+      - '打你的敵人離你不到 5 格，就順手回刺一下。'
+    values:
+      duration: [4, 5, 6]
+      block: [0.20, 0.25, 0.30]

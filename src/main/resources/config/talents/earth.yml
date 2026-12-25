@@ -1,0 +1,195 @@
+# 大地守衛系
+# 威力 power：整招全部命中一個目標時，相當於幾秒的普攻傷害（1.0 = 一秒）。大絕上限 8，一般技能上限 2.5。
+# 地壓滿分 100。一般技能每次最多用掉 30 點，威力從 0.85 倍升到 1.2 倍，招式也跟著變大。
+branch: EARTH
+version: 1
+focus: MUD_BRICKS
+signature:
+  name: 地壓
+  icon: CHISELED_TUFF_BRICKS
+  lines:
+    - '挨打、替人擋傷害都會累積地壓，普攻也有一點，滿分 100。'
+    - '一般技能最多用掉 30 點，用得越多，招式越大越痛。'
+    - '立石站 10 秒，最多 4 根。敵人隔著它打你，傷害少 15%。'
+    - '用別的技能撞碎立石，石塊砸向 9 格內最多 3 個敵人。'
+talents:
+  earth_shockwave:
+    name: 斷岩重擊
+    type: ACTIVE
+    icon: MACE
+    slot: 11
+    max-rank: 3
+    cooldown: 7
+    mana: 8
+    power: [0.95, 1.08, 1.22]
+    text:
+      - '石錘砸地，一排石柱往前衝 {range} 格，把敵人頂起來。'
+      - '最後一根變成立石，沿路最多撞碎 2 根舊的。'
+      - '地壓讓石柱更寬，最多再衝遠 3 格。'
+    values:
+      range: [6, 7, 8]
+  earth_guard:
+    name: 山紋壁盾
+    type: ACTIVE
+    icon: SHIELD
+    slot: 13
+    max-rank: 3
+    cooldown: 14
+    mana: 10
+    power: [0.60, 0.70, 0.80]
+    text:
+      - '身前立起石牆 {duration} 秒，牆後的隊友和你少受 {guard%} 傷害。'
+      - '牆擋下的傷害變成地壓。地壓讓牆更寬。'
+      - '時間到或再按一次，牆往前倒，壓慢敵人，留下一根立石。'
+    values:
+      duration: [4, 4.5, 5]
+      guard: [0.25, 0.30, 0.35]
+  earth_reprisal:
+    name: 岩心反震
+    type: ACTIVE
+    icon: HEAVY_CORE
+    slot: 15
+    max-rank: 3
+    cooldown: 9
+    mana: 8
+    power: [1.20, 1.38, 1.56]
+    text:
+      - '一次放出全部地壓，把周圍的地面震翻，敵人被推開。'
+      - '地壓越多越痛，範圍從 3 格長到 {radius} 格。'
+      - '14 格內的立石全部跟著炸開。'
+    values:
+      radius: [5, 5.5, 6]
+  earth_vein:
+    name: 厚積
+    type: PASSIVE
+    icon: PACKED_MUD
+    slot: 20
+    max-rank: 3
+    points: 3
+    text:
+      - '挨打和擋下傷害時，多得 {gain%} 地壓。'
+      - '普攻命中多得 {basic} 點。'
+    values:
+      gain: [0.15, 0.30, 0.45]
+      basic: [1, 1, 2]
+  earth_grasp:
+    name: 地脈牽引
+    type: ACTIVE
+    icon: TUFF
+    slot: 22
+    max-rank: 3
+    points: 3
+    after: [earth_shockwave]
+    cooldown: 9
+    mana: 10
+    power: [0.85, 0.98, 1.10]
+    text:
+      - '石手破土而出，抓住 {radius} 格內的敵人，拖到你面前。'
+      - '首領太重，只會被拖動一點。'
+      - '石手停下的地方留下一根立石。地壓讓手掌最多大 1 格。'
+    values:
+      range: [12, 13, 14]
+      radius: [1.5, 1.7, 1.9]
+  earth_rush:
+    name: 震步援護
+    type: ACTIVE
+    icon: COBBLESTONE
+    slot: 24
+    max-rank: 3
+    points: 3
+    after: [earth_guard]
+    cooldown: 11
+    mana: 10
+    power: [0.60, 0.70, 0.80]
+    text:
+      - '推著巨石滾 {distance} 格，撞開敵人，最多撞碎 2 根立石。'
+      - '停下時，4 格內的隊友和你得到 {shield%} 護盾，撐 5 秒。'
+      - '護盾擋掉的傷害變成你的地壓。地壓讓護盾更厚。'
+    values:
+      distance: [7, 8, 9]
+      shield: [0.06, 0.07, 0.08]
+  earth_oath:
+    name: 守護岩契
+    type: ACTIVE
+    icon: CHISELED_TUFF
+    slot: 29
+    max-rank: 3
+    points: 8
+    after: [earth_rush]
+    cooldown: 16
+    mana: 10
+    power: 0
+    text:
+      - '瞄準隊友：{duration} 秒內，他的傷害有 {share%} 轉給你，你只痛一半。'
+      - '沒瞄到隊友就立一根契石，你在 8 格內時替你扛 {alone%}。'
+      - '扛下的都變成地壓。你和他各得 {shield%} 護盾，地壓讓它更厚。'
+    values:
+      duration: [7, 8, 9]
+      share: [0.25, 0.30, 0.35]
+      alone: [0.12, 0.15, 0.18]
+      shield: [0.04, 0.05, 0.06]
+  earth_bastion:
+    name: 沉岩陷域
+    type: ACTIVE
+    icon: MUD
+    slot: 31
+    max-rank: 3
+    points: 8
+    after: [earth_grasp]
+    cooldown: 12
+    mana: 12
+    power: [1.10, 1.28, 1.45]
+    text:
+      - '半徑 {radius} 格的地面變成流沙，敵人越陷越慢，持續掉血。'
+      - '{sink} 秒後四周的岩牙一口咬合，把敵人夾在原地 1 秒。'
+      - '咬合會撞碎 2 根立石。地壓讓流沙最多大 1 格。'
+    values:
+      range: 14
+      radius: [2.6, 2.8, 3.0]
+      sink: [2, 3, 3]
+  earth_monolith:
+    name: 磐石長存
+    type: PASSIVE
+    icon: POLISHED_TUFF
+    slot: 33
+    max-rank: 3
+    points: 8
+    after: [earth_reprisal]
+    text:
+      - '立石多站 {linger} 秒，上限從 4 根變成 5 根。'
+      - '敵人隔著立石打你時，傷害再減少 {cover%}。'
+    values:
+      linger: [2, 4, 6]
+      cover: [0.03, 0.06, 0.09]
+  earth_titan:
+    name: 泰坦鎮界
+    type: ULTIMATE
+    icon: DEEPSLATE_BRICKS
+    slot: 40
+    max-rank: 1
+    points: 15
+    after: [earth_bastion]
+    cooldown: 110
+    mana: 60
+    power: 6.0
+    text:
+      - '石巨人從你背後站起，往前連砸三拳，每拳 {radius} 格。'
+      - '最後一拳 {last} 格，震暈敵人，升起一圈山。'
+      - '圈裡的敵人變慢 4 秒。其中 4 座山留下來當立石。'
+      - '砸完，你的地壓直接全滿。'
+    values:
+      radius: 5
+      last: 7
+  earth_root:
+    name: 不動如山
+    type: PASSIVE
+    icon: MUDDY_MANGROVE_ROOTS
+    slot: 42
+    max-rank: 3
+    points: 15
+    after: [earth_oath]
+    text:
+      - '站著不動 1 秒後，少受 {guard%} 傷害，移動就中斷。'
+      - '少掉的部分變成地壓。'
+    values:
+      guard: [0.06, 0.08, 0.10]

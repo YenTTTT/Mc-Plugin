@@ -1,0 +1,79 @@
+# 怪物檔怎麼寫，看這一份就夠。其他檔都是同一套格式。
+#
+# 一個檔案放一個地區的怪物。改完打 /custommob reload，不用重開伺服器。
+# 寫錯的那一隻會被跳過，後台會說是哪個檔、哪一隻、錯在哪；其他怪物照常出現。
+#
+# 檔案最上面三行是整個檔案的預設值：
+#   area:    地區代號。18 個地區的位置和等級在 crown/ 底下，這裡只要寫代號。
+#   family:  種類。faceless beast insect plant slime undead spirit construct demon human star
+#   lines:   掉哪幾條打造線的精華。dawn 曙光、deep 深岩、ember 赤焰、nameless 無名
+#
+# kinds 底下一段是一種怪物，縮排的第一行是代號。代號別改，任務和世界事件認的是它。
+#   name:      名字，最多 12 個字。等級和精英記號會自己加上去。
+#   about:     一句話介紹。/custommob info 會念給你聽。
+#   tier:      normal（不寫就是它）、elite 精英、boss 首領。
+#   levels:    [最低, 最高]，1 到 60。血量和傷害跟著等級走，不用自己算。
+#   areas:     在這個地區出現的比重。5 比 1 常見五倍。精英不看比重，殺滿 12 隻才出場。
+#   wild:      想讓牠也出現在別的世界才寫。等級跟著當地走。
+#              {weight: 比重, when: day / night / any, where: [plains, forest, desert, snow, swamp, jungle, mountain, ocean, cave, nether, end]}
+#   body:      entity 用哪種原版生物、scale 大小（0.3 到 4）、invisible 身體看不見（只剩盔甲）、
+#              silent 關掉原版叫聲、baby 幼體、size 史萊姆和熔岩怪的體型（2 以上才會撞人）。
+#   look:      穿戴。head chest legs feet hand offhand。寫物品代號，或寫成一整組：
+#              {item: 物品, color: '#顏色'（皮革才有）, trim: 花紋/材質（盔甲才有）, glint: true 發亮, texture: 玩家頭顱的材質碼}
+#              牠穿什麼都不影響強度，也不會掉。骷髏類手上沒有弓就不會射箭。
+#   stats:     跟同級怪物比的倍數。health 0.2 到 3、damage 0.2 到 2、speed 加減幾成（-0.6 到 1）、
+#              knockback 站多穩（0 到 1，1 就推不動）、follow 看多遠（8 到 48 格）。
+#   theme:     招式的 color 主色、accent 亮色、block 碎塊。地上的警告、打擊和死亡都用這一組。
+#   voice:     ambient 偶爾出聲、hurt 受傷、death 死亡、pitch 高低（0.5 到 2）。寫原版音效代號。
+#   abilities: 招式，最多 6 個。有哪些招、每一招認得哪些字，在 docs/MOB_ABILITIES.md。共通的是：
+#              type 哪一招、every 幾秒一次、range 目標在 [最近, 最遠] 幾格內才用、windup 出手前警告幾刻（20 刻 1 秒）、
+#              damage 等於幾下普通攻擊、below 血量低於幾成才會用。
+#   drops:     額外掉落。'物品*數量@機率'，數量可以寫 1-3，機率不寫就是一定掉。
+#              物品前面要寫是哪一類：weapon armor accessory gear material potion vanilla。
+#              精華、綁材和綠寶石會照等級自己掉，不用寫。精英的掉落是每個出力的人各骰一份。
+#   tags:      給程式認的記號。fight 是首領戰專用：不會自己掉東西，也不會自己回血。
+
+# 拾星村的訓練場。打完會有人把它們紮回去，每天早上紮一次。
+area: training
+family: construct
+lines: [dawn]
+kinds:
+  straw_dummy:
+    name: 稻草傀儡
+    about: 編來給新人練手的。它打人很慢，舉手之前會想一下。你也該想一下。
+    levels: [1, 2]
+    areas: 5
+    body: {entity: husk, silent: true}
+    look:
+      head: carved_pumpkin
+      chest: {item: leather_chestplate, color: '#D9B84A'}
+      legs: {item: leather_leggings, color: '#C9A63E'}
+      feet: {item: leather_boots, color: '#8A6A34'}
+      hand: stick
+    voice: {ambient: block.grass.step, hurt: block.grass.hit, death: block.grass.break, pitch: .8}
+    stats: {health: .8, damage: .6, speed: -.15, follow: 14}
+    theme: {color: '#D9B84A', accent: '#FFF0B8', block: hay_block}
+    abilities:
+      # 第一課：地上亮起來的圈，走出去就好。警告比別的怪物長很多。
+      - {type: slam, every: 9, range: [0, 2.4], windup: 28, damage: .8, radius: 2.4}
+    drops: ['vanilla:wheat*1-3@0.4', 'vanilla:bread@0.15']
+  straw_captain:
+    name: 稻草隊長
+    about: 帽子是村長送的。它以為那是升官。
+    tier: elite
+    levels: [2, 3]
+    body: {entity: husk, scale: 1.3, silent: true}
+    look:
+      head: jack_o_lantern
+      chest: {item: leather_chestplate, color: '#E8B84B'}
+      legs: {item: leather_leggings, color: '#B8322A'}
+      feet: {item: leather_boots, color: '#5A4326'}
+      hand: wooden_hoe
+      offhand: shield
+    voice: {ambient: block.grass.step, hurt: block.grass.hit, death: block.wood.break, pitch: .6}
+    stats: {health: .8, damage: .75, knockback: .3, follow: 18}
+    theme: {color: '#E8B84B', accent: '#FFF0B8', block: hay_block}
+    abilities:
+      - {type: cleave, every: 7, range: [0, 3.6], windup: 22, damage: 1, radius: 3.6}
+      - {type: leap, every: 10, range: [1, 11], windup: 24, damage: 1.1, radius: 2.8}
+    drops: ['accessory:straw_hat@0.35', 'armor:star_helmet@0.2', 'vanilla:bread*1-2']

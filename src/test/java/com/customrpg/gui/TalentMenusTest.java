@@ -1,0 +1,106 @@
+package com.customrpg.gui;
+
+import com.customrpg.CustomRPG;
+import com.customrpg.managers.TalentManager;
+import com.customrpg.players.PlayerTalents;
+import com.customrpg.talents.*;
+import com.customrpg.talents.runtime.Arena;
+import com.customrpg.testing.TestMenus;
+import com.customrpg.vfx.BukkitVfxService;
+import org.bukkit.*;
+import org.bukkit.entity.Player;
+import org.bukkit.event.inventory.*;
+import org.bukkit.inventory.Inventory;
+import org.bukkit.scheduler.BukkitScheduler;
+import org.junit.jupiter.api.*;
+
+import java.util.*;
+
+import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.*;
+
+/** Choosing a branch, learning, carrying and watching, with the bundled fire tree. */
+class TalentMenusTest {
+    static final TalentTree FIRE = Arena.bundled(TalentBranch.FIRE);
+    final PlayerTalents own = new PlayerTalents();
+    final List<Runnable> scheduled = new ArrayList<>();
+    CustomRPG plugin; TalentManager talents; BukkitVfxService stage; Player player; TalentTreeGUI trees; TalentMainMenuGUI menu; TestMenus screen;
+    Talent spark = FIRE.talent("fire_spark"), ultimate = FIRE.talents().values().stream().filter(Talent::ultimate).findFirst().orElseThrow();
+    Location stand;
+
+    @BeforeEach void setup() {
+        plugin = mock(CustomRPG.class); talents = mock(TalentManager.class); stage = mock(BukkitVfxService.class); player = mock(Player.class);
+        World world = mock(World.class); stand = new Location(world, 0, 64, 0);
+        Server server = mock(Server.class); BukkitScheduler scheduler = mock(BukkitScheduler.class);
+        when(plugin.getServer()).thenReturn(server); when(server.getScheduler()).thenReturn(scheduler);
+        when(scheduler.runTaskLater(eq(plugin), any(Runnable.class), anyLong())).thenAnswer(call -> { scheduled.add(call.getArgument(1)); return null; });
+        when(plugin.getVfxService()).thenReturn(stage);
+        when(player.getUniqueId()).thenReturn(UUID.randomUUID()); when(player.getName()).thenReturn("Yen"); when(player.isOnline()).thenReturn(true);
+        when(player.getWorld()).thenReturn(world); when(player.getLocation()).thenAnswer(call -> stand.clone());
+        when(talents.getPlayerTalents(player)).thenReturn(own); when(talents.findTalent(any())).thenAnswer(call -> FIRE.talent(call.getArgument(0)));
+        when(talents.getTalentTree(any())).thenAnswer(call -> call.getArgument(0) == TalentBranch.FIRE ? FIRE : TalentTree.empty(call.getArgument(0)));
+        screen = new TestMenus(player);
+        trees = new TalentTreeGUI(plugin, talents); menu = new TalentMainMenuGUI(plugin, talents, trees); when(plugin.getTalentMainMenuGUI()).thenReturn(menu);
+    }
+    @AfterEach void close() { screen.close(); }
+    private void tree(int slot, ClickType type) { trees.onInventoryClick(screen.click(player, slot, type)); }
+
+    @Test void everyBranchHasItsPlaceInTheMenu() {
+        menu.open(player);
+        Set<String> names = new HashSet<>();
+        for (int slot = 0; slot < 54; slot++) names.add(screen.name(slot));
+        for (TalentBranch branch : TalentBranch.values()) assertTrue(names.contains("§e§l" + branch.getDisplayName()), branch.name());
+    }
+    @Test void learningAndCarryingWorkFromTheTree() {
+        trees.open(player, TalentBranch.FIRE);
+        tree(spark.slot(), ClickType.LEFT); verify(talents).upgradeTalent(player, "fire_spark");
+        trees.onInventoryClick(screen.key(player, spark.slot(), 2)); verify(talents).bindSkill(player, "fire_spark", 2, false);
+        trees.onInventoryClick(screen.key(player, spark.slot(), 7)); verify(talents, times(1)).bindSkill(any(), any(), anyInt(), anyBoolean());
+        tree(ultimate.slot(), ClickType.RIGHT); verify(talents).bindSkill(player, ultimate.id(), -1, true);
+        own.setTalentLevel("fire_spark", 1); tree(spark.slot(), ClickType.RIGHT); assertTrue(screen.title().contains(spark.name()));
+        menu.onInventoryClick(screen.click(player, 50, ClickType.LEFT)); verify(talents).bindSkill(player, "fire_spark", 3, false);
+    }
+    @Test void pressingQShowsTheSkillAndBringsTheMenuBack() {
+        when(stage.preview(player, "fire_spark")).thenReturn(30);
+        trees.open(player, TalentBranch.FIRE); tree(spark.slot(), ClickType.DROP);
+        assertNull(screen.open, "nothing may cover the demonstration"); verify(talents, never()).upgradeTalent(any(), any());
+        scheduled.getLast().run(); assertNotNull(screen.open); assertTrue(screen.title().contains("烈焰"));
+        tree(spark.slot(), ClickType.DROP); stand.add(5, 0, 0); scheduled.getLast().run(); assertNull(screen.open, "the player walked away");
+    }
+    @Test void theOverviewShowsTheUltimateOfABranch() {
+        when(stage.preview(player, ultimate.id())).thenReturn(100);
+        menu.open(player); int slot = 0; while (!screen.name(slot).contains("烈焰")) slot++;
+        menu.onInventoryClick(screen.click(player, slot, ClickType.DROP)); verify(stage).preview(player, ultimate.id());
+        scheduled.getLast().run(); assertTrue(screen.title().contains("流派"));
+        menu.onInventoryClick(screen.click(player, slot, ClickType.LEFT)); assertTrue(screen.title().contains("烈焰"));
+    }
+    @Test void withoutAnAnimationTheMenuStaysOpen() {
+        trees.open(player, TalentBranch.FIRE); Inventory before = screen.open; tree(spark.slot(), ClickType.DROP);
+        assertSame(before, screen.open); assertTrue(scheduled.isEmpty());
+    }
+    @Test void startingOverTakesTwoClicks() {
+        menu.open(player); int corner = 53; String empty = screen.name(corner); menu.onInventoryClick(screen.click(player, corner, ClickType.LEFT)); verify(talents, never()).respec(any());
+        assertFalse(empty.contains("重新分配"), "nothing to give back yet");
+        own.learn("fire_spark"); when(talents.respecPrice(player)).thenReturn(7); menu.open(player);
+        assertTrue(screen.lore(corner).stream().anyMatch(line -> line.contains("7 顆綠寶石"))); menu.onInventoryClick(screen.click(player, corner, ClickType.LEFT));
+        verify(talents, never()).respec(any()); assertTrue(screen.name(corner).contains("確定")); menu.onInventoryClick(screen.click(player, corner, ClickType.LEFT)); verify(talents).respec(player);
+        assertFalse(screen.name(corner).contains("確定"));
+        menu.onInventoryClick(screen.click(player, corner, ClickType.LEFT)); menu.open(player); menu.onInventoryClick(screen.click(player, corner, ClickType.LEFT)); verify(talents, times(1)).respec(player);
+    }
+    @Test void iconsCanNeverBeTaken() {
+        trees.open(player, TalentBranch.FIRE);
+        for (ClickType type : ClickType.values()) { var event = screen.click(player, 60, type); trees.onInventoryClick(event); verify(event).setCancelled(true); }
+        var drag = mock(InventoryDragEvent.class); var view = player.getOpenInventory(); when(drag.getWhoClicked()).thenReturn(player); when(drag.getView()).thenReturn(view);
+        trees.onDrag(drag); verify(drag).setCancelled(true);
+        var close = mock(InventoryCloseEvent.class); when(close.getPlayer()).thenReturn(player); when(close.getInventory()).thenReturn(screen.open); trees.onClose(close);
+        var chest = screen.click(player, 3, ClickType.LEFT); trees.onInventoryClick(chest); verify(chest, never()).setCancelled(anyBoolean());
+    }
+    @Test void textsShowWhatTheNextPointBuys() {
+        List<String> first = TalentLore.describe(spark, 0), second = TalentLore.describe(spark, 1), last = TalentLore.describe(spark, 3);
+        assertTrue(first.stream().anyMatch(line -> line.contains("50%")) && first.stream().noneMatch(line -> line.contains("→")), first.toString());
+        assertTrue(second.stream().anyMatch(line -> line.contains("50%") && line.contains("58%")), second.toString());
+        assertTrue(last.stream().anyMatch(line -> line.contains("66%")) && last.stream().noneMatch(line -> line.contains("→")), last.toString());
+        for (Talent talent : FIRE.talents().values()) for (int rank = 0; rank <= talent.maxRank(); rank++)
+            for (String line : TalentLore.describe(talent, rank)) assertFalse(line.contains("{"), talent.id() + ": " + line);
+    }
+}

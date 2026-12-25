@@ -2,171 +2,65 @@ package com.customrpg.commands;
 
 import com.customrpg.CustomRPG;
 import com.customrpg.managers.WeaponManager;
-import org.bukkit.ChatColor;
-import org.bukkit.command.Command;
-import org.bukkit.command.CommandExecutor;
-import org.bukkit.command.CommandSender;
-import org.bukkit.command.TabCompleter;
+import com.customrpg.managers.WeaponManager.WeaponData;
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.event.*;
+import net.kyori.adventure.text.format.NamedTextColor;
+import org.bukkit.command.*;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
 
-import java.util.ArrayList;
-import java.util.List;
+import java.util.*;
+import java.util.stream.*;
 
-/**
- * WeaponCommand - Command handler for giving custom weapons
- *
- * This class handles the /weapon command which allows players or admins
- * to obtain custom weapons. It supports tab completion and proper error
- * handling.
- *
- * Usage:
- * - /weapon <weapon_name> [player] - Give a weapon to yourself or another player
- * - /weapon list - List all available weapons
- */
-public class WeaponCommand implements CommandExecutor, TabCompleter {
-
+/** /weapon id [player], /weapon list [word], /weapon reload */
+public final class WeaponCommand implements CommandExecutor, TabCompleter {
     private final CustomRPG plugin;
-    private final WeaponManager weaponManager;
+    private final WeaponManager weapons;
+    public WeaponCommand(CustomRPG plugin, WeaponManager weapons) { this.plugin = plugin; this.weapons = weapons; }
 
-    /**
-     * Constructor for WeaponCommand
-     * @param plugin Main plugin instance
-     * @param weaponManager WeaponManager instance
-     */
-    public WeaponCommand(CustomRPG plugin, WeaponManager weaponManager) {
-        this.plugin = plugin;
-        this.weaponManager = weaponManager;
-    }
-
-    /**
-     * Execute the /weapon command
-     * @param sender Command sender
-     * @param command Command
-     * @param label Command label
-     * @param args Command arguments
-     * @return true if command was handled
-     */
-    @Override
-    public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
-        if (args.length == 0) {
-            sender.sendMessage(ChatColor.RED + "Usage: /weapon <weapon_name> [player]");
-            sender.sendMessage(ChatColor.RED + "Usage: /weapon list");
-            sender.sendMessage(ChatColor.RED + "Usage: /weapon reload");
-            return true;
+    @Override public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
+        if (args.length == 0) { sender.sendMessage(Component.text("/weapon <代號> [玩家]　拿一把武器\n/weapon list [字]　找武器\n/weapon reload　重讀武器檔", NamedTextColor.GRAY)); return true; }
+        switch (args[0].toLowerCase(Locale.ROOT)) {
+            case "list" -> list(sender, args.length > 1 ? args[1] : "");
+            case "reload" -> reload(sender);
+            default -> give(sender, args);
         }
-
-        if (args[0].equalsIgnoreCase("list")) {
-            listWeapons(sender);
-            return true;
-        }
-
-        if (args[0].equalsIgnoreCase("reload")) {
-            reloadConfigs(sender);
-            return true;
-        }
-
-        String weaponKey = args[0].toLowerCase();
-        Player targetPlayer;
-
-        if (args.length >= 2) {
-            if (!sender.hasPermission("customrpg.weapon.others")) {
-                sender.sendMessage(ChatColor.RED + "You don't have permission to give weapons to other players!");
-                return true;
-            }
-
-            targetPlayer = plugin.getServer().getPlayer(args[1]);
-            if (targetPlayer == null) {
-                sender.sendMessage(ChatColor.RED + "Player not found: " + args[1]);
-                return true;
-            }
-        } else {
-            if (!(sender instanceof Player)) {
-                sender.sendMessage(ChatColor.RED + "You must specify a player when using this command from console!");
-                return true;
-            }
-            targetPlayer = (Player) sender;
-        }
-
-        ItemStack weapon = weaponManager.createWeapon(weaponKey, plugin.getPlayerStatsManager().getStats(targetPlayer).getLevel());
-        if (weapon == null) {
-            sender.sendMessage(ChatColor.RED + "Unknown weapon: " + weaponKey);
-            sender.sendMessage(ChatColor.YELLOW + "Use /weapon list to see all available weapons");
-            return true;
-        }
-
-        targetPlayer.getInventory().addItem(weapon);
-        targetPlayer.sendMessage(ChatColor.GREEN + "You received a custom weapon!");
-
-        if (!sender.equals(targetPlayer)) {
-            sender.sendMessage(ChatColor.GREEN + "Gave weapon to " + targetPlayer.getName());
-        }
-
         return true;
     }
-
-    private void reloadConfigs(CommandSender sender) {
-        if (!sender.hasPermission("customrpg.admin")) {
-            sender.sendMessage(ChatColor.RED + "You don't have permission to reload configs!");
-            return;
-        }
-
+    private void give(CommandSender sender, String[] args) {
+        if (args.length > 1 && !sender.hasPermission("customrpg.weapon.others")) { refuse(sender, "你不能替別人拿武器。"); return; }
+        Player target = args.length > 1 ? plugin.getServer().getPlayerExact(args[1]) : sender instanceof Player self ? self : null;
+        if (target == null) { refuse(sender, args.length > 1 ? "找不到玩家「" + args[1] + "」。" : "從控制台用的話，要寫給誰。"); return; }
+        ItemStack item = weapons.createWeapon(args[0].toLowerCase(Locale.ROOT), plugin.getPlayerStatsManager().getStats(target).getLevel());
+        if (item == null) { refuse(sender, "沒有「" + args[0] + "」這把武器。用 /weapon list 找找看。"); return; }
+        Component name = item.getItemMeta().displayName();
+        plugin.getItemRefs().give(target, item);
+        target.sendMessage(Component.text("拿到 ", NamedTextColor.GREEN).append(name));
+        if (!sender.equals(target)) sender.sendMessage(Component.text("給了 " + target.getName() + " ", NamedTextColor.GREEN).append(name));
+    }
+    private void list(CommandSender sender, String word) {
+        List<WeaponData> found = weapons.getWeaponKeys().stream().map(weapons::getWeaponData).filter(weapon -> matches(weapon, word.toLowerCase(Locale.ROOT))).toList();
+        sender.sendMessage(Component.text("武器 " + found.size() + " 把" + (word.isEmpty() ? "" : "，含有「" + word + "」"), NamedTextColor.GOLD));
+        for (WeaponData weapon : found) sender.sendMessage(Component.text("Lv." + weapon.getMinLevel() + " ", NamedTextColor.GRAY)
+                .append(Component.text(weapon.getDisplayName(), weapon.getRarity().color)).append(Component.text("　" + weapon.getKey(), NamedTextColor.DARK_GRAY))
+                .clickEvent(ClickEvent.suggestCommand("/weapon " + weapon.getKey())).hoverEvent(HoverEvent.showText(Component.text("點一下填入指令"))));
+    }
+    private static boolean matches(WeaponData weapon, String word) {
+        return Stream.of(weapon.getKey(), weapon.getDisplayName(), weapon.getCategory().displayName, weapon.getRarity().displayName).anyMatch(text -> text.contains(word));
+    }
+    private void reload(CommandSender sender) {
+        if (!sender.hasPermission("customrpg.admin")) { refuse(sender, "重讀檔案需要管理員。"); return; }
         plugin.getConfigManager().reloadAllConfigs();
-        plugin.getWeaponManager().reloadWeapons();
-
-        sender.sendMessage(ChatColor.GREEN + "Configs reloaded! Weapons refreshed.");
+        plugin.getWeaponService().reload();
+        sender.sendMessage(Component.text("武器檔重讀好了，共 " + weapons.getWeaponCount() + " 把。有問題的會寫在伺服器紀錄裡。", NamedTextColor.GREEN));
     }
+    private static void refuse(CommandSender sender, String reason) { sender.sendMessage(Component.text(reason, NamedTextColor.RED)); }
 
-    /**
-     * List all available weapons
-     * @param sender Command sender
-     */
-    private void listWeapons(CommandSender sender) {
-        List<String> weaponKeys = weaponManager.getWeaponKeys();
-
-        if (weaponKeys.isEmpty()) {
-            sender.sendMessage(ChatColor.RED + "No weapons available!");
-            return;
-        }
-
-        sender.sendMessage(ChatColor.GOLD + "========== Custom Weapons ==========");
-        for (String key : weaponKeys) {
-            WeaponManager.WeaponData weaponData = weaponManager.getWeaponData(key);
-            if (weaponData != null) {
-                sender.sendMessage(ChatColor.YELLOW + "- " + key + ChatColor.WHITE + " (" + weaponData.getDisplayName() + ")");
-            }
-        }
-        sender.sendMessage(ChatColor.GOLD + "===================================");
-    }
-
-    /**
-     * Provide tab completion for the /weapon command
-     * @param sender Command sender
-     * @param command Command
-     * @param alias Command alias
-     * @param args Command arguments
-     * @return List of completion options
-     */
-    @Override
-    public List<String> onTabComplete(CommandSender sender, Command command, String alias, String[] args) {
-        List<String> completions = new ArrayList<>();
-
-        if (args.length == 1) {
-            completions.add("list");
-            completions.add("reload");
-            completions.addAll(weaponManager.getWeaponKeys());
-
-            String input = args[0].toLowerCase();
-            completions.removeIf(s -> !s.toLowerCase().startsWith(input));
-        } else if (args.length == 2) {
-            for (Player player : plugin.getServer().getOnlinePlayers()) {
-                completions.add(player.getName());
-            }
-
-            String input = args[1].toLowerCase();
-            completions.removeIf(s -> !s.toLowerCase().startsWith(input));
-        }
-
-        return completions;
+    @Override public List<String> onTabComplete(CommandSender sender, Command command, String alias, String[] args) {
+        String typed = args[args.length - 1].toLowerCase(Locale.ROOT);
+        Stream<String> words = args.length == 1 ? Stream.concat(Stream.of("list", "reload"), weapons.getWeaponKeys().stream())
+                : args.length == 2 && !args[0].equalsIgnoreCase("list") ? plugin.getServer().getOnlinePlayers().stream().map(Player::getName) : Stream.empty();
+        return words.filter(word -> word.toLowerCase(Locale.ROOT).contains(typed)).collect(Collectors.toList());
     }
 }

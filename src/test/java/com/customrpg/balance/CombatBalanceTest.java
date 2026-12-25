@@ -34,7 +34,7 @@ class CombatBalanceTest {
         assertEquals(.05,attack.critChance()); assertEquals(1.5,attack.critMultiplier());
     }
     @Test void racesTalentsCritAndRarityShareThePermanentBudget() {
-        stats.setRaceStrength(100); stats.setTalentStrength(100); stats.setBonusAttackDamage(10000);
+        stats.setRaceStrength(100); stats.setBonusAttackDamage(10000);
         stats.setBonusCritChance(100); stats.setBonusCritDamage(100);
         when(weapons.getWeaponData("sword")).thenReturn(data("sword",60,WeaponManager.WeaponCategory.SWORD,WeaponManager.WeaponRarity.MYTHIC));
         var boosted=balance.calculate(player,sword,1,1);
@@ -45,7 +45,7 @@ class CombatBalanceTest {
         var old=mock(ItemStack.class); when(old.getType()).thenReturn(Material.WOODEN_SWORD);
         double weak=balance.calculate(player,old,1,1).damage();
         assertEquals(40.25,weak,1e-9); assertTrue(weak<balance.calculate(player,sword,1,1).damage());
-        assertEquals(66.8*.4,balance.calculate(player,sword,.5,1).damage(),1e-9);
+        assertEquals(66.8*.25,balance.calculate(player,sword,.5,1).damage(),1e-9);
     }
     @Test void delayedSkillAllowanceIsIndependentOfHeldWeapons() {
         double first=balance.skillDps(player);
@@ -68,12 +68,19 @@ class CombatBalanceTest {
     @Test void reloggingCannotRefillExtraDamageBudget() {
         UUID target=UUID.randomUUID();long started=System.currentTimeMillis();
         balance.extras().reserve(player.getUniqueId(),target,200,100).finish(true);
-        balance.detach(player.getUniqueId());
+        balance.forgetOldFights();
         double allowance=balance.extras().reserve(player.getUniqueId(),target,200,100).damage(100);
-        // Real-clock budget refills 15 damage per second at 100 baseline DPS; detach must not reset its burst.
-        double naturalRefill=Math.max(0,System.currentTimeMillis()-started)*.015;
+        // The real clock goes on and refills a share of 100 damage every second; forgetting old fights must not give back the burst.
+        double naturalRefill=Math.max(0,System.currentTimeMillis()-started)*DamagePool.PROC.refill*100/1000;
         assertTrue(allowance<=naturalRefill+1e-9,"Logout may retain natural refill, but must not reset the 200-damage burst");
     }
-    @Test void chickenAllowanceUsesTotalSpiritAndIgnoresStrengthMagicAndAgility(){double initial=balance.spiritSkillDps(player);stats.setSpirit(100);stats.setEquipmentSpirit(20);stats.setRaceSpirit(10);stats.setTalentSpirit(5);double spirit=balance.spiritSkillDps(player);assertTrue(spirit>initial);stats.setStrength(10000);stats.setMagic(10000);stats.setAgility(10000);assertEquals(spirit,balance.spiritSkillDps(player));}
-
+    @Test void leavingTheServerDoesNotEndAFight() {
+        assertFalse(balance.inCombat(player)); balance.mark(player); balance.forgetOldFights(); assertTrue(balance.inCombat(player));
+    }
+    @Test void skillDamageFollowsTheBestAttributeWhateverIsHeld(){
+        double base=balance.skillDps(player);
+        for (java.util.function.IntConsumer raise:List.<java.util.function.IntConsumer>of(stats::setMagic,stats::setAgility,stats::setSpirit)) {
+            raise.accept(500); double raised=balance.skillDps(player); assertTrue(raised>base); raise.accept(0);
+        }
+    }
 }

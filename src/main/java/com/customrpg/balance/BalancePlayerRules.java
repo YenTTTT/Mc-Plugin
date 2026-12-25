@@ -13,10 +13,13 @@ public final class BalancePlayerRules {
     }
 
     public static int raceBudget(int level) { return 18 + 18 * (BalanceMigration.level(level) - 1) / 59; }
-    public static int talentBudget(int level) { return 1 + (int) Math.floor(.10 * (BalanceMigration.level(level) - 1)); }
-    public static double maxHealth(PlayerStats stats) {
-        return Math.min(1024,InitialBalanceModel.playerHealth(stats.getLevel(),stats.getTotalVitality(),
-                stats.getBonusMaxHealth()+stats.getTalentMaxHealth()+stats.getFormMaxHealth()));
+    /** Servers refuse a maximum health above this. */
+    private static final double HEALTH_LIMIT = 1024;
+    public static double maxHealth(PlayerStats stats) { return Math.min(HEALTH_LIMIT, earnedHealth(stats)); }
+    /** How many times the health a player has earned fits into what the server allows. Blows hurt less by this, so no point of vitality is wasted. */
+    public static double beyondLimit(PlayerStats stats) { return Math.max(1, earnedHealth(stats) / HEALTH_LIMIT); }
+    private static double earnedHealth(PlayerStats stats) {
+        return InitialBalanceModel.playerHealth(stats.getLevel(), stats.getTotalVitality(), stats.getBonusMaxHealth());
     }
     public static boolean advanceLevel(PlayerStats stats) {
         if (stats.getLevel()>=60 || stats.getExp()<stats.getLevel()*100L) return false;
@@ -27,9 +30,13 @@ public final class BalancePlayerRules {
         return true;
     }
 
+    /** All attributes from equipment together never count for more than this. */
+    public static int equipmentCap(int level) {
+        var reference = InitialBalanceModel.referenceGear(BalanceMigration.level(level));
+        return (int) Math.ceil((reference.primary() + reference.vitality() + reference.defense()) * 1.10);
+    }
     public static void limitEquipment(PlayerStats stats) {
-        var reference = InitialBalanceModel.referenceGear(stats.getLevel());
-        int cap = (int) Math.ceil((reference.primary() + reference.vitality() + reference.defense()) * 1.10);
+        int cap = equipmentCap(stats.getLevel());
         int[] adjusted = bounded(new long[]{stats.getEquipmentStrength(), stats.getEquipmentMagic(), stats.getEquipmentAgility(),
                 stats.getEquipmentVitality(), stats.getEquipmentDefense(), stats.getEquipmentSpirit()}, cap);
         stats.setEquipmentStrength(adjusted[0]); stats.setEquipmentMagic(adjusted[1]); stats.setEquipmentAgility(adjusted[2]);

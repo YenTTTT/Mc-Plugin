@@ -1,0 +1,359 @@
+# 各地精英掉的武器。稀有。
+# 格式、效果種類和絕招種類都寫在 docs/WEAPONS.md。傷害只看類別和等級，不寫在這裡。
+
+lookout_dagger:
+  name: 哨兵的匕首
+  about: 刀柄上刻著正字，一共三十七個。最後一個只刻了四劃。
+  category: sword
+  level: 6
+  rarity: rare
+  material: iron_sword
+  theme: {color: '#6E7684', accent: '#E3E8F0', block: cobbled_deepslate}
+  effect: {type: backstab, power: 0.08}
+  art:
+    type: torn_shadow
+    name: 換班
+    text:
+      - '撕開影子，一步走到 {range} 格內敵人的背後'
+      - '刀晚一點才到，{power%} 傷害'
+    cooldown: 10
+    mana: 10
+    power: 1.0
+    values: {range: 8}
+  source: 老磨坊的無面哨兵
+
+honey_ladle:
+  name: 蜂蜜大勺
+  about: 鎮長的遺物。請先洗過，再洗一次，然後放棄。
+  category: axe
+  level: 5
+  rarity: rare
+  material: golden_shovel
+  theme: {color: '#E39A22', accent: '#FFE08A', block: honey_block}
+  effect: {type: sticky, slow: 0.2, seconds: 2}
+  art:
+    type: honey_throw
+    name: 請你吃蜂蜜
+    text:
+      - '舀一大坨蜂蜜丟過去，{power%} 傷害'
+      - '半徑 {radius} 格黏 {seconds} 秒，走路慢 {slow%}'
+    cooldown: 11
+    mana: 11
+    power: .9
+    values: {radius: 2.5, slow: 0.5, seconds: 3}
+  source: 史萊姆鎮長
+
+black_flag:
+  name: 黑旗
+  about: 旗子是黑的，因為洗不掉。
+  category: spear
+  level: 11
+  rarity: rare
+  material: iron_spear
+  theme: {color: '#26262C', accent: '#E8B84B', block: black_wool}
+  effect: {type: tax, chance: 0.08}
+  art:
+    type: black_banner
+    name: 插旗
+    text:
+      - '把黑旗插在面前，{power%} 傷害。硬幣會跳出來，但是撿不到'
+      - '{seconds} 秒內，{radius} 格裡的敵人下手輕 {weaken%}，朋友每一下多打 {rally%}'
+    cooldown: 16
+    mana: 14
+    power: .8
+    values: {radius: 5, seconds: 8, weaken: 0.15, rally: 0.04}
+  source: 黑旗軍需官
+
+mist_fang:
+  name: 霧牙
+  about: 霧蛛之母的乳牙。她換牙的時候很難過。
+  category: sword
+  level: 13
+  rarity: rare
+  material: iron_sword
+  theme: {color: '#8FA9B8', accent: '#E3F1F5', block: cobweb}
+  effect: {type: venom, power: 0.08, seconds: 3, stacks: 3}
+  art:
+    type: eight_legs
+    name: 八條腿
+    text:
+      - '化成霧，出現在 {range} 格內敵人的背後'
+      - '八條霧做的腿夾兩次，一共 {power%} 傷害'
+    cooldown: 12
+    mana: 12
+    power: 1.1
+    values: {range: 9}
+  source: 霧蛛之母
+
+ring_staff:
+  name: 年輪杖
+  about: 每殺一個人就多一圈。它不想知道自己幾歲。
+  category: staff
+  level: 16
+  rarity: rare
+  material: stick
+  theme: {color: '#8A6B3E', accent: '#B9D65E', block: oak_log}
+  effect: {type: toll, every: 7, radius: 3.5, power: 0.45}
+  art:
+    type: year_rings
+    name: 年輪
+    text:
+      - '地上長出五圈年輪，最後一圈開花'
+      - '{radius} 格內一共 {power%} 傷害，你回 {heal%} 生命'
+    cooldown: 13
+    mana: 13
+    power: 1.0
+    values: {radius: 4.5, heal: 0.03}
+  source: 年輪守衛
+
+split_banner:
+  name: 兩面旗
+  about: 一面藍，一面紫。拿的人要自己決定今天是誰。
+  category: spear
+  level: 21
+  rarity: rare
+  material: iron_spear
+  theme: {color: '#2B4C9B', accent: '#6B4E9B', block: white_wool}
+  effect: {type: faces, every: 4, power: 0.15, less: 0.12}
+  art:
+    type: two_faces
+    name: 兩面人
+    text:
+      - '旗子轉起來。紫色那面打前方 {range} 格三次，一共 {power%} 傷害'
+      - '藍色那面給 5 格內的朋友 {shield%} 生命的護盾，撐 5 秒'
+    cooldown: 14
+    mana: 13
+    power: 1.0
+    values: {range: 5, shield: 0.06}
+  source: 無面旗手
+
+foreman_pick:
+  name: 工頭的金鎬
+  about: 握把上寫著「加油」。底下有人加了問號。
+  category: axe
+  level: 25
+  rarity: rare
+  material: golden_pickaxe
+  theme: {color: '#B87333', accent: '#FFD98A', block: raw_copper_block}
+  effect: {type: pierce, armor: 0.4, every: 4, power: 0.2}
+  art:
+    type: three_runs
+    name: 三班制
+    text:
+      - '三排碎石往前跑，在瞄準的地方碰頭'
+      - '一共 {power%} 傷害，碰頭的地方把人頂起來'
+    cooldown: 12
+    mana: 12
+    power: 1.1
+    values: {range: 10, radius: 2.5}
+  source: 無面工頭
+
+bog_lantern_staff:
+  name: 沼魂提燈
+  about: 跟著光走就好。去哪裡？問太多了。
+  category: staff
+  level: 29
+  rarity: rare
+  material: lantern
+  theme: {color: '#6FBF7A', accent: '#E6FFC2', block: verdant_froglight}
+  effect: {type: mana, every: 3, mana: 3}
+  art:
+    type: lure_lantern
+    name: 跟著光走
+    text:
+      - '燈籠飄出去，{reach} 格內的敵人會走過來看'
+      - '{seconds} 秒後它炸開，半徑 {radius} 格 {power%} 傷害'
+    cooldown: 15
+    mana: 15
+    power: 1.1
+    values: {reach: 7, seconds: 3, radius: 3.5}
+  source: 提燈沼魂
+
+oath_scythe:
+  name: 守誓鐮
+  about: 誓言刻在刀背上，太長了，所以刀也很長。
+  category: two_hand_scythe
+  level: 32
+  rarity: rare
+  material: golden_hoe
+  theme: {color: '#D9B24A', accent: '#7FF0E0', block: gilded_blackstone}
+  effect: {type: leech, heal: 0.006}
+  art:
+    type: faceless_guards
+    name: 守陵人
+    text:
+      - '兩個沒有臉的金甲守衛繞著你割草'
+      - '{radius} 格內割四次，一共 {power%} 傷害'
+    cooldown: 12
+    mana: 12
+    power: 1.1
+    values: {radius: 3.8}
+  source: 陵前傳令
+
+siege_crossbow:
+  name: 攻城弩
+  about: 說明書第一頁：請先準備一座城。
+  category: bow
+  level: 36
+  rarity: rare
+  material: crossbow
+  theme: {color: '#7A6A5A', accent: '#FFB35C', block: spruce_log}
+  effect: {type: stagger, every: 4, push: 0.6, power: 0.3}
+  art:
+    type: siege_bolt
+    name: 整根木頭
+    text:
+      - '射出一根包鐵的大木頭，穿過路上所有人，{power%} 傷害'
+      - '最後一個會被釘住 {root} 秒'
+    cooldown: 13
+    mana: 13
+    power: 1.2
+    values: {range: 26, root: 1.5}
+  source: 無面攻城手
+
+mane_claw:
+  name: 熔鬃爪
+  about: 還是溫的。牠大概也還在生氣。
+  category: sword
+  level: 38
+  rarity: rare
+  material: golden_sword
+  theme: {color: '#E0421A', accent: '#FFE08A', block: magma_block}
+  effect: {type: momentum, power: 0.008, stacks: 5, speed: 0.12, fire: 0.12}
+  art:
+    type: three_leaps
+    name: 三連撲
+    text:
+      - '朝敵人連撲三次，每次最多 {step} 格'
+      - '三道爪痕一共 {power%} 傷害'
+    cooldown: 11
+    mana: 12
+    power: 1.1
+    values: {step: 3}
+  source: 熔鬃獸王
+
+scorch_maul:
+  name: 焦土錘
+  about: 火山的一小塊。火山說借你，沒說要多久。
+  category: two_hand_axe
+  level: 40
+  rarity: rare
+  material: mace
+  theme: {color: '#C2441A', accent: '#FFC24A', block: magma_block}
+  effect: {type: burn, power: 0.3, seconds: 3}
+  art:
+    type: crust_break
+    name: 掀地皮
+    text:
+      - '一錘敲開地殼，火從縫裡噴出來'
+      - '半徑 {radius} 格一共 {power%} 傷害，最後的 {burn%} 在 3 秒內慢慢燒'
+    cooldown: 13
+    mana: 13
+    power: 1.2
+    values: {radius: 4, burn: 0.4}
+  source: 焦土之心
+
+crucible_ladle:
+  name: 坩堝長勺
+  about: 倒過王冠的勺子。倒完以後，沒有人敢洗它。
+  category: two_hand_staff
+  level: 45
+  rarity: rare
+  material: golden_shovel
+  theme: {color: '#E8841C', accent: '#FFF0A8', block: gold_block}
+  effect: {type: burn, power: 0.27, seconds: 3}
+  art:
+    type: gold_fan
+    name: 潑金
+    text:
+      - '往前潑一勺金水，{range} 格的扇形。金水會凝固，腳也會，{root} 秒'
+      - '一共 {power%} 傷害，最後的 {burn%} 在 3 秒內慢慢燒'
+    cooldown: 13
+    mana: 13
+    power: 1.1
+    values: {range: 6, burn: 0.5, root: 1}
+  source: 無面坩堝
+
+tax_sword:
+  name: 繳稅劍
+  about: 砍一下，開一張收據。請妥善保存七年。
+  category: sword
+  level: 48
+  rarity: rare
+  material: golden_sword
+  theme: {color: '#7A1A24', accent: '#FFC85A', block: red_nether_bricks}
+  effect: {type: tax, chance: 0.15}
+  art:
+    type: tax_bill
+    name: 補稅通知
+    text:
+      - '先替 10 格內的敵人蓋章。{seconds} 秒後帳單到，一共 {power%} 傷害'
+      - '這段時間他受的傷，帳單再加收 {rate%}，最多多 {most%} 傷害'
+    cooldown: 13
+    mana: 12
+    power: 1.0
+    values: {seconds: 3, rate: 0.1, most: 0.3}
+  source: 裂谷稅吏
+
+colonel_sabre:
+  name: 校官軍刀
+  about: 指向哪裡，哪裡就有人衝過去。它從來不自己去。
+  category: sword
+  level: 51
+  rarity: rare
+  material: netherite_sword
+  theme: {color: '#4A4650', accent: '#F2CC6A', block: netherite_block}
+  effect: {type: momentum, power: 0.011, stacks: 5, speed: 0.1}
+  art:
+    type: pointed_charge
+    name: 我指，你衝
+    text:
+      - '你往前一指，三副空盔甲替你衝出去 {range} 格'
+      - '撞到的人吃 {power%} 傷害，再飛一小段'
+    cooldown: 13
+    mana: 13
+    power: 1.1
+    values: {range: 12}
+  source: 無面校官
+
+usher_scepter:
+  name: 引座權杖
+  about: 這個位子一直替您留著。已經三十年了，請不要客氣。
+  category: staff
+  level: 55
+  rarity: rare
+  material: golden_shovel
+  theme: {color: '#D9C98A', accent: '#FFFFFF', block: chiseled_quartz_block}
+  effect: {type: echo, every: 4, power: 0.25}
+  art:
+    type: reserved_seat
+    name: 請坐
+    text:
+      - '一張椅子滑到 {range} 格內的敵人底下，請他坐好'
+      - '然後布幕掉下來。一共 {power%} 傷害'
+    cooldown: 14
+    mana: 13
+    power: 1.1
+    values: {range: 10}
+  source: 冠都引座人
+
+gate_greatsword:
+  name: 守門巨劍
+  about: 它擋住的不是外面的人。
+  category: two_hand_sword
+  level: 58
+  rarity: rare
+  material: netherite_sword
+  theme: {color: '#6E7682', accent: '#6FE6E6', block: chiseled_deepslate}
+  effect: {type: guard, rest: 6, less: 0.35}
+  art:
+    type: falling_gate
+    name: 關門
+    text:
+      - '一道大門從天上掉在你面前，壓到的人吃 {power%} 傷害'
+      - '門立 {seconds} 秒，敵人和箭都過不去。朋友可以'
+    cooldown: 16
+    mana: 15
+    power: 1.1
+    values: {seconds: 4}
+  source: 無名守門人

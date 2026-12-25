@@ -1,0 +1,141 @@
+# 世界事件的怪物。牠們沒有固定住處，等級跟著附近的玩家走。
+family: undead
+kinds:
+  blood_moon_thrall:
+    name: 血月僕從
+    about: 白天他是誰，今晚不重要。
+    levels: [1, 60]
+    body: {entity: husk}
+    look:
+      chest: {item: leather_chestplate, color: '#5A1016'}
+      legs: {item: leather_leggings, color: '#2A0C10'}
+    voice: {ambient: entity.zombie.ambient, hurt: entity.zombie.hurt, death: entity.zombie.death, pitch: .8}
+    stats: {health: .8, speed: .1}
+    theme: {color: '#A3161E', accent: '#FF8A8A', block: redstone_block}
+    abilities:
+      - {type: lunge, every: 8, range: [1, 8], windup: 14, damage: .9, length: 8}
+    tags: [blood_moon]
+  blood_moon_empowered:
+    name: 血月狂徒
+    about: 月亮問他要不要多一點力氣。他沒有問代價。
+    levels: [1, 60]
+    body: {entity: husk, scale: 1.15}
+    look:
+      head: redstone_block
+      chest: {item: leather_chestplate, color: '#8A1420'}
+      legs: {item: leather_leggings, color: '#3A0C12'}
+      hand: iron_axe
+    voice: {ambient: entity.zombie_villager.ambient, hurt: entity.zombie.hurt, death: entity.zombie.death, pitch: .7}
+    stats: {health: 1.2, speed: .05}
+    theme: {color: '#C21824', accent: '#FFB0A0', block: redstone_block}
+    abilities:
+      - {type: cleave, every: 7, range: [0, 3.8], windup: 15, damage: 1.1, radius: 3.8, touch: shadow, weapon: claw}
+      - {type: leap, every: 10, range: [1, 11], windup: 19, damage: 1.1, radius: 2.4}
+    tags: [blood_moon]
+  blood_moon_elite:
+    name: 血月伯爵
+    about: 一年只起床一次，所以很講究。請不要流在地毯上。
+    tier: elite
+    levels: [1, 60]
+    body: {entity: wither_skeleton, scale: 1.25}
+    look:
+      chest: {item: netherite_chestplate, trim: raiser/redstone}
+      legs: {item: leather_leggings, color: '#3A0C12'}
+      feet: {item: netherite_boots, trim: raiser/redstone}
+      hand: netherite_sword
+    voice: {ambient: entity.evoker.ambient, hurt: entity.wither_skeleton.hurt, death: entity.evoker.death, pitch: .6}
+    stats: {speed: .1}
+    theme: {color: '#8E0F1C', accent: '#FF7A7A', block: crimson_hyphae}
+    abilities:
+      - {type: blink, every: 8, range: [0, 14], windup: 12, damage: 1.2, weapon: claw}
+      - {type: cleave, every: 6, range: [0, 4.8], windup: 17, damage: 1.5, radius: 4.8, touch: shadow, weapon: claw}
+      - {type: beam, every: 13, range: [1, 15], windup: 22, damage: 1.7, length: 15}
+      - {type: call, every: 22, range: [0, 18], windup: 20, kind: blood_moon_thrall, count: 3, below: .7}
+      - {type: rage, every: 120, range: [0, 24], windup: 20, below: .3}
+    tags: [blood_moon]
+  meteor_parasite:
+    name: 星蝕寄生體
+    about: 坐了很久的石頭才來到這裡，第一件事是找吃的。
+    family: star
+    levels: [1, 60]
+    body: {entity: silverfish, scale: 2.2}
+    stats: {health: .6, damage: .7, speed: .15}
+    theme: {color: '#7A5BD6', accent: '#E4D6FF', block: amethyst_block}
+    abilities:
+      - {type: leap, every: 7, range: [1, 8], windup: 18, damage: .7, radius: 1.6, touch: poison}
+      - {type: burst, every: 120, range: [0, 48], windup: 16, damage: .8, radius: 2.2, touch: shadow}
+    tags: [meteor]
+  astral_crawler:
+    name: 星界爬行者
+    about: 牠爬過的地方，影子會晚半秒才跟上。
+    family: star
+    levels: [1, 60]
+    body: {entity: spider, scale: 1.2}
+    theme: {color: '#4A6FE0', accent: '#CFE4FF', block: budding_amethyst}
+    abilities:
+      - {type: blink, every: 10, range: [0, 13], windup: 11, damage: .8, weapon: claw}
+      - {type: snare, every: 12, range: [1, 11], windup: 16, damage: .5, radius: 2, form: web}
+    tags: [meteor]
+  fallen_guardian:
+    name: 隕落守衛
+    about: 他守的那顆星星已經沒有了。他還沒有決定要不要相信。
+    family: star
+    levels: [1, 60]
+    body: {entity: husk, scale: 1.15, invisible: true, silent: true}
+    look:
+      head: crying_obsidian
+      chest: {item: netherite_chestplate, trim: bolt/amethyst}
+      legs: {item: netherite_leggings, trim: bolt/amethyst}
+      hand: netherite_axe
+    voice: {ambient: block.amethyst_block.resonate, hurt: block.amethyst_block.hit, death: block.amethyst_block.break, pitch: .6}
+    stats: {health: 1.3, speed: -.1, knockback: .4}
+    theme: {color: '#5A3FB0', accent: '#D9C8FF', block: crying_obsidian}
+    abilities:
+      - {type: slam, every: 8, range: [0, 3.6], windup: 18, damage: 1.2, radius: 3.6}
+      - {type: guard, every: 13, range: [0, 8], windup: 10}
+    tags: [meteor]
+  meteor_elite:
+    name: 星骸獵手
+    about: 在天上追了它三千年，追到的時候它掉下來了。他決定改追你。
+    family: star
+    tier: elite
+    levels: [1, 60]
+    body: {entity: stray, scale: 1.3, invisible: true, silent: true}
+    look:
+      head: {item: netherite_helmet, trim: bolt/diamond, glint: true}
+      chest: {item: netherite_chestplate, trim: bolt/diamond}
+      legs: {item: netherite_leggings, trim: bolt/diamond}
+      feet: {item: netherite_boots, trim: bolt/diamond}
+      hand: {item: bow, glint: true}
+    voice: {ambient: block.amethyst_block.chime, hurt: block.amethyst_block.hit, death: block.amethyst_block.break, pitch: .5}
+    theme: {color: '#3F57D6', accent: '#E8F0FF', block: amethyst_block}
+    abilities:
+      - {type: mark, every: 9, range: [0, 22], windup: 22, damage: 1.5, radius: 2.6, count: 4, from: sky}
+      - {type: volley, every: 8, range: [2, 20], windup: 16, damage: 1.2, count: 7, shot: arrow}
+      - {type: blink, every: 11, range: [0, 14], windup: 11, damage: .9}
+      - {type: call, every: 24, range: [0, 20], windup: 18, kind: meteor_parasite, count: 3, below: .65}
+    tags: [meteor]
+  meteor_core_guardian:
+    name: 隕核守護者
+    about: 星星的心臟還在跳。他把它抱在懷裡，用另一隻手打你。
+    family: star
+    tier: boss
+    levels: [1, 60]
+    body: {entity: husk, scale: 2.1, invisible: true, silent: true}
+    look:
+      head: beacon
+      chest: {item: netherite_chestplate, trim: bolt/amethyst, glint: true}
+      legs: {item: netherite_leggings, trim: bolt/amethyst, glint: true}
+      feet: {item: netherite_boots, trim: bolt/amethyst, glint: true}
+      hand: mace
+    voice: {ambient: block.beacon.ambient, hurt: block.amethyst_block.hit, death: block.amethyst_block.break, pitch: .5}
+    stats: {health: .55, knockback: 1}
+    theme: {color: '#6A4BE0', accent: '#FFFFFF', block: crying_obsidian}
+    abilities:
+      - {type: slam, every: 6, range: [0, 5.5], windup: 23, damage: 1.8, radius: 5.5, touch: shock}
+      - {type: mark, every: 8, range: [0, 24], windup: 26, damage: 1.8, radius: 3, count: 5, from: sky}
+      - {type: ring, every: 10, range: [0, 12], windup: 26, damage: 1.8, radius: 12}
+      - {type: beam, every: 13, range: [1, 20], windup: 26, damage: 2, length: 20, touch: shadow}
+      - {type: call, every: 24, range: [0, 24], windup: 20, kind: astral_crawler, count: 2, below: .7}
+      - {type: rage, every: 120, range: [0, 32], windup: 24, below: .3}
+    tags: [meteor]

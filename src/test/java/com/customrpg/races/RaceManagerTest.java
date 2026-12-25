@@ -27,8 +27,7 @@ class RaceManagerTest {
     double hp=10,maxHp=20;
     @BeforeEach void setup() throws Exception {
         Files.createDirectories(directory.resolve("config"));
-        for(String name:List.of("races.yml","races_additional.yml"))
-            Files.copy(Path.of("src/main/resources/config/"+name),directory.resolve("config/"+name));
+        Files.copy(Path.of("src/main/resources/config/races.yml"),directory.resolve("config/races.yml"));
         plugin=mock(CustomRPG.class); when(plugin.getDataFolder()).thenReturn(directory.toFile());
         when(plugin.getLogger()).thenReturn(java.util.logging.Logger.getAnonymousLogger());
         server=mock(Server.class); when(plugin.getServer()).thenReturn(server);
@@ -56,9 +55,24 @@ class RaceManagerTest {
             var race=races.getRaceData(id);
             assertEquals(30,race.getBaseStrength()+race.getBaseAgility()+race.getBaseMagic()+race.getBaseVitality()+race.getBaseDefense()+race.getBaseSpirit());
             assertEquals(6,race.getGrowthStrength()+race.getGrowthAgility()+race.getGrowthMagic()+race.getGrowthVitality()+race.getGrowthDefense()+race.getGrowthSpirit(),1e-9);
-            assertTrue(race.getSkills().isEmpty());
         }
         assertThrows(UnsupportedOperationException.class,()->races.getAllRaceIds().clear());
+    }
+    @Test void everyRaceHasAHomeAnIconAndASkillOfItsOwn() {
+        Set<String> names=new HashSet<>();
+        for(var race:races.getAllRaces()) {
+            assertNotNull(race.getSkill(),race.getId()); assertTrue(names.add(race.getSkill().name())); assertEquals(race.getId(),race.getSkill().id());
+            assertNotNull(Material.matchMaterial(race.getIcon()),race.getIcon()); assertNotNull(Material.matchMaterial(race.getSkill().icon()),race.getSkill().icon());
+            assertTrue(race.getHome().contains("・"),race.getHome()); assertFalse(race.getDescription().isBlank());
+        }
+    }
+    @Test void aBrokenSkillCostsARaceOnlyThatSkill() throws Exception {
+        var file=directory.resolve("config/races.yml"); var yaml=YamlConfiguration.loadConfiguration(file.toFile());
+        yaml.set("races.elf.skill.text",null); yaml.set("races.orc.skill",null); yaml.save(file.toFile());
+        var log=mock(java.util.logging.Logger.class); when(plugin.getLogger()).thenReturn(log);
+        assertTrue(races.reloadConfiguration()); assertEquals(12,races.getRaceCount());
+        assertNull(races.getRaceData("elf").getSkill()); assertNull(races.getRaceData("orc").getSkill()); assertNotNull(races.getRaceData("human").getSkill());
+        verify(log).severe(contains("elf"));
     }
     @Test void oneTimeChoiceCommitsBeforeGrantingAndSurvivesFreshManager() throws Exception {
         assertTrue(races.choosePlayerRace(player,"ELF")); assertFalse(races.choosePlayerRace(player,"orc"));
@@ -110,15 +124,13 @@ class RaceManagerTest {
         assertTrue(races.hasRace(player)); assertNull(races.getPlayerRaceData(player));
         assertFalse(races.choosePlayerRace(player,"human")); assertEquals("retired_race",races.getPlayerRaceId(player));
     }
-    @Test void resettingClearsRaceManaSpeedAndStatsWithoutLosingLevelEquipmentOrTalentBonuses() {
+    @Test void resettingClearsRaceManaSpeedAndStatsWithoutLosingLevelOrEquipment() {
         var state=stats.getStats(player); state.setLevel(10); state.setBonusMaxMana(30); state.setBonusManaRegen(2);
-        var talents=mock(TalentPassiveEffectManager.class); when(plugin.getTalentPassiveEffectManager()).thenReturn(talents);
-        when(talents.getPlayerBonus(player,"manaBonus")).thenReturn(15.0);
         assertTrue(races.setPlayerRace(player,"elf"));
-        assertEquals(126.35,state.getMaxMana(),1e-9);
+        assertEquals(116.35,state.getMaxMana(),1e-9);
         state.setCurrentMana(10); races.applyRaceStats(player); assertEquals(10,state.getCurrentMana(),1e-9);
         assertTrue(races.tryResetPlayerRace(player));
-        assertEquals(118,state.getMaxMana(),1e-9); assertEquals(2.225,state.getManaRegen(),1e-9);
+        assertEquals(108,state.getMaxMana(),1e-9); assertEquals(2.225,state.getManaRegen(),1e-9);
         assertEquals(0,state.getRaceAgility()); assertTrue(speed.isEmpty());
         assertFalse(races.hasRace(player));
     }
@@ -135,11 +147,11 @@ class RaceManagerTest {
         assertFalse(races.reloadConfiguration()); assertEquals(12,races.getRaceCount()); assertEquals("human",races.getPlayerRaceId(player));
     }
     @Test void invalidNumericSettingsRejectReloadAndDoNotProduceNanStats() throws Exception {
-        var file=directory.resolve("config/races_additional.yml"); var yaml=YamlConfiguration.loadConfiguration(file.toFile());
+        var file=directory.resolve("config/races.yml"); var yaml=YamlConfiguration.loadConfiguration(file.toFile());
         yaml.set("races.golem.passives.move-speed",Double.NaN); yaml.save(file.toFile());
         assertFalse(races.reloadConfiguration()); assertEquals(-0.03,races.getRaceData("golem").getBonusMoveSpeed());
     }
-    @Test void existingConfigCanOverrideOrDisableAdditionalRacesWithoutBeingRewritten() throws Exception {
+    @Test void racesCanBeRenamedOrSwitchedOffAndTheFileIsNeverRewritten() throws Exception {
         var file=directory.resolve("config/races.yml"); var yaml=YamlConfiguration.loadConfiguration(file.toFile());
         yaml.set("races.dragonkin.name","自訂龍裔"); yaml.set("races.golem.enabled",false); yaml.save(file.toFile());
         String original=Files.readString(file); assertTrue(races.reloadConfiguration());

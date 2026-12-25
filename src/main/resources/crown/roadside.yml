@@ -1,0 +1,396 @@
+# 路邊的三十七個地方，加上金雞聖殿。每一種地方有兩種玩法，玩家每來一次換一種。
+# 改完存檔，執行 /crown reload 就會生效。寫錯的那一筆會在主控台指出來，其他的照常。
+# 用法和地點清單在 docs/ROADSIDE.md。
+
+# 玩過之後要隔幾分鐘才會再有事（每個玩家各自計算）
+rest: {default: 90, shrine: 45, well: 45, hen: 1440}
+
+# 每次給「當地等級升一級所需經驗」的幾成
+share: 0.05
+
+# 好運。heal 補多少血（1 是全滿），effects 是原版的藥水效果，seconds 持續幾秒
+blessings:
+  fire: {name: 火光還留在手心裡。走起路來輕了一點。, heal: 0.3, effects: [speed], seconds: 600}
+  stew: {name: 肚子是熱的。, heal: 0.6, effects: [saturation, regeneration], seconds: 20}
+  spicy: {name: 舌頭在冒煙。應該不怕火了。, heal: 0.3, effects: [fire_resistance], seconds: 600}
+  fishy: {name: 你覺得自己可以在水裡待很久。, heal: 0.3, effects: [water_breathing], seconds: 900}
+  springy: {name: 膝蓋變得很有想法。, heal: 0.3, effects: [jump_boost, slow_falling], seconds: 600}
+  shrine: {name: 有人聽見了。, heal: 0.5, effects: [luck, speed], seconds: 900}
+  quiet: {name: 心裡安靜了一點。, heal: 0.5, effects: [regeneration], seconds: 30}
+  watch: {name: 站得高的人，夜裡也看得清楚。, heal: 0.2, effects: [night_vision, speed], seconds: 900}
+  song: {name: 那段旋律跟著你的腳步走。, heal: 0.3, effects: [speed, jump_boost], seconds: 900}
+  view: {name: 風還在你的袖子裡。, heal: 0.2, effects: [speed, slow_falling], seconds: 600}
+  well: {name: 井水很涼。, heal: 0.4, effects: [], seconds: 0}
+  stone: {name: 石頭的耐心分了你一些。, heal: 0.2, effects: [resistance], seconds: 300}
+  hen: {name: 你覺得自己被認可了。說不上來是哪方面。, heal: 1, effects: [luck, slow_falling], seconds: 1800}
+
+# 依當地等級：埋伏的怪物，和小獎勵（從清單挑一樣）
+levels:
+  - up-to: 7
+    foes: [faceless_scout, mill_rat, faceless_slinger]
+    bounty: ["potion:health_crude*2", "potion:mana_crude*2", "material:binding_t1*1-2", "vanilla:emerald*1-2"]
+  - up-to: 17
+    foes: [bandit_cutter, bandit_crossbow, bandit_cutter]
+    bounty: ["potion:health_crude*3", "potion:mana_crude*3", "material:binding_t2*1-2", "material:dawn_essence_t2", "vanilla:emerald*2"]
+  - up-to: 27
+    foes: [faceless_soldier_blue, faceless_archer, faceless_soldier_purple]
+    bounty: ["potion:health_refined*2", "potion:mana_refined*2", "material:binding_t3*1-2", "material:deep_essence_t3", "vanilla:emerald*2-3"]
+  - up-to: 37
+    foes: [faceless_heavy_red, faceless_crossbow, faceless_heavy_purple]
+    bounty: ["potion:health_refined*3", "potion:mana_refined*3", "material:binding_t4*1-2", "material:ember_essence_t4", "vanilla:emerald*3"]
+  - up-to: 47
+    foes: [faceless_smith, ember_remnant, faceless_smith]
+    bounty: ["potion:health_elixir*1", "potion:mana_elixir*1", "material:binding_t5*1-2", "material:ember_essence_t5", "vanilla:emerald*3-4"]
+  - up-to: 60
+    foes: [faceless_elite_blue, faceless_elite_red, faceless_elite_purple]
+    bounty: ["potion:health_elixir*2", "potion:mana_elixir*2", "material:binding_t6*1-2", "material:dawn_essence_t6", "vanilla:emerald*4-5"]
+
+# 站在路邊的人。look 的寫法和 people.yml 一樣
+people:
+  camp:
+    name: 歇腳的旅人
+    title: 哪裡都不急著去
+    side: star
+    look: {body: wandering_trader}
+    hello: entity.wandering_trader.ambient 0.9
+    voice: block.note_block.guitar 0.9
+    remarks:
+      - 火會自己燒一陣子。坐。
+      - 我本來要去冠都。後來聽說冠都也想離開那裡。
+      - 這鞋走過十二族的地。每一族都說泥巴是對面的。
+  hut:
+    name: 隱士
+    title: 搬來這裡是為了安靜
+    side: star
+    look: {body: villager, skin: taiga, trade: cartographer}
+    hello: entity.villager.ambient 0.7
+    voice: block.note_block.bass 1.1
+    remarks:
+      - 我三年沒跟人說話了。上次是昨天。
+      - 門開著是為了通風，不是歡迎你。
+      - 你可以把腳印帶走嗎？我剛掃過。
+  graves:
+    name: 忘了名字的人
+    title: 不急，他有的是時間
+    side: nameless
+    look:
+      body: skeleton
+      head: {item: leather_helmet, color: "0x5B6470"}
+      chest: {item: leather_chestplate, color: "0x4A5560"}
+      hand: soul_lantern
+    hello: entity.skeleton.ambient 0.6
+    voice: block.note_block.xylophone 0.7
+    remarks:
+      - 死了以後最麻煩的是沒有口袋。
+      - 有人來過，放了一朵花。放錯了，不過我沒說。
+      - 再等一下也沒關係。我很會等。
+
+# 營火邊的故事。figure 是火裡浮出來的圖：crown bell boat hen lamp door giant
+tales:
+  - figure: crown
+    lines:
+      - 碎冠那晚我在屋頂上。我去修瓦，不是去看熱鬧。
+      - 天上先亮了一下，然後才有聲音。像有人在很遠的地方摔了盤子。
+      - 大家都說王冠是從上面掉下來的。
+      - 可是我看見的裂縫，是從裡面往外開的。……可能是我記錯了。
+  - figure: bell
+    lines:
+      - 我叔叔在礦坑裡管一口鐘。一天響十二下，他只要數。
+      - 有一天他數到十三。他說是自己數錯了。
+      - 然後他把那件事跟每個人講，講了一輩子。
+      - 數錯的人不會這樣。
+  - figure: boat
+    lines:
+      - 渡口的老顧說，船票三十年沒漲價。
+      - 我說你真是好人。他說不是，是他不會改那塊木牌。
+      - 後來我看見他把木牌擦得很亮。一個字都沒有少。
+  - figure: hen
+    lines:
+      - 東南邊的海上有一隻雞。很大。
+      - 有人游過去，想問牠將來的事。
+      - 牠說：「咕。」
+      - 那個人回來以後就改行種田了。過得還不錯。
+  - figure: lamp
+    lines:
+      - 有些地方的老人，天黑會多點一盞燈，放在沒有人坐的位子上。
+      - 你問他為什麼，他說家裡一直都這樣。
+      - 再問下去，他也不知道。
+      - 我現在也會這樣做。也不知道為什麼。
+  - figure: door
+    lines:
+      - 王盾城的地窖裡有一扇門，鎖在我們這一邊。
+      - 看守的人換了十幾代。沒有人打開過。
+      - 我問他：裡面關著什麼？他說：沒有人問過我這個。
+      - 他那天晚上沒睡好。我也是。
+  - figure: giant
+    lines:
+      - 路邊那些大石像，你有沒有發現都沒有臉？
+      - 我爺爺說是風吹的。
+      - 風只吹臉，這風還真挑。
+
+# 鍋裡缺的那一樣。item 掉進鍋裡的東西，colour 湯的顏色，blessing 喝完得到什麼
+dishes:
+  - {name: 一條魚, item: cod, colour: light_blue, blessing: fishy, line: 湯變藍了。旅人說這是正常的，然後自己沒有喝。}
+  - {name: 三根辣椒, item: blaze_powder, colour: red, blessing: spicy, line: 很香。你們兩個都流了眼淚，假裝是因為煙。}
+  - {name: 一把胡蘿蔔, item: carrot, colour: orange, blessing: stew, line: 普通的湯。普通的湯是最好的湯。}
+  - {name: 路上撿的蘑菇, item: brown_mushroom, colour: purple, blessing: springy, line: 旅人問你在哪裡撿的。你說路上。他點點頭，又往後坐了一點。}
+  - {name: 一塊沒人要的骨頭, item: bone, colour: white, blessing: stew, line: 喝起來像是有人真的煮了一整天。}
+  - {name: 很多蜂蜜, item: honey_bottle, colour: yellow, blessing: springy, line: 湯匙站起來了。還是喝得下去。}
+
+# 隱士的謎語
+riddles:
+  - ask: [給你猜一個。猜中了我就承認今天有客人。, 我天天跟著你，你進屋我就走。我是誰？]
+    right: 影子
+    wrong: [稅吏, 狗]
+    after: 對。稅吏也像，可是稅吏會進屋。
+  - ask: [聽好。, 越洗越髒的東西，是什麼？]
+    right: 水
+    wrong: [名聲, 我的鍋子]
+    after: 對。名聲是另一題。
+  - ask: [這題是我自己想的，想了兩年。, 什麼東西拿走得越多，就變得越大？]
+    right: 一個洞
+    wrong: [肚子, 仇恨]
+    after: 對。我挖那口井的時候想到的。
+  - ask: [這題簡單。, 不會說話，卻把誰來過都記得清清楚楚。是什麼？]
+    right: 雪地
+    wrong: [長老, 帳本]
+    after: 對。所以我冬天不出門。
+  - ask: [最後一題。我每次都說是最後一題。, 說出它的名字，它就不見了。是什麼？]
+    right: 安靜
+    wrong: [鬼, 綠寶石]
+    after: 對。……你看，又沒了。
+  - ask: [這題是別人問我的，我到現在還在想。, 十二個人坐一張桌子，為什麼要擺十三張椅子？]
+    right: 因為有人不見了
+    wrong: [有一張是放帽子的, 有人數錯了]
+    after: 嗯。我當年答的是放帽子。
+
+# 忘了名字的人。clues 他還記得的事，others 其他墓碑上的名字和字
+lost-names:
+  - name: 阿豆
+    epitaph: 把最後一塊餅分成了兩半
+    clues: [我忘了自己叫什麼。只記得一件事。, 那天很餓。有人比我更餓。]
+    others: {老許: 生前欠人三袋麥子, 小春: 她說很快就回來, 無名兵: 盔甲是借的, 韓婆婆: 活到不想再數}
+  - name: 石生
+    epitaph: 橋是他修的，水是後來才漲的
+    clues: [名字……想不起來。, 我記得手上都是泥，還有水聲。水聲很大。]
+    others: {大鬍子: 不准刮, 阿蓮: 唱歌跑調，全村都想念, 馬老三: 跟馬埋在一起, 無名兵: 他替別人站了一班哨}
+  - name: 燕娘
+    epitaph: 等的人沒有來，她先去接了
+    clues: [你看過我的名字嗎？, 我好像一直在等人。等到後來，是我先走的。]
+    others: {胡掌櫃: 概不賒欠, 小七: 只差一歲就能當兵, 老井: 他找到了水, 丁丁: 一隻很好的狗}
+  - name: 顧望
+    epitaph: 他沒有把門打開
+    clues: [我忘了名字，可是沒忘記門。, 外面有人敲了一整夜。那是我這輩子最長的一夜。]
+    others: {阿寶: 跑得最快, 陳木匠: 這塊碑不是他做的，所以歪了, 二姑: 什麼都知道, 無名兵: 名字在另一邊}
+
+# 井的回答。chance 是份數，越大越常見
+wishes:
+  - {chance: 24, line: 咚。過了很久，井底傳來一聲：「謝謝。」, items: []}
+  - {chance: 14, line: 你的綠寶石彈了回來，還帶著一顆朋友。, items: ["vanilla:emerald*2"]}
+  - {chance: 16, line: 一條魚浮上來，看了你一眼，把自己留在井邊。, items: ["vanilla:cooked_cod*3"]}
+  - {chance: 16, line: 井水咕嚕了一下，吐出一個瓶子。, items: ["potion:health_refined*1"]}
+  - {chance: 12, line: 有人在你之前丟了別的東西。井覺得你比較適合。, items: ["vanilla:gold_ingot*2-4"]}
+  - {chance: 8, line: 你許的願望太小聲，井多送了一些當作道歉。, items: ["vanilla:emerald*3-5"]}
+  - {chance: 10, line: 井底的回音跟你說的不是同一句話。你決定不追究。, items: ["vanilla:bread*4"]}
+
+# 無名石像底座上的字
+plates:
+  - 他們問我站在這裡守什麼。我說，守到有人問。
+  - 十二張臉刻得很細。這一張，奉命磨平。
+  - 立像的人沒有留名。付錢的人也沒有。
+  - 此像原本向著冠都。有一晚，它自己轉過來看路。
+  - 路過的人，請大聲念一個你記得的名字。誰的都好。
+
+# 各種地方說的話。{0} {1} 會換成名字或數字
+texts:
+  camp:
+    near: 火邊有空位。碰碰營火，或跟旅人說話。
+    rest: 火還是暖的。{0} 分鐘後再坐一次。
+    left: 你離開了火邊。
+    sit: 你坐下來。火往你這邊靠了一點。
+    pot: 湯快好了，可是少一樣東西。你身上有什麼？
+    put: 放{0}
+  shrine:
+    near: 祠裡的蠟燭還點著。碰碰看。
+    rest: 蠟燭剛換過。{0} 分鐘後再來。
+    left: 你走遠了。蠟燭自己晃了一下。
+    price: 供一顆綠寶石？再碰一次祠就放上去。
+    poor: 你摸了摸口袋。祠假裝沒看見。
+    heard: 沒有聲音。可是你覺得有誰在點頭。
+    charm: 供桌上多了一個小小的護符。綁線很舊，結是新的。
+    bow: 供桌前有三盞沒點的燈。對著祠彎腰三次，慢慢來。
+    hurry: 慢一點。祂又不趕時間。
+    bowed: 第 {0} 盞亮了。
+    seen: 三盞都亮了。不用花錢，祂好像更喜歡這樣。
+  cart:
+    near: 有輛車翻在路邊。碰碰看。
+    rest: 車主說他自己來。{0} 分鐘後再看看。
+    left: 車還躺在那裡。它很習慣了。
+    stuck: 輪子陷在泥裡。按住貨車用力抬，別停。有朋友的話叫他一起。
+    help: "{0} 也來抬了。"
+    pull: 抬
+    up: 輪子自己滾回去了。車主從草叢裡走出來，說他一直在幫你加油。
+    giggle: 木桶在動。而且有人在裡面憋笑。
+    jump: 是埋伏。笑的那個最先跳出來。
+    empty: 木桶裡沒有人。那剛才是誰在笑？
+    won: 他們留下了買木桶的錢。
+  tower:
+    near: 塔頂有個火盆。樓梯沒了，梯子還在。
+    rest: 火盆還很燙。{0} 分鐘後再上來。
+    left: 你下了塔，火也跟著熄了。
+    lit: 火點起來了。遠處好像有人看見。
+    watch: 對面的光要開始閃了。數清楚。
+    answer: 閃了幾下？照樣敲火盆。敲完等一下。
+    again: 你敲了 {0} 下。對面停了一會，決定再問一次。
+    answered: 對了。一盞接一盞，整條路的塔都亮了。三十年來第一次。
+    silent: 對面不閃了。也許他也在數。
+    keep: 這火很挑。餓了會熄，撐了也會。碰火盆就是添柴。
+    hungry: 火餓了
+    full: 太多了
+    fine: 剛剛好
+    stuffed: 柴壓得太滿，火噎到了。
+    out: 火熄了。手上還留著一點煤灰。
+    kept: 火穩了。遠處的塔，一盞一盞跟著亮起來。
+  hut:
+    near: 屋前站著一個人，正在努力看起來很孤僻。
+    rest: 今天的客人已經夠多了，一個。{0} 分鐘後再來。
+    left: 隱士鬆了一口氣，又有點失望。
+    wrong: 不是。隱士很滿意，把門關上又打開。過十分鐘再來。
+    pots: 三個罐子，一顆綠寶石。隱士說他三十年前在王盾城就靠這個吃飯。
+    look: 看好他的手。
+    choose: 哪一個？碰它。
+    found: 隱士盯著罐子看了很久，說你一定是用聽的。
+    missed: 空的。隱士說差一點。他對每個人都說差一點。
+  stones:
+    near: 石頭在哼歌。碰碰其中一塊。
+    rest: 石頭在休息。{0} 分鐘後它們會換一首。
+    left: 歌停在一半。
+    song: 七塊石頭裡，有幾塊想唱給你聽。記住順序，再唱回去。
+    listen: 聽。
+    yours: 換你。碰中間的水晶可以再聽一次。
+    longer: 它們很高興，又加了一個音。
+    wrong: 不是那一塊。石頭清了清喉嚨，從頭來過。
+    silent: 石頭不唱了。你聽見的是風。過十分鐘再來。
+    sung: 七塊石頭一起唱。很久沒有人記得這首歌了。
+    odd: 七塊輪流唱，其中一塊走音，顏色也不太對。把它找出來。
+    moved: 找到了。……現在換另一塊在搗蛋。
+    notthis: 這塊唱得很好。它有點受傷。
+  lookout:
+    near: 台上有支望遠鏡，是爬上去的好理由。
+    rest: 霧起來了。{0} 分鐘後再看。
+    left: 你下了台，風也散了。
+    stars: 天邊有三點光。轉頭對著它，看久一點。
+    there: 那是
+    waystone: 傳送石・{0}（它也看見你了）
+    seen: 三點光都有名字了。世界又大了一點。
+    kite: 誰把風箏綁在欄杆上。解開，眼睛跟著它，它就不會掉。
+    flies: 飛得很好
+    follow: 看著它
+    fell: 風箏掉進樹裡。它大概本來就住那邊。過十分鐘再來。
+    landed: 風箏自己回來了，站在欄杆上。線上綁著一點東西。
+  graves:
+    near: 有人站在墓碑之間，好像在找什麼。
+    rest: 墓地很安靜。{0} 分鐘後再來看看。
+    left: 你走遠了。他對你揮手，揮得有點久。
+    far: 有人在那邊對你招手。先跟他說說話。
+    read: 讀讀墓碑，再回來告訴他。
+    back: 想到了就回去跟他說。
+    are: 你是{0}。
+    washed: 字都被雨洗掉了。你用袖子擦了一下，還是沒有。
+    wrong1: 不是。那個人欠我錢。
+    wrong2: 也不是。不過謝謝，我剛剛想了一下當他的感覺。
+    gone: 他說沒關係，反正明天也在。過十分鐘再來。
+    remembered: 「{0}。」他念了一遍，又念了一遍。然後就不用再等了。
+    candles: 墓前有 {0} 支蠟燭，風很大。讓它們同時亮著。
+    lit: 亮著 {0}／{1}
+    nocandle: 這塊碑前沒有蠟燭。
+    bright: 全都亮著。風停了一下，像是在看。
+    thanks: 多謝
+  well:
+    near: 井裡有水，也有回音。
+    rest: 井在想事情。{0} 分鐘後再來。
+    left: 你走了。井底又咕嚕了一聲。
+    coin: 丟一顆綠寶石許願？再碰一次井就丟。
+    poor: 你身上沒有綠寶石。井嘆了口氣，也可能是風。
+    bucket: 水桶卡在下面。每次絞盤亮起來、響一聲，就拉一下。
+    pulled: 上來一點。
+    slipped: 太早或太晚。繩子滑了回去。
+    up: 水桶上來了。裡面除了水，還有別人忘記的東西。
+  statue:
+    near: 石像沒有臉。底座上好像有字。
+    rest: 石像不想再說了。{0} 分鐘後再來。
+    left: 你走了。石像沒有轉頭，應該沒有。
+    moss: 青苔蓋住了底座。把三塊都擦乾淨。
+    clean: 這一塊乾淨了。
+    still: 石像在跟你玩。退後幾步，等它閉上眼再走。睜眼的時候，別動。
+    go: 走過去碰它的腳。眼睛亮的時候別動。
+    back: 先往後退。
+    caught: 它看見你動了。重來。它很享受。
+    reached: 你碰到它的腳。石像承認了。
+  hen:
+    near: 神雞看著你。從你上岸之前就在看了。
+    rest: 咕。（意思是：{0} 分鐘後再說。）
+    left: 咕。（牠把你的名字從某張名單上劃掉了。）
+    stare: 咕。（第一項。看著我。）
+    stare2: （不要動。不要眨眼。牠不用眨眼，這不公平。）
+    staring: 看著牠，別動
+    blinked: 你動了。重來。
+    eggs: 咕咕。（第二項。接住。）
+    eggs2: （天上有東西要掉下來了。你往上看了一眼，希望是你想錯。）
+    caught: 接到 {0}／{1}
+    omelette: 咕。（牠看著滿地的蛋，沉默了很久。）
+    omelette2: （再一次。牠說這次的蛋比較認真。）
+    cluck: 咕！（第三項。牠叫幾聲，你就蹲幾下。）
+    cluck2: （很簡單。簡單的題目通常有問題。）
+    listen: 聽牠叫。
+    nothing: （牠看著你，一聲也沒有叫。）
+    answer: 換你。牠叫幾聲，就蹲幾下。
+    right: 咕。（還可以。）
+    wrong: 咕——（從頭來。有的問題，答案是不回答。）
+    done: 咕。（通過。）
+    done2: （牠站起來。底下有一顆不太像蛋的蛋。）
+
+# 三十七個地方，編號和 crown-era-data.yml 的 points_of_interest 順序一樣。
+# at 中央站立的高度，faces 正面朝哪邊，person 人站的地方，points 墓碑或埋伏的位置，tops 七塊立石的高度。
+# 這一段由地圖資料算出來。搬動地圖後要重算。
+spots:
+  1: {at: [483, 71, 257], faces: south, person: [480, 71, 259]}   # 旅人營地
+  2: {at: [556, 71, 99], faces: west}   # 路旁小祠
+  3: {at: [389, 79, -259], faces: south, points: [[384, 79, -259], [394, 80, -256], [389, 81, -254], [389, 79, -263]]}   # 翻倒的貨車
+  4: {at: [292, 76, -243], faces: east}   # 廢棄哨塔
+  5: {at: [341, 82, -340], faces: west, person: [335, 84, -338]}   # 獨居小屋
+  6: {at: [233, 90, -432], faces: south, tops: [3, 3, 2, 4, 5, 3, 3]}   # 立石圈
+  7: {at: [10, 77, -346], faces: east}   # 瞭望台
+  8: {at: [-129, 89, -453], faces: south, person: [-126, 91, -448], points: [[-133, 89, -457], [-133, 88, -453], [-133, 88, -449], [-130, 89, -457], [-130, 89, -453], [-127, 90, -457], [-127, 90, -453]]}   # 無主墓地
+  9: {at: [-208, 96, -431], faces: north}   # 路邊水井
+  10: {at: [-391, 92, -441], faces: east}   # 無名石像
+  11: {at: [-416, 85, -363], faces: north, person: [-413, 85, -365]}   # 旅人營地
+  12: {at: [-511, 71, -202], faces: west}   # 路旁小祠
+  13: {at: [-553, 72, -122], faces: west, points: [[-553, 72, -127], [-556, 71, -117], [-558, 71, -122], [-549, 72, -122]]}   # 翻倒的貨車
+  14: {at: [-375, 75, -9], faces: north}   # 廢棄哨塔
+  15: {at: [-343, 77, 165], faces: west, person: [-349, 77, 167]}   # 獨居小屋
+  16: {at: [-467, 76, 339], faces: east, tops: [5, 3, 3, 5, 3, 4, 4]}   # 立石圈
+  17: {at: [-396, 79, 386], faces: west}   # 瞭望台
+  18: {at: [-168, 85, 488], faces: north, person: [-171, 86, 483], points: [[-164, 88, 492], [-164, 88, 488], [-164, 87, 484], [-167, 88, 492], [-167, 88, 488], [-167, 87, 484], [-170, 88, 492], [-170, 88, 488], [-170, 87, 484]]}   # 無主墓地
+  19: {at: [12, 81, 459], faces: west}   # 路邊水井
+  20: {at: [98, 79, 374], faces: north}   # 無名石像
+  21: {at: [176, 78, 370], faces: south, person: [173, 79, 372]}   # 旅人營地
+  22: {at: [126, 74, 223], faces: south}   # 路旁小祠
+  23: {at: [55, 74, 188], faces: north, points: [[60, 74, 188], [50, 74, 185], [55, 74, 183], [55, 73, 192]]}   # 翻倒的貨車
+  24: {at: [314, 79, -85], faces: east}   # 廢棄哨塔
+  25: {at: [334, 77, 0], faces: west, person: [328, 77, 2]}   # 獨居小屋
+  26: {at: [313, 74, 92], faces: east, tops: [5, 3, 3, 3, 2, 2, 3]}   # 立石圈
+  27: {at: [310, 74, 170], faces: west}   # 瞭望台
+  28: {at: [401, 72, 46], faces: north, person: [398, 72, 41], points: [[405, 72, 46], [405, 72, 42], [402, 73, 50], [402, 72, 42], [399, 73, 50], [399, 72, 46], [399, 72, 42]]}   # 無主墓地
+  29: {at: [-143, 77, -329], faces: west}   # 路邊水井
+  30: {at: [-155, 75, -247], faces: west}   # 無名石像
+  31: {at: [-182, 75, -182], faces: west, person: [-184, 75, -185]}   # 旅人營地
+  32: {at: [-222, 71, -113], faces: west}   # 路旁小祠
+  33: {at: [-271, 72, -49], faces: west, points: [[-271, 72, -54], [-274, 71, -44], [-276, 72, -49], [-267, 71, -49]]}   # 翻倒的貨車
+  34: {at: [-5, 76, 243], faces: east}   # 廢棄哨塔
+  35: {at: [-41, 77, 184], faces: north, person: [-43, 76, 178]}   # 獨居小屋
+  36: {at: [-122, 77, 162], faces: south, tops: [2, 2, 3, 4, 2, 2, 5]}   # 立石圈
+  37: {at: [-222, 73, 154], faces: north}   # 瞭望台
+
+# 金雞聖殿
+hen: {at: [640, 67, 479], faces: south, person: [640, 67, 479]}

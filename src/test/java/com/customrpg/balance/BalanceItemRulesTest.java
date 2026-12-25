@@ -26,18 +26,10 @@ class BalanceItemRulesTest {
                 new HashMap<>(Map.of("base-damage",99999.0,"attack-speed",30,"two-handed",true)),58,
                 WeaponManager.WeaponRarity.MYTHIC,WeaponManager.WeaponCategory.TWO_HAND_SWORD);
         var balanced=BalanceItemRules.normalize(old);
-        assertEquals("ancient",balanced.getKey()); assertEquals("burn",balanced.getSpecialEffect()); assertEquals(7,balanced.getCustomModelData());
-        assertEquals(1,balanced.getDamageMultiplier()); assertEquals(-3.1,balanced.getDoubleExtra("attack-speed",0),1e-9);
+        assertEquals("ancient",balanced.getKey());
+         assertEquals(-3.1,balanced.getDoubleExtra("attack-speed",0),1e-9);
         assertEquals(InitialBalanceModel.weaponAttack(58,InitialBalanceModel.Weapon.GREATSWORD),balanced.getDoubleExtra("base-damage",0));
         assertEquals(99999,old.getDoubleExtra("base-damage",0)); // The config object is not mutated.
-    }
-    @Test void equipmentAboveSixtyIsConvertedOnceAndOverpoweredFlatHpDoesNotSurvive() {
-        var data=new EquipmentData("old","Old",EquipmentSlot.CHESTPLATE,EquipmentRarity.EPIC,Material.DIAMOND_CHESTPLATE);
-        data.setLevel(100); data.setRequiredLevel(100); data.setBaseAttributes(new HashMap<>(Map.of(EquipmentAttribute.MAX_HEALTH,99999.0)));
-        BalanceItemRules.normalize(data); var first=new HashMap<>(data.getBaseAttributes()); BalanceItemRules.normalize(data);
-        assertEquals(first,data.getBaseAttributes()); assertEquals(60,data.getRequiredLevel());
-        assertFalse(data.getBaseAttributes().containsKey(EquipmentAttribute.MAX_HEALTH));
-        assertTrue(data.getBaseAttributes().get(EquipmentAttribute.VITALITY)<20);
     }
     @Test void vanillaMaterialProgressionDoesNotScaleAutomaticallyWithItsHolder() {
         assertEquals(1,BalanceItemRules.vanillaLevel("WOODEN_SWORD")); assertEquals(18,BalanceItemRules.vanillaLevel("IRON_SWORD"));

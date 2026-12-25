@@ -26,12 +26,17 @@ public final class CombatBalance {
     private final Map<EntityDamageEvent,List<Runnable>> acceptedActions = new IdentityHashMap<>();
     private final Map<UUID,Attack> directBasics = new HashMap<>();
     private final Map<UUID,Long> combat = new HashMap<>();
-    private final Map<UUID,Long> secondWind = new HashMap<>();
-    private final ExtraDamageBudget extras = new ExtraDamageBudget(System::currentTimeMillis);
+    private final EnumMap<DamagePool,ExtraDamageBudget> pools = new EnumMap<>(DamagePool.class);
 
     public CombatBalance(CustomRPG plugin) { this(plugin, Math::random); }
-    public CombatBalance(CustomRPG plugin, DoubleSupplier random) { this.plugin=plugin; this.random=random; }
-    public ExtraDamageBudget extras() { return extras; }
+    public CombatBalance(CustomRPG plugin, DoubleSupplier random) {
+        this.plugin=plugin; this.random=random;
+        for (DamagePool pool:DamagePool.values()) pools.put(pool,new ExtraDamageBudget(System::currentTimeMillis,pool.capacity,pool.refill));
+    }
+    public ExtraDamageBudget pool(DamagePool pool) { return pools.get(pool); }
+    /** Extra damage carried by basic attacks. */
+    public ExtraDamageBudget extras() { return pool(DamagePool.PROC); }
+    public void forgetTarget(UUID target) { pools.values().forEach(pool->pool.removeTarget(target)); }
     public Attack directBasic(Player source) { return directBasics.get(source.getUniqueId()); }
     public void basicDamage(LivingEntity target, Player source, Attack attack) {
         Attack previous=directBasics.put(source.getUniqueId(),attack);
@@ -72,10 +77,8 @@ public final class CombatBalance {
         double expectedBase = baseHit * (1 + baseCrit * .5);
         double baselineDps = expectedBase * weapon.attacksPerSecond * InitialBalanceModel.ACCURACY;
         var races = plugin.getRaceManager(); var race = races == null ? null : races.getPlayerRaceData(player);
-        var passives = plugin.getTalentPassiveEffectManager();
         double bonusChance = stats.getBonusCritChance() / 100.0;
         if (race != null) bonusChance += Math.min(.01, race.getBonusCritChance()/100.0);
-        if (passives != null) bonusChance += Math.min(.02, Math.max(0,passives.getPlayerBonus(player,"crit-chance"))/100.0);
         double crit = InitialBalanceModel.critChance(stats.getTotalAgility(), bonusChance);
         double critMultiplier = InitialBalanceModel.critMultiplier(stats.getBonusCritDamage()/100.0
                 + (race==null?0:Math.min(.05,race.getBonusCritDamage())));
@@ -85,31 +88,16 @@ public final class CombatBalance {
             if (id.equals("sharpness")||id.equals("power")||id.equals("impaling")) permanent+=Math.min(.05,enchantment.getValue()*.01);
         }
         if (races != null) permanent += Math.max(-.02, races.getWeaponDamageBonus(player, category.name())-1);
-        if (passives != null) permanent += Math.min(.10, Math.max(0,passives.getPlayerBonus(player,"damage-bonus"))/100.0);
-        double hit = (InitialBalanceModel.fullHit(level, weapon, primary) * unarmed + stats.getBonusAttackDamage()
-                + weaponMastery(player,category,material,stats)) * (1+permanent);
+        double hit = (InitialBalanceModel.fullHit(level, weapon, primary) * unarmed + stats.getBonusAttackDamage()) * (1+permanent);
         // Race/talent stats, crit extras and rarity share one +10% permanent budget.
         double expected = hit * (1 + crit * (critMultiplier-1));
         hit *= Math.min(1, expectedBase * 1.10 / Math.max(.001,expected));
         expected = hit * (1 + crit * (critMultiplier-1));
-        double charge = .2 + .8 * Math.pow(Math.clamp(cooldown,0,1),2);
+        // Mobs have no hurt frames, so damage per second must never reward swinging early.
+        double charge = Math.max(.04, Math.pow(Math.clamp(cooldown,0,1),2));
         double damage = hit * charge * Math.clamp(force,0,1) * (random.getAsDouble()<crit?critMultiplier:1);
         double pierce=data==null?0:Math.clamp(data.getDoubleExtra("armor-pierce",0)/100.0,0,1);
         return new Attack(damage,baselineDps,armed?level:1,expected,crit,critMultiplier,weapon,pierce);
-    }
-
-    private double weaponMastery(Player player, WeaponManager.WeaponCategory category,String material,PlayerStats stats) {
-        var talents=plugin.getTalentManager(); if (talents==null) return 0;
-        String id=category==WeaponManager.WeaponCategory.FIREARM||material.endsWith("HORSE_ARMOR")?"weapon_firearms_mastery"
-                :category==WeaponManager.WeaponCategory.STAFF?"weapon_magic_mastery"
-                :category==WeaponManager.WeaponCategory.BOW?"infinite_arrows":"weapon_melee_mastery";
-        var selections=talents.getPlayerTalents(player); var talent=talents.findTalent(id);
-        if (selections==null||talent==null) return 0;
-        var data=talent.getLevelData(selections.getTalentLevel(id)); if (data==null) return 0;
-        double bonus=data.effects.getOrDefault("weaponDamageBonus",0.0);
-        if (id.equals("weapon_magic_mastery")) bonus+=stats.getTotalMagic()*data.scaling.getOrDefault("MAGIC",0.0);
-        if (id.equals("weapon_firearms_mastery")) bonus+=stats.getTotalAgility()*data.scaling.getOrDefault("AGILITY",0.0);
-        return Math.max(0,bonus);
     }
 
     private static double primary(PlayerStats stats, InitialBalanceModel.Primary primary, boolean allSources) {
@@ -131,15 +119,19 @@ public final class CombatBalance {
         attacks.put(event,new Pending(source,damage,dps,pierce));
     }
     public Pending pending(EntityDamageEvent event) { return attacks.get(event); }
-    /** Skill allowance uses character power, never the weapon held when a delayed hit arrives. */
+    /**
+     * What one second of fighting is worth for this character, and the unit every talent is written in.
+     * It uses the best attribute, never the weapon held when a delayed hit arrives. Spirit counts too: a
+     * spirit build hits as hard with skills, and pays for its mana and healing with weak basic attacks.
+     */
     public double skillDps(Player player) {
         var stats=plugin.getPlayerStatsManager().getStats(player);
         double primary=Math.max(stats.getStrength()+stats.getEquipmentStrength(),
-                Math.max(stats.getMagic()+stats.getEquipmentMagic(),stats.getAgility()+stats.getEquipmentAgility()));
+                Math.max(stats.getMagic()+stats.getEquipmentMagic(),Math.max(stats.getAgility()+stats.getEquipmentAgility(),
+                        stats.getSpirit()+stats.getEquipmentSpirit())));
         return InitialBalanceModel.expectedDps(stats.getLevel(),InitialBalanceModel.Weapon.SWORD,primary,
                 stats.getAgility()+stats.getEquipmentAgility(),InitialBalanceModel.ACCURACY);
     }
-    public double spiritSkillDps(Player player){var s=plugin.getPlayerStatsManager().getStats(player);return InitialBalanceModel.expectedDps(s.getLevel(),InitialBalanceModel.Weapon.SWORD,Math.max(0,s.getTotalSpirit()),0,InitialBalanceModel.ACCURACY);}
     public void finish(EntityDamageEvent event) { attacks.remove(event); }
     public void snapshot(Projectile shot, Attack attack) {
         shot.getPersistentDataContainer().set(SHOT_DAMAGE,PersistentDataType.DOUBLE,attack.damage);
@@ -179,26 +171,15 @@ public final class CombatBalance {
         if (!event.isCancelled()&&Float.isFinite(event.getDuration())&&event.getDuration()>0)
             target.setFireTicks(Math.max(target.getFireTicks(),Math.min(200,(int)(event.getDuration()*20))));
     }
-    public boolean secondWind(Player player) {
-        long now=System.currentTimeMillis();
-        var passives=plugin.getTalentPassiveEffectManager();
-        double fraction=passives==null?0:Math.clamp(passives.getPlayerBonus(player,"heal-percent")/100.0,0,.35);
-        if (fraction<=0||secondWind.getOrDefault(player.getUniqueId(),0L)>now) return false;
-        secondWind.put(player.getUniqueId(),now+60_000);
-        return heal(player,player.getMaxHealth()*fraction)>0;
-    }
-    public void detach(UUID player) { combat.remove(player); }
-    public void cleanup() { extras.prune(); combat.entrySet().removeIf(e -> e.getValue()<System.currentTimeMillis()); secondWind.entrySet().removeIf(e -> e.getValue()<System.currentTimeMillis()); }
-    public void shutdown() { attacks.clear(); acceptedActions.clear(); directBasics.clear(); extras.clear(); combat.clear(); secondWind.clear(); }
+    /** Whoever leaves in the middle of a fight is still in it when they come back at once. */
+    public void forgetOldFights() { combat.values().removeIf(until -> until <= System.currentTimeMillis()); }
+    public void cleanup() { pools.values().forEach(ExtraDamageBudget::prune); combat.entrySet().removeIf(e -> e.getValue()<System.currentTimeMillis()); }
+    public void shutdown() { attacks.clear(); acceptedActions.clear(); directBasics.clear(); pools.values().forEach(ExtraDamageBudget::clear); combat.clear(); }
 
     public static Player playerSource(Entity entity) {
         if (entity instanceof Player player) return player;
         if (entity instanceof Projectile projectile && projectile.getShooter() instanceof Player player) return player;
         if (entity instanceof Tameable pet && pet.getOwner() instanceof Player player) return player;
-        if (entity!=null && entity.hasMetadata("beast_owner")) {
-            try { return entity.getServer().getPlayer(UUID.fromString(entity.getMetadata("beast_owner").getFirst().asString())); }
-            catch (IllegalArgumentException ignored) { return null; }
-        }
         return null;
     }
 }

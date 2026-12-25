@@ -16,7 +16,9 @@ public final class InitialBalanceModel {
     public static final int MAX_LEVEL = 60;
     public static final int POINTS_PER_LEVEL = 3;
     public static final double ACCURACY = .80;
-    public static final double NORMAL_TTK = 5.0;
+    /** Seconds of reference basic attacks a normal mob survives. Skills then bring a fight back to about three. */
+    public static final double FIRST_TTK = 5.0, NORMAL_TTK = 7.0;
+    private static final int FULL_TTK_LEVEL = 15;
     public static final double NORMAL_HITS_TO_DIE = 6.0;
     public static final double MOB_ATTACK_INTERVAL = 1.8;
     private static final int[] GEAR_LEVELS = {1, 8, 18, 28, 38, 48, 58};
@@ -77,7 +79,7 @@ public final class InitialBalanceModel {
     }
 
     private static void level(int value) {
-        if (value < 1 || value > MAX_LEVEL) throw new IllegalArgumentException("Level must be 1..60");
+        if (value < 1 || value > MAX_LEVEL) throw new IllegalArgumentException("等級要在 1 到 60 之間，現在是 " + value);
     }
 
     private static void nonnegative(double value) {
@@ -167,7 +169,13 @@ public final class InitialBalanceModel {
         if (participants < 1 || participants > 8) throw new IllegalArgumentException("Participants must be 1..8");
         double group = role == Role.GROUP_BOSS ? 1 + .75 * (participants - 1) : 1;
         // Compensate role armor so HP/(1-DR) is exactly the intended effective HP budget.
-        return referenceDps(mobLevel) * NORMAL_TTK * role.healthMultiplier * (1 - role.reduction) * group;
+        return referenceDps(mobLevel) * normalTtk(mobLevel) * role.healthMultiplier * (1 - role.reduction) * group;
+    }
+
+    /** New players have one or two skills, so early mobs fall faster. */
+    public static double normalTtk(int mobLevel) {
+        level(mobLevel);
+        return FIRST_TTK + (NORMAL_TTK - FIRST_TTK) * Math.min(1, (mobLevel - 1) / (double) (FULL_TTK_LEVEL - 1));
     }
 
     public static double mobRawDamage(int mobLevel, Role role) {

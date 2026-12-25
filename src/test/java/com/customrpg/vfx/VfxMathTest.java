@@ -1,7 +1,6 @@
 package com.customrpg.vfx;
 
 import com.customrpg.vfx.VfxMath.*;
-import com.customrpg.vfx.VfxTimeline.*;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -27,11 +26,9 @@ class VfxMathTest {
         assertEquals(b,VfxMath.catmullRom(a,b,c,d,0));assertEquals(c,VfxMath.catmullRom(a,b,c,d,1));
         assertTrue(VfxMath.bezier(a,b,c,d,.5).y()>0);
     }
-    @Test void rotationAndNonUniformTransformsPreserveExpectedGeometry(){
+    @Test void rotationTurnsTheRightWay(){
         V rotated=VfxMath.rotate(new V(1,0,0),V.UP,Math.PI/2);
         assertEquals(0,rotated.x(),1e-9);assertEquals(-1,rotated.z(),1e-9);
-        var transform=new Transform(new V(4,2,3),new V(2,1,.5),V.UP,Math.PI/2);
-        V point=transform.apply(new V(1,0,0));assertEquals(4,point.x(),1e-9);assertEquals(1,point.z(),1e-9);
     }
     @Test void seededBranchesAndFragmentsAreReproducibleAndRespectEndpoints(){
         var a=VfxMath.jagged(V.ZERO,new V(0,8,2),10,.7,41);
@@ -49,14 +46,5 @@ class VfxMathTest {
         assertThrows(IllegalArgumentException.class,()->VfxMath.line(V.ZERO,V.UP,1000));
         assertThrows(IllegalArgumentException.class,()->new V(Double.NaN,0,0));
         assertEquals(64,VfxMath.helix(2,3,new V(2,1,.5),64).size());
-    }
-    @Test void independentTracksClampHoldAndEaseWithoutInventingExtraPhases(){
-        for(var ease:Ease.values()){
-            var track=new Track(4,12,ease);assertEquals(0,track.at(-10));assertEquals(1,track.at(99));
-            double prior=0;for(int tick=0;tick<20;tick++){double next=track.at(tick);assertTrue(next>=prior);prior=next;}
-        }
-        assertTrue(Ease.IN_CUBIC.apply(.25)<.25);assertTrue(Ease.OUT_CUBIC.apply(.25)>.25);
-        assertEquals(.5,Ease.IN_OUT_CUBIC.apply(.5),1e-9);
-        assertFalse(new Track(4,12,Ease.LINEAR).active(3));assertFalse(new Track(4,12,Ease.LINEAR).active(12));
     }
 }

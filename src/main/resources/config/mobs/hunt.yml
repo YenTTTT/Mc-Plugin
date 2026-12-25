@@ -1,0 +1,48 @@
+# 群嘯叢林。獸裔不獵這裡的東西了，因為牠們死後會再站起來。
+area: hunt
+family: beast
+lines: [ember]
+kinds:
+  molten_mane:
+    name: 熔鬃獸
+    about: 鬃毛是岩漿。想摸的人都只摸過一次。
+    levels: [35, 38]
+    areas: 5
+    wild: {weight: 4, when: any, where: [nether]}
+    body: {entity: hoglin}
+    stats: {health: 1.2}
+    theme: {color: '#D6501E', accent: '#FFD27A', block: magma_block}
+    abilities:
+      - {type: lunge, every: 9, range: [1, 10], windup: 17, damage: 1.2, length: 10, touch: fire}
+      - {type: trail, every: 14, range: [0, 14], windup: 10, damage: .8, touch: fire}
+    drops: ['material:mane_ash*1-2@0.45', 'vanilla:porkchop*1-3@0.4']
+  hollow_wolf:
+    name: 空心狼
+    about: 裡面沒有狼。外面的，也快要沒有了。
+    levels: [35, 38]
+    areas: 4
+    wild: {weight: 3, when: night, where: [snow, mountain]}
+    body: {entity: wolf, scale: 1.25, silent: true}
+    voice: {ambient: entity.wolf.whine, hurt: entity.wolf.hurt, death: entity.wolf.death, pitch: .6}
+    stats: {health: .7, speed: .15}
+    theme: {color: '#9AA0A8', accent: '#E8ECF2', block: bone_block}
+    abilities:
+      - {type: leap, every: 7, range: [1, 10], windup: 18, damage: .9, radius: 1.8, touch: shadow}
+      - {type: fade, every: 16, range: [2, 16], windup: 10, damage: 1.1, weapon: claw}
+    drops: ['material:mane_ash@0.35', 'vanilla:bone*1-2@0.3']
+  molten_alpha:
+    name: 熔鬃獸王
+    about: 整座叢林都聽牠的。叢林沒有投過票。
+    tier: elite
+    levels: [38, 39]
+    body: {entity: hoglin, scale: 1.6}
+    voice: {ambient: entity.hoglin.angry, hurt: entity.hoglin.hurt, death: entity.ravager.death, pitch: .6}
+    stats: {knockback: .6}
+    theme: {color: '#E0421A', accent: '#FFE08A', block: magma_block}
+    abilities:
+      - {type: breath, every: 11, range: [0, 8], windup: 20, damage: 1.7, radius: 8, touch: fire}
+      - {type: lunge, every: 8, range: [1, 14], windup: 20, damage: 1.5, length: 14, touch: shock}
+      - {type: leap, every: 10, range: [1, 12], windup: 24, damage: 1.5, radius: 3.4, touch: fire}
+      - {type: call, every: 24, range: [0, 20], windup: 20, kind: hollow_wolf, count: 3, below: .7}
+      - {type: rage, every: 120, range: [0, 24], windup: 20, below: .3}
+    drops: ['weapon:mane_claw@0.18', 'accessory:mane_cloak@0.22', 'material:mane_ash*3-5', 'armor:ember_oath_boots@0.12']

@@ -1,0 +1,188 @@
+# 烈焰系
+# 威力 power：整招全部命中一個目標時，相當於幾秒的普攻傷害（1.0 = 一秒）。大絕上限 8，一般技能上限 2.5。
+# 說明 text 可以寫 {數值名稱}，例如 {range}；加 % 會顯示成百分比，例如 {guard%}。
+# 一個數字代表每一級都相同；寫成清單就是每一級各一個。
+branch: FIRE
+version: 1
+focus: BLAZE_POWDER
+signature:
+  name: 餘燼
+  icon: MAGMA_CREAM
+  lines:
+    - '普攻和火系技能會在敵人身上留下餘燼，最多 5 層，維持 8 秒。'
+    - '3 層以上開始悶燒，持續掉血。'
+    - '引爆會把餘燼一次炸開。層數越多越痛，也會波及旁邊的敵人。'
+talents:
+  fire_spark:
+    name: 火種彈
+    type: ACTIVE
+    icon: FIRE_CHARGE
+    slot: 11
+    max-rank: 3
+    cooldown: 2.5
+    mana: 4
+    power: [0.50, 0.58, 0.66]
+    text:
+      - '丟出一顆會微微追蹤的火種。'
+      - '命中留下 {embers} 層餘燼。'
+    values:
+      embers: [1, 2, 2]
+      range: 22
+  fire_wave:
+    name: 焰浪
+    type: ACTIVE
+    icon: BLAZE_POWDER
+    slot: 13
+    max-rank: 3
+    cooldown: 7
+    mana: 8
+    power: [1.00, 1.15, 1.30]
+    text:
+      - '把一道火牆推向前方 {range} 格，把敵人往後推。'
+      - '掃到的敵人各留下 {embers} 層餘燼。'
+    values:
+      embers: [1, 1, 2]
+      range: [6, 6.5, 7]
+      angle: 100
+  fire_detonate:
+    name: 引爆
+    type: ACTIVE
+    icon: TNT
+    slot: 15
+    max-rank: 3
+    cooldown: 6
+    mana: 8
+    power: [1.10, 1.25, 1.40]
+    text:
+      - '引爆 {range} 格內所有敵人身上的餘燼。'
+      - '威力以 5 層計算，層數少就按比例減少。'
+      - '爆炸波及 {splash} 格，並點燃旁邊的敵人。'
+    values:
+      range: 16
+      splash: [2.2, 2.6, 3]
+  fire_kindling:
+    name: 助燃
+    type: PASSIVE
+    icon: COAL
+    slot: 20
+    max-rank: 3
+    points: 3
+    text:
+      - '餘燼上限增加 {cap} 層，多燒 {linger} 秒。'
+    values:
+      cap: [1, 2, 3]
+      linger: [1, 2, 3]
+  fire_geyser:
+    name: 地火
+    type: ACTIVE
+    icon: MAGMA_BLOCK
+    slot: 22
+    max-rank: 3
+    points: 3
+    after: [fire_spark]
+    cooldown: 9
+    mana: 10
+    power: [1.20, 1.38, 1.56]
+    text:
+      - '地面裂開，片刻後噴出火柱，把敵人掀上天。'
+      - '火柱留下 2 層餘燼，地面再燒 {burn} 秒。'
+    values:
+      range: 16
+      radius: [2.2, 2.5, 2.8]
+      burn: [3, 4, 4]
+  fire_rush:
+    name: 踏焰
+    type: ACTIVE
+    icon: GOLDEN_BOOTS
+    slot: 24
+    max-rank: 3
+    points: 3
+    after: [fire_wave]
+    cooldown: 10
+    mana: 8
+    power: [0.60, 0.70, 0.80]
+    text:
+      - '往前衝 {distance} 格，撞到的敵人留下 2 層餘燼。'
+      - '腳印會燒 {trail} 秒，踩上去就沾上餘燼。'
+    values:
+      distance: [6, 7, 8]
+      trail: [3, 4, 5]
+  fire_armor:
+    name: 炎甲
+    type: ACTIVE
+    icon: NETHERITE_CHESTPLATE
+    slot: 29
+    max-rank: 3
+    points: 8
+    after: [fire_rush]
+    cooldown: 18
+    mana: 12
+    power: [0.80, 0.92, 1.04]
+    text:
+      - '四片燒紅的甲片護身 {duration} 秒，少受 {guard%} 傷害。'
+      - '打你的近戰敵人會沾上 2 層餘燼。'
+      - '時間一到，甲片飛向附近的敵人。'
+    values:
+      duration: [5, 6, 7]
+      guard: [0.12, 0.15, 0.18]
+  fire_serpent:
+    name: 火蛇
+    type: ACTIVE
+    icon: BLAZE_ROD
+    slot: 31
+    max-rank: 3
+    points: 8
+    after: [fire_geyser]
+    cooldown: 12
+    mana: 14
+    power: [1.00, 1.15, 1.30]
+    text:
+      - '放出火蛇，一路咬過 {hops} 個敵人，優先咬有餘燼的。'
+      - '目標每有一層餘燼，這一口多 {feast%} 威力。'
+    values:
+      range: 18
+      hops: [3, 4, 5]
+      feast: [0.10, 0.11, 0.12]
+  fire_wildfire:
+    name: 野火
+    type: PASSIVE
+    icon: FIRE_CORAL_FAN
+    slot: 33
+    max-rank: 3
+    points: 8
+    after: [fire_detonate]
+    text:
+      - '帶著餘燼的敵人死掉時，餘燼跳到 {radius} 格內的其他敵人身上。'
+    values:
+      radius: [4, 5, 6]
+  fire_meteor:
+    name: 墜星
+    type: ULTIMATE
+    icon: NETHERITE_BLOCK
+    slot: 40
+    max-rank: 1
+    points: 15
+    after: [fire_serpent]
+    cooldown: 110
+    mana: 60
+    power: 6.0
+    text:
+      - '叫下一顆隕石，砸在 {radius} 格範圍內，震暈敵人。'
+      - '敵人的餘燼直接滿層，一秒多後全部引爆。'
+    values:
+      range: 24
+      radius: 5
+  fire_rebirth:
+    name: 浴火
+    type: PASSIVE
+    icon: TOTEM_OF_UNDYING
+    slot: 42
+    max-rank: 3
+    points: 15
+    after: [fire_armor]
+    text:
+      - '受到致命傷時不會死，留下 {health%} 生命，並把周圍的敵人炸開。'
+      - '每 {cooldown} 秒最多一次。'
+    values:
+      health: [0.20, 0.25, 0.30]
+      cooldown: [180, 150, 120]

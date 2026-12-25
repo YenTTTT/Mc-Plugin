@@ -1,39 +1,95 @@
-# Workbench alchemy; quantities are one item per listed grid slot.
+# 藥水和飲料。改完要重開伺服器。寫錯的那一瓶會跳過，其他照常。
+#
+#   kind      health 補生命　mana 補魔力　drink 給狀態
+#   restore   補多少（health 和 mana 才寫）
+#   effects   狀態，寫成「原版效果代號: 秒數」。想要第二級就寫成「speed: [60, 2]」（drink 才寫）
+#   color     瓶子的顏色
+#   about     物品上的那句話
+#   makes     一次做幾瓶，材料裡就要放幾個玻璃瓶
+#   needs     工作台的一格放一份，最多九格，排列不限。material: 是怪物素材，vanilla: 是原版物品
+#
+# 喝完瓶子會還你。六種藥水和四種飲料共用冷卻。
+# vanilla: 的材料，村裡的商店都買得到；這張地圖不能挖也不能種，不要寫買不到的東西。
 cooldown-seconds: 15
 potions:
   health_crude:
     name: 粗製生命藥水
-    resource: HEALTH
+    about: 波波的配方。原本是果凍，煮失敗了才變成藥。
+    kind: health
     restore: 40
     color: '#C85A63'
-    ingredients: [GLASS_BOTTLE, WHEAT, SWEET_BERRIES, 'custom:monster_binding_t1']
+    makes: 2
+    needs: ['vanilla:glass_bottle*2', 'vanilla:wheat*2', 'material:slime_gel']
   mana_crude:
     name: 粗製魔力藥水
-    resource: MANA
+    about: 有鐵的味道。沒有人想問是誰的鐵。
+    kind: mana
     restore: 30
     color: '#6096D4'
-    ingredients: [GLASS_BOTTLE, SUGAR, LAPIS_LAZULI, 'custom:monster_binding_t1']
+    makes: 2
+    needs: ['vanilla:glass_bottle*2', 'vanilla:sugar*2', 'material:faceless_scrap']
   health_refined:
     name: 精製生命藥水
-    resource: HEALTH
+    about: 很苦。大夫說苦代表它在工作。
+    kind: health
     restore: 120
     color: '#E42D4A'
-    ingredients: [GLASS_BOTTLE, NETHER_WART, GLISTERING_MELON_SLICE, 'custom:monster_binding_t3', 'custom:swamp_essence_t3']
+    makes: 2
+    needs: ['vanilla:glass_bottle*2', 'vanilla:honey_bottle', 'material:rotwood', 'material:binding_t2']
   mana_refined:
     name: 精製魔力藥水
-    resource: MANA
+    about: 霧絲泡的。喝之前先確認蜘蛛不在裡面。
+    kind: mana
     restore: 80
     color: '#2464E8'
-    ingredients: [GLASS_BOTTLE, NETHER_WART, LAPIS_BLOCK, 'custom:monster_binding_t3', 'custom:cave_essence_t3']
+    makes: 2
+    needs: ['vanilla:glass_bottle*2', 'vanilla:sugar*2', 'material:mist_silk', 'material:binding_t2']
   health_elixir:
     name: 秘製生命靈藥
-    resource: HEALTH
+    about: 莫蘭說，這是他生前最想喝到的那一種。
+    kind: health
     restore: 280
     color: '#FF1557'
-    ingredients: [GLASS_BOTTLE, GHAST_TEAR, GLISTERING_MELON_SLICE, GOLDEN_APPLE, 'custom:boss_core_t5', 'custom:swamp_essence_t5']
+    makes: 2
+    needs: ['vanilla:glass_bottle*2', 'vanilla:honey_bottle', 'material:bog_moss', 'material:mane_ash', 'material:binding_t4']
   mana_elixir:
     name: 秘製魔力靈藥
-    resource: MANA
+    about: 國王的灰塵和會哭的金子。喝起來意外地甜。
+    kind: mana
     restore: 160
     color: '#7D3CFF'
-    ingredients: [GLASS_BOTTLE, GHAST_TEAR, AMETHYST_BLOCK, ENDER_PEARL, 'custom:boss_core_t5', 'custom:cave_essence_t5']
+    makes: 2
+    needs: ['vanilla:glass_bottle*2', 'vanilla:sugar*2', 'material:tomb_dust', 'material:weeping_gold', 'material:binding_t4']
+
+  martha_ale:
+    name: 瑪莎的黑麥酒
+    about: 三個同盟的人都喝過。喝完走得比較快，方向是另一回事。
+    kind: drink
+    effects: {speed: 120, nausea: 6}
+    color: '#8A4B1E'
+    makes: 1
+    needs: ['vanilla:glass_bottle', 'vanilla:wheat*3', 'material:dawn_essence_t1']
+  lamp_draught:
+    name: 喝的燈油
+    about: 標籤寫著「不要喝」。喝了以後，天就不黑了。
+    kind: drink
+    effects: {night_vision: 480}
+    color: '#F2C14E'
+    makes: 1
+    needs: ['vanilla:glass_bottle', 'vanilla:honey_bottle', 'material:slime_gel', 'material:mist_silk']
+  ember_tea:
+    name: 焦石茶
+    about: 龍裔待客用的。第一口燙，後面就什麼都不燙了。
+    kind: drink
+    effects: {fire_resistance: 180}
+    color: '#E8742C'
+    makes: 1
+    needs: ['vanilla:glass_bottle', 'vanilla:sugar', 'material:scorch_shard', 'material:binding_t5']
+  bell_water:
+    name: 沉鐘水
+    about: 礦坑裡打上來的。喝了可以憋氣，耳朵會聽到第十三下。
+    kind: drink
+    effects: {water_breathing: 300, dolphins_grace: 120}
+    color: '#3E8FA8'
+    makes: 1
+    needs: ['vanilla:glass_bottle', 'vanilla:sugar', 'material:bell_shard*2', 'material:binding_t3']

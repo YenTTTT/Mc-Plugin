@@ -2,225 +2,202 @@ name: CustomRPG
 version: '1.0'
 main: com.customrpg.CustomRPG
 api-version: '1.21'
-description: A professional RPG plugin with custom weapons, skills, and mobs
+description: 碎冠紀元的 MMORPG 插件：種族、天賦、武器、怪物，還有一頂碎掉的王冠
 author: CustomRPG Team
-website: https://github.com/customrpg
-softdepend:
-  - WorldGuard
-  - WorldEdit
-  - FastAsyncWorldEdit
-  - LibsDisguises
-  - BeautyQuests
 
+# usage 裡：< > 要填，[ ] 可以不填，| 是幾個選一個
 commands:
-  rpgvfx:
-    aliases: [vfx]
-    description: Preview bounded skill visual effects without combat or resource costs
-    usage: /rpgvfx <preview skillId|showcase|stop|quality low/medium/high|stats>
-    permission: customrpg.vfx.admin
-  rpgcraft:
-    description: Browse custom crafting recipes, materials and village merchant status
-    usage: /rpgcraft [recipes [theme] [tier] [page]|recipe <id>|materials [page]|potions|status|give <player> <material-or-potion> [amount]]
-    permission: customrpg.crafting
-  events:
-    description: View world events, claim personal rewards and inspect material wallet
-    usage: /events [info|list|rarities|join [eventId]|leave|wallet|claim <eventId>]
-  mmorpg:
-    description: Administer dynamic world events
-    usage: /mmorpg event <list|start <meteor|blood_moon> [here]|test meteor here|info|stop|cleanup|debug>
-    permission: customrpg.event.admin
-  weapon:
-    description: Give custom weapons to players
-    usage: /weapon <weapon_name> [player] OR /weapon list OR /weapon reload
-    permission: customrpg.weapon
-    permission-message: You don't have permission to use this command!
-    aliases: [weapons, customweapon, cweapon]
-  custommob:
-    description: Spawn and manage custom mobs
-    usage: /custommob <spawn|list|info> [mob_key] [level]
-    permission: customrpg.mob
-    permission-message: You don't have permission to use this command!
-    aliases: [cmob, custommobs, spawncmob]
-  rpg:
-    description: Manage player stats and RPG features
-    usage: /rpg <gui|stats|addxp|setstat|reload> [args]
-    permission: customrpg.rpg
-    permission-message: You don't have permission to use this command!
-  stats:
-    description: View and manage player stats
-    usage: /stats [gui|player]
-    permission: customrpg.rpg
-    permission-message: You don't have permission to use this command!
-    aliases: [playerstats]
-  talent:
-    description: Manage talent points and talent tree
-    usage: /talent [warrior|mage|assassin|give|reset|info|reload|help]
-    permission: customrpg.talent
-    permission-message: You don't have permission to use this command!
-    aliases: [talents, skill, skills]
-  equipment:
-    description: Manage equipment and gear
-    usage: /equipment [open|give|enhance|info|list|reload|help]
-    permission: customrpg.equipment
-    permission-message: You don't have permission to use this command!
-    aliases: [equip, gear, eq]
-  stat:
-    description: Display complete character information in chat
-    usage: /stat
-    permission: customrpg.stat
-    permission-message: You don't have permission to use this command!
-  mobspawn:
-    description: 動態怪物生成系統管理與測試
-    usage: /mobspawn <status|spawn|clear|debug|reload|help>
-    permission: customrpg.admin
-    permission-message: You don't have permission to use this command!
-    aliases: [ms, mobsp]
-  protectarea:
-    description: 保護區域管理 — 區域內不生成怪物
-    usage: /protectarea [name|list|remove|reload|help]
-    permission: customrpg.admin
-    permission-message: You don't have permission to use this command!
-    aliases: [pa, protect]
-  race:
-    description: 種族系統 — 選擇種族、查看資訊
-    usage: /race [info|set|reset|list|reload|help]
-    permission: customrpg.race
-    permission-message: You don't have permission to use this command!
-    aliases: [races]
-  setmob:
-    description: 怪物區域管理 — 設定安全區域與怪物等級
-    usage: /setmob [<minLevel> <maxLevel> <zoneId>|list|remove|info|tier|reload|help]
-    permission: customrpg.admin
-    permission-message: You don't have permission to use this command!
-    aliases: [mobzone, mz]
+  # 給玩家的
   menu:
-    description: 開啟主選單 GUI — 快速存取所有 RPG 功能
-    usage: /menu [getitem]
-    permission: customrpg.menu
-    permission-message: You don't have permission to use this command!
+    description: "選單，所有東西都從這裡進去；加 item 會拿到一個能按開它的選單物品"
+    usage: "/menu [item]"
     aliases: [m, mainmenu]
-  mana:
-    description: 魔力管理指令 — 切換無限/正常魔力模式
-    usage: /mana <unlimit|limit>
-    permission: customrpg.admin
-    permission-message: You don't have permission to use this command!
-  finishrpg:
-    description: 啟動 RPG 自訂怪物生成系統
-    usage: /finishrpg
-    permission: customrpg.admin
-    permission-message: You don't have permission to use this command!
-  bosszone:
-    description: Boss 區域管理 — 強制生成/移除/查看 Boss
-    usage: /bosszone <list|spawn|remove|status|help> [zone_id]
-    permission: customrpg.admin
-    permission-message: You don't have permission to use this command!
-    aliases: [bz, bosszones]
-  rpgnpc:
-    description: NPC 管理 — 建立/刪除/綁定 任務 NPC
-    usage: /rpgnpc <create|delete|list|tp|rename|settype|spawn|setquest|clearquest>
-    permission: customrpg.npc.admin
-    permission-message: You don't have permission to use this command!
-    aliases: [npc, questnpc]
+    permission: customrpg.menu
+    permission-message: 你沒有權限用這個指令。
   quest:
-    description: 查看與接受 CustomRPG 原生任務
-    usage: /quest [list|info <id>|admin ...]
-    permission: customrpg.quest
-    permission-message: You don't have permission to use this command!
+    description: "任務日誌：主線、支線、路邊的事；也能開關追蹤、拿羅盤、領還沒領的禮物"
+    usage: "/quest [track|panel|compass|reward|help|side|road|pages]"
     aliases: [quests, q]
+    permission: customrpg.quest
+    permission-message: 你沒有權限用這個指令。
+  talent:
+    description: "天賦選單；加流派代號直接翻到那一頁。管理員另有 give、reset、info、reload"
+    usage: "/talent [流派代號|help]，管理員：/talent <give <玩家> <點數>|reset [玩家]|info [玩家]|reload>"
+    aliases: [talents, skill, skills]
+    permission: customrpg.talent
+    permission-message: 你沒有權限用這個指令。
+  stats:
+    description: "看自己的屬性、分配點數；管理員可以看別人的"
+    usage: "/stats [玩家]"
+    aliases: [stat, playerstats]
+    permission: customrpg.rpg
+    permission-message: 你沒有權限用這個指令。
+  equipment:
+    description: "裝備畫面：穿上、脫下、看整套的效果。管理員另有 give、list、reload"
+    usage: "/equipment，管理員：/equipment <give <代號> [玩家]|list [字]|reload>"
+    aliases: [equip, gear, eq]
+    permission: customrpg.equipment
+    permission-message: 你沒有權限用這個指令。
+  race:
+    description: "選種族、看種族的特性。管理員另有 set、reset、reload"
+    usage: "/race [info [玩家]|list|help]，管理員：/race <set <玩家> <種族>|reset <玩家>|reload>"
+    aliases: [races]
+    permission: customrpg.race
+    permission-message: 你沒有權限用這個指令。
+  rpgcraft:
+    description: "工坊：看做法、一鍵製作、升階。管理員另有 give、shop、reload"
+    usage: "/rpgcraft [potions|materials|sets|upgrade|status]，管理員：/rpgcraft <give <玩家> <種類:代號> [數量]|shop <代號> [玩家]|reload>"
+    permission: customrpg.crafting
+    permission-message: 你沒有權限用這個指令。
+  party:
+    description: "組隊：一起分經驗、任務擊殺大家都算；/party chat 切換隊伍頻道"
+    usage: "/party [invite <玩家>|accept|decline|leave|kick <玩家>|lead <玩家>|chat [訊息]|glow|list]"
+    aliases: [team]
+    permission: customrpg.party
+    permission-message: 你沒有權限用這個指令。
+  events:
+    description: "看看現在發生什麼事、在哪裡，以及自己的事件貨幣；加 shop 直接打開事件商店"
+    usage: "/events [shop]"
   skillbar:
-    description: 切換快捷技能列（預設開啟）— 1～4 天賦技能，5 種族技能，6～9 持物
-    usage: /skillbar
+    description: "開關技能鍵：1～4 和 F 放天賦，5 放種族技能，6～9 拿東西"
+    usage: "/skillbar"
     permission: customrpg.skillbar
-    permission-message: You don't have permission to use this command!
+    permission-message: 你沒有權限用這個指令。
+  rpgvfx:
+    description: "特效多寡、傷害數字的開關。管理員另有 preview、stats"
+    usage: "/vfx <quality <低|中|高>|numbers|stop>，管理員：/vfx <preview <技能代號>|stats>"
+    aliases: [vfx]
 
-
-
+  # 給管理員的
+  crown:
+    description: "碎冠紀元的管理：狀態、重讀、傳送、任務進度、首領、人物、傳送石、過場、支線、路邊的事"
+    usage: "/crown <status|reload|tp <地點>|quest <玩家> <1～41>|boss <代號> [start|stop|1～99]|npc <代號>|way <傳送石>|scene <wake|end> [玩家]|side <玩家> <支線> <目標>|road <編號|hen>>"
+    permission: customrpg.admin
+    permission-message: 你沒有權限用這個指令。
+  rpg:
+    description: "管理玩家的等級和點數；一般玩家打這個會打開自己的屬性"
+    usage: "/rpg <addxp <玩家> <經驗>|setlevel <玩家> <等級>|setstat <玩家> <屬性> <數值>|addpoints <玩家> <屬性|天賦> <數量>|reload [玩家]>"
+    permission: customrpg.rpg
+    permission-message: 你沒有權限用這個指令。
+  weapon:
+    description: "拿一把武器、找武器的代號、重讀武器檔"
+    usage: "/weapon <<代號> [玩家]|list [字]|reload>"
+    aliases: [weapons, customweapon, cweapon]
+    permission: customrpg.weapon
+    permission-message: 你沒有權限用這個指令。
+  custommob:
+    description: "怪物：查代號、放一隻、清掉附近的、看眼前這隻、重讀檔案"
+    usage: "/custommob <list [地區]|spawn <代號> [等級]|kill [半徑]|info|reload>"
+    aliases: [cmob, custommobs, spawncmob]
+    permission: customrpg.mob
+    permission-message: 你沒有權限用這個指令。
+  mmorpg:
+    description: "管理世界事件：查代號、開始、全部停掉、重讀檔案"
+    usage: "/mmorpg event <list|start <代號> [here]|stop|reload>"
+    permission: customrpg.event.admin
+    permission-message: 你沒有權限用這個指令。
+  protectarea:
+    description: "圈出不生怪的地方"
+    usage: "/protectarea <tool|create <名稱>|list|remove <名稱>|reload>"
+    aliases: [pa, protect]
+    permission: customrpg.admin
+    permission-message: 你沒有權限用這個指令。
+  mana:
+    description: "試技能用的無限魔力，再打一次就關掉"
+    usage: "/mana"
+    permission: customrpg.admin
+    permission-message: 你沒有權限用這個指令。
 
 permissions:
-  customrpg.crafting:
-    description: Browse the custom crafting guide
-    default: true
-  customrpg.crafting.admin:
-    description: Give custom crafting materials for administration
-    default: op
-  customrpg.event.admin:
-    description: Start, stop, inspect and recover dynamic world events
-    default: op
   customrpg.*:
-    description: Gives access to all CustomRPG features
+    description: 這個插件的所有權限
+    default: op
     children:
+      customrpg.menu: true
+      customrpg.quest: true
+      customrpg.talent: true
+      customrpg.rpg: true
+      customrpg.equipment: true
+      customrpg.race: true
       customrpg.crafting: true
-      customrpg.crafting.admin: true
+      customrpg.party: true
+      customrpg.skillbar: true
+      customrpg.admin: true
+      customrpg.build: true
       customrpg.weapon: true
       customrpg.weapon.others: true
-      customrpg.rpg: true
-      customrpg.stat: true
-      customrpg.talent: true
-      customrpg.talent.admin: true
       customrpg.mob: true
-      customrpg.admin: true
-      customrpg.equipment: true
       customrpg.equipment.give: true
       customrpg.equipment.reload: true
-      customrpg.race: true
+      customrpg.crafting.admin: true
+      customrpg.talent.admin: true
       customrpg.race.admin: true
-      customrpg.menu: true
-      customrpg.npc.admin: true
-      customrpg.quest: true
-      customrpg.quest.admin: true
-      customrpg.skillbar: true
+      customrpg.event.admin: true
       customrpg.vfx.admin: true
-  customrpg.weapon:
-    description: Allows using the /weapon command for yourself
-    default: op
-  customrpg.vfx.admin:
-    description: Preview skill visual effects and inspect VFX runtime budgets
-    default: op
-  customrpg.weapon.others:
-    description: Allows giving weapons to other players
-    default: op
-  customrpg.rpg:
-    description: Allows viewing own stats
+
+  # 一般玩家都有
+  customrpg.menu:
+    description: 打開選單
     default: true
-  customrpg.stat:
-    description: Allows using /stat command to view character information
+  customrpg.quest:
+    description: 打開任務日誌
     default: true
   customrpg.talent:
-    description: Allows using talent system and GUI
+    description: 打開天賦選單
     default: true
-  customrpg.talent.admin:
-    description: Allows managing other players' talents
-    default: op
+  customrpg.rpg:
+    description: 看自己的屬性、分配點數
+    default: true
   customrpg.equipment:
-    description: Allows using equipment system and GUI
+    description: 打開裝備畫面
     default: true
+  customrpg.race:
+    description: 選種族、看種族
+    default: true
+  customrpg.crafting:
+    description: 打開工坊
+    default: true
+  customrpg.party:
+    description: 組隊
+    default: true
+  customrpg.skillbar:
+    description: 開關技能鍵
+    default: true
+
+  # 只有管理員有
+  customrpg.admin:
+    description: 管理指令：/crown、/rpg、/mana、/protectarea、看別人的屬性、重讀武器檔
+    default: op
+  customrpg.build:
+    description: 在劇情世界裡用創造模式改方塊
+    default: op
+  customrpg.weapon:
+    description: 用 /weapon 拿武器給自己
+    default: op
+  customrpg.weapon.others:
+    description: 用 /weapon 拿武器給別人
+    default: op
+  customrpg.mob:
+    description: 用 /custommob 放怪物、清怪物
+    default: op
   customrpg.equipment.give:
-    description: Allows giving equipment to players
+    description: 用 /equipment give 發裝備、用 list 查代號
     default: op
   customrpg.equipment.reload:
-    description: Allows reloading equipment configuration
+    description: 用 /equipment reload 重讀裝備檔
     default: op
-  customrpg.admin:
-    description: Administrative access to all features
+  customrpg.crafting.admin:
+    description: 工坊的 give、shop 和 reload
     default: op
-  customrpg.race:
-    description: Allows using race system and GUI
-    default: true
+  customrpg.talent.admin:
+    description: 改別人的天賦點數，重讀天賦檔
+    default: op
   customrpg.race.admin:
-    description: Allows managing other players' races
+    description: 改別人的種族，重讀種族檔
     default: op
-  customrpg.menu:
-    description: Allows using /menu command to open main menu
-    default: true
-  customrpg.npc.admin:
-    description: Allows creating/deleting/managing quest NPCs
+  customrpg.event.admin:
+    description: 開始、停掉、重讀世界事件
     default: op
-  customrpg.quest:
-    description: Allows using /quest command
-    default: true
-  customrpg.quest.admin:
-    description: Allows admin quest management (/quest admin)
+  customrpg.vfx.admin:
+    description: 用 /vfx preview 播任何一招，用 /vfx stats 看負擔
     default: op
-  customrpg.skillbar:
-    description: Allows using /skillbar to toggle hotkey skill casting
-    default: true

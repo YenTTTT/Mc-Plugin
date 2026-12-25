@@ -1,0 +1,573 @@
+# 《碎冠紀元》的人物：長相、聲音、習慣動作和閒聊。
+# 名字、位置、主線台詞在 crown-era-data.yml；這個檔案只管他看起來怎麼樣、沒事的時候做什麼。
+# 改完存檔，執行 /crown reload，所有人會換上新的樣子。寫錯的那一筆會在主控台指出來，其他人不受影響。
+#
+#   title    名字下面的小字
+#   side     名字的顏色：star 拾星村　dawn 曙光　deep 深岩　ember 赤焰　nameless 無名
+#   look     body 生物種類　scale 大小　trade 村民職業　skin 村民的地區，或狼、雞的花色
+#            穿戴寫在 head chest legs feet hand offhand，狼甲寫在 coat
+#              只寫名稱就好，要染色或紋飾時寫成 {item: leather_chestplate, color: "#2E5A5A", trim: sentry/lapis, glint: true}
+#            gear 身上掛的東西，樣子畫在這個檔案最下面　arms 盔甲架的手臂角度，先右手三個，再左手三個
+#   looks    樣子會隨劇情改變的人：每種樣子用 seen 寫主線第幾步看得到，41 代表主線已經走完
+#   hello    開口時的招呼聲　voice 說話的聲音。後面的數字是音高，0.5 到 2
+#   habit    hammer 打鐵　write 寫字　wipe 擦杯子　coin 拋金幣　munch 吃麵包　sow 餵雞　candle 點蠟燭　smoke 冒煙
+#            scales 秤東西　whisper 數數　peck 啄地　cheer 揮手　shake 抖毛　flower 遞花
+#   remarks  沒事的時候說的話，地圖裡原有的那一句會自動排在最前面
+#   thanks   玩家走完主線以後改說這些
+
+people:
+
+  # ---- 拾星村 ----
+
+  elder:
+    title: 拾星村・村長
+    side: star
+    looks:
+      # 帽簷壓得很低，底下只有一片黑。第三十九步以後才看得見臉。
+      - {seen: 1-38, body: wandering_trader, gear: [lamp_hat, hand_lamp]}
+      - {seen: 40-, body: wandering_trader, gear: [hand_lamp]}
+    hello: entity.wandering_trader.ambient 0.75
+    voice: block.note_block.flute 0.8
+    remarks:
+      - 燈油又漲價了。天黑的價錢倒是沒變。
+      - 村裡十二個孩子，十二種吵法。
+      - 帽子？風大，戴著好。
+    thanks:
+      - 今天有風。帽子就不戴了。
+      - 十三盞燈，我每晚都點。現在不用數了，習慣而已。
+      - 謝謝你。這句話欠了三百年，先還你一半。
+
+  keeper:
+    title: 拾星村・命運殿
+    side: star
+    look: {trade: librarian}
+    hello: entity.villager.ambient 1.25
+    voice: block.note_block.harp 1.5
+    habit: write
+    remarks:
+      - 我寫字很慢。寫錯一筆，那個人就歪一輩子。
+      - 命運殿留了四座空基座。燈伯說，世界還沒數完它的孩子。
+    thanks:
+      - 第十三頁補好了。字有點歪，因為手在抖。
+      - 你的名字寫在第一頁。別謙虛，那頁本來就空著。
+
+  trainer:
+    title: 拾星村・訓練場
+    side: star
+    look: {trade: weaponsmith, gear: [practice_sword]}
+    hello: entity.villager.ambient 0.7
+    voice: block.note_block.didgeridoo 1.1
+    remarks:
+      - 稻草人不會喊痛，所以你們才打不出分寸。
+      - 我以前也是個英雄。後來膝蓋先退休。
+    thanks:
+      - 聽說你打贏了一個王。姿勢呢？姿勢有沒有走樣？
+      - 我跟新來的說，你是我教的。別拆我的台。
+
+  guard:
+    title: 拾星村・北門
+    side: star
+    look: {trade: armorer, hand: iron_sword}
+    hello: entity.villager.ambient 0.9
+    voice: block.note_block.bass 1.2
+    remarks:
+      - 守門守了十年，最可疑的是隔壁的雞。
+      - 有燈的地方是村子。沒燈的地方，是別人的地方。
+    thanks:
+      - 進出不用報名字了。你的臉就是通行證。
+      - 麵包呢？……開玩笑的。你回來就好。
+
+  chicken:
+    title: 拾星村・雞舍
+    side: star
+    look: {trade: farmer, hand: egg}
+    hello: entity.villager.ambient 1.1
+    voice: block.note_block.banjo 1.3
+    habit: sow
+    remarks:
+      - 這隻叫將軍，那隻叫元帥。吃飯的時候誰也不讓誰。
+      - 流星掉進雞舍那晚，蛋是溫的，殼是亮的。我沒敢吃。
+    thanks:
+      - 牠們看到你會排隊。我養了八年，從來沒有過。
+
+  # ---- 第一章：曙光 ----
+
+  mayor:
+    title: 暖爐丘・半身人
+    side: dawn
+    look: {trade: farmer, scale: 0.72}
+    hello: entity.villager.ambient 1.6
+    voice: block.note_block.banjo 1.7
+    habit: munch
+    remarks:
+      - 我們半身人不打仗。仗打完了，總要有人煮飯。
+      - 第一頓早餐是為了身體，第二頓是為了信念。
+    thanks:
+      - 暖爐丘決定為你加一頓早餐。第三頓。法律連夜改的。
+
+  queen:
+    title: 王盾城・人類
+    side: dawn
+    looks:
+      - {seen: "1-34, 40-", trade: cleric, skin: snow, gear: [gold_crown]}
+    hello: entity.villager.ambient 1.35
+    voice: block.note_block.harp 1.1
+    remarks:
+      - 王座很硬。前幾任都沒說，我也不打算說。
+      - 每封戰報都寫著「敵人先動手」。三十年前的第一封也是。
+    thanks:
+      - 戰報停了。我現在每天讀的是收成，讀得很慢，捨不得讀完。
+
+  captain:
+    title: 王盾城・人類
+    side: dawn
+    look: {trade: armorer, hand: golden_sword}
+    hello: entity.villager.ambient 0.85
+    voice: block.note_block.bass 1.3
+    remarks:
+      - 城牆上有三種聲音：風、烏鴉，還有新兵打呼。
+      - 十二族的旗子我都比過，縫線一模一樣。做旗子的大概是同一家。
+    thanks:
+      - 部下問我以後要練什麼。我說，先練怎麼開門。
+
+  gatehuman:
+    title: 王盾城・南門
+    side: dawn
+    look: {trade: armorer, hand: iron_spear}
+    hello: entity.villager.ambient 1.0
+    voice: block.note_block.bass 1.5
+    remarks:
+      - 姓名、來處、目的。……算了，你看起來會講很久。
+    thanks:
+      - 不用排隊。後面那些人排的也不是城門，是你。
+
+  innkeep:
+    title: 旅人驛站
+    side: dawn
+    look: {trade: leatherworker}
+    hello: entity.villager.ambient 1.4
+    voice: block.note_block.guitar 1.5
+    habit: wipe
+    remarks:
+      - 床鋪照價，故事免費，實話要加錢。
+      - 矮人喝酒不說話，精靈喝酒說太多。最好坐同一桌。
+    thanks:
+      - 你睡過的那間不租了，門口掛了牌子。參觀一次一顆綠寶石。
+
+  elfelder:
+    title: 銀葉林・精靈
+    side: dawn
+    look: {trade: fletcher, skin: jungle, scale: 1.1, hand: oak_sapling}
+    hello: entity.villager.ambient 0.8
+    voice: block.note_block.flute 1.2
+    remarks:
+      - 我種那棵樹的時候，你們的王都還是片草地。
+      - 精靈活得久，所以記恨也記得久。這不算優點。
+    thanks:
+      - 今年的年輪特別寬。樹也鬆了一口氣。
+
+  angelguard:
+    title: 曦光天庭・天使族
+    side: dawn
+    look: {body: allay, scale: 2.2, hand: golden_spear}
+    hello: entity.allay.ambient_without_item 0.8
+    voice: block.note_block.chime 0.9
+    remarks:
+      - 階梯有幾級？每天都有人問。每天都一樣多。
+    thanks:
+      - 你可以直接飛上去。……喔，你不會飛。那請慢走。
+
+  judge:
+    title: 曦光天庭・天使族
+    side: dawn
+    look: {body: allay, scale: 3.4}
+    hello: entity.allay.ambient_without_item 0.5
+    voice: block.note_block.bell 0.6
+    habit: scales
+    remarks:
+      - 有罪和無罪之間還有一格，叫做「我們假裝沒看見」。
+      - 天秤不會偏心。放東西上去的人才會。
+    thanks:
+      - 紀錄已更正：第十三族，無罪。遲到三百年，天庭致歉。
+
+  general_dawn:
+    title: 霜鏡橋・東岸
+    side: dawn
+    look: {trade: armorer, gear: [flag_dawn]}
+    hello: entity.villager.ambient 0.8
+    voice: block.note_block.bass 1.1
+    remarks:
+      - 我的兵十九歲。對岸的大概也是。
+      - 這條河以前是拿來釣魚的。
+    thanks:
+      - 橋修好了。兩邊各出一半的木頭，長短不太一樣，反正能走。
+
+  # ---- 第二章：深岩 ----
+
+  general_deep:
+    title: 霜鏡橋・西岸
+    side: deep
+    look: {trade: armorer, skin: taiga, scale: 0.8, gear: [flag_deep]}
+    hello: entity.villager.ambient 1.1
+    voice: block.note_block.didgeridoo 1.5
+    remarks:
+      - 我們在暗處看得最清楚。所以才奇怪，那晚我什麼也沒看見。
+      - 敵人的腳印很輕。輕得像盔甲裡沒有人。
+    thanks:
+      - 我和對岸的將軍下棋，連輸三盤。比打仗傷自尊，但是值得。
+
+  dwarfking:
+    title: 鐵砧堡・矮人
+    side: deep
+    looks:
+      - {seen: "1-34, 40-", trade: armorer, skin: snow, scale: 0.85, gear: [copper_crown]}
+    hello: entity.villager.ambient 0.6
+    voice: block.note_block.didgeridoo 0.9
+    remarks:
+      - 我爺爺說，這座大殿原本的設計圖不是這樣畫的。
+      - 那口鐘不准碰。不是迷信，是規定。……好吧，也是迷信。
+    thanks:
+      - 鐘現在一年響十三下。沒有人再摀耳朵。
+
+  smith:
+    title: 鐵砧堡・矮人
+    side: deep
+    look: {trade: toolsmith, skin: taiga, scale: 0.8}
+    hello: entity.villager.ambient 0.7
+    voice: block.note_block.didgeridoo 1.2
+    habit: hammer
+    remarks:
+      - 鐵會記得每一下。所以別在生氣的時候打鐵。
+      - 王冠碎片？融不掉。我試過三次，爐子先投降。
+    thanks:
+      - 我打了十三只杯子，一樣大。量了七遍。
+
+  miner:
+    title: 沉鐘礦坑・矮人
+    side: deep
+    look: {trade: toolsmith, skin: taiga, scale: 0.8, gear: [pickaxe, head_lamp]}
+    hello: entity.villager.ambient 0.9
+    voice: block.note_block.didgeridoo 1.4
+    remarks:
+      - 礦坑的規矩：聽工頭的，聽木頭的，別聽鐘的。
+      - 這把鎬子用了四十年。換過六次柄、三次頭，還是同一把。
+    thanks:
+      - 底下安靜了。安靜得我反而睡不著。
+
+  golemelder:
+    title: 靜石原・魔像族
+    side: deep
+    look: {body: iron_golem, scale: 1.15}
+    hello: block.stone.break 0.5
+    voice: block.note_block.basedrum 0.6
+    habit: flower
+    remarks:
+      - 石頭不急。石頭一急，就叫做山崩。
+      - 有人教過我念名字。念到最後一個，他的手停了一下。
+    thanks:
+      - 人類。精靈。獸人。矮人……念完了。這次沒有人停下來。
+
+  spymaster:
+    title: 月蝕幽林・暗精靈
+    side: deep
+    look: {body: witch}
+    hello: entity.witch.ambient 1.2
+    voice: block.note_block.guitar 0.9
+    habit: coin
+    remarks:
+      - 坐。那張椅子沒有機關。左邊那張有。
+      - 大家以為我賣的是消息。其實我賣的是「不說」。
+    thanks:
+      - 這行快沒生意了。大家突然都愛講實話，真麻煩。
+
+  priest:
+    title: 長眠沼・不死族
+    side: deep
+    look: {body: skeleton, head: golden_helmet, chest: {item: leather_chestplate, color: "#2E5A5A"}, legs: {item: leather_leggings, color: "#1E3A3A"}, hand: candle}
+    hello: entity.skeleton.ambient 0.7
+    voice: block.note_block.xylophone 0.8
+    habit: candle
+    remarks:
+      - 沼裡睡著三千二百人。我每晚點名，沒有人遲到。
+      - 死了以後最不習慣的，是沒有人再叫你的名字。
+    thanks:
+      - 點名簿多了一頁。他們喊「到」的時候，聲音很齊。
+
+  # ---- 第三章：赤焰 ----
+
+  ferryman:
+    title: 灰燼渡口・北岸
+    side: nameless
+    look: {trade: leatherworker, skin: swamp, gear: [ferry_pole]}
+    hello: entity.villager.ambient 0.65
+    voice: block.note_block.guitar 0.7
+    remarks:
+      - 河不選邊。河只往低的地方走。
+      - 想過去就說一聲。船小，仇恨放岸上。
+    thanks:
+      - 現在載的是新娘、羊，還有一張雙人床。船票沒漲。
+
+  # 地圖上沒有他，位置寫在 story.yml 的 ferry
+  ferrymate:
+    title: 灰燼渡口・南岸
+    side: nameless
+    look: {trade: fisherman, skin: swamp, scale: 0.88, gear: [ferry_pole]}
+    hello: entity.villager.ambient 1.25
+    voice: block.note_block.guitar 1.1
+    remarks:
+      - 師父說河不選邊。他沒說船會漏水。
+      - 我不載兵器。你背上那個，算行李。
+    thanks:
+      - 現在兩岸都有人揮手。我只有兩隻手，划船的時候很失禮。
+
+  general_ember:
+    title: 灰燼渡口・南岸
+    side: ember
+    look: {body: piglin_brute, scale: 1.1, hand: iron_axe, gear: [flag_ember],
+           chest: {item: leather_chestplate, color: "#B8322A", trim: rib/gold}, legs: {item: leather_leggings, color: "#3A1A14"}, feet: {item: leather_boots, color: "#3A1A14"}}
+    hello: entity.piglin_brute.ambient 0.9
+    voice: block.note_block.didgeridoo 0.8
+    remarks:
+      - 衝鋒很簡單。難的是衝完以後要說什麼。
+      - 對岸的戰鼓，打得跟我們一樣的節拍。
+    thanks:
+      - 戰鼓送給寨子裡的小孩了。現在沒有人睡得好，可是沒有人生氣。
+
+  beastchief:
+    title: 群嘯叢林・獸裔
+    side: ember
+    look: {body: wolf, scale: 2.3, skin: rusty, coat: {item: wolf_armor, color: "#B8322A"}}
+    hello: entity.wolf.growl 0.6
+    voice: block.note_block.bass 0.7
+    habit: shake
+    remarks:
+      - 狼群裡沒有王。只有走在最前面踩雪的那一隻。
+      - 你身上有燈油味。……有意思。
+    thanks:
+      - 那個味道散了。風現在聞起來，就只是風。
+
+  warchief:
+    title: 血岩寨・獸人
+    side: ember
+    looks:
+      - {seen: "1-34, 40-", body: piglin_brute, scale: 1.4, hand: iron_axe,
+         chest: {item: netherite_chestplate, trim: rib/gold}, legs: {item: leather_leggings, color: "#5A2A1A"}, feet: {item: leather_boots, color: "#3A1A14"}}
+    hello: entity.piglin_brute.ambient 0.6
+    voice: block.note_block.basedrum 0.9
+    habit: cheer
+    remarks:
+      - 我這輩子沒輸過。……那次不算，地是濕的。
+      - 獸人寫信很短：「打」或「不打」。
+    thanks:
+      - 以前吵架就打仗，現在吵架就比賽。門票我抽三成。
+
+  announcer:
+    title: 血岩鬥技場・主持人
+    side: ember
+    look: {body: piglin_brute, scale: 1.1, hand: goat_horn, head: {item: golden_helmet, trim: snout/redstone},
+           chest: {item: leather_chestplate, color: "#E8742C", trim: wayfinder/gold}, legs: {item: leather_leggings, color: "#7A1F18"}, feet: golden_boots}
+    hello: entity.piglin.jealous 1.3
+    voice: block.note_block.bit 1.3
+    habit: cheer
+    remarks:
+      - 左邊看台請不要丟骨頭！右邊看台請丟準一點！
+      - 上一位挑戰者撐了四秒。掌聲鼓勵！
+    thanks:
+      - 各位觀眾，活著走出無名城的人！請不要咬！
+
+  dragonelder:
+    title: 燼鱗火山・龍裔
+    side: ember
+    look: {body: armor_stand, scale: 1.35, arms: [-40, 0, 0, -12, 0, -12], head: dragon_head, hand: blaze_rod,
+           chest: {item: leather_chestplate, color: "#8A1F14", trim: flow/copper}, legs: {item: leather_leggings, color: "#1A1414"}, feet: {item: leather_boots, color: "#1A1414"}}
+    hello: entity.ender_dragon.growl 1.7
+    voice: block.note_block.didgeridoo 0.6
+    habit: smoke
+    remarks:
+      - 我們不睡在金子上。那很硬。
+      - 骨頭是冷的，爐子是熱的，兩個都在等同一個人。
+    thanks:
+      - 火還回來了。三百年的利息，算你一頓晚飯。
+
+  demonlord:
+    title: 焦獄裂谷・惡魔族
+    side: ember
+    look: {body: armor_stand, scale: 1.35, arms: [-40, 0, 0, -12, 0, -12], head: wither_skeleton_skull, hand: golden_sword,
+           chest: {item: leather_chestplate, color: "#3A0A0A", trim: eye/redstone}, legs: {item: leather_leggings, color: "#1A1414"}, feet: {item: leather_boots, color: "#1A1414"}}
+    hello: entity.blaze.ambient 0.6
+    voice: block.note_block.bit 0.6
+    habit: smoke
+    remarks:
+      - 和惡魔簽約要看小字。和天使簽約，要看他們沒寫的字。
+      - 我說過一次實話。沒有人信，後來就省下來了。
+    thanks:
+      - 三百年前那份契約裱起來了。簽名少了一個，現在補上了。
+
+  # ---- 第四章以後：冠都、無名城、外海 ----
+
+  envoy:
+    title: 斷盟平原・信使
+    side: nameless
+    look: {trade: leatherworker, skin: savanna, hand: paper}
+    hello: entity.villager.ambient 1.45
+    voice: block.note_block.guitar 1.3
+    remarks:
+      - 信使有三雙鞋。兩雙趕路，一雙逃命。
+      - 三位將軍都說自己不識字。其實是不想先回信。
+    thanks:
+      - 現在信多到送不完。內容大部分是食譜。
+
+  delegate_dawn:
+    title: 三族會面・曙光
+    side: dawn
+    looks:
+      - {seen: 35-39, trade: cleric, skin: snow, gear: [gold_crown]}
+    hello: entity.villager.ambient 1.35
+    voice: block.note_block.harp 1.1
+    remarks:
+      - 我們站在這裡不說話，已經是三十年來最好的一次會議。
+
+  delegate_deep:
+    title: 三族會面・深岩
+    side: deep
+    looks:
+      - {seen: 35-39, trade: armorer, skin: snow, scale: 0.85, gear: [copper_crown]}
+    hello: entity.villager.ambient 0.6
+    voice: block.note_block.didgeridoo 0.9
+    remarks:
+      - 鑰匙很輕。帶著它走路很重。
+
+  delegate_ember:
+    title: 三族會面・赤焰
+    side: ember
+    looks:
+      - {seen: 35-39, body: piglin_brute, scale: 1.4, hand: iron_axe,
+         chest: {item: netherite_chestplate, trim: rib/gold}, legs: {item: leather_leggings, color: "#5A2A1A"}, feet: {item: leather_boots, color: "#3A1A14"}}
+    hello: entity.piglin_brute.ambient 0.6
+    voice: block.note_block.basedrum 0.9
+    habit: cheer
+    remarks:
+      - 我今天忍住三次，沒有先動手。替我記下來。
+
+  council:
+    title: 冠都・議事廳
+    side: nameless
+    look: {body: allay, scale: 0.8}
+    hello: entity.allay.ambient_without_item 0.5
+    voice: block.note_block.chime 0.5
+    habit: whisper
+    remarks:
+      - （有人在數：……十、十一、十二。然後停住。）
+      - （空著的那一席，灰塵比別的地方薄。）
+
+  lastelder:
+    title: 無名城・第十三族
+    side: nameless
+    looks:
+      # 帽子放在身邊。走完第三十九步以後，他還會在這裡待一會兒。
+      - {seen: 39-40, body: wandering_trader, gear: [hand_lamp, laid_hat]}
+    hello: entity.wandering_trader.ambient 0.65
+    voice: block.note_block.flute 0.7
+    remarks:
+      - 先回去吧。我在星泉等你。
+      - 他以前最怕黑。我答應過要替他點燈。
+
+  hen:
+    title: 金雞聖殿
+    side: star
+    look: {body: chicken, scale: 3.0, skin: warm}
+    hello: entity.chicken.ambient 0.5
+    voice: entity.chicken.ambient 0.7
+    habit: peck
+    remarks:
+      - 咕。（牠往村子的方向看了一眼，又假裝沒看。）
+      - 咕咕。（你覺得自己剛剛被打了分數。）
+    thanks:
+      - 咕。（牠低下頭。這大概是最高的敬意，也可能是地上有米。）
+
+# 身上掛的東西，用小方塊拼成。單位是角色模型的像素（16 像素是一格，會跟著角色的大小縮放）。
+#   follows  head 跟著頭轉，從脖子量起　body 固定在身邊，從腳底量起
+#   size   寬、高、深　at 底部中心的位置：第一個數字往角色的左手邊，第二個往上，第三個往前
+#   turn   繞三個方向轉幾度，可以不寫
+gear:
+  # 壓低的斗笠，帽簷底下是一塊看不見底的黑。
+  lamp_hat:
+    follows: head
+    parts:
+      - {block: black_concrete, size: [8.8, 8.2, 3.4], at: [0, -1.5, 4.9]}
+      - {block: hay_block, size: [18, 1.2, 18], at: [0, 6.8, 0.4], turn: [6, 0, 0]}
+      - {block: hay_block, size: [12, 2, 12], at: [0, 7.9, 0.2], turn: [6, 45, 0]}
+      - {block: hay_block, size: [7.5, 2.6, 7.5], at: [0, 9.7, 0.1], turn: [6, 0, 0]}
+      - {block: brown_wool, size: [9.4, 0.9, 9.4], at: [0, 9.2, 0.1], turn: [6, 0, 0]}
+  laid_hat:
+    follows: body
+    parts:
+      - {block: hay_block, size: [18, 1.2, 18], at: [15, 0, 6], turn: [0, 20, 0]}
+      - {block: hay_block, size: [12, 2, 12], at: [15, 1.1, 6], turn: [0, 65, 0]}
+      - {block: hay_block, size: [7.5, 2.6, 7.5], at: [15, 2.9, 6], turn: [0, 20, 0]}
+  hand_lamp:
+    follows: body
+    parts:
+      - {block: "lantern[hanging=true]", size: [11, 11, 11], at: [0, 4, 7.5]}
+  gold_crown:
+    follows: head
+    parts:
+      - {block: gold_block, size: [9, 1.5, 9], at: [0, 9, 0]}
+      - {block: gold_block, size: [1.3, 3, 1.3], at: [-3.9, 9.6, 3.9]}
+      - {block: gold_block, size: [1.3, 3, 1.3], at: [3.9, 9.6, 3.9]}
+      - {block: gold_block, size: [1.3, 3, 1.3], at: [-3.9, 9.6, -3.9]}
+      - {block: gold_block, size: [1.3, 3, 1.3], at: [3.9, 9.6, -3.9]}
+      - {block: gold_block, size: [1.5, 4.2, 1.2], at: [0, 9.4, 4.1]}
+      - {block: light_blue_concrete, size: [1, 1.4, 0.5], at: [0, 10, 4.7]}
+  copper_crown:
+    follows: head
+    parts:
+      - {block: copper_block, size: [9.2, 2.4, 9.2], at: [0, 8.6, 0]}
+      - {block: copper_block, size: [2.2, 2.2, 2.2], at: [-3.5, 10.6, 3.5]}
+      - {block: copper_block, size: [2.2, 2.2, 2.2], at: [3.5, 10.6, 3.5]}
+      - {block: copper_block, size: [2.2, 2.2, 2.2], at: [-3.5, 10.6, -3.5]}
+      - {block: copper_block, size: [2.2, 2.2, 2.2], at: [3.5, 10.6, -3.5]}
+      - {block: amethyst_block, size: [1.8, 1.8, 0.8], at: [0, 9, 4.6]}
+  head_lamp:
+    follows: head
+    parts:
+      - {block: brown_wool, size: [8.9, 1.2, 8.9], at: [0, 7, 0]}
+      - {block: shroomlight, size: [2.4, 2.4, 1.4], at: [0, 6.5, 4.9]}
+  practice_sword:
+    follows: body
+    parts:
+      - {block: oak_planks, size: [2, 14, 0.8], at: [-10, 0, 3], turn: [4, 0, -5]}
+      - {block: dark_oak_planks, size: [6, 1.2, 1.6], at: [-8.8, 13.8, 4], turn: [4, 0, -5]}
+      - {block: spruce_planks, size: [1.3, 4.6, 1.3], at: [-8.7, 14.8, 4.1], turn: [4, 0, -5]}
+  pickaxe:
+    follows: body
+    parts:
+      - {block: stripped_spruce_wood, size: [1.3, 19, 1.3], at: [-14, 0, 4], turn: [0, 0, -8]}
+      - {block: iron_block, size: [1.6, 1.8, 12], at: [-11.4, 18, 4], turn: [0, 0, -8]}
+  ferry_pole:
+    follows: body
+    parts:
+      - {block: stripped_oak_wood, size: [1.4, 44, 1.4], at: [-10, 0, 3], turn: [0, 0, 3]}
+      - {block: "lantern[hanging=true]", size: [10, 10, 10], at: [-12, 30, 7]}
+      - {block: stripped_oak_wood, size: [1, 1, 6], at: [-12, 40, 5]}
+  flag_dawn:
+    follows: body
+    parts:
+      - {block: stripped_oak_wood, size: [1.4, 46, 1.4], at: [12, 0, -5]}
+      - {block: stripped_oak_wood, size: [13, 1.2, 1.2], at: [7, 43, -5]}
+      - {block: yellow_wool, size: [10, 16, 0.6], at: [6, 27, -5]}
+      - {block: blue_wool, size: [4, 4, 1], at: [6, 34, -5], turn: [0, 0, 45]}
+  flag_deep:
+    follows: body
+    parts:
+      - {block: stripped_spruce_wood, size: [1.4, 46, 1.4], at: [12, 0, -5]}
+      - {block: stripped_spruce_wood, size: [13, 1.2, 1.2], at: [7, 43, -5]}
+      - {block: purple_wool, size: [10, 16, 0.6], at: [6, 27, -5]}
+      - {block: copper_block, size: [4, 4, 1], at: [6, 33, -5]}
+  flag_ember:
+    follows: body
+    parts:
+      - {block: crimson_stem, size: [1.4, 46, 1.4], at: [13, 0, -5]}
+      - {block: crimson_stem, size: [13, 1.2, 1.2], at: [8, 43, -5]}
+      - {block: red_wool, size: [10, 16, 0.6], at: [7, 27, -5]}
+      - {block: orange_wool, size: [3, 8, 1], at: [7, 31, -5], turn: [0, 0, 20]}

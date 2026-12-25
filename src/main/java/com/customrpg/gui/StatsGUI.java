@@ -1,395 +1,206 @@
 package com.customrpg.gui;
 
-import com.customrpg.managers.PlayerStatsManager;
-import com.customrpg.players.PlayerStats;
-import org.bukkit.Bukkit;
-import org.bukkit.ChatColor;
-import org.bukkit.Material;
+import com.customrpg.CustomRPG;
+import com.customrpg.balance.BalanceItemRules;
+import com.customrpg.balance.BalancePlayerRules;
+import com.customrpg.balance.InitialBalanceModel;
+import com.customrpg.items.Purse;
+import com.customrpg.managers.WeaponManager.WeaponCategory;
+import com.customrpg.players.*;
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.format.*;
+import org.bukkit.*;
 import org.bukkit.entity.Player;
-import org.bukkit.event.EventHandler;
-import org.bukkit.event.Listener;
-import org.bukkit.event.inventory.InventoryClickEvent;
-import org.bukkit.inventory.Inventory;
+import org.bukkit.event.inventory.ClickType;
 import org.bukkit.inventory.ItemStack;
-import org.bukkit.inventory.meta.ItemMeta;
+import org.bukkit.persistence.PersistentDataType;
 
-import java.util.ArrayList;
-import java.util.List;
+import java.util.*;
+import java.util.function.ToDoubleFunction;
 
-/**
- * StatsGUI - 屬性介面系統
- *
- * 5x5 箱子介面：
- * Row 1: 屬性顯示（鐵劍、附魔之瓶、弓、花、鑽石胸甲）
- * Row 2: 灰色玻璃板
- * Row 3: 增加 1 點按鈕（鑽石）
- * Row 4: 灰色玻璃板
- * Row 5: 增加 5 點按鈕（鑽石）
- */
-public class StatsGUI implements Listener {
+/** The six attributes: what they are worth to this player now, and what one more point would change. */
+public final class StatsGUI {
+    static final int FACE = 4, POINTS = 22, SUMMARY = 38, ADVICE = 40, RESET = 42, BACK = 36;
+    static final Map<Stat, Integer> SLOTS = new EnumMap<>(Map.of(Stat.STRENGTH, 19, Stat.MAGIC, 20, Stat.AGILITY, 21, Stat.VITALITY, 23, Stat.DEFENSE, 24, Stat.SPIRIT, 25));
+    private static final int BUNDLE = 5, FREE_BELOW = 10, DEAREST = 60, EACH = 2;
+    private static final TextColor GOLD = TextColor.color(0xE8B84B);
+    /** How often a player has started over. */
+    private static final NamespacedKey RESETS = new NamespacedKey("customrpg", "stat_resets");
+    private record Row(String label, ToDoubleFunction<CharacterSheet> value, double most, java.util.function.DoubleFunction<String> text) {}
+    private static final List<Row> ROWS = List.of(
+            new Row("武器一下", CharacterSheet::hit, 0, value -> round(value, 2)),
+            new Row("技能一秒份", CharacterSheet::skill, 0, value -> round(value, 2)),
+            new Row("暴擊率", CharacterSheet::crit, .30, value -> round(value * 100, 1) + "%"),
+            new Row("生命", CharacterSheet::health, 0, value -> round(value, 0)),
+            new Row("減傷", CharacterSheet::reduction, .60, value -> round(value * 100, 1) + "%"),
+            new Row("魔力", CharacterSheet::mana, 0, value -> round(value, 0)),
+            new Row("每秒回魔", CharacterSheet::regen, 0, value -> round(value, 2)));
 
-    private final PlayerStatsManager statsManager;
-    private static final String GUI_TITLE = ChatColor.DARK_PURPLE + "屬性介面";
+    private final CustomRPG plugin;
+    public StatsGUI(CustomRPG plugin) { this.plugin = plugin; }
 
-    // 槽位定義
-    private static final int[] STAT_DISPLAY_SLOTS = {0, 1, 2, 3, 4, 5}; // Row 1
-    private static final int[] GLASS_ROW_2 = {9, 10, 11, 12, 13, 14}; // Row 2
-    private static final int[] ADD_1_SLOTS = {18, 19, 20, 21, 22, 23}; // Row 3
-    private static final int[] GLASS_ROW_4 = {27, 28, 29, 30, 31, 32}; // Row 4
-    private static final int[] ADD_5_SLOTS = {36, 37, 38, 39, 40, 41}; // Row 5
+    public void open(Player player) {
+        if (!plugin.getPlayerStatsManager().isDataAvailable(player)) return;
+        var window = new Window(plugin, 45, "角色屬性");
+        fill(window, player, false);
+        window.open(player);
+    }
+    private PlayerStats stats(Player player) { return plugin.getPlayerStatsManager().getStats(player); }
 
-    public StatsGUI(PlayerStatsManager statsManager) {
-        this.statsManager = statsManager;
+    /** @param sure the next click on the grindstone is meant seriously */
+    private void fill(Window window, Player player, boolean sure) {
+        PlayerStats stats = stats(player);
+        var now = CharacterSheet.of(plugin, player);
+        Stat main = weaponStat(player), next = stats.getStatPoints() > 0 ? PointAdvice.next(stats, main) : null;
+        window.put(FACE, face(window, player, stats), null);
+        SLOTS.forEach((stat, slot) -> {
+            ItemStack item = attribute(window, player, stats, stat, now);
+            if (stat == next) Window.shine(item);
+            window.put(slot, item, click -> { if (click == ClickType.LEFT || click == ClickType.SHIFT_LEFT) raise(window, player, stat, click == ClickType.LEFT ? 1 : BUNDLE); });
+        });
+        int free = stats.getStatPoints();
+        ItemStack points = window.icon(free > 0 ? "nether_star" : "gray_dye", free > 0 ? "還有 " + free + " 點" : "點數用完了", free > 0 ? GOLD : NamedTextColor.GRAY,
+                List.of(Window.grey(free > 0 ? "點左右兩邊的屬性" : stats.getLevel() >= InitialBalanceModel.MAX_LEVEL ? "也不會再有了。這樣剛好。" : "升一級給 " + InitialBalanceModel.POINTS_PER_LEVEL + " 點")));
+        points.setAmount(Math.clamp(free, 1, 64));
+        window.put(POINTS, points, null);
+        window.put(SUMMARY, summary(window, player, now), null);
+        window.put(ADVICE, advice(window, stats, main, next, player), null);
+        window.put(RESET, reset(window, player, stats, sure), click -> { if (click == ClickType.LEFT) askReset(window, player, sure); });
+        window.put(BACK, window.icon("arrow", "回到選單", NamedTextColor.YELLOW, List.of()), click -> plugin.getMenuGUI().open(player));
     }
 
-    /**
-     * 開啟屬性 GUI
-     */
-    public void openStatsGUI(Player player) {
-        Inventory gui = Bukkit.createInventory(null, 45, GUI_TITLE); // 5 rows * 9 slots = 45
+    // ---- items
 
-        PlayerStats stats = statsManager.getStats(player);
-
-        // Row 1: 屬性顯示
-        gui.setItem(0, createStatDisplay(Material.IRON_SWORD, "物理攻擊 (Strength)",
-                stats.getStrength(), stats.getEquipmentStrength(), stats.getRaceStrength()+stats.getTalentStrength(),
-                "每點提高對應武器攻擊；依攻速換算"));
-        gui.setItem(1, createStatDisplay(Material.EXPERIENCE_BOTTLE, "魔法攻擊 (Magic)",
-                stats.getMagic(), stats.getEquipmentMagic(), stats.getRaceMagic()+stats.getTalentMagic(),
-                "提高法杖攻擊與技能傷害"));
-        gui.setItem(2, createStatDisplay(Material.BOW, "敏捷 (Agility)",
-                stats.getAgility(), stats.getEquipmentAgility(), stats.getRaceAgility()+stats.getTalentAgility(),
-                "每點增加 0.1% 暴擊率，上限30%", "提高弓與鐮刀傷害，依攻速換算"));
-        gui.setItem(3, createStatDisplay(Material.POPPY, "生命力 (Vitality)",
-                stats.getVitality(), stats.getEquipmentVitality(), stats.getRaceVitality()+stats.getTalentVitality(),
-                "每點增加 3 最大血量；總HP上限1024"));
-        gui.setItem(4, createStatDisplay(Material.DIAMOND_CHESTPLATE, "防禦 (Defense)",
-                stats.getDefense(), stats.getEquipmentDefense(), stats.getRaceDefense()+stats.getTalentDefense(),
-                "提高防禦評分；減傷採遞減收益"));
-        gui.setItem(5, createStatDisplay(Material.GHAST_TEAR, "精神 (Spirit)",
-                stats.getSpirit(), stats.getEquipmentSpirit(), stats.getRaceSpirit()+stats.getTalentSpirit(),
-                "每點最大MP +2、每秒回魔 +0.06"));
-
-        // Slot 7: 種族資訊顯示
-        gui.setItem(7, createRaceDisplay(player));
-
-        // Center slot: Stat Points Display
-        gui.setItem(8, createStatPointsDisplay(stats.getStatPoints(), stats.getLevel(), stats.getExp(), statsManager.getRequiredExp(stats.getLevel())));
-
-        // Row 2: 灰色玻璃板
-        ItemStack glassPane = createGlassPane();
-        for (int slot : GLASS_ROW_2) {
-            gui.setItem(slot, glassPane);
-        }
-
-        // Row 3: 增加 1 點按鈕
-        gui.setItem(18, createAddButton(Material.DIAMOND, "增加 1 點 Strength", 1));
-        gui.setItem(19, createAddButton(Material.DIAMOND, "增加 1 點 Magic", 1));
-        gui.setItem(20, createAddButton(Material.DIAMOND, "增加 1 點 Agility", 1));
-        gui.setItem(21, createAddButton(Material.DIAMOND, "增加 1 點 Vitality", 1));
-        gui.setItem(22, createAddButton(Material.DIAMOND, "增加 1 點 Defense", 1));
-        gui.setItem(23, createAddButton(Material.DIAMOND, "增加 1 點 Spirit", 1));
-
-        // Row 4: 灰色玻璃板
-        for (int slot : GLASS_ROW_4) {
-            gui.setItem(slot, glassPane);
-        }
-
-        // Row 5: 增加 5 點按鈕
-        gui.setItem(36, createAddButton(Material.DIAMOND, "增加 5 點 Strength", 5));
-        gui.setItem(37, createAddButton(Material.DIAMOND, "增加 5 點 Magic", 5));
-        gui.setItem(38, createAddButton(Material.DIAMOND, "增加 5 點 Agility", 5));
-        gui.setItem(39, createAddButton(Material.DIAMOND, "增加 5 點 Vitality", 5));
-        gui.setItem(40, createAddButton(Material.DIAMOND, "增加 5 點 Defense", 5));
-        gui.setItem(41, createAddButton(Material.DIAMOND, "增加 5 點 Spirit", 5));
-
-        player.openInventory(gui);
-    }
-
-    /**
-     * 創建屬性顯示物品
-     */
-    private ItemStack createStatDisplay(Material material, String name, int baseValue, int equipmentBonus, int raceBonus, String... descriptions) {
-        ItemStack item = new ItemStack(material);
-        ItemMeta meta = item.getItemMeta();
-
-        if (meta != null) {
-            meta.setDisplayName(ChatColor.GOLD + name);
-
-            List<String> lore = new ArrayList<>();
-
-            // 顯示基礎值
-            lore.add(ChatColor.GRAY + "基礎: " + ChatColor.WHITE + baseValue);
-
-            // 顯示裝備加成
-            if (equipmentBonus > 0) {
-                lore.add(ChatColor.GRAY + "裝備: " + ChatColor.GREEN + "+" + equipmentBonus);
-            } else {
-                lore.add(ChatColor.GRAY + "裝備: " + ChatColor.DARK_GRAY + "+0");
-            }
-
-            // 顯示種族加成
-            if (raceBonus > 0) {
-                lore.add(ChatColor.GRAY + "種族／天賦: " + ChatColor.LIGHT_PURPLE + "+" + raceBonus);
-            } else {
-                lore.add(ChatColor.GRAY + "種族／天賦: " + ChatColor.DARK_GRAY + "+0");
-            }
-
-            // 顯示總計
-            int total = baseValue + equipmentBonus + raceBonus;
-            lore.add(ChatColor.YELLOW + "總計: " + ChatColor.AQUA + "" + ChatColor.BOLD + total);
-
-            lore.add("");
-            for (String desc : descriptions) {
-                lore.add(ChatColor.GRAY + desc);
-            }
-
-            meta.setLore(lore);
-            item.setItemMeta(meta);
-        }
-
+    private ItemStack face(Window window, Player player, PlayerStats stats) {
+        int level = stats.getLevel();
+        long need = plugin.getPlayerStatsManager().getRequiredExp(level);
+        var race = plugin.getRaceManager() == null ? null : plugin.getRaceManager().getPlayerRaceData(player);
+        ItemStack item = window.icon("player_head", player.getName(), NamedTextColor.WHITE, List.of(
+                Component.text(level + " 級", GOLD).append(Window.grey(race == null ? "　還沒想起自己是哪一族" : "　" + ChatColor.stripColor(race.getDisplayName()))),
+                Window.grey(level >= InitialBalanceModel.MAX_LEVEL ? "再上去沒有了" : "經驗 " + stats.getExp() + "／" + need)));
+        Face.paint(item, player);
         return item;
     }
-
-    /**
-     * 創建種族資訊顯示物品
-     */
-    private ItemStack createRaceDisplay(org.bukkit.entity.Player player) {
-        // 嘗試取得 RaceManager
-        com.customrpg.CustomRPG plugin = (com.customrpg.CustomRPG) org.bukkit.Bukkit.getPluginManager().getPlugin("CustomRPG");
-        ItemStack item;
-
-        if (plugin != null && plugin.getRaceManager() != null) {
-            com.customrpg.races.RaceManager raceManager = plugin.getRaceManager();
-            com.customrpg.races.RaceData raceData = raceManager.getPlayerRaceData(player);
-
-            if (raceData != null) {
-                item = new ItemStack(Material.DRAGON_EGG);
-                ItemMeta meta = item.getItemMeta();
-                if (meta != null) {
-                    meta.setDisplayName(ChatColor.LIGHT_PURPLE + "種族／天賦: " + raceData.getDisplayName());
-                    List<String> lore = new ArrayList<>();
-                    // 武器類型傷害加成
-                    java.util.Map<String, Double> weaponBonuses = raceData.getWeaponBonuses();
-                    if (!weaponBonuses.isEmpty()) {
-                        lore.add(ChatColor.GOLD + "武器傷害加成:");
-                        for (java.util.Map.Entry<String, Double> entry : weaponBonuses.entrySet()) {
-                            double bonus = entry.getValue();
-                            String color = bonus > 1.0 ? ChatColor.GREEN.toString() : (bonus < 1.0 ? ChatColor.RED.toString() : ChatColor.WHITE.toString());
-                            lore.add(ChatColor.GRAY + "  " + entry.getKey() + ": " + color + String.format("%.0f%%", bonus * 100));
-                        }
-                        lore.add(ChatColor.GRAY + "  其他: " + ChatColor.WHITE + String.format("%.0f%%", raceData.getDefaultWeaponBonus() * 100));
-                    } else {
-                        lore.add(ChatColor.GRAY + "武器傷害: " + ChatColor.GREEN + String.format("%.0f%%", raceData.getDefaultWeaponBonus() * 100));
-                    }
-                    if (raceData.getBonusCritChance() > 0)
-                        lore.add(ChatColor.GRAY + "暴擊率加成: " + ChatColor.GREEN + "+" + String.format("%.1f%%", raceData.getBonusCritChance()));
-                    if (raceData.getBonusMoveSpeed() != 0)
-                        lore.add(ChatColor.GRAY + "移動速度: " + ChatColor.GREEN + String.format("%+.0f%%", raceData.getBonusMoveSpeed() * 100));
-                    if (raceData.getBonusHealthRegen() != 0)
-                        lore.add(ChatColor.GRAY + "生命回復: " + ChatColor.GREEN + String.format("%+.1f/s", raceData.getBonusHealthRegen()));
-                    lore.add("");
-                    lore.add(ChatColor.YELLOW + "使用 /race info 查看詳細");
-                    meta.setLore(lore);
-                    item.setItemMeta(meta);
-                }
-            } else {
-                item = new ItemStack(Material.BARRIER);
-                ItemMeta meta = item.getItemMeta();
-                if (meta != null) {
-                    meta.setDisplayName(ChatColor.RED + "尚未選擇種族");
-                    List<String> lore = new ArrayList<>();
-                    lore.add(ChatColor.GRAY + "使用 /race 選擇種族");
-                    meta.setLore(lore);
-                    item.setItemMeta(meta);
-                }
-            }
-        } else {
-            item = new ItemStack(Material.BARRIER);
-            ItemMeta meta = item.getItemMeta();
-            if (meta != null) {
-                meta.setDisplayName(ChatColor.RED + "種族系統未啟用");
-                item.setItemMeta(meta);
-            }
-        }
-
+    private ItemStack attribute(Window window, Player player, PlayerStats stats, Stat stat, CharacterSheet now) {
+        List<Component> lore = new ArrayList<>(List.of(Component.text(stat.about, NamedTextColor.DARK_GRAY),
+                Window.grey("自己 " + stat.own(stats) + "　種族 +" + stat.race(stats) + "　裝備 +" + stat.gear(stats)), Component.empty()));
+        var changes = changes(now, CharacterSheet.with(plugin, player, stat, 1));
+        if (changes.isEmpty()) lore.add(Window.grey(nothing(stat)));
+        else { lore.add(Window.grey("再加 1 點")); lore.addAll(changes); }
+        lore.add(Component.empty());
+        lore.add(stats.getStatPoints() > 0 ? Window.hint("左鍵 +1　Shift＋左鍵 +" + BUNDLE) : Window.grey("沒有點數可以加"));
+        ItemStack item = window.icon(stat.icon, stat.label + "　" + stat.total(stats), stat.color, lore);
         return item;
     }
-
-    /**
-     * 創建屬性點數顯示物品
-     */
-    private ItemStack createStatPointsDisplay(int statPoints, int level, long exp, long requiredExp) {
-        ItemStack item = new ItemStack(Material.NETHER_STAR);
-        ItemMeta meta = item.getItemMeta();
-
-        if (meta != null) {
-            meta.setDisplayName(ChatColor.LIGHT_PURPLE + "▣ 玩家資訊 ▣");
-
-            List<String> lore = new ArrayList<>();
-            lore.add("");
-            lore.add(ChatColor.GOLD + "等級: " + ChatColor.WHITE + level);
-            lore.add(ChatColor.AQUA + "經驗: " + ChatColor.WHITE + exp + " / " + requiredExp);
-            lore.add("");
-            lore.add(ChatColor.GREEN + "可用屬性點數: " + ChatColor.YELLOW + statPoints);
-            lore.add("");
-            lore.add(ChatColor.GRAY + "點擊下方按鈕來分配屬性點數");
-
-            meta.setLore(lore);
-            item.setItemMeta(meta);
+    private static String nothing(Stat stat) {
+        return switch (stat) {
+            case STRENGTH, MAGIC, AGILITY, SPIRIT -> "再加 1 點，現在什麼都不會變。";
+            case VITALITY, DEFENSE -> "已經到頂了，再加也沒有用。";
+        };
+    }
+    private static List<Component> changes(CharacterSheet now, CharacterSheet then) {
+        List<Component> lines = new ArrayList<>();
+        for (Row row : ROWS) {
+            double before = row.value.applyAsDouble(now), after = row.value.applyAsDouble(then);
+            if (after - before < 1e-6) continue;
+            lines.add(Window.grey(row.label + "　").append(Window.white(row.text.apply(before))).append(Window.grey(" → ")).append(Component.text(row.text.apply(after), NamedTextColor.GREEN)));
         }
-
-        return item;
+        return lines;
+    }
+    private ItemStack summary(Window window, Player player, CharacterSheet now) {
+        List<Component> lore = new ArrayList<>();
+        for (Row row : ROWS) {
+            double value = row.value.applyAsDouble(now);
+            lore.add(Window.grey(row.label + "　").append(Window.white(row.text.apply(value))).append(Window.grey(row.most > 0 && value >= row.most - 1e-9 ? "　到頂了" : "")));
+        }
+        lore.add(1, Window.grey("每秒普攻　").append(Window.white(round(now.perSecond(), 1))).append(Window.grey("　每下都打中的話")));
+        lore.add(Component.empty());
+        if (BalancePlayerRules.beyondLimit(stats(player)) > 1) lore.add(Component.text("血條只畫得到 " + round(BalancePlayerRules.maxHealth(stats(player)), 0) + "，多的算在少挨打裡", NamedTextColor.DARK_GRAY));
+        lore.add(Component.text(weapon(player) == WeaponCategory.UNKNOWN ? "手上沒有武器，照空手算" : "武器是手上這把：" + weapon(player).displayName, NamedTextColor.DARK_GRAY));
+        lore.add(Component.text("技能說明上的 100% 就是技能一秒份", NamedTextColor.DARK_GRAY));
+        return window.icon("book", "現在的你", NamedTextColor.WHITE, lore);
+    }
+    private ItemStack advice(Window window, PlayerStats stats, Stat main, Stat next, Player player) {
+        List<Component> lore = new ArrayList<>();
+        WeaponCategory weapon = weapon(player);
+        lore.add(Window.grey(weapon == WeaponCategory.UNKNOWN ? "手上沒有武器，先照" + main.label + "算。" : weapon.displayName + "吃" + main.label + "。"));
+        lore.add(Window.grey("點數六成給" + main.label + "，兩成半給體力，剩下給防禦。"));
+        Stat gift = PointAdvice.gift(stats);
+        if (gift != null && gift != main) lore.add(Window.grey("你的族人比較會用" + gift.label + "。想換武器的話可以想想。"));
+        if (next != null) { lore.add(Component.empty()); lore.add(Window.white("下一點：" + next.label)); }
+        lore.add(Component.empty());
+        lore.add(Component.text("燈伯說的，聽不聽隨你。", NamedTextColor.DARK_GRAY));
+        return window.icon("lantern", "不知道怎麼點？", GOLD, lore);
+    }
+    private WeaponCategory weapon(Player player) {
+        ItemStack held = player.getInventory().getItemInMainHand();
+        if (held == null || held.getType().isAir()) return WeaponCategory.UNKNOWN;
+        var known = plugin.getWeaponManager().weapon(held);
+        return known == null ? WeaponCategory.detectFromMaterial(held.getType(), false) : known.getCategory();
+    }
+    /** What the weapon in hand feeds on, or with empty hands the best of what the player has. */
+    private Stat weaponStat(Player player) {
+        var category = weapon(player);
+        if (category != WeaponCategory.UNKNOWN) return PointAdvice.of(BalanceItemRules.weapon(category).primary);
+        PlayerStats stats = stats(player);
+        Stat best = Stat.STRENGTH;
+        for (Stat stat : List.of(Stat.MAGIC, Stat.AGILITY)) if (stat.total(stats) > best.total(stats)) best = stat;
+        return best;
     }
 
-    /**
-     * 創建灰色玻璃板
-     */
-    private ItemStack createGlassPane() {
-        ItemStack item = new ItemStack(Material.GRAY_STAINED_GLASS_PANE);
-        ItemMeta meta = item.getItemMeta();
+    // ---- clicks
 
-        if (meta != null) {
-            meta.setDisplayName(" ");
-            item.setItemMeta(meta);
-        }
-
-        return item;
+    private void raise(Window window, Player player, Stat stat, int wanted) {
+        PlayerStats stats = stats(player);
+        int points = Math.min(wanted, stats.getStatPoints());
+        if (points <= 0) { refuse(player, "沒有點數了。升級會給。"); return; }
+        stats.setStatPoints(stats.getStatPoints() - points);
+        stat.set(stats, stat.own(stats) + points);
+        settle(player);
+        player.playSound(player, Sound.BLOCK_AMETHYST_BLOCK_CHIME, SoundCategory.PLAYERS, .7f, 1 + .03f * Math.min(20, stat.own(stats)));
+        fill(window, player, false);
     }
-
-    /**
-     * 創建增加按鈕
-     */
-    private ItemStack createAddButton(Material material, String name, int amount) {
-        ItemStack item = new ItemStack(material);
-        ItemMeta meta = item.getItemMeta();
-
-        if (meta != null) {
-            meta.setDisplayName(ChatColor.GREEN + name);
-
-            List<String> lore = new ArrayList<>();
-            lore.add(ChatColor.GRAY + "點擊增加 " + amount + " 點");
-            lore.add(ChatColor.RED + "消耗: " + amount + " 屬性點數");
-
-            meta.setLore(lore);
-            item.setItemMeta(meta);
-        }
-
-        return item;
+    private void settle(Player player) {
+        plugin.getPlayerStatsManager().recalculateMana(player);
+        plugin.getPlayerStatsManager().updateMaxHealth(player);
+        plugin.getPlayerStatsManager().saveStats(player);
     }
-
-    /**
-     * 處理 GUI 點擊事件
-     */
-    @EventHandler
-    public void onInventoryClick(InventoryClickEvent event) {
-        if (!(event.getWhoClicked() instanceof Player player)) {
-            return;
-        }
-
-        // 檢查是否為屬性 GUI
-        if (!event.getView().getTitle().equals(GUI_TITLE)) {
-            return;
-        }
-
-        event.setCancelled(true); // 防止拿取物品
-
-        int slot = event.getRawSlot();
-        if (slot < 0 || slot >= 45) {
-            return;
-        }
-
-        // 處理增加 1 點按鈕
-        if (isInArray(slot, ADD_1_SLOTS)) {
-            handleStatIncrease(player, slot, 1, ADD_1_SLOTS);
-        }
-        // 處理增加 5 點按鈕
-        else if (isInArray(slot, ADD_5_SLOTS)) {
-            handleStatIncrease(player, slot, 5, ADD_5_SLOTS);
-        }
+    private static void refuse(Player player, String why) {
+        player.sendMessage(Component.text(why, NamedTextColor.RED));
+        player.playSound(player, Sound.BLOCK_NOTE_BLOCK_BASS, SoundCategory.PLAYERS, .5f, .7f);
     }
-
-    /**
-     * 處理屬性增加
-     */
-    private void handleStatIncrease(Player player, int slot, int amount, int[] slotArray) {
-        // 找出是哪個屬性（0=STR, 1=MAG, 2=AGI, 3=VIT, 4=DEF）
-        int statIndex = -1;
-        for (int i = 0; i < slotArray.length; i++) {
-            if (slotArray[i] == slot) {
-                statIndex = i;
-                break;
-            }
-        }
-
-        if (statIndex == -1) {
-            return;
-        }
-
-        // 檢查玩家是否有足夠的屬性點數
-        PlayerStats stats = statsManager.getStats(player);
-
-        if (stats.getStatPoints() < amount) {
-            player.sendMessage(ChatColor.RED + "❌ 屬性點數不足！需要 " + amount + " 點，你只有 " + stats.getStatPoints() + " 點");
-            player.playSound(player.getLocation(), org.bukkit.Sound.ENTITY_VILLAGER_NO, 1.0f, 1.0f);
-            return;
-        }
-
-        String statName = "";
-
-        switch (statIndex) {
-            case 0 -> {
-                stats.setStrength(stats.getStrength() + amount);
-                statName = "Strength";
-            }
-            case 1 -> {
-                stats.setMagic(stats.getMagic() + amount);
-                statName = "Magic";
-            }
-            case 2 -> {
-                stats.setAgility(stats.getAgility() + amount);
-                statName = "Agility";
-            }
-            case 3 -> {
-                stats.setVitality(stats.getVitality() + amount);
-                statName = "Vitality";
-                // 更新最大血量
-                statsManager.updateMaxHealth(player);
-            }
-            case 4 -> {
-                stats.setDefense(stats.getDefense() + amount);
-                statName = "Defense";
-            }
-            case 5 -> {
-                stats.setSpirit(stats.getSpirit() + amount);
-                statName = "Spirit";
-            }
-        }
-
-        // 扣除屬性點數
-        stats.setStatPoints(stats.getStatPoints() - amount);
-
-        // 儲存數據
-        statsManager.saveStats(player);
-
-        // 發送訊息
-        player.sendMessage(ChatColor.GREEN + "✓ " + statName + " +" + amount + "！ (剩餘點數: " + stats.getStatPoints() + ")");
-        player.playSound(player.getLocation(), org.bukkit.Sound.ENTITY_EXPERIENCE_ORB_PICKUP, 1.0f, 1.0f);
-
-        // 刷新 GUI
-        openStatsGUI(player);
+    /** Nothing the first time below level 10, later two emeralds for every point, and never more than sixty. */
+    static int price(Player player, PlayerStats stats) {
+        boolean first = !player.getPersistentDataContainer().has(RESETS, PersistentDataType.INTEGER);
+        return first && stats.getLevel() < FREE_BELOW ? 0 : Math.min(DEAREST, EACH * Stat.spent(stats));
     }
-
-    /**
-     * 檢查值是否在陣列中
-     */
-    private boolean isInArray(int value, int[] array) {
-        for (int i : array) {
-            if (i == value) {
-                return true;
-            }
-        }
-        return false;
+    private ItemStack reset(Window window, Player player, PlayerStats stats, boolean sure) {
+        int spent = Stat.spent(stats), price = price(player, stats);
+        if (spent == 0) return window.icon("grindstone", "重新分配", NamedTextColor.GRAY, List.of(Window.grey("還沒點過，沒有東西可以退。")));
+        List<Component> lore = new ArrayList<>(List.of(Window.grey("退回 " + spent + " 點"),
+                price > 0 ? Window.grey("要 " + price + " 顆綠寶石，你有 " + Purse.of(player) + " 顆") : Component.text("這次不用錢", NamedTextColor.GREEN)));
+        if (price == 0) lore.add(Window.grey("只有一次，而且要在 " + FREE_BELOW + " 級以前。"));
+        lore.add(Component.empty());
+        lore.add(sure ? Component.text("再點一次就全部退回來", NamedTextColor.RED) : Window.hint("左鍵"));
+        return window.icon(sure ? "lime_candle" : "grindstone", sure ? "確定要重來？" : "重新分配", sure ? NamedTextColor.RED : NamedTextColor.WHITE, lore);
+    }
+    private void askReset(Window window, Player player, boolean sure) {
+        PlayerStats stats = stats(player);
+        int spent = Stat.spent(stats), price = price(player, stats);
+        if (spent == 0) return;
+        if (!sure) { fill(window, player, true); player.playSound(player, Sound.UI_BUTTON_CLICK, SoundCategory.PLAYERS, .5f, 1); return; }
+        if (plugin.getCombatBalance().inCombat(player)) { refuse(player, "打架的時候不要想這個。先脫戰八秒。"); fill(window, player, false); return; }
+        if (!Purse.pay(player, price)) { refuse(player, "要 " + price + " 顆綠寶石，你身上只有 " + Purse.of(player) + " 顆。"); fill(window, player, false); return; }
+        for (Stat stat : Stat.values()) stat.set(stats, 0);
+        stats.setStatPoints(stats.getStatPoints() + spent);
+        var data = player.getPersistentDataContainer();
+        data.set(RESETS, PersistentDataType.INTEGER, data.getOrDefault(RESETS, PersistentDataType.INTEGER, 0) + 1);
+        settle(player);
+        player.sendMessage(Component.text(spent + " 點退回來了。這次想清楚。", NamedTextColor.GREEN));
+        player.playSound(player, Sound.BLOCK_GRINDSTONE_USE, SoundCategory.PLAYERS, .8f, .9f);
+        fill(window, player, false);
+    }
+    static String round(double value, int digits) {
+        return java.math.BigDecimal.valueOf(value).setScale(digits, java.math.RoundingMode.HALF_UP).toPlainString();
     }
 }
-

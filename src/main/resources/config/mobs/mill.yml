@@ -1,0 +1,75 @@
+# 老磨坊。碾子三十年沒轉了，裡面卻有腳步聲。大家第一次見到無面者，就在這裡。
+area: mill
+family: faceless
+lines: [dawn]
+kinds:
+  faceless_scout:
+    name: 無面斥候
+    about: 盔甲裡面沒有人。它自己好像還沒發現。
+    levels: [3, 6]
+    areas: 5
+    body: {entity: husk, invisible: true, silent: true}
+    look:
+      head: {item: leather_helmet, color: '#55504A'}
+      chest: {item: leather_chestplate, color: '#55504A'}
+      legs: {item: leather_leggings, color: '#3E3A36'}
+      feet: {item: leather_boots, color: '#2E2B28'}
+      hand: stone_sword
+    voice: {ambient: item.armor.equip_leather, hurt: block.chain.hit, death: entity.armor_stand.break, pitch: .9}
+    stats: {damage: .9}
+    theme: {color: '#8D939E', accent: '#5FD3D3', block: cobblestone}
+    abilities:
+      - {type: lunge, every: 9, range: [1, 8], windup: 18, damage: .9, length: 8}
+    drops: ['material:faceless_scrap*1-2@0.45']
+  faceless_slinger:
+    name: 無面投石手
+    about: 它丟得很準。石頭是從磨坊的牆上拆的，所以牆也快沒了。
+    levels: [3, 6]
+    areas: 3
+    body: {entity: husk, invisible: true, silent: true}
+    look:
+      head: {item: leather_helmet, color: '#6B5A3A'}
+      chest: {item: leather_chestplate, color: '#6B5A3A'}
+      feet: {item: leather_boots, color: '#2E2B28'}
+      hand: cobblestone
+    voice: {ambient: item.armor.equip_leather, hurt: block.chain.hit, death: entity.armor_stand.break, pitch: 1.1}
+    stats: {health: .75, damage: .8, speed: -.1, follow: 24}
+    theme: {color: '#7A756C', accent: '#E8E0CC', block: cobblestone}
+    abilities:
+      - {type: volley, every: 6, range: [2, 14], windup: 18, damage: .9, count: 3, shot: rock}
+    drops: ['material:faceless_scrap@0.35', 'vanilla:emerald@0.1']
+  mill_rat:
+    name: 磨坊鼠
+    about: 麵粉吃完了，牠開始對你的靴子感興趣。
+    family: beast
+    levels: [3, 5]
+    areas: 4
+    wild: {weight: 2, when: any, where: [cave, plains]}
+    body: {entity: silverfish, scale: 1.9}
+    stats: {health: .5, damage: .55, speed: .1, follow: 14}
+    theme: {color: '#8A7A66', accent: '#F2EAD8', block: white_wool}
+    abilities:
+      - {type: leap, every: 7, range: [1, 6], windup: 18, damage: .7, radius: 1.5}
+    drops: ['vanilla:wheat*1-2@0.35']
+  faceless_lookout:
+    name: 無面瞭望手
+    about: 在樓上數人頭的就是它。數到你的時候，它下樓了。
+    tier: elite
+    levels: [6, 7]
+    body: {entity: husk, scale: 1.25, invisible: true, silent: true}
+    look:
+      head: chainmail_helmet
+      chest: {item: leather_chestplate, color: '#2E3E46'}
+      legs: chainmail_leggings
+      feet: {item: leather_boots, color: '#1E2428'}
+      hand: iron_sword
+      offhand: spyglass
+    voice: {ambient: item.spyglass.use, hurt: block.chain.hit, death: entity.armor_stand.break, pitch: .75}
+    stats: {speed: .08, knockback: .4, follow: 28}
+    theme: {color: '#5E6B76', accent: '#5FD3D3', block: cobbled_deepslate}
+    abilities:
+      - {type: lunge, every: 8, range: [1, 10], windup: 17, damage: 1.2, length: 10}
+      - {type: cleave, every: 7, range: [0, 3.8], windup: 16, damage: 1.1, radius: 3.8, weapon: axe}
+      - {type: mark, every: 11, range: [0, 16], windup: 22, damage: 1.3, radius: 2.6, from: sky}
+      - {type: call, every: 24, range: [0, 16], windup: 20, kind: faceless_scout, count: 2, below: .6}
+    drops: ['weapon:lookout_dagger@0.18', 'accessory:mill_weight@0.22', 'material:faceless_scrap*3-5', 'armor:star_chestplate@0.15', 'armor:star_leggings@0.15']

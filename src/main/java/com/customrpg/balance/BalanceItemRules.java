@@ -32,32 +32,29 @@ public final class BalanceItemRules {
         return 1;
     }
 
+    /** Damage and speed always follow from category and level, whatever a file or a recipe says. */
     public static WeaponManager.WeaponData normalize(WeaponManager.WeaponData data) {
         int level = BalanceMigration.level(data.getMinLevel());
         var model = weapon(data.getCategory());
         Map<String,Object> extra = new HashMap<>(data.getExtra());
         extra.put("base-damage", InitialBalanceModel.weaponAttack(level, model));
         extra.put("attack-speed", model.attacksPerSecond - 4);
-        extra.put("crit-chance", 5.0);
-        extra.put("crit-damage-multiplier", 1.5);
-        extra.put("balance-version", BalanceMigration.VERSION);
-        return new WeaponManager.WeaponData(data.getKey(), data.getDisplayName(), data.getMaterial(), 1,
-                data.getSpecialEffect(), data.getLore(), data.getCustomModelData(), data.isEnchantedGlow(),
-                extra, level, data.getRarity(), data.getCategory());
+        extra.put("armor-pierce", data.effect() == null ? 0.0 : data.effect().value("armor") * 100);
+        return data.balanced(level, extra);
     }
 
     private static int index(EquipmentSlot slot) {
         return switch (slot) {
             case HELMET -> 0; case CHESTPLATE -> 1; case LEGGINGS -> 2; case BOOTS -> 3;
-            case NECKLACE -> 5; default -> 4;
+            case RING_1, RING_2 -> 4; case NECKLACE -> 5; default -> -1;
         };
     }
 
-    /** A complete six-slot kit preserves the model totals exactly, including at low levels. */
+    /** Armour, one ring and a necklace make a complete kit with exactly the totals of the model, also at low levels. Nothing else carries attributes. */
     public static Map<EquipmentAttribute,Double> equipment(int level, EquipmentSlot slot, EquipmentAttribute primary) {
-        if (slot.isWeapon()) return new EnumMap<>(EquipmentAttribute.class);
         var budget = InitialBalanceModel.referenceGear(BalanceMigration.level(level));
         int i = index(slot);
+        if (i < 0) return new EnumMap<>(EquipmentAttribute.class);
         int attack = BalanceMigration.redistribute(new long[]{1,1,1,1,1,1}, (int) budget.primary())[i];
         int vitality = BalanceMigration.redistribute(new long[]{15,30,25,15,5,10}, (int) budget.vitality())[i];
         int defense = 1 + BalanceMigration.redistribute(new long[]{15,30,25,15,5,10}, (int) budget.defense()-6)[i];
@@ -66,21 +63,5 @@ public final class BalanceItemRules {
         if (vitality > 0) result.merge(EquipmentAttribute.VITALITY, (double) vitality, Double::sum);
         if (defense > 0) result.merge(EquipmentAttribute.DEFENSE, (double) defense, Double::sum);
         return result;
-    }
-
-    public static void normalize(EquipmentData data) {
-        if (data.getId().startsWith("forge_")) return; // CraftingCatalog already emits the canonical budget.
-        var original = data.getBaseAttributes();
-        EquipmentAttribute primary = EquipmentAttribute.STRENGTH;
-        double best = 0;
-        for (EquipmentAttribute a : List.of(EquipmentAttribute.STRENGTH, EquipmentAttribute.INTELLIGENCE,
-                EquipmentAttribute.AGILITY, EquipmentAttribute.SPIRIT, EquipmentAttribute.VITALITY)) {
-            double value = original.getOrDefault(a, 0.0);
-            if (value > best) { best = value; primary = a; }
-        }
-        if (best == 0 && original.getOrDefault(EquipmentAttribute.MAX_HEALTH, 0.0) > 0) primary = EquipmentAttribute.VITALITY;
-        int level = BalanceMigration.level(Math.max(data.getLevel(), data.getRequiredLevel()));
-        data.setLevel(level); data.setRequiredLevel(level);
-        data.setBaseAttributes(equipment(level, data.getSlot(), primary));
     }
 }

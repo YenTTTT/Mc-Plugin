@@ -1,9 +1,8 @@
 package com.customrpg.races;
 
-import java.util.ArrayList;
+import com.customrpg.talents.Talent;
+import com.customrpg.utils.Explain;
 import java.util.LinkedHashMap;
-import java.util.HashMap;
-import java.util.List;
 import java.util.Map;
 import java.util.Locale;
 import java.util.Collections;
@@ -23,6 +22,9 @@ public class RaceData {
     private final String id;
     private final String displayName;
     private final String description;
+    /** 家鄉與同盟，只用來顯示 */
+    private final String home;
+    private final String icon;
 
     // 基礎屬性加成
     private final int baseStrength;
@@ -44,8 +46,8 @@ public class RaceData {
     private final double growthMana;         // 每級魔力成長
     private final double growthManaRegen;    // 每級魔力回復成長
 
-    // 種族技能 (最多2個)
-    private final List<String> skills;
+    /** 數字鍵 5 的種族技能；沒有或寫錯時是 null */
+    private final Talent skill;
 
     // 武器類型傷害加成 (武器類型名稱 → 傷害倍率)
     // 例如: {"SWORD": 1.3, "BOW": 0.8, "AXE": 1.5}
@@ -60,9 +62,11 @@ public class RaceData {
 
     private RaceData(Builder builder) {
         this.id = Objects.requireNonNull(builder.id).toLowerCase(Locale.ROOT);
-        if(!id.matches("[a-z0-9_]+")) throw new IllegalArgumentException("Invalid race ID: "+id);
+        if(!id.matches("[a-z0-9_]+")) throw new IllegalArgumentException("種族的代號只能用小寫英文、數字和底線，現在是「"+id+"」");
         this.displayName = builder.displayName;
         this.description = builder.description;
+        this.home = builder.home;
+        this.icon = builder.icon;
 
         this.baseStrength = builder.baseStrength;
         this.baseMagic = builder.baseMagic;
@@ -82,13 +86,12 @@ public class RaceData {
         this.growthMana = builder.growthMana;
         this.growthManaRegen = builder.growthManaRegen;
 
-        this.skills = List.copyOf(builder.skills);
-        if(skills.size()>2) throw new IllegalArgumentException("A race supports at most two planned skills");
+        this.skill = builder.skill;
         Map<String,Double> bonuses=new LinkedHashMap<>();
         builder.weaponBonuses.forEach((key,value)->{
             String type=key.toUpperCase(Locale.ROOT);
-            com.customrpg.managers.WeaponManager.WeaponCategory.valueOf(type);
-            range("weapon multiplier",value,0.1,3); bonuses.put(type,value);
+            Explain.word(com.customrpg.managers.WeaponManager.WeaponCategory.class,"weapon.bonuses",type);
+            range("weapon.bonuses."+key,value,0.1,3); bonuses.put(type,value);
         });
         this.weaponBonuses = Collections.unmodifiableMap(bonuses);
         this.defaultWeaponBonus = builder.defaultWeaponBonus;
@@ -97,15 +100,17 @@ public class RaceData {
         this.bonusCritDamage = builder.bonusCritDamage;
         this.bonusMoveSpeed = builder.bonusMoveSpeed;
         this.bonusHealthRegen = builder.bonusHealthRegen;
-        for(double value:new double[]{baseStrength,baseMagic,baseAgility,baseVitality,baseDefense,baseSpirit}) range("base stat",value,0,1000);
-        range("base mana",baseMana,0,10000); range("base mana regen",baseManaRegen,0,100);
-        for(double value:new double[]{growthStrength,growthMagic,growthAgility,growthVitality,growthDefense,growthSpirit,growthMana}) range("growth",value,0,100);
-        range("mana regen growth",growthManaRegen,0,10); range("weapon default",defaultWeaponBonus,0.1,3);
-        range("critical chance",bonusCritChance,0,100); range("critical damage",bonusCritDamage,0,3);
-        range("movement speed",bonusMoveSpeed,-0.5,0.5); range("health regen",bonusHealthRegen,-10,10);
+        range("base-stats.strength",baseStrength,0,1000); range("base-stats.magic",baseMagic,0,1000); range("base-stats.agility",baseAgility,0,1000);
+        range("base-stats.vitality",baseVitality,0,1000); range("base-stats.defense",baseDefense,0,1000); range("base-stats.spirit",baseSpirit,0,1000);
+        range("base-stats.mana",baseMana,0,10000); range("base-stats.mana-regen",baseManaRegen,0,100);
+        range("growth.strength",growthStrength,0,100); range("growth.magic",growthMagic,0,100); range("growth.agility",growthAgility,0,100);
+        range("growth.vitality",growthVitality,0,100); range("growth.defense",growthDefense,0,100); range("growth.spirit",growthSpirit,0,100); range("growth.mana",growthMana,0,100);
+        range("growth.mana-regen",growthManaRegen,0,10); range("weapon.default",defaultWeaponBonus,0.1,3);
+        range("passives.crit-chance",bonusCritChance,0,100); range("passives.crit-damage",bonusCritDamage,0,3);
+        range("passives.move-speed",bonusMoveSpeed,-0.5,0.5); range("passives.health-regen",bonusHealthRegen,-10,10);
     }
     private static void range(String name,double value,double min,double max) {
-        if(!Double.isFinite(value)||value<min||value>max) throw new IllegalArgumentException("Invalid race "+name+": "+value);
+        Explain.within(name,value,min,max);
     }
     private static long levelsGained(int level) { return Math.max(0L,(long)level-1); }
     public int[] effectiveStats(int level) {
@@ -143,6 +148,8 @@ public class RaceData {
     public String getId() { return id; }
     public String getDisplayName() { return displayName; }
     public String getDescription() { return description; }
+    public String getHome() { return home; }
+    public String getIcon() { return icon; }
 
     public int getBaseStrength() { return baseStrength; }
     public int getBaseMagic() { return baseMagic; }
@@ -162,7 +169,8 @@ public class RaceData {
     public double getGrowthMana() { return growthMana; }
     public double getGrowthManaRegen() { return growthManaRegen; }
 
-    public List<String> getSkills() { return skills; }
+    /** What the race does on key 5, or null. */
+    public Talent getSkill() { return skill; }
     public Map<String, Double> getWeaponBonuses() {
         Map<String,Double> result=new LinkedHashMap<>(); weaponBonuses.forEach((key,value)->result.put(key,Math.clamp(value,.98,1.02)));
         return Collections.unmodifiableMap(result);
@@ -227,43 +235,14 @@ public class RaceData {
         return Math.min(.25,(baseManaRegen + levelsGained(level)*growthManaRegen)*.05);
     }
 
-    /**
-     * 獲取所有基礎屬性的總覽 Map (用於 GUI 顯示)
-     */
-    public Map<String, Integer> getBaseStatsMap() {
-        Map<String, Integer> map = new HashMap<>();
-        map.put("力量", baseStrength);
-        map.put("魔法", baseMagic);
-        map.put("敏捷", baseAgility);
-        map.put("體力", baseVitality);
-        map.put("防禦", baseDefense);
-        map.put("精神", baseSpirit);
-        map.put("魔力", baseMana);
-        return map;
-    }
-
-    /**
-     * 獲取所有成長倍率的總覽 Map (用於 GUI 顯示)
-     */
-    public Map<String, Double> getGrowthMap() {
-        Map<String, Double> map = new HashMap<>();
-        map.put("力量", growthStrength);
-        map.put("魔法", growthMagic);
-        map.put("敏捷", growthAgility);
-        map.put("體力", growthVitality);
-        map.put("防禦", growthDefense);
-        map.put("精神", growthSpirit);
-        map.put("魔力", growthMana);
-        map.put("魔力回復", growthManaRegen);
-        return map;
-    }
-
     // ===== Builder =====
 
     public static class Builder {
         private String id;
         private String displayName = "未知種族";
         private String description = "";
+        private String home = "";
+        private String icon = "PLAYER_HEAD";
 
         private int baseStrength = 5;
         private int baseMagic = 5;
@@ -283,7 +262,7 @@ public class RaceData {
         private double growthMana = 0.0;
         private double growthManaRegen = 0.0;
 
-        private List<String> skills = new ArrayList<>();
+        private Talent skill;
         private Map<String, Double> weaponBonuses = new LinkedHashMap<>();
         private double defaultWeaponBonus = 1.0;
 
@@ -298,6 +277,8 @@ public class RaceData {
 
         public Builder displayName(String displayName) { this.displayName = displayName; return this; }
         public Builder description(String description) { this.description = description; return this; }
+        public Builder home(String home) { this.home = home; return this; }
+        public Builder icon(String icon) { this.icon = icon; return this; }
 
         public Builder baseStrength(int v) { this.baseStrength = v; return this; }
         public Builder baseMagic(int v) { this.baseMagic = v; return this; }
@@ -317,7 +298,7 @@ public class RaceData {
         public Builder growthMana(double v) { this.growthMana = v; return this; }
         public Builder growthManaRegen(double v) { this.growthManaRegen = v; return this; }
 
-        public Builder skills(List<String> skills) { this.skills = skills; return this; }
+        public Builder skill(Talent skill) { this.skill = skill; return this; }
         public Builder weaponBonuses(Map<String, Double> bonuses) { this.weaponBonuses = bonuses; return this; }
         public Builder defaultWeaponBonus(double v) { this.defaultWeaponBonus = v; return this; }
 

@@ -1,54 +1,67 @@
 package com.customrpg.vfx;
 
+import com.customrpg.CustomRPG;
 import org.bukkit.command.*;
 import org.bukkit.entity.Player;
+
 import java.util.*;
 
-/** Admin-only previews never call a spell, damage service, mana manager or cooldown manager. */
-public final class VfxCommand implements CommandExecutor,TabCompleter {
+/** What a player wants to see of a fight; administrators can also play any skill animation and read the load. */
+public final class VfxCommand implements CommandExecutor, TabCompleter {
+    private static final Map<String, VfxRuntime.Quality> QUALITY = new LinkedHashMap<>();
+    static { QUALITY.put("低", VfxRuntime.Quality.LOW); QUALITY.put("中", VfxRuntime.Quality.MEDIUM); QUALITY.put("高", VfxRuntime.Quality.HIGH); }
+    private final CustomRPG plugin;
     private final BukkitVfxService service;
-    public VfxCommand(BukkitVfxService service){this.service=service;}
-    public boolean onCommand(CommandSender sender,Command command,String label,String[] args){
-        if(!sender.hasPermission("customrpg.vfx.admin")){sender.sendMessage("§c沒有特效預覽權限。");return true;}
-        String action=args.length==0?"help":args[0].toLowerCase(Locale.ROOT);
-        if(action.equals("stats")){
-            var stats=service.runtime().stats();var limits=service.runtime().limits();
-            sender.sendMessage("§eVFX：實例 "+stats.active()+"／"+limits.instances()+"；上tick取樣 "+stats.sampled()+"／"+limits.samples()+"，粒子發送 "+stats.sent()+"／"+limits.globalSends());
-            sender.sendMessage("§7發送檢查 "+stats.deliveryChecks()+"／"+limits.deliveryChecks()+"；取樣裁切 "+stats.rejectedSamples()+"，發送裁切 "+stats.rejectedSends()+"；聲音 "+stats.soundSends()+"；Runtime CPU "+String.format(Locale.ROOT,"%.3f",stats.frameNanos()/1_000_000.0)+"ms");
-            sender.sendMessage("§7臨時尖牙："+service.fangCount()+"／128（僅視覺、無原版傷害）");
-            var chickens=service.chickenStats();if(chickens!=null)sender.sendMessage("§7養雞：召喚實體 "+chickens.bodies()+"（幼雞無上限），飛蛋 "+chickens.eggs()+"／128，原生預覽 "+chickens.previews()+"／16；場域 "+chickens.fields()+"，延遲事件 "+chickens.queued()+"／256");
-            return true;
-        }
-        if(!(sender instanceof Player player)){sender.sendMessage("此操作需要玩家在遊戲中執行。");return true;}
-        switch(action){
-            case "preview"->{
-                String id=args.length>1?VfxEffects.resolve(args[1]):null;
-                if(id==null){player.sendMessage("§e/rpgvfx preview <skillId>；Tab可查看冰霜、大地、暗黑、死靈、養雞與展示樣本。");return true;}
-                if(service.preview(player,id,0))player.sendMessage("§a預覽："+VfxEffects.design(id).name()+"；僅自己可見，不消耗技能資源。");
-                else player.sendMessage("§c目前無法啟動預覽，請確認模式、已載入區域或特效名額。");
-            }
-            case "showcase"->{
-                service.stopPreview(player);int started=0;
-                if(service.preview(player,VfxEffects.SLASH,0))started++;
-                if(service.preview(player,VfxEffects.THUNDER,30))started++;
-                if(service.preview(player,VfxEffects.VOID,80))started++;
-                player.sendMessage("§a展示已排入 "+started+"／3 段：斬擊、雷霆、虛空。/rpgvfx stop 停止。");
-            }
-            case "stop"->{service.stopPreview(player);player.sendMessage("§a已停止你的特效預覽。");}
-            case "quality"->{
-                try{var quality=VfxRuntime.Quality.valueOf(args.length>1?args[1].toUpperCase(Locale.ROOT):"");service.quality(player,quality);player.sendMessage("§a你的特效品質："+quality);}
-                catch(IllegalArgumentException error){player.sendMessage("§e/rpgvfx quality <low|medium|high>；目前 "+service.quality(player));}
-            }
-            default->player.sendMessage("§e/rpgvfx preview <技能ID> | showcase | stop | quality <low|medium|high> | stats");
+    public VfxCommand(CustomRPG plugin, BukkitVfxService service) { this.plugin = plugin; this.service = service; }
+
+    private static boolean admin(CommandSender sender) { return sender.hasPermission("customrpg.vfx.admin"); }
+
+    @Override public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
+        String action = args.length == 0 ? "" : args[0].toLowerCase(Locale.ROOT);
+        if (action.equals("stats") && admin(sender)) { stats(sender); return true; }
+        if (!(sender instanceof Player player)) { sender.sendMessage("這個指令要在遊戲裡使用。"); return true; }
+        switch (action) {
+            case "quality" -> quality(player, args.length > 1 ? args[1] : "");
+            case "numbers" -> player.sendMessage(plugin.getDamageNumbers().toggle(player) ? "§a傷害數字：開。" : "§7傷害數字：關。");
+            case "preview" -> { if (admin(player)) preview(player, args.length > 1 ? args[1].toLowerCase(Locale.ROOT) : ""); else help(player); }
+            case "stop" -> { service.stopPreview(player); player.sendMessage("§7示範停了。"); }
+            default -> help(player);
         }
         return true;
     }
-    public List<String> onTabComplete(CommandSender sender,Command command,String alias,String[] args){
-        if(!sender.hasPermission("customrpg.vfx.admin"))return List.of();
-        List<String> values=List.of();
-        if(args.length==1)values=List.of("preview","showcase","stop","quality","stats");
-        else if(args.length==2&&args[0].equalsIgnoreCase("preview")){var ids=new ArrayList<String>();ids.add("w01");for(var dna:VfxEffects.designs())ids.add(dna.id());values=ids;}
-        else if(args.length==2&&args[0].equalsIgnoreCase("quality"))values=List.of("low","medium","high");
-        String prefix=args.length==0?"":args[args.length-1].toLowerCase(Locale.ROOT);return values.stream().filter(value->value.startsWith(prefix)).toList();
+    private void help(Player player) {
+        player.sendMessage("§e/vfx quality <低|中|高> §7特效粒子的多寡，目前是" + name(service.quality(player)) + "。電腦吃力就調低。");
+        player.sendMessage("§e/vfx numbers §7開關傷害數字");
+        player.sendMessage("§7想看技能的動畫，打開 /talent，指著技能按 Q。");
+        if (admin(player)) player.sendMessage("§e/vfx preview <技能代號> §7｜ §e/vfx stats §7（管理員）");
+    }
+    private void quality(Player player, String word) {
+        VfxRuntime.Quality chosen = QUALITY.get(word);
+        for (VfxRuntime.Quality known : VfxRuntime.Quality.values()) if (known.name().equalsIgnoreCase(word)) chosen = known;
+        if (chosen == null) { help(player); return; }
+        service.quality(player, chosen);
+        player.sendMessage("§a特效品質：" + name(chosen) + "。只影響你自己看到的。");
+    }
+    private static String name(VfxRuntime.Quality quality) { for (var entry : QUALITY.entrySet()) if (entry.getValue() == quality) return entry.getKey(); return quality.name(); }
+    private void preview(Player player, String id) {
+        var talent = plugin.getTalentManager().findTalent(id);
+        if (talent == null) player.sendMessage("§e/vfx preview <技能代號>，按 Tab 看清單。");
+        else if (service.preview(player, talent.id()) > 0) player.sendMessage("§a示範 " + talent.name() + "，只有你看得到。");
+        else player.sendMessage("§c" + talent.name() + " 沒有動畫可以示範，或者眼前的特效太多了。");
+    }
+    private void stats(CommandSender sender) {
+        var stats = service.runtime().stats(); var limits = service.runtime().limits();
+        sender.sendMessage("§e特效 " + stats.active() + "／" + limits.instances() + "　立體模型 " + stats.models() + "／" + limits.models() + "　粒子 " + stats.sent() + "／" + limits.globalSends());
+        sender.sendMessage("§7上一刻模型更新 " + stats.modelUpdates() + "，被擋下的模型 " + stats.rejectedModels() + "、取樣 " + stats.rejectedSamples() + "、發送 " + stats.rejectedSends()
+                + "，耗時 " + String.format(Locale.ROOT, "%.3f", stats.frameNanos() / 1e6) + " 毫秒");
+    }
+    @Override public List<String> onTabComplete(CommandSender sender, Command command, String alias, String[] args) {
+        List<String> values = new ArrayList<>();
+        if (args.length == 1) { values.addAll(List.of("quality", "numbers", "stop")); if (admin(sender)) values.addAll(List.of("preview", "stats")); }
+        else if (args.length == 2 && args[0].equalsIgnoreCase("quality")) values.addAll(QUALITY.keySet());
+        else if (args.length == 2 && args[0].equalsIgnoreCase("preview") && admin(sender))
+            plugin.getTalentManager().getAllTalentTrees().values().forEach(tree -> values.addAll(tree.talents().keySet()));
+        String prefix = args.length == 0 ? "" : args[args.length - 1].toLowerCase(Locale.ROOT);
+        return values.stream().filter(value -> value.startsWith(prefix)).sorted().toList();
     }
 }

@@ -1,67 +1,126 @@
 package com.customrpg.crafting;
 
-import org.bukkit.Material;
+import com.customrpg.balance.*;
+import com.customrpg.crafting.CraftingCatalog.*;
+import com.customrpg.equipment.EquipmentAttribute;
+import com.customrpg.items.weapon.EffectKind;
+import com.customrpg.mobs.*;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.junit.jupiter.api.*;
-import org.junit.jupiter.api.io.TempDir;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
-import java.nio.file.*;
+
+import java.io.File;
 import java.util.*;
+import java.util.stream.*;
+
 import static org.junit.jupiter.api.Assertions.*;
 
 class CraftingCatalogTest {
-    static final Path RESOURCE = Path.of("src/main/resources/config/crafting_progression.yml");
-    @TempDir Path directory;
-    CraftingCatalog catalog;
-    @BeforeEach void setup() throws Exception { catalog = new CraftingCatalog(RESOURCE.toFile()); }
-    @Test void completeCatalogHasAllKindsInEveryThemeAndTierWithNoRecipeShapeCollisions() {
-        assertEquals(980, catalog.gear().size()); assertEquals(84, catalog.materials().size());
-        assertEquals(560, catalog.gear().values().stream().filter(g -> g.kind().weapon()).count());
-        assertEquals(14, Arrays.stream(CraftingCatalog.Kind.values()).map(k -> k.shape).distinct().count());
-        for (var theme : catalog.themes().values()) for (var tier : catalog.tiers())
-            assertEquals(14, catalog.gear().values().stream().filter(g -> g.theme().equals(theme) && g.tier().equals(tier)).count());
+    private static CraftingCatalog catalog;
+    private static PotionCatalog potions;
+    private static Formulas formulas;
+    static YamlConfiguration yaml(String name) { return YamlConfiguration.loadConfiguration(new File("src/main/resources/config/" + name)); }
+    @BeforeAll static void load() {
+        catalog = new CraftingCatalog(yaml("crafting.yml"));
+        potions = new PotionCatalog(yaml("potions.yml"), ref -> ref.startsWith("material:") && catalog.materials().containsKey(ref.substring(9)));
+        formulas = new Formulas(catalog, potions);
     }
-    @ParameterizedTest @ValueSource(ints = {1,7,8,17,18,27,28,37,38,47,48,57,58,60,100})
-    void shopAndDropsChooseTheHighestTierNotExceedingLocalLevel(int level) {
-        var tier = catalog.tier(level); assertTrue(tier.level() <= level);
-        assertTrue(catalog.tiers().stream().noneMatch(t -> t.level() <= level && t.level() > tier.level()));
+
+    @Test void theFilesAreWithoutMistakeAndHoldWhatTheWorldReliesOn() {
+        assertEquals(List.of(), catalog.problems());
+        assertEquals(List.of(), potions.problems());
+        assertEquals(196, catalog.gear().size());
+        var known = Stream.concat(catalog.materials().keySet().stream().map(id -> "material:" + id), potions.potions().keySet().stream().map(id -> "potion:" + id)).collect(Collectors.toSet());
+        var agreed = WorldIds.ITEMS.stream().filter(ref -> ref.startsWith("material:") || ref.startsWith("potion:")).collect(Collectors.toSet());
+        assertTrue(known.containsAll(agreed), () -> { agreed.removeAll(known); return "Missing: " + agreed; });
+        for (String id : catalog.gear().keySet()) assertTrue(com.customrpg.crown.WorldNames.item("gear:" + id), id);
+        assertEquals(196, catalog.gear().values().stream().map(Gear::name).distinct().count(), "Every piece has a name of its own");
     }
-    @Test void everyDefinitionIntegratesWithWeaponOrEquipmentStatsAndStaysWithinTradeLimits() {
-        for (var gear : catalog.gear().values()) {
-            assertTrue(gear.price() > 0 && gear.price() <= 128);
-            if (gear.kind().weapon()) {
-                var weapon = catalog.weapon(gear); assertEquals(gear.tier().level(), weapon.getMinLevel());
-                assertEquals(gear.kind().category(), weapon.getCategory()); assertTrue(weapon.getDoubleExtra("base-damage", 0) > 0);
-                assertTrue(weapon.getDoubleExtra("attack-speed", 0) > -4 && weapon.getDoubleExtra("attack-speed", 0) < 0);
-            } else {
-                var equipment = catalog.equipment(gear); assertEquals(gear.tier().level(), equipment.getRequiredLevel());
-                assertEquals(gear.kind().slot(), equipment.getSlot()); assertFalse(equipment.getBaseAttributes().isEmpty());
-            }
-            assertTrue(catalog.materials().containsKey(gear.essence())); assertTrue(catalog.materials().containsKey(gear.binding())); assertTrue(catalog.materials().containsKey(gear.core()));
+    @Test void everyBuildFindsItsAttributeForEveryPlaceFromTheFourthTierOn() {
+        for (int tier = 4; tier <= 6; tier++) for (Kind kind : Kind.values()) if (!kind.weapon()) {
+            int wanted = tier;
+            var offered = catalog.gear().values().stream().filter(gear -> gear.tier().id() == wanted && gear.kind() == kind).map(gear -> gear.craft().line().primary().get(kind)).collect(Collectors.toSet());
+            assertEquals(Set.of(EquipmentAttribute.STRENGTH, EquipmentAttribute.AGILITY, EquipmentAttribute.INTELLIGENCE), offered, kind + " of tier " + tier);
         }
     }
-    @Test void identityDoesNotUseDisplayNameAndRejectsWrongMaterialUnknownSchemaAndFakeVanilla() {
-        var items = CraftingTestItems.factory(catalog); String id = "plains_essence_t1";
-        assertEquals(id, items.materialId(items.material(id, 3)));
-        assertNull(items.materialId(CraftingTestItems.stack(Material.RABBIT_HIDE, 1)));
-        assertNull(items.materialId(CraftingTestItems.stack(Material.STONE, 1, new HashMap<>(Map.of(CraftingItems.MATERIAL, id, CraftingItems.VERSION, 1)))));
-        var badVersion = CraftingTestItems.stack(Material.RABBIT_HIDE, 1, new HashMap<>(Map.of(CraftingItems.MATERIAL, id, CraftingItems.VERSION, 2)));
-        assertNull(items.materialId(badVersion)); assertTrue(items.custom(badVersion));
-        assertThrows(IllegalArgumentException.class, () -> items.material(id, 65));
-    }
-    @ParameterizedTest @ValueSource(strings = {"nan", "tier-gap", "descending", "unsafe-material", "fractional-price", "invalid-stat"})
-    void invalidConfigurationIsRejectedWithoutRewritingIt(String problem) throws Exception {
-        var config = YamlConfiguration.loadConfiguration(RESOURCE.toFile());
-        switch (problem) {
-            case "nan" -> config.set("themes.plains.damage-factor", Double.NaN);
-            case "tier-gap" -> config.set("tiers.2", null);
-            case "descending" -> config.set("tiers.2.required-level", 1);
-            case "unsafe-material" -> config.set("themes.plains.material", "LAVA_BUCKET");
-            case "fractional-price" -> config.set("tiers.2.emerald-price", 1.5);
-            case "invalid-stat" -> config.set("themes.plains.primary", "FIRE_RESISTANCE");
+    @Test void aLineMovesPointsButNeverMakesAny() {
+        for (Craft craft : catalog.crafts().values()) {
+            double sum = catalog.gear().values().stream().filter(gear -> gear.craft() == craft && !gear.kind().weapon())
+                    .flatMap(gear -> catalog.equipment(gear).getBaseAttributes().values().stream()).mapToDouble(Double::doubleValue).sum();
+            var budget = InitialBalanceModel.referenceGear(craft.tier().level());
+            assertEquals(budget.primary() + budget.vitality() + budget.defense(), sum, 1e-9, craft.id());
         }
-        var file = directory.resolve("bad.yml"); config.save(file.toFile()); String bytes = Files.readString(file);
-        assertThrows(Exception.class, () -> new CraftingCatalog(file.toFile())); assertEquals(bytes, Files.readString(file));
+    }
+    @Test void theTraitOfALineIsWorthAFewPercentOnEveryWeapon() {
+        for (Gear gear : catalog.gear().values()) if (gear.kind().weapon()) {
+            var effect = catalog.weapon(gear).effect();
+            double speed = BalanceItemRules.weapon(gear.kind().category()).attacksPerSecond;
+            double worth = effect.kind() == EffectKind.BURN ? effect.value("power") / effect.value("seconds") : effect.value("power") * speed / Math.max(1, effect.value("every"));
+            if (effect.kind() == EffectKind.LIGHT) { assertTrue(effect.value("heal") * speed / effect.value("every") < .005, gear.id()); continue; }
+            assertTrue(worth >= .035 && worth <= .06, gear.id() + " adds " + worth);
+        }
+        assertEquals(Set.of(EffectKind.LIGHT, EffectKind.PIERCE, EffectKind.BURN, EffectKind.ECHO), catalog.lines().values().stream().map(line -> line.effect().kind()).collect(Collectors.toSet()));
+    }
+    @Test void everyMaterialHasTwoUsesAndSaysWhereItComesFrom() {
+        assertEquals(List.of(), catalog.materials().keySet().stream().filter(id -> formulas.uses(id).size() < 2).map(id -> id + formulas.uses(id)).toList());
+        for (var material : catalog.materials().values()) {
+            assertFalse(material.from().isBlank());
+            assertTrue(material.look().isItem(), material.id());
+        }
+    }
+    @Test void everyMaterialFallsSomewhereOnTheMap() {
+        Set<String> found = new TreeSet<>();
+        for (MobKind kind : TestKinds.bundled().all()) {
+            kind.drops().forEach(drop -> found.add(drop.ref()));
+            for (int level = kind.minLevel(); level <= kind.maxLevel(); level++) for (int i = 0; i < 60; i++) MobLoot.roll(kind, level).forEach(drop -> found.add(drop.ref()));
+        }
+        var bosses = YamlConfiguration.loadConfiguration(new File("src/main/resources/crown/bosses.yml")).getConfigurationSection("bosses");
+        for (String boss : bosses.getKeys(false)) found.add("material:" + bosses.getString(boss + ".loot.core"));
+        // The other alliances trade these two for their own.
+        for (String swapped : List.of("dawn_essence_t4", "dawn_essence_t5", "deep_essence_t5")) found.add("material:" + swapped);
+        for (String id : catalog.materials().keySet()) assertTrue(found.contains("material:" + id), id + " falls nowhere");
+    }
+    @Test void noTwoRecipesLookTheSameAtTheBench() {
+        Map<String, String> seen = new HashMap<>();
+        for (Formula formula : formulas.all().values()) {
+            assertFalse(formula.materials().isEmpty(), formula.id() + " could be a vanilla recipe");
+            for (String look : looks(formula)) { String other = seen.put(look, formula.id()); assertNull(other, formula.id() + " and " + other); }
+        }
+    }
+    /** Every way to lay a recipe out with one kind of core: shapes may be mirrored, and empty rows and columns do not count. */
+    private static Set<String> looks(Formula formula) {
+        Set<String> looks = new HashSet<>();
+        int cores = formula.needs().stream().mapToInt(need -> need.refs().size()).max().orElseThrow();
+        for (int core = 0; core < cores; core++) {
+            int pick = core;
+            List<String> cells = formula.grid().stream().map(need -> need == null ? "-" : need.refs().get(Math.min(pick, need.refs().size() - 1))).toList();
+            if (formula.shape().isEmpty()) { looks.add("loose" + cells.stream().filter(cell -> !cell.equals("-")).sorted().toList()); continue; }
+            List<List<String>> rows = new ArrayList<>();
+            for (int y = 0; y < 3; y++) if (cells.subList(y * 3, y * 3 + 3).stream().anyMatch(cell -> !cell.equals("-"))) rows.add(cells.subList(y * 3, y * 3 + 3));
+            List<Integer> columns = IntStream.range(0, 3).filter(x -> rows.stream().anyMatch(row -> !row.get(x).equals("-"))).boxed().toList();
+            looks.add(rows.stream().map(row -> columns.stream().map(row::get).toList()).toList().toString());
+            looks.add(rows.stream().map(row -> columns.reversed().stream().map(row::get).toList()).toList().toString());
+        }
+        return looks;
+    }
+    @Test void oneBrokenEntryLeavesTheOthersAlone() {
+        var file = yaml("crafting.yml");
+        file.set("lines.deep.tiers.4.names", List.of("只有一個"));
+        file.set("families.rotwood.look", "nothing_at_all");
+        var broken = new CraftingCatalog(file);
+        assertEquals(182, broken.gear().size());
+        assertFalse(broken.gear().containsKey("deep_t4_sword"));
+        assertTrue(broken.problems().stream().anyMatch(text -> text.contains("names")) && broken.problems().stream().anyMatch(text -> text.contains("rotwood")), broken.problems().toString());
+        var drinks = new PotionCatalog(yaml("potions.yml"), ref -> broken.materials().containsKey(ref.substring(9)));
+        assertEquals(potions.potions().size() - 1, drinks.potions().size(), "One needs the root that is gone");
+        assertTrue(drinks.potions().containsKey("health_crude"));
+        new Formulas(broken, drinks);
+    }
+    @Test void oldThingsBecomeNewOnes() {
+        for (String theme : "plains forest desert swamp cave ice mountain nether ocean end".split(" ")) for (int tier = 1; tier <= 7; tier++) {
+            assertTrue(catalog.materials().containsKey(OldCrafts.today(theme + "_essence_t" + tier)), theme + tier);
+            for (Kind kind : Kind.values()) assertTrue(catalog.gear().containsKey(OldCrafts.today("forge_" + theme + "_t" + tier + "_" + kind.id())), theme + tier + kind);
+        }
+        for (int tier = 1; tier <= 7; tier++) assertTrue(catalog.materials().containsKey(OldCrafts.today("boss_core_t" + tier)) && catalog.materials().containsKey(OldCrafts.today("monster_binding_t" + tier)));
+        assertNull(OldCrafts.today("dawn_t2_sword"));
     }
 }

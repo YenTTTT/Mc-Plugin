@@ -1,0 +1,202 @@
+# 宿儺系
+# 遲斬：出刀時只在敵人身上留下切口，大部分威力藏在切口裡，停手之後才一次裂開。
+# 威力 power 以滿 7 道切口計算；切口越少，裂開時越淺。單位是幾秒的普攻傷害。
+# 說明 text 可以寫 {數值名稱}；加 % 會顯示成百分比。清單就是每一級各一個數字。
+branch: SUKUNA
+version: 1
+focus: NETHER_BRICK
+signature:
+  name: 遲斬
+  icon: SHEARS
+  lines:
+    - '普攻和斬擊會留下切口，斬擊的威力大多藏在裡面。'
+    - '停手 1.2 秒，全部一起裂開；滿 7 道的人也只撐這麼久。'
+    - '切口越多，裂得越深；滿 7 道再多兩成，還會讓人踉蹌。'
+    - '別急著收刀，對方還沒發現。'
+talents:
+  sukuna_dismantle:
+    name: 解
+    type: ACTIVE
+    icon: IRON_SWORD
+    slot: 11
+    max-rank: 3
+    cooldown: 2.5
+    mana: 4
+    power: [0.50, 0.58, 0.66]
+    text:
+      - '隔空斬出 {cuts} 刀，快到看不見刀。'
+      - '每一刀在瞄準的敵人身上留下 1 道切口。'
+    values:
+      cuts: [2, 2, 3]
+      range: 20
+  sukuna_cleave:
+    name: 捌
+    type: ACTIVE
+    icon: NETHERITE_AXE
+    slot: 13
+    max-rank: 3
+    cooldown: 7
+    mana: 8
+    power: [1.05, 1.20, 1.35]
+    text:
+      - '伸手碰到 {range} 格內的敵人，照著他的樣子下刀。'
+      - '留下 {lines} 到 {most} 道切口，外加當場見效的一刀。'
+      - '傷得越重、個頭越大，切得越多。'
+    values:
+      range: 4.5
+      lines: [2, 2, 3]
+      most: [4, 5, 5]
+  sukuna_flame:
+    name: 開・火矢
+    type: ACTIVE
+    icon: FIRE_CHARGE
+    slot: 15
+    max-rank: 3
+    cooldown: 11
+    mana: 12
+    power: [1.15, 1.32, 1.50]
+    text:
+      - '慢慢拉開一支火箭，跟著準星，拉滿才放。'
+      - '箭還沒落地，誰身上的切口都不會裂開。'
+      - '落點 {radius} 格內的切口一起裂開，噴出火來。'
+      - '火的威力以 7 道計算，切口越少火越小。'
+    values:
+      range: 24
+      radius: [3, 3.5, 4]
+  sukuna_edge:
+    name: 無厚入間
+    type: PASSIVE
+    icon: FLINT
+    slot: 20
+    max-rank: 3
+    points: 3
+    text:
+      - '普攻每打 {every} 下，就多留一道切口。'
+      - '滿 7 道裂開時，傷害再多 {bonus%}。'
+    values:
+      every: [4, 3, 2]
+      bonus: [0.04, 0.07, 0.10]
+  sukuna_pierce:
+    name: 貫穿斬
+    type: ACTIVE
+    icon: IRON_BARS
+    slot: 22
+    max-rank: 3
+    points: 3
+    after: [sukuna_dismantle]
+    cooldown: 8
+    mana: 10
+    power: [1.00, 1.15, 1.30]
+    text:
+      - '一刀橫著飛出 {range} 格，穿過路上所有敵人。'
+      - '各留下 {lines} 道切口，地面也沿線裂開 {seam} 秒。'
+      - '踩在裂縫上的敵人再添 1 道。'
+    values:
+      range: [14, 16, 18]
+      lines: [1, 2, 2]
+      seam: [2, 3, 4]
+  sukuna_rush:
+    name: 疾斬
+    type: ACTIVE
+    icon: FEATHER
+    slot: 24
+    max-rank: 3
+    points: 3
+    after: [sukuna_cleave]
+    cooldown: 10
+    mana: 8
+    power: [0.65, 0.75, 0.85]
+    text:
+      - '穿過敵人往前衝 {distance} 格。'
+      - '停下來之後，身後的刀痕才浮現，各留下 {lines} 道切口。'
+    values:
+      distance: [6, 7, 8]
+      lines: [2, 2, 3]
+  sukuna_reverse:
+    name: 反轉術式
+    type: ACTIVE
+    icon: BONE_MEAL
+    slot: 29
+    max-rank: 3
+    points: 8
+    after: [sukuna_rush]
+    cooldown: 16
+    mana: 12
+    power: 0
+    text:
+      - '傷口倒著合起來：回復 {heal%} 生命，解除身上的異常。'
+      - '傷得越重回得越多，最多再加 {low%}。'
+      - '接下來 {window} 秒，敵人每裂開一道切口，'
+      - '你就再回 {thread%}，最多算 7 道。'
+    values:
+      heal: [0.04, 0.05, 0.06]
+      low: [0.02, 0.025, 0.03]
+      thread: [0.003, 0.0035, 0.004]
+      window: 4
+  sukuna_web:
+    name: 蛛網解
+    type: ACTIVE
+    icon: COBWEB
+    slot: 31
+    max-rank: 3
+    points: 8
+    after: [sukuna_pierce]
+    cooldown: 12
+    mana: 12
+    power: [1.15, 1.32, 1.50]
+    text:
+      - '手掌按地，{radius} 格內的地面裂成蛛網，敵人站不穩。'
+      - '各留下 {lines} 道切口，網子再撐 {hold} 秒：'
+      - '站在上面的敵人每秒添 1 道，走不快。'
+    values:
+      radius: [4, 4.5, 5]
+      lines: [1, 1, 2]
+      hold: [2, 3, 3]
+  sukuna_spread:
+    name: 如土委地
+    type: PASSIVE
+    icon: DIRT
+    slot: 33
+    max-rank: 3
+    points: 8
+    after: [sukuna_flame]
+    text:
+      - '敵人死在切口裂開的那一刻，切口會往外傳。'
+      - '{radius} 格內的其他敵人各分到 {lines} 道。'
+    values:
+      radius: [4, 5, 6]
+      lines: [2, 3, 4]
+  sukuna_shrine:
+    name: 伏魔御廚子
+    type: ULTIMATE
+    icon: NETHER_BRICKS
+    slot: 40
+    max-rank: 1
+    points: 15
+    after: [sukuna_web]
+    cooldown: 110
+    mana: 60
+    power: 6.0
+    text:
+      - '劃出 {radius} 格的界線，一座神龕從後方升起。'
+      - '{duration} 秒內，界線裡的敵人不停挨刀，切口不會先裂開。'
+      - '最後一刀橫過整個領域，所有切口一起裂開，神龕也不例外。'
+    values:
+      range: 18
+      radius: 7
+      duration: 6
+  sukuna_ease:
+    name: 遊刃有餘
+    type: PASSIVE
+    icon: RABBIT_FOOT
+    slot: 42
+    max-rank: 3
+    points: 15
+    after: [sukuna_reverse]
+    text:
+      - '生命低於 {health%} 時，每次出手都多留 {extra} 道切口。'
+      - '這時候，施放斬擊用掉的魔力，還你 {refund%}。'
+    values:
+      health: 0.35
+      extra: [1, 1, 2]
+      refund: [0.4, 0.7, 1.0]

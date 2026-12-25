@@ -21,9 +21,9 @@ public final class BalanceMigration {
 
     /** Largest remainders preserve the relative build, including unspent points, with an exact new total. */
     public static int[] redistribute(long[] weights, int budget) {
-        if (budget < 0 || weights.length == 0) throw new IllegalArgumentException("Invalid point budget");
+        if (budget < 0 || weights.length == 0) throw new IllegalArgumentException("點數的總數不對：" + budget);
         double sum = 0;
-        for (long weight : weights) { if (weight < 0) throw new IllegalArgumentException("Negative points"); sum += weight; }
+        for (long weight : weights) { if (weight < 0) throw new IllegalArgumentException("點數不能是負的"); sum += weight; }
         int[] result = new int[weights.length];
         if (sum == 0) { result[result.length - 1] = budget; return result; }
         double[] remainder = new double[weights.length];
@@ -48,25 +48,25 @@ public final class BalanceMigration {
         Files.createDirectories(directory);
         Path destination = directory.resolve(file.getFileName() + "." + hash + ".bak");
         if (!Files.exists(destination)) Files.write(destination, original, java.nio.file.StandardOpenOption.CREATE_NEW);
-        if (!Arrays.equals(original, Files.readAllBytes(destination))) throw new IOException("Backup verification failed: " + destination);
+        if (!Arrays.equals(original, Files.readAllBytes(destination))) throw new IOException("備份和原檔對不起來：" + destination);
         return destination;
     }
 
     public static boolean migratePlayer(YamlConfiguration yaml, Path file, Path backups) throws IOException {
         Object rawVersion=yaml.get("stats.balance-version");
         if (rawVersion!=null&&(!(rawVersion instanceof Number n)||n.doubleValue()!=n.intValue()||n.intValue()<0))
-            throw new IOException("Invalid balance version");
+            throw new IOException("stats.balance-version 要是 0 以上的整數，現在是「" + rawVersion + "」");
         int version = yaml.getInt("stats.balance-version", 0);
-        if (version > VERSION) throw new IOException("Player uses a newer balance version");
+        if (version > VERSION) throw new IOException("這是更新版的插件存的檔，stats.balance-version 是 " + version);
         if (version == VERSION) return false;
         for (String stat : STATS) {
             Object raw = yaml.get("stats." + stat);
             if (raw != null && (!(raw instanceof Number n) || !Double.isFinite(n.doubleValue())
-                    || n.doubleValue() < 0 || n.doubleValue() != n.longValue())) throw new IOException("Invalid player stat: " + stat);
+                    || n.doubleValue() < 0 || n.doubleValue() != n.longValue())) throw new IOException("stats." + stat + " 要是 0 以上的整數，現在是「" + raw + "」");
         }
         Object rawLevel=yaml.get("stats.level");
         if (rawLevel!=null&&(!(rawLevel instanceof Number n)||!Double.isFinite(n.doubleValue())||n.doubleValue()!=n.intValue()||n.intValue()<1))
-            throw new IOException("Invalid player level");
+            throw new IOException("stats.level 要是 1 以上的整數，現在是「" + rawLevel + "」");
         int oldLevel = yaml.getInt("stats.level", 1);
         int newLevel = level(oldLevel);
         long[] weights = new long[STATS.length];

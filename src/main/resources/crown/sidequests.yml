@@ -1,0 +1,1537 @@
+# 《碎冠紀元》的支線故事與各城鎮的佈告欄。
+# 改完存檔，執行 /crown reload 就會生效。寫錯的那一條會在主控台指出來，其他故事照常進行。
+# 怎麼新增一條支線、十種目標怎麼寫，請看 docs/SIDE_QUESTS.md。
+#
+#   title    名稱　town 日誌裡的分類　from 誰開口（人物代號）　topic 玩家怎麼問起這件事
+#   step     主線走到第幾步才會聽到　level 建議等級（差五級以上不會開口）　after 要先做完哪幾條
+#   offer    他說的話　yes / no 玩家的兩種回答
+#   goals    一步一步的目標。text 是要做的事，say 是做到時說的話：對著人做完的由那個人說，其餘是旁白
+#   reward   items 物品。經驗沒寫就是四分之一級（等級 × 25）
+#
+# 位置寫成 npc:guard、way:elf（傳送石）、spot:5（路邊小景）、place:inn、area:slime、special:seat_13，或「x y z」。
+
+quests:
+
+  # ---- 拾星村 ----
+
+  hen_lost:
+    title: 元帥離家出走
+    town: 拾星村
+    from: chicken
+    step: 7
+    level: 2
+    topic: 你的雞好像少一隻。
+    offer:
+      - 元帥不見了。牠昨晚跟將軍吵架，為了一條蟲。
+      - 牠走路會掉羽毛。生氣的時候掉得更多。
+      - 別用追的。牠是元帥，要用請的。
+    yes: 我去請牠回來。
+    no: 讓牠冷靜一下吧。
+    goals:
+      - find: ["497 74 436", "503 74 395", "511 74 373"]
+        look: feather
+        text: 沿路撿起元帥掉的羽毛
+        tell:
+          - 第一根。還是溫的。
+          - 第二根。旁邊有一行爪印，走得很直，沒有回頭。
+          - 第三根插在土裡，像一面旗子。指著北邊的草坡。
+      - find: "541 75 344"
+        look: egg
+        text: 到史萊姆草坡找元帥
+        tell: [草叢裡坐著元帥。牠底下有一顆蛋。原來不是離家出走，是找產房。]
+      - carry: chicken
+        from: "541 75 344"
+        load: 元帥和牠的蛋
+        look: egg
+        care: 6
+        lost: 元帥跳下去，自己走回草叢裡坐好。牠會等你。一次。
+        text: 把元帥抱回雞舍。慢慢走，牠暈車
+        say:
+          - 元帥！……啊。恭喜。
+          - 將軍，過來看。你當爸爸了。你看牠的表情，牠不知道該不該敬禮。
+    reward: {items: ["vanilla:emerald*4", "vanilla:egg*6", "potion:health_crude*2"]}
+
+  bread:
+    title: 一塊麵包
+    town: 拾星村
+    from: guard
+    step: 10
+    level: 5
+    topic: 你上次說的麵包，還要嗎？
+    offer:
+      - 我跟每個出村的人都說，幫我帶塊麵包。
+      - 十年了。回來的人都很高興，高興到忘了麵包。
+      - 暖爐丘的麵包，涼了以後可以敲釘子。所以要快。
+    yes: 這次不會忘。
+    no: 我怕我也忘了。
+    goals:
+      - talk: mayor
+        text: 到暖爐丘找鎮長波波要一塊剛出爐的麵包
+        say:
+          - 給阿盾的？那個站了十年、每年寫信來問食譜的阿盾？
+          - 拿這個，剛離開爐子。別停下來聊天，麵包不等人。
+      - carry: guard
+        from: npc:mayor
+        load: 剛出爐的麵包
+        look: bread
+        seconds: 90
+        lost: 麵包涼了，敲起來有回音。回去找波波再要一塊。
+        text: 趁熱把麵包送到拾星村北門
+        say:
+          - ……還是熱的。
+          - 等一下。我先看它一會兒。十年了，不差這一下。
+          - （他掰成兩半，大的那一半給你。）
+    reward: {items: ["vanilla:emerald*6", "vanilla:bread*8", "armor:mill_boots"]}
+
+  hen_sea:
+    title: 對海叫的母雞
+    town: 拾星村
+    from: chicken
+    step: 15
+    level: 12
+    after: [hen_lost]
+    topic: 那隻母雞還在對海叫嗎？
+    offer:
+      - 又叫了一整夜。朝東南邊，朝那座小島。
+      - 我年輕時划船去過一次。島上有座廟，廟裡有隻雞。牠看了我一眼，我就回來了。
+      - 帶十二束小麥去。我也不知道為什麼，我就是覺得牠會數。
+    yes: 我游過去看看。
+    no: 我今天不想被雞看。
+    goals:
+      - bring: hen
+        items: ["vanilla:wheat*12"]
+        text: 帶十二束小麥，游到東南外海的小島
+        say:
+          - （牠低頭數了一遍。又數了一遍。）
+          - （牠把麥穗排成一圈，一粒都沒有吃。）
+      - answer: hen
+        text: 神雞在等你做一件事
+        ask: ["（十二束麥穗圍成一圈，留了一個缺口。牠看著缺口，再看著你。）"]
+        choices:
+          - {text: 十二束，剛剛好啊。, say: [（牠嘆了一口氣。你從來不知道雞會嘆氣。）]}
+          - {text: 咕？, say: [（牠覺得你的發音還可以，但是答非所問。）]}
+          - {text: （在缺口放一顆小石子。）, right: true}
+        say:
+          - （牠安靜了很久。）
+          - （然後牠從尾巴上拔下一根羽毛，放在小石子旁邊，往你這邊推。）
+      - talk: chicken
+        text: 回去告訴阿咕
+        say:
+          - 缺一個口？……難怪。
+          - 我家的雞睡覺也圍成一圈，也空一格。我一直以為那是門。
+    reward: {items: ["accessory:golden_plume", "vanilla:emerald*8"]}
+
+  # ---- 暖爐丘・半身人 ----
+
+  half_soup:
+    title: 湯要趁熱
+    town: 暖爐丘
+    from: mayor
+    step: 10
+    level: 5
+    topic: 那鍋湯好香。
+    offer:
+      - 王盾城南門有個衛兵，三年沒喝過熱的。每次換班，湯都剛好沒了。
+      - 我受不了。我晚上會想到他。
+      - 端好。灑出來的每一滴，都有一隻雞為它努力過。
+    yes: 我端過去。
+    no: 我手不穩。
+    goals:
+      - carry: gatehuman
+        load: 一鍋雞湯
+        look: rabbit_stew
+        care: 7
+        lost: 湯全灑了。螞蟻很感謝你。回去再盛一鍋。
+        text: 把湯端到王盾城南門。走穩，別跑
+        say:
+          - 姓名、來處、目的。……是湯？
+          - （他把長槍靠在牆上。你猜這是他三年來第一次違規。）
+          - 通過。你通過。湯也通過。
+    reward: {items: ["vanilla:emerald*5", "potion:health_crude*3"]}
+
+  half_mayor:
+    title: 兩個鎮長
+    town: 暖爐丘
+    from: mayor
+    step: 10
+    level: 5
+    topic: 聽說你有個同行？
+    offer:
+      - 南邊草坡上有隻史萊姆，自稱鎮長。戴帽子，收過路費。
+      - 這些我都能忍。但牠的帽子比我的高。
+      - 順便刮五團凝膠回來。公事歸公事，甜點歸甜點。
+    yes: 我去跟牠談談。
+    no: 你們可以輪流當。
+    goals:
+      - elite: slime_mayor
+        area: slime
+        text: 在史萊姆草坡多打幾隻，等史萊姆鎮長出面，請牠下台
+        say: [帽子滾到你腳邊。裡面縫著一張紙條：「鎮長，任期：看心情。」]
+      - bring: mayor
+        items: ["material:slime_gel*5"]
+        text: 把五團黏液凝膠交給波波
+        say:
+          - 顏色不錯。加糖，冰一晚，就是第三道甜點。
+          - 牠的帽子呢？……給我看看。我不戴，我就看看。
+          - （他戴上了。）
+    reward: {items: ["vanilla:emerald*7", "material:dawn_essence_t1*3", "armor:mill_leggings"]}
+
+  half_bowl:
+    title: 多的那副碗
+    town: 暖爐丘
+    from: mayor
+    step: 11
+    level: 7
+    after: [half_soup, half_mayor]
+    topic: 為什麼每張桌子都多擺一副碗？
+    offer:
+      - 規矩。家家都擺，擺了好幾百年。我奶奶說，會有客人來。
+      - 哪個客人？她說名字忘了，只記得他愛吃麵包的邊邊。
+      - 糧倉失火那晚，最老的那副碗被人順手帶走，摔碎在路上。幫我找回來，好不好？
+    yes: 我去找。
+    no: 找到客人再說吧。
+    goals:
+      - find: ["488 73 268", "478 70 258", "552 73 205"]
+        look: bowl
+        text: 沿著磨坊到暖爐丘的路，找回三塊碎碗
+        tell:
+          - 第一塊。碗底刻著字，被磨得很平，不像是用舊的。
+          - 第二塊。缺口很新。有人在月光下把它摔在這裡，然後走得很急。
+          - 第三塊。拼起來是一隻普通的碗。只是特別乾淨，三百年沒有人用過。
+      - emote: spot:2
+        radius: 6
+        do: drop
+        item: vanilla:bread
+        text: 照老規矩，在路旁小祠放下一塊麵包
+        say: [你把麵包放下。風繞了一圈。你回頭的時候，邊邊少了一口。也許是鳥。]
+      - talk: mayor
+        text: 把碗帶回去給波波
+        say:
+          - 黏起來會漏水。沒關係，客人來了，我們用新的裝，用這個敬他。
+          - 這個平底鍋給你。它跟那副碗是一套的，打過狼，打過稅吏，也煎過很多蛋。
+          - 半身人記性不好。所以我們把重要的事，擺在桌上。
+    reward: {items: ["weapon:relic_halfling", "vanilla:emerald*8"]}
+
+  # ---- 王盾城・人類 ----
+
+  human_ledger:
+    title: 十二雙乾淨的靴子
+    town: 王盾城
+    from: gatehuman
+    step: 11
+    level: 8
+    topic: 你在找什麼？
+    offer:
+      - 出入登記簿。昨天風大，飛了四頁。
+      - 少一頁扣半個月薪水。四頁，我就得倒貼錢給王國。
+      - 應該都還在門口這一帶。紙比人乖，不會走遠。
+    yes: 我幫你撿。
+    no: 那你要多站兩個月。
+    goals:
+      - find: ["530 72 34", "512 72 40", "539 72 19", "505 72 12"]
+        look: paper
+        text: 在南門外撿回四張登記簿
+        tell:
+          - 「麵粉商人，進城，賣麵粉。」字很醜，內容很正常。
+          - 「士兵十二名，進城，說是換防。那天下大雨。」
+          - 「備註：十二雙靴子，一點泥都沒有。」
+          - 「同一批人，半夜出城。備註：馬車壓過去沒有聲音，盔甲聽起來是空的。我大概太累了。」
+      - answer: gatehuman
+        text: 把登記簿還給城門衛兵
+        ask:
+          - 都在。……這頁是我寫的？我不記得了。
+          - 十二個人進城，靴子是乾的。你說，這一欄我該怎麼填？
+        choices:
+          - {text: 照實寫。, right: true, say: [照實寫會被叫去問話。……好吧。至少問話的地方有椅子。]}
+          - {text: 寫「天氣晴」。, say: [那天下雨。整座城都記得那天下雨。你再想想。]}
+          - {text: 撕掉。, say: [撕掉一頁，以後就會有人撕第二頁。不行。]}
+        say: ["（他在備註後面，一筆一筆加上：本人沒有看錯。）"]
+    reward: {items: ["vanilla:emerald*7", "material:dawn_essence_t2*3", "armor:mill_helmet"]}
+
+  human_watch:
+    title: 沒有人打呼的那一晚
+    town: 王盾城
+    from: captain
+    step: 11
+    level: 9
+    topic: 新兵怎麼都頂著黑眼圈？
+    offer:
+      - 西北邊那座廢哨塔，我派了三個新兵去守夜。三個都說聽到有人喊自己的名字。
+      - 是黑旗的人，我知道。他們先嚇你，再偷你。
+      - 今晚我讓新兵睡覺。你替他們站一班。
+    yes: 我去站。
+    no: 我也有點睏。
+    goals:
+      - guard: spot:24
+        waves: [["bandit_cutter*2"], ["bandit_cutter*2", "bandit_crossbow*1"], ["bandit_cutter*2", "bandit_crossbow*1", "bandit_bomber*1"]]
+        text: 守住王盾城西北的廢棄哨塔
+        say: ["天快亮了。城牆那邊傳來整齊的呼嚕聲。三個都睡著了。"]
+      - talk: captain
+        text: 回去向羅蘭報告
+        say:
+          - 他們起床第一句話，是問昨晚誰在守。
+          - 我說是一個打呼的人。別介意，這樣他們比較不怕。
+    reward: {items: ["vanilla:emerald*9", "armor:mill_chestplate", "potion:health_crude*4"]}
+
+  human_applause:
+    title: 父親的掌聲
+    town: 王盾城
+    from: queen
+    step: 12
+    level: 11
+    after: [human_ledger, human_watch]
+    topic: 你看起來有話沒說。
+    offer:
+      - 王冠碎的那天，我父親先鼓掌，然後臉色就變了。我看了三十年那張臉，還是沒看懂。
+      - 他不肯葬在王陵。他要葬在城西那片沒有名字的墓地，墓碑也不准刻字。
+      - 我是女王，不能去。去了就會有人問為什麼。你替我去看看他。
+    yes: 我去看他。
+    no: 這是你們的家事。
+    goals:
+      - emote: "401 73 36"
+        radius: 6
+        do: sneak
+        times: 5
+        text: 在無主墓地的石碑前蹲下行禮
+        say: [你蹲得夠低，才看見石碑的背面。靠近地面的地方有刻痕。站著的人是看不到的。]
+      - find: "404 73 34"
+        look: flint
+        text: 撥開石碑後面的土
+        tell: [一片小石頭，邊緣是尖的。上面的字是用它刻的，刻得很淺，像是不敢太大聲：「我鼓了掌。」]
+      - answer: queen
+        text: 回去見女王伊莉絲
+        ask: [他有沒有留下什麼？]
+        choices:
+          - {text: 他刻了一句話：「我鼓了掌。」, right: true, say: [……他一輩子沒說過對不起。原來他寫下來了。寫在要蹲下才看得到的地方。]}
+          - {text: 墓碑很乾淨，什麼都沒有。, right: true, say: [你說謊的時候會看左邊。……謝謝你。等我準備好，我自己去看。]}
+        say:
+          - 這是他的劍。他把它收在沒有人找得到的櫃子裡，像在收一件證物。
+          - 拿去用。讓它做一點不必躲起來的事。
+    reward: {items: ["weapon:relic_human", "vanilla:emerald*12"]}
+
+  # ---- 旅人驛站 ----
+
+  inn_tab:
+    title: 三筆酒帳
+    town: 旅人驛站
+    from: innkeep
+    step: 13
+    level: 12
+    topic: 牆上那些名字是什麼？
+    offer:
+      - 欠帳的。我這裡記帳不記仇。
+      - 有三個人欠了一年以上，官都不小。我去要，他們會說「改天」。
+      - 你去。你的臉看起來比較像會把事情說出去的人。
+    yes: 我去要。
+    no: 我也記一筆吧。
+    goals:
+      - talk: captain
+        text: 找騎士長羅蘭要酒錢
+        say:
+          - 酒錢？那晚是部隊聚餐，算公帳。……公帳說是私帳。
+          - 拿去。別讓新兵看到，我剛教他們凡事要準時。
+      - talk: gatehuman
+        text: 找城門衛兵要酒錢
+        say:
+          - 我沒有欠錢。我值班的時候不喝酒。
+          - 我下班的時候欠的。給你。
+      - talk: elfelder
+        text: 上樹找長老希爾溫要酒錢
+        say:
+          - 一杯酒，一百四十年前。她奶奶倒給我的。
+          - 我不是忘記還。我是想，只要還欠著，那間驛站就不能倒。
+      - talk: innkeep
+        text: 把錢帶回去給瑪莎
+        say:
+          - 羅蘭的、門口那個的，都對。這枚是……這是我奶奶那年代的錢。
+          - （她把它釘回牆上，釘在原來的位置。）
+          - 這筆不收了。讓他繼續欠。
+    reward: {items: ["vanilla:emerald*12", "gear:dawn_t2_ring", "vanilla:cooked_beef*8"]}
+
+  inn_key:
+    title: 多出來的鑰匙
+    town: 旅人驛站
+    from: innkeep
+    step: 16
+    level: 18
+    after: [inn_tab]
+    topic: 你手上那把鑰匙是哪一間的？
+    offer:
+      - 我這裡十二間房，十三把鑰匙。多的這把，哪扇門都開不了。
+      - 可是每年都有人寄一晚的房錢來。信封有燈油味，從不署名，也從來沒來住過。
+      - 今年信裡多了一句話：「天冷了。替我在看得見冠都的路邊，放一盞燈。」
+    yes: 燈給我。
+    no: 也許是寄錯了。
+    goals:
+      - carry: spot:27
+        load: 一盞點著的燈
+        look: lantern
+        dry: true
+        lost: 燈滅了。瑪莎說燈油還有，再拿一盞。
+        text: 把燈送到南邊路旁的廢棄瞭望台，別碰水
+        say: [你把燈放在地上。從這裡，剛好看得見冠都的圓頂。]
+      - emote: spot:27
+        radius: 8
+        do: wait
+        times: 8
+        text: 站在燈旁邊，等一下
+        say: [對岸的廢墟裡，有一點光亮了一下，又暗了。像是有人從窗簾後面看了你一眼。]
+      - talk: innkeep
+        text: 回去告訴瑪莎
+        say:
+          - 有人回答了？那裡三十年沒有人住了。……三十年？說不定更久。
+          - 那我明天把空著的那面牆，刷成一扇門。
+          - 有鑰匙，有人付錢，就該有房間。驛站的規矩。
+    reward: {items: ["gear:dawn_t3_ring", "gear:dawn_t3_necklace", "vanilla:emerald*14"]}
+
+  # ---- 銀葉林・精靈 ----
+
+  elf_song:
+    title: 唱不出聲的樹
+    town: 銀葉林
+    from: elfelder
+    step: 13
+    level: 12
+    topic: 今天林子好安靜。
+    offer:
+      - 你也聽出來了。路口那棵老樹，每天傍晚會哼一段。這七天沒有。
+      - 霧蛛把它的枝條纏起來了。牠們嫌吵。
+      - 我可以自己去。但我去了會生氣，我生氣的時候，樹都不敢長。
+    yes: 我去鬆開它。
+    no: 也許它在練別的歌。
+    goals:
+      - kill: spider
+        count: 8
+        text: 清掉霧蛛林裡的霧蛛
+        say: [絲一條一條鬆開。樹枝彈回去的時候，發出一個很短的音。]
+      - elite: mist_matriarch
+        area: spider
+        text: 再往裡面打，把霧蛛之母引出來
+        say: [最後一束絲斷了。整棵樹抖了一下，像一個人終於能伸懶腰。]
+      - emote: area:spider
+        radius: 12
+        do: wait
+        times: 6
+        text: 站在霧蛛林裡，安靜聽一會兒
+        say: [樹哼了起來。很慢，很舊。你認得這個調子：拾星村的燈伯哄孩子睡覺時，哼的就是這一首。]
+      - talk: elfelder
+        text: 告訴希爾溫，它又唱了
+        say:
+          - 你會哼？哼給我聽聽。……沒錯，是這一首。
+          - 你從哪裡學來的？這首歌，應該沒有人會唱了才對。
+          - 算了，別告訴我。我想多聽幾天再想。
+    reward: {items: ["vanilla:emerald*11", "material:dawn_essence_t2*5", "armor:dawn_oath_boots"]}
+
+  elf_letter:
+    title: 三百年的情書
+    town: 銀葉林
+    from: elfelder
+    step: 16
+    level: 17
+    topic: 那封信怎麼沒有寄出去？
+    offer:
+      - 我寫得慢。第一句改了九十年。
+      - 收信的人在曦光天庭，站在樓梯口。對，那位守衛。你進出的時候，大概沒注意到他的眼睛。
+      - 別淋濕，也別用傳送石。上一封就是在傳送石裡不見的，我到現在還在猜，是誰讀到了。
+    yes: 我親手交給他。
+    no: 我不敢看別人的信。
+    goals:
+      - carry: angelguard
+        load: 一封很舊的信
+        look: paper
+        dry: true
+        lost: 信糊了。希爾溫嘆口氣，從袖子裡拿出下一封。她有備份。
+        text: 把信送到曦光天庭的樓梯口，別碰水
+        say:
+          - （他讀了一遍，翻到背面，又翻回來。）
+          - 她問我，階梯有幾級。問了三百年，我以為她真的想知道。
+          - 原來她是在問，我什麼時候要走下來。
+      - carry: elfelder
+        from: npc:angelguard
+        load: 一根白羽毛
+        look: feather
+        dry: true
+        lost: 羽毛被風吹走了。天庭守衛面無表情，又拔了一根。
+        text: 把天庭守衛的羽毛帶回去給希爾溫
+        say:
+          - 他什麼都沒說？
+          - （她把羽毛夾進書裡。那一頁早就空著。）
+          - ……他說，換班以後。精靈的「馬上」，和天使的「換班以後」。看來還要五十年。很快了。
+    reward: {items: ["vanilla:emerald*14", "potion:health_refined*3", "armor:dawn_oath_leggings"]}
+
+  elf_seed:
+    title: 種在路邊的樹
+    town: 銀葉林
+    from: elfelder
+    step: 16
+    level: 17
+    after: [elf_song, elf_letter]
+    topic: 枯王樹死了，你不難過嗎？
+    offer:
+      - 難過。但是它在心裡留了一顆種子。樹比我們誠實，也比我們樂觀。
+      - 它不能種在銀葉林。種在誰家門口，以後就是誰家的。
+      - 帶六塊腐根來。長出來的東西，得知道自己是從哪裡來的。
+    yes: 我去找腐根。
+    no: 種子可以再放一放。
+    goals:
+      - bring: elfelder
+        items: ["material:rotwood*6"]
+        text: 到枯王樹收集六塊腐根，交給希爾溫
+        say:
+          - 夠了。苦的根，拌進土裡會變甜。
+          - 西北邊有間沒人住的小屋。那條路，十二族的人都走過。種在那裡。
+      - carry: spot:5
+        load: 王樹的樹苗
+        look: oak_sapling
+        care: 6
+        lost: 樹苗斷了。希爾溫說它脾氣跟媽媽一樣，又給了你一株。
+        text: 把樹苗送到西北方的獨居小屋，別跑
+        say: [你挖了一個洞。土是暖的。]
+      - guard: spot:5
+        waves: [["rotroot_walker*2"], ["bark_spider*2", "rotroot_walker*1"], ["rotroot_walker*2", "spore_shaman*1"]]
+        text: 腐根聞到新芽了，守住它
+        say: [腐根停下來，圍著樹苗看了一會兒，然後慢慢沉回土裡。像是放心了。]
+      - talk: elfelder
+        text: 回去告訴希爾溫
+        say:
+          - 它的第一圈年輪是空白的。我們的第一圈，刻滿了名字和藉口。
+          - 這把弓的弦，是樹自己給的。三百年前，那時候它們還肯送我們東西。
+    reward: {items: ["weapon:relic_elf", "vanilla:emerald*16"]}
+
+  # ---- 曦光天庭・天使族 ----
+
+  angel_stairs:
+    title: 階梯有幾級
+    town: 曦光天庭
+    from: angelguard
+    step: 16
+    level: 18
+    topic: 這階梯到底有幾級？
+    offer:
+      - 每天都有人問。每天都一樣多。
+      - 你真的想知道，就自己數。上去，到審判官面前，再回來告訴我。
+      - 數錯了也沒關係。數對的人，都後悔了。
+    yes: 我去數。
+    no: 我相信你。
+    goals:
+      - visit: npc:judge
+        radius: 8
+        text: 一級一級數，走到審判官面前
+        say: [你到了。你很確定是三百一十二級。也可能是三百一十三。有一級好像比較矮。]
+      - answer: angelguard
+        text: 下去告訴天庭守衛答案
+        ask: [幾級？]
+        choices:
+          - {text: 三百一十二。, say: [昨天也有人這麼說。昨天他也站在你這個位置，也是這個表情。]}
+          - {text: 有一級比較矮。, right: true, say: [……你是第一個說出來的。]}
+          - {text: 每天都一樣多。, say: [那是我的台詞。]}
+        say:
+          - 那一級是後來補的。原本那塊石頭上有字，有人叫我們換掉。
+          - 我只是守衛。我只負責每天踩到它的時候，記得一次。
+    reward: {items: ["vanilla:emerald*13", "material:dawn_essence_t3*3", "armor:dawn_oath_helmet"]}
+
+  angel_will:
+    title: 前任的遺言
+    town: 曦光天庭
+    from: judge
+    step: 17
+    level: 19
+    after: [angel_stairs]
+    topic: 你的前任是什麼樣的人？
+    offer:
+      - 固執，準時，臨終前胡言亂語。至少紀錄上是這麼寫的。紀錄是我寫的。
+      - 他死前最後一個月，每天走出天庭，天黑才回來。回來的時候，鞋上有泥。
+      - 去找他去過的地方。我要重開這個案子。被告是我。
+    yes: 我去查。
+    no: 有些案子不用重開。
+    goals:
+      - find: ["233 91 -430", "335 84 -344", "299 76 -237"]
+        look: writable_book
+        text: 在天庭外的立石圈、獨居小屋和廢棄哨塔，找前任審判官的筆記
+        tell:
+          - 立石圈：「今天數了石頭。少一塊。地上的坑還在。」
+          - 獨居小屋：「屋主說，他爺爺替某個族修過鞋。哪個族？他想了很久，開始哭。他不知道自己為什麼哭。」
+          - 哨塔：「賽蓮不相信我。很好。相信我的人，後來都換了工作。」
+      - answer: judge
+        text: 把筆記交給審判官賽蓮
+        ask:
+          - 「賽蓮不相信我。很好。」……他是在保護我。
+          - 在天庭，沉默也會被記錄下來。書記在等。你說，這一筆要怎麼記？
+        choices:
+          - {text: 記：「審判官判錯了。」, right: true, say: [一句話就夠的事，我用了十一年。書記，照他說的寫。寫大一點。]}
+          - {text: 記：「審判官哭了。」, right: true, say: [沒有。是天窗漏水。……書記，也寫下來。]}
+          - {text: 什麼都別記。, say: [那就是第二次了。我不能再判錯第二次。]}
+        say:
+          - 這是他的長槍。按規定要熔掉。
+          - 我剛剛改了規定。
+    reward: {items: ["weapon:relic_angel", "vanilla:emerald*18"]}
+
+  # ---- 霜鏡橋 ----
+
+  river_rod:
+    title: 對岸的釣竿
+    town: 霜鏡橋
+    from: general_dawn
+    step: 17
+    level: 20
+    topic: 將軍，你在磨魚鉤？
+    offer:
+      - 別說出去。三十年前我在這條河釣魚，對岸有個深岩的小女孩，每次都釣得比我多。
+      - 開戰那天，她把釣竿忘在我這邊。我一直留著。
+      - 對面的斥候長格琳。我認得她站的樣子，她在等魚。替我還給她。
+    yes: 我送過去。
+    no: 兩軍交戰，不太好吧。
+    goals:
+      - carry: general_deep
+        load: 一根舊釣竿
+        look: fishing_rod
+        lost: 釣竿掉了。還好艾德溫留了兩根，另一根是他自己的。
+        text: 穿過戰場，把釣竿交給深岩斥候長格琳
+        say:
+          - 這根是我的。我爸做的。……他還留著？
+          - 那晚兩邊都說是對方先動手。我躲在河邊看，看到第一排盔甲走過來，沒有一個在呼吸。
+          - 我說了三十年，沒有人信。你把這條魚帶回去，跟他說，我今天也釣得比他多。
+      - carry: general_dawn
+        from: npc:general_deep
+        load: 一條很大的魚
+        look: salmon
+        lost: 魚滑走了。格琳五分鐘就釣到下一條，比剛才那條還大。
+        text: 把格琳的魚帶回去給艾德溫
+        say:
+          - ……比我釣過的都大。她一點都沒變。
+          - 傳令下去。今晚東岸不點火把，免得嚇到魚。
+          - （對岸的火把，過了一會兒也熄了。）
+    reward: {items: ["vanilla:emerald*16", "armor:dawn_oath_chestplate", "material:deep_essence_t3*3"]}
+
+  # ---- 鐵砧堡・矮人 ----
+
+  dwarf_pick:
+    title: 同一把鎬子
+    town: 鐵砧堡
+    from: miner
+    step: 19
+    level: 22
+    topic: 你的鎬子斷了？
+    offer:
+      - 柄又斷了。第七次。頭也裂了，第四次。
+      - 我爺爺的爺爺傳下來的，四百年，同一把。
+      - 兩塊腐根做柄，三塊鐘片做頭。鐘片打出來的鎬頭，敲到不該敲的東西會自己停下來。
+    yes: 我去找材料。
+    no: 買一把新的呢？
+    goals:
+      - bring: miner
+        items: ["material:rotwood*2", "material:bell_shard*3"]
+        text: 帶兩塊腐根和三塊鐘片給老礦工奧金
+        say: [（他一句話都沒說，敲敲打打。一頓飯的時間，鎬子又是鎬子了。）]
+      - answer: miner
+        text: 奧金想問你一件事
+        ask:
+          - 好了。換過七次柄，四次頭。
+          - 有個學者跟我說，這早就不是同一把了。你說呢？
+        choices:
+          - {text: 還是同一把。, right: true, say: [對吧？拿著的人記得它，它就是它。東西是這樣，人也是這樣。]}
+          - {text: 早就不是了。, right: true, say: [嗯，那學者也這麼說。然後他把我爺爺的名字唸錯了。你看，有些東西換掉了，有些沒有。]}
+        say:
+          - 這座礦坑，我聽過最深的地方有人在敲回來。
+          - 敲兩下，他回兩下。我沒跟上面說。說了，他們會派人去叫他安靜。
+    reward: {items: ["vanilla:emerald*16", "material:deep_essence_t3*4", "armor:mine_helmet"]}
+
+  dwarf_beat:
+    title: 搶拍子的鬼
+    town: 鐵砧堡
+    from: smith
+    step: 19
+    level: 23
+    topic: 你今天怎麼一直停下來？
+    offer:
+      - 打鐵靠節拍。我敲一下，底下也有東西敲一下，慢半拍。
+      - 三天了。我打出十一把歪的劍，和一把形狀很有創意的鏟子。
+      - 礦坑裡的鐘聲幽魂。去叫牠們閉嘴。我沒有鎚子借你，我的鎚子現在不想理我。
+    yes: 我去叫牠們安靜。
+    no: 那把鏟子賣嗎？
+    goals:
+      - kill: [bell_ghost]
+        area: mine
+        count: 6
+        text: 到沉鐘礦坑趕走鐘聲幽魂
+        say: [最後一隻散開之前，牠敲完了整段節拍。十二下，停一下。牠好像一直在等有人接最後那一下。]
+      - talk: smith
+        text: 回去找托林
+        say:
+          - 安靜了。……太安靜了。
+          - 十二下，停一下？那不是打鐵的拍子，是點名的拍子。我爺爺打王冠那年，爐邊就是這樣敲的。
+          - 別跟國王說是我講的。矮人不說話的。我剛才是在咳嗽。
+    reward: {items: ["gear:deep_t3_helmet", "vanilla:emerald*16"]}
+
+  dwarf_teams:
+    title: 三隊人
+    town: 鐵砧堡
+    from: dwarfking
+    step: 20
+    level: 25
+    after: [dwarf_pick, dwarf_beat]
+    topic: 那三隊沒回來的人，叫什麼名字？
+    offer:
+      - 沒有人問過我這個。大家只問「派了幾隊」。
+      - 我每晚坐在這裡，以為他們會走進來，抱怨礦坑太冷。
+      - 矮人下礦會掛名牌。把名牌帶回來給我。一塊都不要少。
+    yes: 我去帶他們回來。
+    no: 我下不去了。
+    goals:
+      - find: ["-163 67 -373", "-197 66 -363", "-119 62 -353"]
+        look: iron_nugget
+        text: 在沉鐘礦坑裡，找到三隊人的名牌
+        tell:
+          - 第一隊的名牌掛在同一根釘子上，排得很整齊。他們走之前，互相讓過路。
+          - 第二隊的壓在一盞燈下面。燈油是滿的。他們把燈留給後面來的人。
+          - 第三隊的旁邊刻著一行字：「門是關的。我們守在這裡，不讓它打開。告訴布隆，不冷。」
+      - emote: "-119 62 -353"
+        radius: 8
+        do: sneak
+        times: 4
+        text: 在第三隊的名牌前蹲一會兒
+        say: [你蹲下來。很深的地方，有人敲了兩下。聽起來像是謝謝。]
+      - talk: dwarfking
+        text: 把名牌交給矮人王布隆
+        say:
+          - 「告訴布隆，不冷。」……這群騙子。
+          - （他站起來，一塊一塊，把名字唸出來。那天晚上，整座大殿沒有人離席。）
+          - 矮人不說話。但是名字，要有人唸。這把是先祖傳下來的。三隊人都想扛它下去，我沒准。你拿著。
+    reward: {items: ["weapon:relic_dwarf", "vanilla:emerald*22"]}
+
+  # ---- 靜石原・魔像族 ----
+
+  golem_flower:
+    title: 石頭養花
+    town: 靜石原
+    from: golemelder
+    step: 21
+    level: 25
+    topic: 你手上那朵花枯了。
+    offer:
+      - 它昨天還好好的。也可能是去年。我分不太出來。
+      - 我送人花，花就會枯。我想養一朵不會枯的。
+      - 西邊路上的石像，是我二十二哥。他腳邊開了一朵。再一根骨頭，磨成粉。然後，請你陪我等。
+    yes: 我陪你。
+    no: 花本來就會枯。
+    goals:
+      - find: "-385 92 -437"
+        look: poppy
+        text: 到西邊路旁的無名石像，帶回他腳邊的紅花
+        tell: [花開在石像的影子裡。你連土一起捧起來。石像的手指，好像剛好彎成不會壓到它的樣子。]
+      - bring: golemelder
+        items: ["vanilla:bone*1"]
+        text: 把花和一根骨頭帶給石長老三七
+        say:
+          - 好輕。……我不敢動。你替我種在我的影子裡。
+          - 現在，我們等。
+      - emote: npc:golemelder
+        radius: 6
+        do: wait
+        times: 12
+        text: 站著不動，陪三七等花開
+        say: [什麼都沒發生。然後雲走了一點，光照到花上。三七說：「開了。」聲音小得不像一塊石頭。]
+      - answer: golemelder
+        text: 三七想替花取名字
+        ask: [有名字的東西，比較不會不見。你替它取一個。]
+        choices:
+          - {text: 三八。, right: true, say: [比我大一號。……它會很驕傲。]}
+          - {text: 明天。, right: true, say: [明天。明天。真好，每天都可以叫它，每天都是真的。]}
+          - {text: 花。, right: true, say: [花。很誠實。人類取名字，常常想太多。]}
+        say:
+          - 以前有人也替我們取過名字，一塊一塊，蹲著取。他說，沒有名字的東西，晚上會怕黑。
+          - 我想不起來他的臉。石頭不應該忘記東西的。
+    reward: {items: ["vanilla:emerald*17", "gear:deep_t3_ring", "potion:health_refined*4"]}
+
+  golem_back:
+    title: 背上的字
+    town: 靜石原
+    from: golemelder
+    step: 21
+    level: 26
+    after: [golem_flower]
+    topic: 你背上那一塊，還會痛嗎？
+    offer:
+      - 下雨會。鑿子不是把字拿走，是把石頭拿走。字的形狀，還在裡面。
+      - 有個辦法：紙蓋上來，用炭筆輕輕塗。紙和炭筆我有，等了很久才等到有手指的人。
+      - 只有我一塊不夠清楚。路邊還有我的三個哥哥，他們不會說話了，但是背還在。
+    yes: 我去拓下來。
+    no: 痛就別碰它了。
+    goals:
+      - emote: npc:golemelder
+        radius: 5
+        do: sneak
+        times: 4
+        text: 蹲在三七背後，先拓他那一塊
+        say:
+          - 三七說：「嗯，那裡。再左邊。……哈。會癢。」
+          - 他想了一下：「我不知道石頭會癢。」
+      - find: ["-129 90 -443", "-208 96 -433", "-385 92 -437"]
+        look: cracked_stone_bricks
+        text: 沿著北邊的路，拓下三塊老石頭的背
+        tell:
+          - 墓地旁的石頭：一道彎彎的筆畫，像提手。
+          - 水井邊的石頭：半個圓，像燈罩。井水裡看得比紙上清楚。
+          - 石像的背：什麼都沒有了。鑿的人在這裡停了很久，鑿得特別深，也特別抖。
+      - talk: keeper
+        text: 把四張拓片帶給拾星村的小蘭，她最會認字
+        say:
+          - 這一筆……和這一筆。對不起來，中間少太多了。
+          - 可是我看過這個寫法。燈伯的舊帳本，最後一頁，被人塗掉的地方。我問過他，他說是打翻墨水。
+          - 我替它留一行空的。字會回來的，要先有位子。
+      - talk: golemelder
+        text: 回去告訴三七
+        say:
+          - 一行空的。……很好。我也留著一塊空的。
+          - 我第一次覺得，背上那個洞，不是少了什麼，是在等什麼。
+          - 這是我第一個哥哥的拳頭。他說，給會蹲下來看的人。
+    reward: {items: ["weapon:relic_golem", "vanilla:emerald*22"]}
+
+  # ---- 月蝕幽林・暗精靈 ----
+
+  delf_lies:
+    title: 三個謊
+    town: 月蝕幽林
+    from: spymaster
+    step: 23
+    level: 28
+    topic: 你好像在等我開口。
+    offer:
+      - 有人在漏我的消息。三個朋友，其中一個嘴不緊。
+      - 我給每個人一個不同的謊。哪一個謊傳回來，就是誰漏的。
+      - 聽好。奧金聽到的是「薇絲要結婚了」。三七聽到的是「薇絲怕蜘蛛」。莫蘭聽到的是「薇絲欠你一筆錢」。
+    yes: 結婚、蜘蛛、欠錢。記住了。
+    no: 朋友不是這樣用的。
+    goals:
+      - talk: miner
+        text: 到沉鐘礦坑，告訴奧金「薇絲要結婚了」
+        say:
+          - 結婚？跟誰？不，別說。這種事我守得住。
+          - （他已經在找鞋子了。）
+      - talk: golemelder
+        text: 到靜石原，告訴三七「薇絲怕蜘蛛」
+        say: [蜘蛛。嗯。……我記住了。我會記到石頭風化那天。然後呢？然後沒有了。]
+      - talk: priest
+        text: 到長眠沼，告訴莫蘭「薇絲欠你一筆錢」
+        say:
+          - 她欠的可多了。不過死人不催帳。
+          - 我會把這句話埋好。這是我的專業。
+      - answer: spymaster
+        text: 回去找薇絲
+        ask:
+          - 比你早到的，是一籃花，卡片上寫「新婚愉快」。
+          - 你告訴我，是誰漏的？
+        choices:
+          - {text: 老礦工奧金。, right: true, say: [答對了。付他的錢要從這個月扣。……不，花錢另外算。花很漂亮。]}
+          - {text: 石長老三七。, say: [他現在才剛想到「蜘」字。再想想，卡片上寫的是什麼？]}
+          - {text: 亡者祭司莫蘭。, say: [他守著三千多個祕密，每一個都還躺著。再想想，卡片上寫的是什麼？]}
+        say:
+          - 你記性不錯，話又少。這行缺人。
+          - 有個祕密我一直沒有放進價目表。等你睡飽了再來問。
+    reward: {items: ["vanilla:emerald*20", "gear:deep_t4_ring"]}
+
+  delf_chisel:
+    title: 敲過名字的鑿子
+    town: 月蝕幽林
+    from: spymaster
+    step: 23
+    level: 29
+    after: [delf_lies]
+    topic: 你說過有一個祕密，不在價目表上。
+    offer:
+      - 三七說的那把鑿子，我母親收購的。她說燒掉會冒煙，賣掉會有人問，所以放著。
+      - 放著它會響。半夜，自己敲。我受不了，把它丟進長眠沼北邊的泥裡。
+      - 從那天起，沼上每晚亮一盞燈，在同一個地方繞圈。有東西在替它守著。
+    yes: 我去把它拿回來。
+    no: 讓它沉著吧。
+    goals:
+      - elite: bog_lantern
+        area: bog
+        text: 在白骨泥沼多打幾隻，引出那盞提燈的魂
+        say: [牠倒下前，把燈舉高了一點，照著你腳邊的泥。像是終於等到換班的人。]
+      - find: "-499 67 -94"
+        look: iron_nugget
+        text: 在泥裡找到鑿子
+        tell: [一把很小的鑿子。握久了，手心會跟著它一下一下地跳。]
+      - carry: golemelder
+        from: "-499 67 -94"
+        load: 那把鑿子
+        look: iron_pickaxe
+        lost: 鑿子自己敲著地，敲回沼裡去了。它只認得那條路。
+        text: 把鑿子帶給靜石原的三七
+        say:
+          - ……是它。我認得它的聲音。
+          - 它好小。我記得的，比這個大很多。
+      - answer: golemelder
+        text: 三七想聽聽你的意見
+        ask: [它在我背上敲過。你說，我該拿它怎麼辦？]
+        choices:
+          - {text: 砸了它。, right: true, say: ["（他握緊拳頭。很輕的一聲。）嗯。它最後也會怕。我原諒它一半。"]}
+          - {text: 用它把字刻回去。, right: true, say: [刻回去。……要等我想起來是什麼字。那我先把它收好。這次，換它等我。]}
+        say: [告訴薇絲，今天晚上可以睡了。]
+      - talk: spymaster
+        text: 回去告訴薇絲，她可以睡了
+        say:
+          - 真的不響了。……我反而睡不著。
+          - 這是我母親的劍。她用它割過很多喉嚨，和一張收據。收據上寫的是：誰付錢買了那把鑿子。
+          - 十二個簽名。你已經猜到了吧。
+    reward: {items: ["weapon:relic_dark_elf", "vanilla:emerald*25"]}
+
+  # ---- 長眠沼・不死族 ----
+
+  undead_roll:
+    title: 點名少了三個
+    town: 長眠沼
+    from: priest
+    step: 23
+    level: 28
+    topic: 你在數什麼？
+    offer:
+      - 三千二百個。我每晚點名，從來沒有人遲到。
+      - 昨晚少了三個。夢遊去了。死人夢遊很麻煩，他們不會累。
+      - 帶他們回來。說話小聲一點，他們以為自己只是睡著了。
+    yes: 我去叫他們。
+    no: 三千一百九十七也很多了。
+    goals:
+      - find: ["-559 71 -118", "-506 67 -89", "-520 66 -60"]
+        look: skeleton_skull
+        text: 在長眠沼北邊，找到三個夢遊的亡者
+        tell:
+          - 第一個坐在翻倒的貨車旁邊。他問你現在幾點。你說很晚了。他說：「喔。」就站起來往回走。
+          - 第二個在找他的左腳。你幫他找到了。他說不是這隻，但是可以用。
+          - 第三個抬頭看天。「以前這裡看得到一座很亮的城。每天晚上都有人點燈。哪座城？我……再想想。」
+      - kill: [bog_drowned]
+        area: bog
+        count: 5
+        text: 把拉住他們的溺者趕開
+        say: [泥沼平了。三個影子排成一列，往教堂的方向慢慢走。]
+      - talk: priest
+        text: 回去向莫蘭回報
+        say:
+          - 三千二百。到齊。
+          - 很亮的城？每晚點燈？他生前是個挑燈油的，專走冠都那條路。
+          - 可是冠都從來不買燈油的。那他是……送去給誰？
+    reward: {items: ["vanilla:emerald*20", "material:deep_essence_t4*4", "armor:crypt_boots"]}
+
+  undead_rest:
+    title: 借住
+    town: 長眠沼
+    from: priest
+    step: 25
+    level: 31
+    after: [undead_roll]
+    topic: 王陵安靜以後，你睡得好嗎？
+    offer:
+      - 不好。有十二個守陵的兵，守了三百年，現在沒有東西要守了。他們在路上亂走，見人就砍。
+      - 他們不壞。只是沒有人跟他們說「可以了」。
+      - 到東邊路旁的哨塔去。他們會來。打完以後，替我說那句話。
+    yes: 我去說。
+    no: 我怕講不清楚。
+    goals:
+      - guard: spot:14
+        waves: [["tomb_guard*2"], ["tomb_guard*2", "tomb_archer*1"], ["tomb_guard*2", "tomb_priest*1"]]
+        text: 在長眠沼東邊的廢棄哨塔，等守陵的兵過來
+        say: [最後一個沒有舉劍。他站在你面前，等你說話。]
+      - emote: spot:14
+        radius: 12
+        do: sneak
+        times: 5
+        text: 蹲下來，對他說「可以了」
+        say: [他把劍放在地上，擺得很正。然後像一件衣服那樣，慢慢垮下去。]
+      - talk: priest
+        text: 回去告訴莫蘭
+        say:
+          - 十二個新的名字。我去替他們鋪床。
+          - 他們守的其實不是王。是怕有人走進去，問一句「為什麼」。
+          - 這把鐮刀給你。不是用來收人的，是用來撥開草，看看底下還有誰沒被點到名。
+    reward: {items: ["weapon:relic_undead", "vanilla:emerald*27"]}
+
+  # ---- 灰燼渡口 ----
+
+  ferry_leak:
+    title: 船底的洞
+    town: 灰燼渡口
+    from: ferryman
+    step: 26
+    level: 34
+    topic: 船是不是在往下沉？
+    offer:
+      - 一點點。每天沉一點點，我每天舀一點點。打平。
+      - 昨天多載了兩個傷兵，一邊一個，兩邊的。兩個人一起舀水，舀到後來在比賽。
+      - 要補也簡單：四塊腐根，泡過水不會再爛。四把沼苔，塞縫。
+    yes: 我去找。
+    no: 你舀得很有節奏。
+    goals:
+      - bring: ferryman
+        items: ["material:rotwood*4", "material:bog_moss*4"]
+        text: 帶四塊腐根和四把沼苔給老顧
+        say:
+          - 夠了。……你看這個洞，圓的。不是撞的，是有人從裡面鑽的。
+          - 去南岸問我徒弟。他最近鞋子都是濕的，還說是露水。
+      - answer: ferrymate
+        text: 到南岸問小顧，船底的洞是怎麼來的
+        ask:
+          - 洞？什麼洞。……好啦。我鑽的。
+          - 船沉了，就不用再載兵過去。那邊去的人，回來的時候都比較少。你要跟師父說嗎？
+        choices:
+          - {text: 我會跟他說。, right: true, say: [嗯。你說吧。他罵人的時候，我就知道他沒事。]}
+          - {text: 就說是老鼠咬的。, right: true, say: [老鼠。對。很大隻，很後悔的老鼠。]}
+        say: [這個給他。我自己刻的木塞，剛好塞得住。我鑽的時候就量好了。]
+      - talk: ferryman
+        text: 回去找老顧
+        say:
+          - 剛好塞住？這小子。……他鑽洞那天就打算補了。
+          - 我早知道是他。我每天舀水，就是在等他自己說。
+          - 河不選邊。人可以。他選對了。
+    reward: {items: ["vanilla:emerald*24", "material:ember_essence_t4*4", "potion:health_refined*5"]}
+
+  west_drum:
+    title: 同一個節拍
+    town: 灰燼渡口
+    from: general_ember
+    step: 26
+    level: 35
+    topic: 你在聽什麼？
+    offer:
+      - 戰鼓。對岸的，跟我們的。你聽，一模一樣。連打錯的地方都一樣。
+      - 我打了二十年的仗，現在懷疑兩邊的鼓手是同一個。
+      - 站到橋中間去聽。聽清楚了，把那個鼓手給我揪出來。
+    yes: 我去聽。
+    no: 也許只是同一個老師教的。
+    goals:
+      - emote: "-325 64 60"
+        radius: 12
+        do: wait
+        times: 5
+        text: 站到渡口的浮橋中間，聽兩岸的鼓聲
+        say: [兩邊的鼓聲，是從同一個方向來的。不是北岸，也不是南岸。是橋的下面。]
+      - elite: faceless_siege
+        area: west
+        text: 打退渡口的無面兵，揪出那個攻城手
+        say: [牠倒下，盔甲散了一地。胸甲翻過來是一面鼓。兩岸的鼓聲，同時停了。]
+      - talk: general_ember
+        text: 回去告訴卡爾薩
+        say:
+          - 我們照著它的鼓點衝鋒。……他們也是。
+          - 二十年。我的人是踩著它的拍子去死的。
+          - 從今天起，赤焰的鼓改成三拍。難走，但是是我們自己的。
+    reward: {items: ["vanilla:emerald*25", "armor:ember_oath_helmet"]}
+
+  # ---- 群嘯叢林・獸裔 ----
+
+  beast_nose:
+    title: 鼻子記得的事
+    town: 群嘯叢林
+    from: beastchief
+    step: 28
+    level: 37
+    topic: 你又在聞我？
+    offer:
+      - 你身上有燈油味。三十年前那晚，風裡也有。有個人提著燈，從這裡走過去。
+      - 獸裔的小孩那晚不見了一個。大家都說是戰爭帶走的。我的鼻子說不是。
+      - 我老了，追到一半會忘記在追什麼。你的腳借我，我的鼻子借你。
+    yes: 走吧，去哪裡聞？
+    no: 我今天有洗澡。
+    goals:
+      - visit: spot:16
+        radius: 8
+        text: 先到東邊的立石圈聞一聞
+        say: [石頭的縫裡有一滴乾掉的燈油。旁邊有腳印，很淺。提燈的人走得很小心，像抱著什麼會醒的東西。]
+      - visit: spot:17
+        radius: 8
+        text: 沿著燈油味到南邊的瞭望台
+        say: [他在這裡停過。地上有一小塊布，繡著獸裔的花樣，疊得很整齊。他怕孩子冷，又怕帶走太多。]
+      - visit: "-349 77 160"
+        radius: 8
+        text: 味道往北繞，去路邊的獨居小屋
+        say: [屋後有搖籃的痕跡，不只一個，大大小小，什麼形狀都有。味道從這裡往東，過河，再過去就聞不到了。]
+      - talk: beastchief
+        text: 回去告訴拉卡
+        say:
+          - 不只一個搖籃？……他一族一族，走過來撿的。
+          - 往東，過河。那邊我知道，有個不問你是哪一族的村子。
+          - 我不追了。鼻子說，那孩子活著，而且常常洗澡。這樣就好。
+    reward: {items: ["vanilla:emerald*28", "gear:ember_t4_ring", "gear:ember_t4_leggings"]}
+
+  beast_cub:
+    title: 不會嚎的狼崽
+    town: 群嘯叢林
+    from: beastchief
+    step: 28
+    level: 38
+    after: [beast_nose]
+    topic: 這隻小的怎麼不出聲？
+    offer:
+      - 牠娘是獵場裡最大的那頭熔鬃獸。地底的東西進了她的眼睛，她就不認得牠了。
+      - 狼崽要聽娘嚎一次，自己才會嚎。牠聽不到了。
+      - 帶牠到立石圈。那裡的回音很大，也許牠會以為有人在應牠。
+    yes: 我帶牠去。
+    no: 我怕牠咬我。
+    goals:
+      - carry: spot:16
+        load: 不會嚎的狼崽
+        look: wolf_armor
+        care: 6
+        lost: 狼崽跳下去跑了。牠跑回長屋，躲在拉卡的椅子底下。
+        text: 把狼崽抱到東邊的立石圈。別跑，牠會怕
+        say: [牠跳下來，繞著石頭走了一圈，張開嘴。沒有聲音。牠看著你。]
+      - emote: spot:16
+        radius: 10
+        do: jump
+        times: 5
+        text: 示範給牠看。跳起來，用力一點
+        say: [你跳得很難看。石頭把你的聲音彈回來，像五個很難看的你。狼崽歪著頭，發出一聲很小的「嗚」。]
+      - elite: molten_alpha
+        area: hunt
+        text: 到獵場，讓熔鬃獸王好好休息
+        say: [她倒下的時候，眼睛亮了一下，是活的那種亮。立石圈那邊，傳來一聲嚎叫。很長，有一點走音。她聽見了。]
+      - talk: beastchief
+        text: 回去找拉卡
+        say:
+          - 我也聽見了。全寨都聽見了。走音走成那樣，以後一定是隻好狼。
+          - 牠今晚走在最前面踩雪。沒有人叫牠去，牠自己走過去的。
+          - 這是祖狼的牙，牠自己拔下來的。別道謝，我們不太會接話。
+    reward: {items: ["weapon:relic_beast", "vanilla:emerald*32"]}
+
+  # ---- 血岩寨・獸人 ----
+
+  orc_voice:
+    title: 主持人沒聲音了
+    town: 血岩寨
+    from: announcer
+    step: 30
+    level: 39
+    topic: 你怎麼用寫的？
+    offer:
+      - （他舉起一塊板子：「沙。啞。了。」）
+      - （翻面：「你打贏那天，我喊太大聲。都是你害的。」）
+      - （再翻面：「兩團黏液凝膠，潤喉。別問。然後替我暖場。求你。」）
+    yes: 包在我身上。
+    no: 安靜一天也不錯。
+    goals:
+      - bring: announcer
+        items: ["material:slime_gel*2"]
+        text: 帶兩團黏液凝膠給嘎嘎潤喉
+        say: ["（他一口氣吞下去，豎起大拇指，然後指著看台，指著你，指著天空。意思是：跳。）"]
+      - emote: npc:announcer
+        radius: 10
+        do: jump
+        times: 13
+        text: 在鬥技場門口跳起來，替觀眾暖場
+        say: [跳到第三下有人笑。跳到第八下有人跟著跳。跳到最後，整座寨子都在震，連灰塵都站起來了。]
+      - talk: announcer
+        text: 看看嘎嘎的嗓子好了沒
+        say:
+          - 各位觀……咳。各位觀眾！今天最厲害的，不是場上那個！是場外這個會跳的！
+          - 掌聲！……好，夠了。我說夠了！我的嗓子又要沒了！
+    reward: {items: ["vanilla:emerald*28", "armor:arena_boots", "potion:health_elixir*2"]}
+
+  orc_egg:
+    title: 焦土煎蛋
+    town: 血岩寨
+    from: warchief
+    step: 30
+    level: 40
+    topic: 聽說你跟人打賭？
+    offer:
+      - 我說，焦土熱到可以煎蛋。副將說不行。賭注是他的鬍子。
+      - 我是大酋長，不能自己蹲在那裡看一顆蛋。你去。
+      - 蛋拿去，三顆。一顆可能是運氣，兩顆可能是巧合，三顆就是剃刀。
+    yes: 要幾分熟？
+    no: 我賭副將贏。
+    goals:
+      - emote: area:scorch
+        radius: 8
+        do: sneak
+        times: 3
+        text: 到東邊的焦土蹲下來，把三顆蛋打在地上
+        say: ["滋——。三顆都熟了。邊邊焦焦的，很香。太香了。有東西從裂縫裡探出頭來。"]
+      - guard: area:scorch
+        waves: [["scorch_slime*3"], ["scorch_slime*2", "scorch_walker*2"]]
+        text: 保護煎蛋
+        say: [蛋保住了兩顆。第三顆你不確定是牠吃的還是你吃的。]
+      - talk: warchief
+        text: 把煎蛋帶回去給葛洛克
+        say:
+          - 哈！剃刀！……嗯，這蛋鹹得剛好。
+          - 等等，你沒放鹽？那這鹹的是什麼？算了。戰士不問這個。
+    reward: {items: ["vanilla:emerald*29", "armor:arena_leggings", "material:ember_essence_t5*3"]}
+
+  orc_loss:
+    title: 那次不算
+    town: 血岩寨
+    from: warchief
+    step: 30
+    level: 41
+    after: [orc_voice, orc_egg]
+    topic: 你真的從來沒輸過？
+    offer:
+      - （他看了看左右，壓低聲音。獸人的低聲，隔壁桌都聽得見。）
+      - 一次。王冠碎的那年，寨子北邊。有個老頭要過路，戴著大帽子，懷裡抱著個嬰兒，是獸人的。我叫他放下。他不放。
+      - 我衝過去，就躺在地上了。地是濕的。……他還蹲下來問我有沒有摔疼。去看看，那裡還有沒有留下什麼。
+    yes: 我去看，不告訴別人。
+    no: 地是濕的，我懂。
+    goals:
+      - find: "-340 74 140"
+        look: glass_bottle
+        text: 到寨子北邊、渡口以南的路上，找那一晚留下的東西
+        tell: [一小片燈罩的玻璃。旁邊的地上，三十年了，還有一個獸人形狀的坑。地是乾的。]
+      - answer: warchief
+        text: 回去見葛洛克
+        ask: [找到什麼？……全寨的人都在看你。說吧。]
+        choices:
+          - {text: 地是濕的。非常濕。, right: true, say: [（他用力拍你的背。你飛出去兩步。這是獸人的謝謝。）]}
+          - {text: 地是乾的。, right: true, say: ["（全場安靜。然後葛洛克自己先笑了。）好！我輸過！輸給一個抱著小孩的老頭！誰有意見？"]}
+        say:
+          - 那孩子現在要是活著，該跟你差不多大。你見過他的話，跟他說，他有個很能打的爺爺。
+          - 這把斧頭本來是留給他的。你先拿著。你打架的樣子，像那個老頭。很煩。
+    reward: {items: ["weapon:relic_orc", "vanilla:emerald*34"]}
+
+  # ---- 燼鱗火山・龍裔 ----
+
+  dragon_cold:
+    title: 龍也會感冒
+    town: 燼鱗火山
+    from: dragonelder
+    step: 31
+    level: 42
+    topic: 你的鼻子在冒煙。
+    offer:
+      - 哈……哈……沒事。哈……
+      - 龍裔感冒很麻煩。上次我打噴嚏，村子少了一座涼亭。
+      - 五塊焦石，熱的，貼在背上就會好。拿來的時候，看到我吸氣就蹲下。
+    yes: 我去拿焦石。
+    no: 我站遠一點就好。
+    goals:
+      - bring: dragonelder
+        items: ["material:scorch_shard*5"]
+        text: 帶五塊焦石給龍裔長老薩爾
+        say:
+          - 舒服多了。這裡，再下面一點。
+          - 哈……哈……
+      - emote: npc:dragonelder
+        radius: 7
+        do: sneak
+        times: 4
+        text: 蹲下，快蹲下
+        say: [一道火從你頭頂過去。你聞到烤焦的味道，大概是你的頭髮。遠處有座涼亭，現在沒有了。]
+      - talk: dragonelder
+        text: 確認長老還好嗎
+        say:
+          - 好了。三百年沒有這麼通暢過。
+          - 我祖父說，龍裔只有心虛的時候才會著涼。他後來的每個冬天，都在咳嗽。
+    reward: {items: ["vanilla:emerald*30", "armor:ember_oath_boots", "potion:mana_elixir*2"]}
+
+  dragon_fire:
+    title: 把火還回去
+    town: 燼鱗火山
+    from: dragonelder
+    step: 33
+    level: 46
+    after: [dragon_cold]
+    topic: 鍛場的火關掉以後，你在等什麼？
+    offer:
+      - 爐子冷了。但是灰底下還有一小簇，是我祖父那口火的最後一點。
+      - 借出去七天，三百年沒有還。我不要利息，我只要它回家。
+      - 它離開爐口活不了多久，也不能碰水。用跑的。摔倒也用滾的。
+    yes: 我把它帶回來。
+    no: 讓它熄了也好。
+    goals:
+      - carry: dragonelder
+        from: "15 77 388"
+        load: 祖父的火
+        look: campfire
+        seconds: 110
+        dry: true
+        lost: 火熄了。爐灰底下還有一點紅。它跟它的主人一樣固執。回爐口再取一次。
+        text: 從龍骨鍛場的門口取火，在熄滅之前送到燼鱗火山
+        say:
+          - （他把火捧在手上，看了很久。火先是縮了一下，然後認出了他。）
+          - 歡迎回來。對，我老了。你也瘦了。
+          - 它說，爐子裡很吵，有很多人在哭。它一直想燒小一點，可是有人一直加柴。
+      - emote: npc:dragonelder
+        radius: 7
+        do: wait
+        times: 6
+        text: 陪薩爾和那簇火坐一會兒
+        say: [火慢慢穩了。它不再發抖的時候，顏色是金的。你在誰家的燈裡，看過一樣的顏色。]
+      - talk: dragonelder
+        text: 聽薩爾說完
+        say:
+          - 帳清了。三百年，我今天第一次可以睡著。
+          - 這把劍裡，留了它的一點火。是借你的。記得還。我沒有說什麼時候。
+    reward: {items: ["weapon:relic_dragon", "vanilla:emerald*38"]}
+
+  # ---- 焦獄裂谷・惡魔族 ----
+
+  demon_tax:
+    title: 退稅
+    town: 焦獄裂谷
+    from: demonlord
+    step: 34
+    level: 47
+    topic: 外面那些小惡魔是你的人嗎？
+    offer:
+      - 曾經是。有個稅吏，帶著一群小惡魔，在裂谷外面收「呼吸稅」。每口氣兩顆綠寶石。
+      - 他很認真，認真到忘了我三十年前就把他開除了。
+      - 去辦一下離職手續。先處理他的部下，他才肯出來談。
+    yes: 我去跟他算帳。
+    no: 我先不要呼吸好了。
+    goals:
+      - kill: imp
+        count: 8
+        text: 在裂谷外緣打倒小惡魔
+        say: [最後一隻小惡魔遞給你一張收據，才倒下去。很有職業道德。]
+      - elite: chasm_taxman
+        area: imp
+        text: 等裂谷稅吏出面，替他辦離職
+        say: [稅吏的帳本攤開來，每一筆都有憑有據。最後一頁寫著：「冠都地下，人口若干，呼吸稅：三百年未繳。」]
+      - talk: demonlord
+        text: 把帳本帶回去給瑪爾巴斯
+        say:
+          - 「三百年未繳。」……這個笨蛋。他是唯一一個把他們算進去的人。
+          - 我把這一頁裱起來。剩下的錢，退給你。惡魔收錢有收據，退錢也有。
+    reward: {items: ["vanilla:emerald*40", "armor:ember_oath_chestplate"]}
+
+  demon_truth:
+    title: 再說一次實話
+    town: 焦獄裂谷
+    from: demonlord
+    step: 34
+    level: 48
+    after: [demon_tax]
+    topic: 你說過一次實話，後來呢？
+    offer:
+      - 後來他們叫我騙子，我就省下來了。三十年，攢了不少。
+      - 我想再說一次。但是由我說，沒有人聽。由你說，他們至少會先請你坐下。
+      - 很短：「王冠不是被打碎的，是從裡面被撞開的。」帶去給三個人。看他們的臉，回來告訴我。
+    yes: 我替你說。
+    no: 你可以寫信。
+    goals:
+      - talk: smith
+        text: 把實話告訴鐵砧堡的托林
+        say:
+          - 從裡面？……難怪碎片融不掉。我一直以為是爐子不夠熱。
+          - 鐵會記得每一下。那頂王冠記得的，是從裡面往外的那一下。
+      - talk: elfelder
+        text: 把實話告訴銀葉林的希爾溫
+        say:
+          - 我那晚聽見樹在喊。不是喊痛，是喊「出來了」。
+          - 我跟自己說，我聽錯了。活得久，就有很多時間練習聽錯。
+      - talk: innkeep
+        text: 把實話告訴旅人驛站的瑪莎。她知道，全世界就知道
+        say:
+          - 從裡面？裡面有人？
+          - （她放下杯子。那是你第一次看到她沒有在擦東西。）
+          - 好。我來說。今晚的故事免費，聽的人酒錢自付。
+      - talk: demonlord
+        text: 回去告訴瑪爾巴斯
+        say:
+          - 一個想通了，一個早就知道，一個要幫我講。……沒有人叫我騙子？
+          - （他轉過身，對著熔岩站了一會兒。惡魔說是煙。）
+          - 拿去。附的合約有三頁，第三頁是空白的。以後再填。……放心，我現在只說實話。
+    reward: {items: ["weapon:relic_demon", "vanilla:emerald*42"]}
+
+  # ---- 斷盟平原・冠都 ----
+
+  envoy_letter:
+    title: 第四封信
+    town: 斷盟平原
+    from: envoy
+    step: 35
+    level: 52
+    topic: 你還有信沒送完？
+    offer:
+      - 三封都送到了。可是我的袋子裡，有第四封。
+      - 沒有寄信人，沒有收信人。我在草原上摔了一跤，它就在裡面了。然後我又摔一跤，它不見了。
+      - 信使弄丟信，比弄丟腳還嚴重。我還有兩隻腳。
+    yes: 我幫你找。
+    no: 也許它不想被送到。
+    goals:
+      - kill: treaty
+        count: 8
+        text: 清掉斷盟平原上還在打仗的無面精兵
+        say: [他們倒下的時候，手裡都還握著命令。命令上是空白的。]
+      - find: "161 69 249"
+        look: paper
+        text: 在平原北側找到那封信
+        tell: [信封上有一個水漬，像一盞燈。裡面只有一行字：「油買到了。門怎麼關著？」]
+      - talk: envoy
+        text: 把信拿給莉雅
+        say:
+          - 「門怎麼關著？」……這紙至少三百年了。
+          - 我跑了十年，送過求婚、宣戰、三張食譜。沒有哪一封，讓我想現在就跑起來。
+          - 我把它放在第一格。等我知道該送給誰，那天我會穿最好的那雙鞋。
+    reward: {items: ["vanilla:emerald*44", "armor:marshal_boots", "armor:marshal_leggings"]}
+
+  crown_dance:
+    title: 客人還沒坐好
+    town: 冠都
+    from: council
+    step: 37
+    level: 55
+    topic: （聽聽風在說什麼。）
+    offer:
+      - （風停了一下。有人在你耳邊，很有禮貌地清了清喉嚨。）
+      - （「宴會還沒結束。客人還在跳舞。已經跳了三十年了。」）
+      - （「請他們坐下吧。引座的人一直找不到位子，就不肯讓大家停。」）
+    yes: （點頭。）
+    no: （裝作沒聽見。）
+    goals:
+      - kill: crown
+        count: 10
+        text: 在冠都請殘影們停下來
+        say: [他們一個一個停下腳步，有點不好意思，像忽然發現音樂早就停了。]
+      - elite: crown_usher
+        area: crown
+        text: 找到不肯休息的引座人
+        say: ["（「十二位，十二張椅子，都對啊。」他說。「那為什麼，我的名單上，還有一行是空的？」）"]
+      - emote: special:seat_13
+        radius: 4
+        do: sneak
+        times: 5
+        text: 到議事廳北側的空位前，替客人拉開椅子
+        say: [你對著空位行禮。灰塵慢慢落下來，落成有人坐著的樣子。然後整座廢墟，第一次真的安靜了。]
+      - talk: council
+        text: 回到大廳中央聽一聽
+        say:
+          - （風又開始數數。十、十一、十二。）
+          - （它停住。這一次，聽起來不像忘了，像是在等。）
+    reward: {items: ["vanilla:emerald*46", "armor:marshal_helmet", "armor:marshal_chestplate"]}
+
+  lamp_last:
+    title: 替他點燈
+    town: 拾星村
+    from: elder
+    step: 41
+    level: 58
+    topic: 燈伯，你又在裝燈油？
+    offer:
+      - 我哥哥以前最怕黑。我答應過他，買了燈油就回去。
+      - 我去過一次了，站在門口，腿走不動。三百年都走過來了，就差那幾步。
+      - 城裡以前有四盞路燈，是我負責點的。你替我去點。點完，在他椅子旁邊坐一會兒。他不愛說話，別介意。
+    yes: 我去點。
+    no: 你自己去，他會比較高興。
+    goals:
+      - find: ["-34 -33 18", "36 -33 20", "18 -33 12", "-22 -33 -6"]
+        look: soul_lantern
+        text: 下去無名城，把四盞路燈點亮
+        tell:
+          - 第一盞亮了。燈座上有小孩子量身高的刻痕。最高的那一道，寫著「哥哥」。
+          - 第二盞亮了。對面是一家麵包店。櫃台上有一籃石頭，排得像麵包的邊邊。
+          - 第三盞亮了。牆上有人寫：「今天還是沒有人來開門。明天再問一次。」明天兩個字，寫了很多遍。
+          - 第四盞亮了。從這裡回頭看，四盞燈連成一條路，從城門一直到他的椅子。
+      - emote: special:seat_name
+        radius: 6
+        do: wait
+        times: 10
+        text: 在王座旁邊坐一會兒，別說話
+        say: [燈油燒得很慢。黑暗裡，有人長長地鬆了一口氣。你假裝沒聽見。]
+      - talk: elder
+        text: 回去告訴燈伯，燈亮了
+        say:
+          - 四盞都亮？他有沒有……算了。亮著就好。
+          - 這個給你。我以前提著它，一家一家去撿孩子。晚上走路，它比劍有用。
+          - 明天我自己去。腿剛剛說，它可以了。
+    reward: {items: ["weapon:relic_nameless", "vanilla:emerald*64"]}
+
+# ---- 佈告欄 ----
+# 每座城鎮的傳送石旁邊有一塊佈告欄，每天貼三張，所有人看到的都一樣，一天可以撕一張。
+# 三張從下面抽出來：那座城鎮 areas 裡每一區的告示，加上寄給 mail 那幾個人的包裹。
+# 報酬照地區的等級自動計算。
+
+boards:
+  start:  {name: 拾星村佈告欄, step: 9, npc: guard, areas: [training, slime], mail: [mayor, gatehuman]}
+  half:   {name: 暖爐丘佈告欄, step: 10, npc: mayor, areas: [slime, mill], mail: [gatehuman, guard]}
+  human:  {name: 王盾城佈告欄, step: 11, npc: gatehuman, areas: [bandit, mill], mail: [mayor, innkeep]}
+  inn:    {name: 驛站的留言板, step: 12, at: place:inn, npc: innkeep, areas: [bandit, spider], mail: [elfelder, gatehuman]}
+  elf:    {name: 銀葉林佈告欄, step: 13, npc: elfelder, areas: [spider, tree], mail: [innkeep, angelguard]}
+  angel:  {name: 天庭公告, step: 16, npc: angelguard, areas: [north, tree], mail: [elfelder]}
+  dwarf:  {name: 鐵砧堡工令, step: 18, npc: smith, areas: [mine, north], mail: [golemelder, miner]}
+  golem:  {name: 靜石原石板, step: 21, npc: golemelder, areas: [mine], mail: [smith, spymaster]}
+  delf:   {name: 情報塔的閒話, step: 22, npc: spymaster, areas: [bog, mine], mail: [priest, golemelder]}
+  undead: {name: 長眠沼訃聞欄, step: 23, npc: priest, areas: [bog, crypt], mail: [spymaster, ferryman]}
+  beast:  {name: 群嘯叢林抓痕板, step: 27, npc: beastchief, areas: [hunt, west], mail: [ferrymate, announcer]}
+  orc:    {name: 血岩寨戰帖, step: 29, npc: announcer, areas: [scorch, hunt], mail: [beastchief, dragonelder]}
+  dragon: {name: 燼鱗火山佈告欄, step: 31, npc: dragonelder, areas: [forge, scorch], mail: [demonlord, announcer]}
+  demon:  {name: 裂谷契約欄, step: 34, npc: demonlord, areas: [imp, forge], mail: [dragonelder, envoy]}
+  treaty: {name: 停戰公告, step: 35, at: npc:envoy, npc: envoy, areas: [crown, treaty], mail: [demonlord]}
+
+# 每一區的告示。kill 是數量，elite 是精英代號，items 是要交的東西。
+# text 貼在紙上，後面會自動接「交給某某」；thanks 是領錢時附的紙條，誰發錢都說得通才行。
+notices:
+  training:
+    list:
+      - {title: 稻草人該換了, text: "打倒六個稻草傀儡。舊的會打呼，很吵。", kill: 6, thanks: "（信封裡有錢，和一根稻草。稻草上綁著蝴蝶結。）"}
+      - {title: 誰的帽子比較新, text: "稻草隊長又自己升官了。請牠降級。", elite: straw_captain, thanks: "（紙條：「牠下星期會再升一次。辛苦了。」）"}
+  slime:
+    list:
+      - {title: 草坡太黏, text: "清掉八隻史萊姆。羊走過去就拔不出來了。", kill: 8, thanks: "（紙條：「羊說謝謝。大概。」）"}
+      - {title: 徵求果凍材料, text: "四團黏液凝膠。不要問做成什麼。", items: ["material:slime_gel*4"], thanks: "（錢是黏的。你數了兩次。）"}
+  mill:
+    list:
+      - {title: 磨坊還有聲音, text: "到老磨坊地窖打倒八個東西。什麼東西都行，底下沒有好東西。", kill: 8, thanks: "（紙條：「昨晚終於只聽見水車。」）"}
+      - {title: 回收空盔甲, text: "三片無面碎甲。鐵匠說裡面沒有人，我想自己看一眼。", items: ["material:faceless_scrap*3"], thanks: "（紙條：「真的沒有人。我今晚要點著燈睡。」）"}
+  bandit:
+    list:
+      - {title: 還我馬車, text: "黑旗盜匪搶了我的馬車。打倒八個，馬車就送你。算了，馬車還我。", kill: 8, thanks: "（紙條：「車輪找到三個。謝謝，第四個我自己滾。」）"}
+      - {title: 找軍需官對帳, text: "黑旗軍需官欠我一個月工錢。對，我以前也是。別說出去。", elite: bandit_quartermaster, thanks: "（紙條：「改行賣菜了。菜不會欠錢。」）"}
+  spider:
+    list:
+      - {title: 信差請假單, text: "霧蛛林的絲又把信差黏住了。清掉八隻霧蛛。", kill: 8, thanks: "（紙條：「放下來的時候，他已經把信都讀完了。」）"}
+      - {title: 上等窗簾布, text: "四束霧絲。要剛好看不見外面，又知道外面有人的那種。", items: ["material:mist_silk*4"], thanks: "（紙條：「太好看了，捨不得拉開。」）"}
+  tree:
+    list:
+      - {title: 樹根又長進地窖, text: "到枯王樹根窟清掉八隻腐根怪。", kill: 8, thanks: "（紙條：「地窖裡的酒有點樹的味道。意外地好喝。」）"}
+      - {title: 藥引, text: "三塊腐根。大夫說要苦的，越苦越誠實。", items: ["material:rotwood*3"], thanks: "（紙條：「病人喝一口就說他好了。」）"}
+  north:
+    list:
+      - {title: 橋上不准打仗, text: "霜鏡橋還有無面士兵混在裡面。打退十個。", kill: 10, thanks: "（紙條上有兩種筆跡，寫著同一句「謝謝」。）"}
+      - {title: 兩面的旗子, text: "無面旗手的旗，正反兩面不一樣。拿下他，別讓他再翻面。", elite: faceless_standard, thanks: "（紙條：「旗子做成桌巾了。哪一面朝上，我們投票。」）"}
+  mine:
+    list:
+      - {title: 招工，不怕吵, text: "沉鐘礦坑，清掉十個不是人的同事。", kill: 10, thanks: "（紙條：「新同事都很好。至少會呼吸。」）"}
+      - {title: 鐘片回收, text: "四塊鐘片。別敲。真的別敲。", items: ["material:bell_shard*4"], thanks: "（紙條：「有人敲了。我們搬家了。」）"}
+      - {title: 工頭不准加班, text: "無面工頭的哨子響了三十年。請他下班。", elite: faceless_foreman, thanks: "（紙條：「今天準時收工。大家不知道要做什麼，站了一下。」）"}
+  bog:
+    list:
+      - {title: 借過, text: "白骨泥沼的路被擋住了。清掉八個躺著不肯讓的。", kill: 8, thanks: "（紙條：「他們換了個姿勢，路通了。」）"}
+      - {title: 沼苔四把, text: "四把沼苔，塞枕頭用。睡過的都說醒不來。是稱讚。", items: ["material:bog_moss*4"], thanks: "（紙條：「躺下去就不想起來了。五顆星。」）"}
+  crypt:
+    list:
+      - {title: 安寧時段, text: "長眠王陵半夜還有人巡邏。請十位先睡。", kill: 10, thanks: "（紙條：「這次他們自己把蓋子蓋上了。」）"}
+      - {title: 陵土少許, text: "四份陵土。種花用。死人旁邊的花，開得比較認真。", items: ["material:tomb_dust*4"], thanks: "（信封裡夾著一片花瓣。）"}
+  west:
+    list:
+      - {title: 船要過河, text: "灰燼渡口的無面兵又把橋占了。打退十個。", kill: 10, thanks: "（紙條：「今天載了一船羊。沒有人受傷。羊很生氣。」）"}
+      - {title: 拆掉那台大的, text: "無面攻城手。牠攻的城，三十年前就沒有了。", elite: faceless_siege, thanks: "（紙條：「零件拿去做水車了。」）"}
+  hunt:
+    list:
+      - {title: 獵場缺人, text: "獵場裡打倒八頭野獸。膽子自備，繃帶也自備。", kill: 8, thanks: "（紙條：「活著回來的人，晚餐坐前排。」）"}
+      - {title: 鬃灰, text: "四份鬃灰。抹在臉上，小孩子會覺得自己很強。", items: ["material:mane_ash*4"], thanks: "（紙條：「他們對著一棵樹吼了一下午。樹輸了。」）"}
+  scorch:
+    list:
+      - {title: 地板太燙, text: "焦土上清掉八隻會動的。不會動的也踩一下，確認。", kill: 8, thanks: "（紙條：「路通了。鞋底的事，我們很遺憾。」）"}
+      - {title: 暖床用石頭, text: "四塊焦石。要溫的，不要會站起來的。", items: ["material:scorch_shard*4"], thanks: "（紙條：「第三塊半夜站起來了。其他都好。」）"}
+      - {title: 地底下的心跳, text: "焦土之心又在跳，整條街睡不著。讓它休息。", elite: scorch_heart, thanks: "（紙條：「現在太安靜，換我們聽見自己的了。」）"}
+  forge:
+    list:
+      - {title: 爐子關了還有人打鐵, text: "龍骨鍛場，請十位無面鍛工下班。", kill: 10, thanks: "（紙條：「他們打的東西沒有形狀。我們把它當門檔。」）"}
+      - {title: 會哭的金子, text: "三塊泣金。我們想把它們埋在有花的地方。", items: ["material:weeping_gold*3"], thanks: "（紙條：「埋下去以後，就不哭了。」）"}
+  imp:
+    list:
+      - {title: 抗稅, text: "裂谷外緣的小惡魔。打倒八隻。每隻都會開收據，不用收。", kill: 8, thanks: "（錢附了收據。收據附了收據。）"}
+      - {title: 裂谷角, text: "四支裂谷角。做衣架。", items: ["material:imp_horn*4"], thanks: "（紙條：「衣服掛上去會抱怨，但是很挺。」）"}
+  treaty:
+    list:
+      - {title: 仗打完了, text: "斷盟平原還有人沒接到通知。告訴十個無面精兵。", kill: 10, thanks: "（紙條：「今天平原上有人放風箏。」）"}
+      - {title: 上校還在下令, text: "無面校官對著空氣喊衝鋒。請他解散。", elite: faceless_colonel, thanks: "（紙條：「最後一道命令是『稍息』。我們照做了。」）"}
+  crown:
+    list:
+      - {title: 廢墟導覽, text: "冠都的殘影嚇到第一批回來的居民。請十位讓一讓。", kill: 10, thanks: "（紙條：「有一家人搬回來了。窗簾是黃色的。」）"}
+      - {title: 掃地, text: "四份冠塵。掃起來的就好，別從牆上刮。", items: ["material:crown_dust*4"], thanks: "（紙條：「掃乾淨以後，地磚上有圖案。大家站在旁邊看了很久。」）"}
+
+# 包裹。從佈告欄旁邊背著走，收件人由城鎮的 mail 決定。care 是禁得起幾次碰撞或跑步，dry 是怕水。
+parcels:
+  - {title: 生日蛋糕快遞, load: 一個生日蛋糕, look: cake, care: 8, text: "送一個蛋糕。走穩，上面有字。", thanks: "（上面的字是「又老一歲」。收件人看了很久，切了一塊給你。）"}
+  - {title: 一袋家書, load: 一袋家書, look: bundle, dry: true, text: "送一袋家書。別弄濕，有些是哭著寫的，已經夠濕了。", thanks: "（收件人把信貼在胸口，忘了跟你說話。錢在袋子最底下。）"}

@@ -1,0 +1,199 @@
+# 暗黑系
+# 威力 power：整招全部命中一個目標時，相當於幾秒的普攻傷害（1.0 = 一秒）。大絕上限 8，一般技能上限 2.5。
+# 說明 text 可以寫 {數值名稱}，例如 {range}；加 % 會顯示成百分比，例如 {share%}。
+# 一個數字代表每一級都相同；寫成清單就是每一級各一個。
+# 縫影本身的數字（6 個、8 秒、30%）寫在程式裡，這裡的說明文字要跟著改。
+branch: DARK
+version: 1
+focus: ECHO_SHARD
+signature:
+  name: 縫影
+  icon: INK_SAC
+  lines:
+    - '普攻和暗黑技能會縫住敵人的影子，最多 6 個，維持 8 秒。'
+    - '縫在一起就一起痛：暗黑技能打中其中一個，'
+    - '其他人也受到 30% 的傷害。離你超過 28 格，線就斷。'
+    - '只縫住一個時，它自己的影子會把這 30% 還給它。'
+talents:
+  dark_rend:
+    name: 裂影裁決
+    type: ACTIVE
+    icon: SHEARS
+    slot: 11
+    max-rank: 3
+    cooldown: 6.5
+    mana: 8
+    power: [1.00, 1.14, 1.28]
+    text:
+      - '一把影子剪刀貼著地面，往前剪開 {range} 格。'
+      - '剪到的敵人會受傷，影子也被縫住。'
+    values:
+      range: [9, 10, 12]
+  dark_stitch:
+    name: 縫魂咒紋
+    type: ACTIVE
+    icon: STRING
+    slot: 13
+    max-rank: 3
+    cooldown: 10
+    mana: 12
+    power: [1.12, 1.28, 1.44]
+    text:
+      - '飛針穿過最多 {targets} 個敵人，把影子縫成一串。'
+      - '{window} 秒內再按一次拉緊：縫住的敵人全被拖到一起，'
+      - '線扯斷，大半傷害在這一下。多縫一個多 {bonus%}，最多算 5 個。'
+    values:
+      range: 18
+      targets: [2, 3, 4]
+      window: 5
+      bonus: [0.06, 0.07, 0.08]
+  dark_step:
+    name: 換影步
+    type: ACTIVE
+    icon: ENDER_PEARL
+    slot: 15
+    max-rank: 3
+    cooldown: 12
+    mana: 8
+    power: [0.40, 0.50, 0.60]
+    text:
+      - '影子先往前跑 {distance} 格，經過的敵人受傷並被縫住。'
+      - '它只等你 {wait} 秒：再按一次跟它換位置，還能再換回來。'
+      - '你離開的地方會冒出針，把旁邊的敵人釘住 {root} 秒。'
+    values:
+      distance: [8, 10, 12]
+      wait: [4, 5, 6]
+      root: [0.8, 1.0, 1.2]
+  dark_curtain:
+    name: 斷夜帷幕
+    type: ACTIVE
+    icon: BLACK_BANNER
+    slot: 20
+    max-rank: 3
+    points: 3
+    after: [dark_rend]
+    cooldown: 13
+    mana: 12
+    power: [1.20, 1.36, 1.52]
+    text:
+      - '一塊夜色從天上掉下來，寬 {width} 格，掛 {duration} 秒。'
+      - '被蓋到、穿過去或賴著不走的敵人都會受傷、被縫住，'
+      - '打人也少 {weaken%} 力氣。落下之後，每人最多再痛 3 次。'
+    values:
+      range: 14
+      width: [7, 8, 9]
+      duration: [5, 6, 7]
+      weaken: [0.12, 0.16, 0.20]
+  dark_servant:
+    name: 烏影僕從
+    type: ACTIVE
+    icon: WITHER_SKELETON_SKULL
+    slot: 22
+    max-rank: 3
+    points: 3
+    after: [dark_stitch]
+    cooldown: 13
+    mana: 12
+    power: [1.15, 1.31, 1.47]
+    text:
+      - '目標的影子從背後站起來，親手打自己的主人 {strikes} 下。'
+      - '主人先倒下的話，它就去找下一個被縫住的敵人。'
+    values:
+      range: 16
+      strikes: [4, 5, 6]
+  dark_thread:
+    name: 密縫
+    type: PASSIVE
+    icon: COBWEB
+    slot: 24
+    max-rank: 3
+    points: 3
+    text:
+      - '可以多縫 {more} 個敵人。'
+      - '沿著縫線傳出去的傷害提高到 {passed%}。'
+    values:
+      more: [1, 2, 3]
+      passed: [0.33, 0.36, 0.40]
+  dark_fracture:
+    name: 深淵折盾
+    type: ACTIVE
+    icon: CRYING_OBSIDIAN
+    slot: 29
+    max-rank: 3
+    points: 8
+    after: [dark_curtain]
+    cooldown: 16
+    mana: 10
+    power: [0.60, 0.70, 0.80]
+    text:
+      - '把影子折成盾，擋下 {shield%} 最大生命的傷害，撐 {duration} 秒。'
+      - '打你的敵人會被縫住。'
+      - '盾破了、時間到了，或你再按一次自己打破它，'
+      - '碎片就沿著縫線，劃過每個縫住的敵人。'
+    values:
+      shield: [0.08, 0.10, 0.12]
+      duration: [5, 6, 7]
+  dark_echo:
+    name: 孽影回聲
+    type: ACTIVE
+    icon: SCULK_SHRIEKER
+    slot: 31
+    max-rank: 3
+    points: 8
+    after: [dark_servant]
+    cooldown: 18
+    mana: 10
+    power: 0
+    text:
+      - '你的影子在你身旁站起來，最多待 {duration} 秒。'
+      - '接下來 {repeats} 個暗黑技能，它會照做一遍，威力 {share%}。'
+      - '大絕和「再按一次」它學不會。完全沒用到的話，還你一半冷卻。'
+    values:
+      duration: [7, 8, 9]
+      repeats: [1, 2, 2]
+      share: [0.45, 0.50, 0.60]
+  dark_remnant:
+    name: 留影
+    type: PASSIVE
+    icon: PHANTOM_MEMBRANE
+    slot: 33
+    max-rank: 3
+    points: 8
+    after: [dark_thread]
+    text:
+      - '縫住的敵人死了，影子還會站 {linger} 秒，不佔名額。'
+      - '每留下一個影子，沿線傳出的傷害再多 {share%}，最多三個。'
+    values:
+      linger: [5, 7, 9]
+      share: [0.04, 0.05, 0.06]
+  dark_eclipse:
+    name: 黯日墜界
+    type: ULTIMATE
+    icon: OBSIDIAN
+    slot: 40
+    max-rank: 1
+    points: 15
+    after: [dark_echo]
+    cooldown: 110
+    mana: 60
+    power: 6.0
+    text:
+      - '黑日吊在天上，縫住 {radius} 格內最多 12 個敵人，拖慢他們。'
+      - '心跳三下，吊線剪斷三根，每一下都會痛。'
+      - '線斷光了，太陽就落下來，壓得所有人暈一秒。'
+    values:
+      range: 24
+      radius: 7
+  dark_pain:
+    name: 共痛
+    type: PASSIVE
+    icon: FERMENTED_SPIDER_EYE
+    slot: 42
+    max-rank: 3
+    points: 15
+    after: [dark_fracture]
+    text:
+      - '有敵人被縫住時，你受到的傷害有 {guard%} 沿線轉走，'
+      - '給打你的那個；它沒被縫住的話，就給最近的一個。'
+    values:
+      guard: [0.06, 0.08, 0.10]

@@ -1,351 +1,300 @@
-# Balance v2: attribute numbers are relative weights, 18 base points plus 0..18 growth points across levels 1..60.
-# Weapon affinities are bounded to 98..102%; effective values appear in /race and the GUI.
-# ===================================
-# CustomRPG - 種族配置檔案
-# ===================================
-# 每個種族包含：
-#   - name: 顯示名稱 (支援顏色碼)
-#   - description: 簡短描述
-#   - base-stats: 六屬性基礎分配權重；另含原始魔力／回魔設定
-#   - growth: 六屬性成長分配權重，並非每級直接增加的倍率
-#   - skills: 舊版技能名稱資料；目前主動技能由 RacialSkill 按種族 ID 定義，數字鍵 5 施放
-#   - weapon: 武器類型傷害加成
-#       - default: 未列出的武器類型預設倍率
-#       - bonuses: 各武器類型的傷害倍率
-#   - passives: 被動效果
+# 十二種族。每族一個條目，順序就是選單上的順序。
 #
-# 武器類型列表:
-#   SWORD(劍), STAFF(法杖), SCYTHE(鐮刀),
-#   TWO_HAND_SCYTHE(雙手鐮刀), AXE(斧), TWO_HAND_AXE(雙手斧),
-#   BOW(弓), SPEAR(長槍), UNKNOWN(未知)
-# ===================================
+#   name         顯示名稱（可用 § 顏色碼）
+#   icon         選單圖示
+#   home         家鄉與同盟，只用來顯示
+#   description  一句話介紹
+#   base-stats   一級時十八點基礎屬性怎麼分，數字是比重；mana 與 mana-regen 是額外魔力
+#   growth       升級時另外十八點怎麼分，也是比重
+#   weapon       武器親和。實際效果限制在 98% 到 102%，不會逼人換武器
+#   passives     被動加成。最多只算到：暴擊率 1%、暴擊傷害 5%、移動速度正負 3%，寫再大也一樣
+#   skill        種族技能，數字鍵 5 施放
+#     power      整個技能對一個敵人的傷害，以「一秒普攻」為 1
+#     text       說明文字，{名稱} 會換成 values 裡的數字，{名稱%} 換成百分比
+#     values     技能用到的數字。比例寫小數（0.2 是 20%），時間寫秒
+#   enabled      設成 false 可以停用一個種族（已經選了的玩家不受影響）
+#
+# 改完用 /race reload 套用。寫錯的技能會寫進記錄檔，其他種族照常運作。
 
-# Existing servers may omit settings; these defaults are used without overwriting their race values.
 settings:
-  passive-health-regen-base: 0.5
-  recovery-combat-delay-seconds: 8
+  passive-health-regen-base: 0.5      # 脫戰後每秒回復的基礎值
+  recovery-combat-delay-seconds: 8    # 最後一次戰鬥後幾秒才開始自動回血
 
 races:
 
-  # ===== 人類 =====
   human:
     name: "§f人類"
-    description: "平衡發展的種族，適合所有武器"
-
-    base-stats:
-      strength: 5
-      agility: 5
-      magic: 5
-      vitality: 5
-      defense: 5
-      spirit: 5
-      mana: 10
-      mana-regen: 0.2
-
-    growth:
-      strength: 1.0
-      agility: 1.0
-      magic: 1.0
-      vitality: 1.0
-      defense: 1.0
-      spirit: 1.0
-      mana: 2.0
-      mana-regen: 0.05
-
-    skills:
-      - focus
-      - adaptability
-
+    icon: IRON_CHESTPLATE
+    home: "王盾城・曙光同盟"
+    description: "什麼都會一點，吵架尤其在行。"
+    base-stats: {strength: 5, agility: 5, magic: 5, vitality: 5, defense: 5, spirit: 5, mana: 10, mana-regen: 0.2}
+    growth: {strength: 1, agility: 1, magic: 1, vitality: 1, defense: 1, spirit: 1, mana: 2, mana-regen: 0.05}
     weapon:
-      default: 1.0
-      bonuses:
-        SWORD: 1.1
-        AXE: 1.05
-        SPEAR: 1.05
-        BOW: 1.0
-        STAFF: 1.0
+      default: 1
+      bonuses: {SWORD: 1.1, AXE: 1.05, SPEAR: 1.05, BOW: 1, STAFF: 1}
+    passives: {crit-chance: 0, crit-damage: 0, move-speed: 0, health-regen: 0}
+    skill:
+      name: 不屈戰意
+      icon: BLUE_BANNER
+      cooldown: 45
+      mana: 0
+      power: 0
+      text:
+        - "戰旗插進地裡，再背到身上。"
+        - "{seconds} 秒內武器傷害 +{bonus%}，立刻回 {mana} 魔力。"
+        - "期間生命低於 {below%} 時，"
+        - "得到一次 {shield%} 生命的護盾。"
+      values: {seconds: 10, bonus: 0.2, mana: 15, below: 0.3, shield: 0.15}
 
-    passives:
-      crit-chance: 0.0
-      crit-damage: 0.0
-      move-speed: 0.0
-      health-regen: 0.0
-
-  # ===== 精靈 =====
   elf:
     name: "§a精靈"
-    description: "敏捷與魔法兼具的森林種族"
-
-    base-stats:
-      strength: 3
-      agility: 8
-      magic: 7
-      vitality: 4
-      defense: 3
-      spirit: 6
-      mana: 20
-      mana-regen: 0.3
-
-    growth:
-      strength: 0.8
-      agility: 1.3
-      magic: 1.2
-      vitality: 0.9
-      defense: 0.8
-      spirit: 1.1
-      mana: 3.0
-      mana-regen: 0.08
-
-    skills:
-      - wind_step
-      - nature_blessing
-
+    icon: BOW
+    home: "銀葉林・曙光同盟"
+    description: "箭術好，記性更好，三百年前的帳都記得。"
+    base-stats: {strength: 3, agility: 8, magic: 7, vitality: 4, defense: 3, spirit: 6, mana: 20, mana-regen: 0.3}
+    growth: {strength: 0.8, agility: 1.3, magic: 1.2, vitality: 0.9, defense: 0.8, spirit: 1.1, mana: 3, mana-regen: 0.08}
     weapon:
       default: 0.85
-      bonuses:
-        BOW: 1.35
-        STAFF: 1.25
-        SCYTHE: 1.15
-        SWORD: 0.9
-        AXE: 0.75
-        TWO_HAND_AXE: 0.7
-        SPEAR: 1.0
+      bonuses: {BOW: 1.35, STAFF: 1.25, SCYTHE: 1.15, SWORD: 0.9, AXE: 0.75, TWO_HAND_AXE: 0.7, SPEAR: 1}
+    passives: {crit-chance: 3, crit-damage: 0, move-speed: 0.1, health-regen: 0}
+    skill:
+      name: 疾風祝福
+      icon: FEATHER
+      cooldown: 40
+      mana: 20
+      power: 0
+      text:
+        - "風纏上你的腳，也纏上你的箭。"
+        - "{seconds} 秒內移動 +{speed%}，射擊傷害 +{bonus%}。"
+      values: {seconds: 10, speed: 0.3, bonus: 0.25}
 
-    passives:
-      crit-chance: 3.0
-      crit-damage: 0.0
-      move-speed: 0.1
-      health-regen: 0.0
-
-  # ===== 獸人 =====
   orc:
     name: "§c獸人"
-    description: "蠻力無雙的戰鬥種族"
-
-    base-stats:
-      strength: 9
-      agility: 3
-      magic: 2
-      vitality: 8
-      defense: 6
-      spirit: 2
-      mana: 0
-      mana-regen: 0.0
-
-    growth:
-      strength: 1.4
-      agility: 0.8
-      magic: 0.6
-      vitality: 1.3
-      defense: 1.2
-      spirit: 0.7
-      mana: 0.5
-      mana-regen: 0.02
-
-    skills:
-      - berserk
-      - blood_rage
-
+    icon: IRON_AXE
+    home: "血岩寨・赤焰同盟"
+    description: "先動手，再問路。通常也沒問。"
+    base-stats: {strength: 9, agility: 3, magic: 2, vitality: 8, defense: 6, spirit: 2, mana: 0, mana-regen: 0}
+    growth: {strength: 1.4, agility: 0.8, magic: 0.6, vitality: 1.3, defense: 1.2, spirit: 0.7, mana: 0.5, mana-regen: 0.02}
     weapon:
       default: 0.9
-      bonuses:
-        AXE: 1.35
-        TWO_HAND_AXE: 1.45
-        SWORD: 1.2
-        SPEAR: 1.1
-        SCYTHE: 1.0
-        TWO_HAND_SCYTHE: 1.05
-        BOW: 0.7
-        STAFF: 0.6
+      bonuses: {AXE: 1.35, TWO_HAND_AXE: 1.45, SWORD: 1.2, SPEAR: 1.1, SCYTHE: 1, TWO_HAND_SCYTHE: 1.05, BOW: 0.7, STAFF: 0.6}
+    passives: {crit-chance: 2, crit-damage: 0.15, move-speed: 0, health-regen: 0.5}
+    skill:
+      name: 狂戰怒吼
+      icon: GOAT_HORN
+      cooldown: 45
+      mana: 20
+      power: 0
+      text:
+        - "張開大嘴吼一聲，"
+        - "{radius} 格內的敵人全看向你，"
+        - "{weak} 秒內傷害 -{weaken%}。"
+        - "你 {seconds} 秒內近戰 +{bonus%}，受到傷害 +{taken%}。"
+      values: {seconds: 8, bonus: 0.35, taken: 0.15, radius: 6, weaken: 0.15, weak: 4}
 
-    passives:
-      crit-chance: 2.0
-      crit-damage: 0.15
-      move-speed: 0.0
-      health-regen: 0.5
-
-  # ===== 矮人 =====
   dwarf:
     name: "§6矮人"
-    description: "堅韌不拔的防禦型種族"
-
-    base-stats:
-      strength: 7
-      agility: 3
-      magic: 4
-      vitality: 8
-      defense: 8
-      spirit: 4
-      mana: 5
-      mana-regen: 0.1
-
-    growth:
-      strength: 1.1
-      agility: 0.7
-      magic: 0.9
-      vitality: 1.3
-      defense: 1.4
-      spirit: 0.9
-      mana: 1.0
-      mana-regen: 0.03
-
-    skills:
-      - stone_skin
-      - forge_master
-
+    icon: IRON_PICKAXE
+    home: "鐵砧堡・深岩同盟"
+    description: "石頭不會說謊，所以他們喜歡石頭。"
+    base-stats: {strength: 7, agility: 3, magic: 4, vitality: 8, defense: 8, spirit: 4, mana: 5, mana-regen: 0.1}
+    growth: {strength: 1.1, agility: 0.7, magic: 0.9, vitality: 1.3, defense: 1.4, spirit: 0.9, mana: 1, mana-regen: 0.03}
     weapon:
       default: 0.9
-      bonuses:
-        AXE: 1.3
-        TWO_HAND_AXE: 1.35
-        SWORD: 1.15
-        SPEAR: 1.1
-        SCYTHE: 0.95
-        BOW: 0.75
-        STAFF: 0.85
+      bonuses: {AXE: 1.3, TWO_HAND_AXE: 1.35, SWORD: 1.15, SPEAR: 1.1, SCYTHE: 0.95, BOW: 0.75, STAFF: 0.85}
+    passives: {crit-chance: 0, crit-damage: 0, move-speed: -0.05, health-regen: 1}
+    skill:
+      name: 山脈壁壘
+      icon: SHIELD
+      cooldown: 50
+      mana: 20
+      power: 0
+      text:
+        - "四塊岩板從地下升起，繞著你轉。"
+        - "{seconds} 秒內少受 {less%} 傷害，移動 -{slow%}。"
+      values: {seconds: 10, less: 0.35, slow: 0.15}
 
-    passives:
-      crit-chance: 0.0
-      crit-damage: 0.0
-      move-speed: -0.05
-      health-regen: 1.0
-
-  # ===== 不死族 =====
   undead:
     name: "§8不死族"
-    description: "黑暗力量的化身，精通亡靈魔法"
-
-    base-stats:
-      strength: 4
-      agility: 5
-      magic: 9
-      vitality: 6
-      defense: 4
-      spirit: 7
-      mana: 25
-      mana-regen: 0.4
-
-    growth:
-      strength: 0.9
-      agility: 1.0
-      magic: 1.4
-      vitality: 1.1
-      defense: 0.9
-      spirit: 1.3
-      mana: 3.5
-      mana-regen: 0.1
-
-    skills:
-      - soul_drain
-      - death_touch
-
+    icon: WITHER_SKELETON_SKULL
+    home: "長眠沼・深岩同盟"
+    description: "死過一次，就不太計較小事了。"
+    base-stats: {strength: 4, agility: 5, magic: 9, vitality: 6, defense: 4, spirit: 7, mana: 25, mana-regen: 0.4}
+    growth: {strength: 0.9, agility: 1, magic: 1.4, vitality: 1.1, defense: 0.9, spirit: 1.3, mana: 3.5, mana-regen: 0.1}
     weapon:
       default: 0.85
-      bonuses:
-        STAFF: 1.4
-        SCYTHE: 1.3
-        TWO_HAND_SCYTHE: 1.35
-        SWORD: 1.0
-        AXE: 0.85
-        BOW: 0.8
-        SPEAR: 0.9
+      bonuses: {STAFF: 1.4, SCYTHE: 1.3, TWO_HAND_SCYTHE: 1.35, SWORD: 1, AXE: 0.85, BOW: 0.8, SPEAR: 0.9}
+    passives: {crit-chance: 0, crit-damage: 0.1, move-speed: 0, health-regen: -0.5}
+    skill:
+      name: 靈魂汲取
+      icon: BONE
+      cooldown: 30
+      mana: 20
+      power: 0.9
+      text:
+        - "骨手抓住 {range} 格內瞄準的敵人，"
+        - "{seconds} 秒內把魂抽過來。"
+        - "造成 {power} 傷害，你回復 {heal%} 生命。"
+      values: {range: 12, seconds: 1.5, heal: 0.12}
 
-    passives:
-      crit-chance: 0.0
-      crit-damage: 0.1
-      move-speed: 0.0
-      health-regen: -0.5
-
-  # ===== 惡魔族 =====
   demon:
     name: "§4惡魔族"
-    description: "地獄來的毀滅者，極致攻擊力"
-
-    base-stats:
-      strength: 8
-      agility: 6
-      magic: 7
-      vitality: 5
-      defense: 3
-      spirit: 3
-      mana: 15
-      mana-regen: 0.2
-
-    growth:
-      strength: 1.3
-      agility: 1.1
-      magic: 1.2
-      vitality: 0.9
-      defense: 0.7
-      spirit: 0.8
-      mana: 2.5
-      mana-regen: 0.06
-
-    skills:
-      - hellfire
-      - demon_form
-
+    icon: BLAZE_POWDER
+    home: "焦獄裂谷・赤焰同盟"
+    description: "脾氣和體溫一樣高。"
+    base-stats: {strength: 8, agility: 6, magic: 7, vitality: 5, defense: 3, spirit: 3, mana: 15, mana-regen: 0.2}
+    growth: {strength: 1.3, agility: 1.1, magic: 1.2, vitality: 0.9, defense: 0.7, spirit: 0.8, mana: 2.5, mana-regen: 0.06}
     weapon:
-      default: 1.0
-      bonuses:
-        SWORD: 1.3
-        AXE: 1.25
-        TWO_HAND_AXE: 1.3
-        SCYTHE: 1.2
-        TWO_HAND_SCYTHE: 1.25
-        STAFF: 1.1
-        BOW: 0.85
-        SPEAR: 1.05
+      default: 1
+      bonuses: {SWORD: 1.3, AXE: 1.25, TWO_HAND_AXE: 1.3, SCYTHE: 1.2, TWO_HAND_SCYTHE: 1.25, STAFF: 1.1, BOW: 0.85, SPEAR: 1.05}
+    passives: {crit-chance: 5, crit-damage: 0.2, move-speed: 0.05, health-regen: -0.3}
+    skill:
+      name: 煉獄爆發
+      icon: MAGMA_CREAM
+      cooldown: 40
+      mana: 30
+      power: 1
+      text:
+        - "三圈火角由內往外頂出地面。"
+        - "{radius} 格內的敵人受 {power} 傷害，"
+        - "並燃燒 {burn} 秒。"
+      values: {radius: 5, burn: 4}
 
-    passives:
-      crit-chance: 5.0
-      crit-damage: 0.2
-      move-speed: 0.05
-      health-regen: -0.3
-
-  # ===== 天使族 =====
   angel:
     name: "§b天使族"
-    description: "神聖之力的守護者，治療與支援"
-
-    base-stats:
-      strength: 3
-      agility: 6
-      magic: 8
-      vitality: 5
-      defense: 5
-      spirit: 9
-      mana: 30
-      mana-regen: 0.5
-
-    growth:
-      strength: 0.7
-      agility: 1.0
-      magic: 1.3
-      vitality: 1.0
-      defense: 1.0
-      spirit: 1.5
-      mana: 4.0
-      mana-regen: 0.12
-
-    skills:
-      - holy_light
-      - divine_shield
-
+    icon: FEATHER
+    home: "曦光天庭・曙光同盟"
+    description: "住得高，摔下來的時候也比較久。"
+    base-stats: {strength: 3, agility: 6, magic: 8, vitality: 5, defense: 5, spirit: 9, mana: 30, mana-regen: 0.5}
+    growth: {strength: 0.7, agility: 1, magic: 1.3, vitality: 1, defense: 1, spirit: 1.5, mana: 4, mana-regen: 0.12}
     weapon:
       default: 0.85
-      bonuses:
-        STAFF: 1.4
-        BOW: 1.15
-        SPEAR: 1.1
-        SWORD: 1.0
-        SCYTHE: 0.9
-        AXE: 0.8
-        TWO_HAND_AXE: 0.75
+      bonuses: {STAFF: 1.4, BOW: 1.15, SPEAR: 1.1, SWORD: 1, SCYTHE: 0.9, AXE: 0.8, TWO_HAND_AXE: 0.75}
+    passives: {crit-chance: 0, crit-damage: 0, move-speed: 0.05, health-regen: 2}
+    skill:
+      name: 聖光庇佑
+      icon: GOLDEN_APPLE
+      cooldown: 45
+      mana: 30
+      power: 0
+      text:
+        - "雙翼合攏，蓋住 {radius} 格內的同伴，"
+        - "自己和同伴回復 {heal%} 生命。"
+        - "你在 {seconds} 秒內少受 {less%} 傷害。"
+      values: {radius: 6, heal: 0.12, seconds: 6, less: 0.2}
 
-    passives:
-      crit-chance: 0.0
-      crit-damage: 0.0
-      move-speed: 0.05
-      health-regen: 2.0
+  dragonkin:
+    name: "§6龍裔"
+    icon: DRAGON_HEAD
+    home: "燼鱗火山・赤焰同盟"
+    description: "不是龍。但別當著他們的面說。"
+    base-stats: {strength: 7, agility: 3, magic: 5, vitality: 6, defense: 5, spirit: 4, mana: 10, mana-regen: 0.15}
+    growth: {strength: 1.2, agility: 0.7, magic: 1, vitality: 1.2, defense: 1.1, spirit: 0.8, mana: 1.5, mana-regen: 0.04}
+    weapon:
+      default: 0.95
+      bonuses: {SPEAR: 1.25, SWORD: 1.15, TWO_HAND_SWORD: 1.2, AXE: 1.1, STAFF: 1.05, BOW: 0.8}
+    passives: {crit-chance: 0, crit-damage: 0.1, move-speed: -0.03, health-regen: 0.4}
+    skill:
+      name: 龍翼覺醒
+      icon: DRAGON_BREATH
+      cooldown: 60
+      mana: 35
+      power: 0
+      text:
+        - "張開龍翼，飛行 {seconds} 秒。"
+        - "跳躍鍵上升，蹲下鍵下降，落地不受傷。"
+        - "期間武器每次命中，"
+        - "再燒掉每秒傷害的 {fire%}。"
+      values: {seconds: 12, fire: 0.1}
 
+  beastkin:
+    name: "§e獸裔"
+    icon: RABBIT_FOOT
+    home: "群嘯叢林・赤焰同盟"
+    description: "鼻子比地圖可靠。"
+    base-stats: {strength: 6, agility: 9, magic: 2, vitality: 5, defense: 3, spirit: 5, mana: 5, mana-regen: 0.1}
+    growth: {strength: 1.1, agility: 1.4, magic: 0.5, vitality: 1.1, defense: 0.8, spirit: 1.1, mana: 1, mana-regen: 0.03}
+    weapon:
+      default: 0.9
+      bonuses: {BOW: 1.2, AXE: 1.15, SWORD: 1.1, SPEAR: 1.1, TWO_HAND_AXE: 0.95, STAFF: 0.65}
+    passives: {crit-chance: 3, crit-damage: 0.1, move-speed: 0.08, health-regen: 0.3}
+    skill:
+      name: 獵獸突襲
+      icon: RABBIT_HIDE
+      cooldown: 30
+      mana: 15
+      power: 0
+      text:
+        - "像野獸一樣撲出去。"
+        - "{seconds} 秒內第一次近戰命中 +{bonus%} 傷害。"
+      values: {seconds: 6, bonus: 0.6}
+
+  dark_elf:
+    name: "§5暗精靈"
+    icon: AMETHYST_SHARD
+    home: "月蝕幽林・深岩同盟"
+    description: "看不見他們，代表他們正看著你。"
+    base-stats: {strength: 3, agility: 7, magic: 8, vitality: 3, defense: 3, spirit: 6, mana: 20, mana-regen: 0.3}
+    growth: {strength: 0.7, agility: 1.2, magic: 1.3, vitality: 0.8, defense: 0.8, spirit: 1.2, mana: 3, mana-regen: 0.08}
+    weapon:
+      default: 0.85
+      bonuses: {STAFF: 1.25, SCYTHE: 1.25, TWO_HAND_SCYTHE: 1.2, BOW: 1.1, SWORD: 0.95, AXE: 0.7}
+    passives: {crit-chance: 3, crit-damage: 0.15, move-speed: 0.04, health-regen: -0.2}
+    skill:
+      name: 暗影帷幕
+      icon: AMETHYST_CLUSTER
+      cooldown: 40
+      mana: 20
+      power: 0
+      text:
+        - "影簾落下，人就不見了，最多 {hidden} 秒。"
+        - "{seconds} 秒內第一次近戰命中 +{bonus%} 傷害，"
+        - "期間少受 {less%} 傷害。"
+      values: {seconds: 8, hidden: 4, bonus: 0.5, less: 0.2}
+
+  halfling:
+    name: "§a半身人"
+    icon: WHEAT
+    home: "暖爐丘・曙光同盟"
+    description: "一天吃六餐，剩下的時間靠運氣。"
+    base-stats: {strength: 3, agility: 9, magic: 4, vitality: 4, defense: 4, spirit: 6, mana: 10, mana-regen: 0.2}
+    growth: {strength: 0.7, agility: 1.4, magic: 0.8, vitality: 0.9, defense: 1, spirit: 1.2, mana: 2, mana-regen: 0.05}
+    weapon:
+      default: 0.9
+      bonuses: {BOW: 1.25, SWORD: 1.1, SCYTHE: 1.05, SPEAR: 0.9, AXE: 0.8, TWO_HAND_AXE: 0.65, STAFF: 1}
+    passives: {crit-chance: 4, crit-damage: 0.05, move-speed: 0.12, health-regen: 0.1}
+    skill:
+      name: 幸運閃避
+      icon: CAKE
+      cooldown: 35
+      mana: 15
+      power: 0
+      text:
+        - "拋一枚硬幣。{seconds} 秒內移動 +{speed%}。"
+        - "下一次直接攻擊會打空，"
+        - "原地只剩一塊蛋糕。"
+        - "真的閃掉了，冷卻退還 {refund%}。"
+      values: {seconds: 8, speed: 0.25, refund: 0.5}
+
+  golem:
+    name: "§7魔像族"
+    icon: IRON_BLOCK
+    home: "靜石原・深岩同盟"
+    description: "話少，因為每句都很重。"
+    base-stats: {strength: 6, agility: 2, magic: 3, vitality: 9, defense: 8, spirit: 2, mana: 0, mana-regen: 0}
+    growth: {strength: 1.1, agility: 0.5, magic: 0.5, vitality: 1.5, defense: 1.5, spirit: 0.9, mana: 0.5, mana-regen: 0.02}
+    weapon:
+      default: 0.85
+      bonuses: {AXE: 1.2, TWO_HAND_AXE: 1.3, TWO_HAND_SWORD: 1.2, SPEAR: 1.1, SWORD: 1.05, BOW: 0.6, STAFF: 0.6}
+    passives: {crit-chance: 0, crit-damage: 0, move-speed: -0.12, health-regen: 1}
+    skill:
+      name: 大地震盪
+      icon: CHISELED_STONE_BRICKS
+      cooldown: 45
+      mana: 25
+      power: 0.9
+      text:
+        - "兩隻鐵拳砸在身旁，"
+        - "{radius} 格內的敵人受 {power} 傷害並被震飛。"
+        - "你 {seconds} 秒內少受 {less%} 傷害。"
+      values: {radius: 4.5, seconds: 8, less: 0.25}

@@ -1,0 +1,76 @@
+# 長眠王陵。不死族替先王守著的不是寶物，是一份供詞。
+area: crypt
+family: undead
+lines: [deep]
+kinds:
+  tomb_guard:
+    name: 守陵骸骨
+    about: 站了三百年。問他守的是什麼，他說：時間。
+    levels: [28, 32]
+    areas: 5
+    wild: {weight: 3, when: night, where: [desert]}
+    body: {entity: husk, invisible: true, silent: true}
+    look:
+      head: skeleton_skull
+      chest: golden_chestplate
+      legs: golden_leggings
+      hand: golden_sword
+      offhand: shield
+    voice: {ambient: entity.skeleton.ambient, hurt: entity.skeleton.hurt, death: entity.skeleton.death, pitch: .7}
+    stats: {health: 1.1}
+    theme: {color: '#C9A43E', accent: '#7FE3DA', block: gold_block}
+    abilities:
+      - {type: guard, every: 12, range: [0, 7], windup: 10}
+      - {type: cleave, every: 8, range: [0, 3.8], windup: 15, damage: 1.1, radius: 3.8, weapon: axe}
+    drops: ['material:tomb_dust*1-2@0.45']
+  tomb_archer:
+    name: 陪葬弓手
+    about: 合約上寫的是「侍奉先王一生」。沒寫是誰的一生。
+    levels: [28, 32]
+    areas: 3
+    wild: {weight: 2, when: night, where: [desert]}
+    body: {entity: skeleton}
+    look: {head: golden_helmet, chest: {item: leather_chestplate, color: '#1E3A3A'}, hand: bow}
+    stats: {health: .8}
+    theme: {color: '#3E8F8C', accent: '#FFE9A8', block: bone_block}
+    abilities:
+      - {type: volley, every: 10, range: [2, 20], windup: 16, damage: 1, count: 3, shot: arrow}
+      - {type: bolt, every: 14, range: [3, 20], windup: 20, damage: 1.1, touch: shadow, shot: arrow}
+    drops: ['material:tomb_dust@0.4', 'vanilla:arrow*4-10@0.4']
+  tomb_priest:
+    name: 守陵祭司
+    about: 每天替死者念名字。有一個名字他會跳過，而且會停一下。
+    levels: [29, 32]
+    areas: 2
+    body: {entity: skeleton}
+    look:
+      head: {item: golden_helmet, trim: ward/diamond}
+      chest: {item: leather_chestplate, color: '#2E5A5A'}
+      legs: {item: leather_leggings, color: '#1E3A3A'}
+      hand: candle
+    stats: {health: .85, damage: .7, speed: -.1}
+    theme: {color: '#2E7F7C', accent: '#9FF5E6', block: soul_soil}
+    abilities:
+      - {type: mend, every: 11, range: [0, 14], windup: 20}
+      - {type: mark, every: 10, range: [0, 16], windup: 22, damage: 1.3, radius: 2.4, touch: shadow, from: ground}
+    drops: ['material:tomb_dust*1-2@0.5']
+  tomb_herald:
+    name: 陵前傳令
+    about: 負責宣讀先王的旨意。最後一道旨意是：不要打開門。
+    tier: elite
+    levels: [32, 33]
+    body: {entity: wither_skeleton, scale: 1.2}
+    look:
+      head: {item: golden_helmet, trim: ward/diamond, glint: true}
+      chest: {item: golden_chestplate, trim: ward/diamond}
+      legs: {item: golden_leggings, trim: ward/diamond}
+      hand: golden_hoe
+    voice: {ambient: block.bell.resonate, hurt: entity.wither_skeleton.hurt, death: entity.wither_skeleton.death, pitch: .8}
+    stats: {knockback: .4}
+    theme: {color: '#D9B24A', accent: '#7FF0E0', block: gilded_blackstone}
+    abilities:
+      - {type: cleave, every: 6, range: [0, 5], windup: 18, damage: 1.4, radius: 5}
+      - {type: beam, every: 12, range: [1, 15], windup: 22, damage: 1.7, length: 15, touch: shadow}
+      - {type: mark, every: 11, range: [0, 18], windup: 24, damage: 1.5, radius: 3, count: 3, from: ground}
+      - {type: call, every: 24, range: [0, 18], windup: 20, kind: tomb_guard, count: 2, below: .7}
+    drops: ['weapon:oath_scythe@0.18', 'accessory:tomb_rosary@0.22', 'material:tomb_dust*3-5', 'armor:deep_oath_chestplate@0.12']

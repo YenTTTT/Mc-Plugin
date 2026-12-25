@@ -7,104 +7,64 @@ import org.bukkit.World;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.LivingEntity;
 import org.bukkit.entity.Mob;
-import org.bukkit.persistence.PersistentDataContainer;
 import org.bukkit.persistence.PersistentDataType;
 
+/** Monsters belong somewhere. They give up a hunt that leads too far away or into a town, and walk home. */
 public class MobLeashManager {
+    public static final double DEFAULT_RANGE = 48;
+    private static final String NAMESPACE = "customrpg";
+    private static final NamespacedKey WORLD = new NamespacedKey(NAMESPACE, "spawn_world"), X = new NamespacedKey(NAMESPACE, "spawn_x"),
+            Y = new NamespacedKey(NAMESPACE, "spawn_y"), Z = new NamespacedKey(NAMESPACE, "spawn_z"), RANGE = new NamespacedKey(NAMESPACE, "spawn_range");
     private final CustomRPG plugin;
-    private final NamespacedKey worldKey;
-    private final NamespacedKey homeXKey;
-    private final NamespacedKey homeYKey;
-    private final NamespacedKey homeZKey;
-    private final NamespacedKey zoneKey;
-    private final NamespacedKey zoneLevelKey;
-    private double softDistance = 48;
-    private double hardDistance = 80;
 
-    public MobLeashManager(CustomRPG plugin) {
-        this.plugin = plugin;
-        worldKey = new NamespacedKey(plugin, "spawn_world");
-        homeXKey = new NamespacedKey(plugin, "spawn_x");
-        homeYKey = new NamespacedKey(plugin, "spawn_y");
-        homeZKey = new NamespacedKey(plugin, "spawn_z");
-        zoneKey = new NamespacedKey(plugin, "spawn_zone");
-        zoneLevelKey = new NamespacedKey(plugin, "spawn_zone_level");
+    public MobLeashManager(CustomRPG plugin) { this.plugin = plugin; }
+
+    public void recordHome(LivingEntity entity) { recordHome(entity, entity.getLocation(), DEFAULT_RANGE); }
+    /** @param range how far from home the monster may hunt */
+    public void recordHome(LivingEntity entity, Location home, double range) {
+        var data = entity.getPersistentDataContainer();
+        data.set(WORLD, PersistentDataType.STRING, home.getWorld().getName());
+        data.set(X, PersistentDataType.DOUBLE, home.getX());
+        data.set(Y, PersistentDataType.DOUBLE, home.getY());
+        data.set(Z, PersistentDataType.DOUBLE, home.getZ());
+        data.set(RANGE, PersistentDataType.DOUBLE, Math.max(8, range));
+    }
+    public boolean hasHome(Entity entity) { return entity.getPersistentDataContainer().has(WORLD, PersistentDataType.STRING); }
+    public Location getHome(Entity entity) {
+        var data = entity.getPersistentDataContainer();
+        String name = data.get(WORLD, PersistentDataType.STRING);
+        World world = name == null ? null : plugin.getServer().getWorld(name);
+        Double x = data.get(X, PersistentDataType.DOUBLE), y = data.get(Y, PersistentDataType.DOUBLE), z = data.get(Z, PersistentDataType.DOUBLE);
+        return world == null || x == null || y == null || z == null ? null : new Location(world, x, y, z);
+    }
+    private static double range(Entity entity) {
+        return entity.getPersistentDataContainer().getOrDefault(RANGE, PersistentDataType.DOUBLE, DEFAULT_RANGE);
     }
 
-    public void configure(double softDistance, double hardDistance) {
-        this.softDistance = Math.max(1, softDistance);
-        this.hardDistance = Math.max(this.softDistance, hardDistance);
-    }
-
-    public void recordHome(LivingEntity entity) {
-        Location home = entity.getLocation();
-        PersistentDataContainer data = entity.getPersistentDataContainer();
-        data.set(worldKey, PersistentDataType.STRING, home.getWorld().getName());
-        data.set(homeXKey, PersistentDataType.DOUBLE, home.getX());
-        data.set(homeYKey, PersistentDataType.DOUBLE, home.getY());
-        data.set(homeZKey, PersistentDataType.DOUBLE, home.getZ());
-        data.set(zoneKey, PersistentDataType.STRING, plugin.getWorldZoneManager().getZone(home).id());
-        data.set(zoneLevelKey, PersistentDataType.INTEGER, plugin.getWorldZoneManager().getZone(home).minLevel());
-    }
-
-    public boolean hasHome(Entity entity) {
-        return entity.getPersistentDataContainer().has(worldKey, PersistentDataType.STRING);
-    }
-
-    private Location getHome(Entity entity) {
-        PersistentDataContainer data = entity.getPersistentDataContainer();
-        String worldName = data.get(worldKey, PersistentDataType.STRING);
-        World world = worldName == null ? null : plugin.getServer().getWorld(worldName);
-        Double homeX = data.get(homeXKey, PersistentDataType.DOUBLE);
-        Double homeY = data.get(homeYKey, PersistentDataType.DOUBLE);
-        Double homeZ = data.get(homeZKey, PersistentDataType.DOUBLE);
-        return world == null || homeX == null || homeY == null || homeZ == null
-                ? null : new Location(world, homeX, homeY, homeZ);
-    }
-
-    private boolean isLowerZone(Entity entity, Location location) {
-        int minimum = entity.getPersistentDataContainer().getOrDefault(zoneLevelKey, PersistentDataType.INTEGER, 1);
-        return plugin.getWorldZoneManager().getZone(location).minLevel() < minimum;
-    }
-
+    /** True when the monster must not go after this target. Monsters without a home follow vanilla rules, towns excepted. */
     public boolean shouldCancelTarget(Mob mob, LivingEntity target) {
-        Location home = getHome(mob);
-        if (home == null || target == null) {
-            return false;
-        }
-        Location targetLocation = target.getLocation();
-        return !home.getWorld().equals(targetLocation.getWorld())
-                || plugin.getSafeZoneManager().isInSafeZone(targetLocation)
-                || isLowerZone(mob, targetLocation)
-                || home.distanceSquared(targetLocation) > softDistance * softDistance;
+        if (target == null) return false;
+        Location home = getHome(mob), at = target.getLocation();
+        if (home == null) return plugin.getMobManager().getCustomMobKey(mob) != null && plugin.getWorldZoneManager().isSafeZone(at);
+        return !home.getWorld().equals(at.getWorld()) || plugin.getWorldZoneManager().isSafeZone(at)
+                || home.distanceSquared(at) > range(mob) * range(mob);
     }
-
+    /** Called now and then for every tracked monster: sends strays home and takes away those that are hopelessly lost. */
     public void update(LivingEntity entity) {
         Location home = getHome(entity);
-        if (home == null) {
+        if (home == null) return;
+        boolean elsewhere = !home.getWorld().equals(entity.getWorld());
+        double distance = elsewhere ? Double.MAX_VALUE : home.distance(entity.getLocation()), range = range(entity);
+        boolean forbidden = plugin.getWorldZoneManager().isSafeZone(entity.getLocation());
+        boolean loaded = home.getWorld().isChunkLoaded(home.getBlockX() >> 4, home.getBlockZ() >> 4);
+        if (distance > range * 1.6 || forbidden) {
+            if (loaded && !plugin.getWorldZoneManager().isSafeZone(home) && plugin.getMobManager().findSafeSpawnLocationExact(home, true) != null) entity.teleport(home);
+            else entity.remove();
             return;
         }
-        boolean otherWorld = !home.getWorld().equals(entity.getWorld());
-        double distanceSquared = otherWorld ? Double.MAX_VALUE : home.distanceSquared(entity.getLocation());
-        boolean forbidden = plugin.getSafeZoneManager().isInSafeZone(entity.getLocation())
-                || isLowerZone(entity, entity.getLocation());
-        if (entity instanceof Mob mob) {
-            boolean invalidTarget = shouldCancelTarget(mob, mob.getTarget());
-            if (distanceSquared > softDistance * softDistance || forbidden || invalidTarget) {
-                mob.setTarget(null);
-                if (!otherWorld && home.getWorld().isChunkLoaded(home.getBlockX() >> 4, home.getBlockZ() >> 4)) {
-                    mob.getPathfinder().moveTo(home);
-                }
-            }
-        }
-        if (distanceSquared > hardDistance * hardDistance || forbidden) {
-            if (home.getWorld().isChunkLoaded(home.getBlockX() >> 4, home.getBlockZ() >> 4)
-                    && !plugin.getSafeZoneManager().isInSafeZone(home)
-                    && plugin.getMobManager().findSafeSpawnLocationExact(home) != null) {
-                entity.teleport(home);
-            } else {
-                entity.remove();
-            }
+        if (entity instanceof Mob mob && (distance > range || shouldCancelTarget(mob, mob.getTarget()))) {
+            mob.setTarget(null);
+            if (loaded) mob.getPathfinder().moveTo(home);
         }
     }
 }

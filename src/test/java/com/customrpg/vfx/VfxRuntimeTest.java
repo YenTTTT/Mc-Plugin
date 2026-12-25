@@ -90,23 +90,6 @@ class VfxRuntimeTest {
         assertEquals(100,scene.particles.stream().filter(p->p.viewer.equals(VIEWER)).count());assertEquals(50,scene.particles.stream().filter(p->p.viewer.equals(far)).count());
         assertEquals(0,scene.particles.stream().filter(p->p.viewer.equals(outside)||p.viewer.equals(other)).count());
     }
-    @Test void theThreeEffectsHaveDifferentGeometryMotionRhythmAndSignaturesWithoutUsingColor(){
-        var designs=VfxEffects.designs().stream().toList();
-        for(int i=0;i<designs.size();i++)for(int j=i+1;j<designs.size();j++){
-            var a=designs.get(i);var b=designs.get(j);assertNotEquals(a.silhouette(),b.silhouette());assertNotEquals(a.motion(),b.motion());assertNotEquals(a.rhythm(),b.rhythm());assertNotEquals(a.signature(),b.signature());
-        }
-        Map<String,Double> heights=new HashMap<>();Map<String,Integer> durations=new HashMap<>();
-        for(var design:designs){
-            var scene=new Scene();var runtime=new VfxRuntime(scene,Limits.defaults(),()->0);Effect effect=VfxEffects.create(design.id(),42);
-            durations.put(design.id(),effect.duration());runtime.play(design.id(),pose(),Mode.PREVIEW,effect,42,false,0,1);
-            for(int tick=0;tick<effect.duration()+1;tick++)runtime.tick();
-            assertFalse(scene.particles.isEmpty());assertEquals(0,runtime.stats().active());
-            double min=scene.particles.stream().mapToDouble(p->p.at.y()).min().orElseThrow(),max=scene.particles.stream().mapToDouble(p->p.at.y()).max().orElseThrow();
-            heights.put(design.id(),max-min);
-        }
-        assertTrue(new HashSet<>(durations.values()).size()>=6);
-        assertTrue(heights.get(VfxEffects.THUNDER)>7);assertTrue(heights.get(VfxEffects.SLASH)<1);assertTrue(heights.get(VfxEffects.VOID)>1);
-    }
     @Test void directionVectorsRotateWithTheSameLocalFrameAsTheBlade(){
         var scene=new Scene();var runtime=new VfxRuntime(scene,Limits.defaults(),()->0);
         Effect spark=new Effect(){public int duration(){return 1;}public void frame(int age,VfxRuntime.Canvas c){c.point(Layer.IMPACT,Paint.spark(V.FORWARD),V.ZERO);}};
@@ -116,7 +99,7 @@ class VfxRuntimeTest {
     @Test void aSecondMainSlashCanReplaceAnImpactInsteadOfLosingItsSilhouette(){
         var scene=new Scene();var runtime=new VfxRuntime(scene,new Limits(4,2,128,96,128,1024,4,32),()->0);
         assertNotNull(runtime.play("main",pose(),Mode.COMBAT,pointEffect(12),1,false,0,30));
-        assertNotNull(runtime.play("hit",pose(),Mode.COMBAT,VfxEffects.impact(),1,false,0,20));
+        assertNotNull(runtime.play("hit",pose(),Mode.COMBAT,pointEffect(8),1,false,0,20));
         assertNotNull(runtime.play("return",pose(),Mode.COMBAT,pointEffect(12),1,true,0,30));
         assertEquals(2,runtime.stats().active());runtime.tick();assertEquals(2,scene.particles.size());
         assertNull(runtime.play("preview",pose(),Mode.PREVIEW,pointEffect(12),1,false,0,10));
@@ -126,6 +109,79 @@ class VfxRuntimeTest {
         Effect effect=new Effect(){public int duration(){return 1;}public int sampleBudget(){return 16;}public void frame(int age,VfxRuntime.Canvas c){for(int i=0;i<100;i++)c.point(Layer.OUTLINE,Paint.dust(1,1),new V(0,0,1));}};
         runtime.play("budget",pose(),Mode.COMBAT,effect,1,false,0,1);runtime.tick();
         assertEquals(16,runtime.stats().sampled());assertEquals(84,runtime.stats().rejectedSamples());
-        for(var design:VfxEffects.designs())assertEquals(design.sampleBudget(),VfxEffects.create(design.id(),42).sampleBudget());
+    }
+
+    // ---- display models
+    static class Models extends Scene {
+        final List<String> log=new ArrayList<>();int alive;boolean refuse;
+        public Model model(Pose p,Mode mode,V anchor,Look look,V at,V scale,com.customrpg.vfx.VfxMath.Quat rotation){
+            if(refuse)return null;alive++;log.add("spawn "+look.id());
+            return new Model(){public void update(Look look,V at,V scale,com.customrpg.vfx.VfxMath.Quat rotation,int ticks){log.add("move "+look.id());}public void remove(){alive--;log.add("remove "+look.id());}};
+        }
+    }
+    static Effect effect(int duration,java.util.function.BiConsumer<Integer,VfxRuntime.Canvas> draw){return new Effect(){public int duration(){return duration;}public void frame(int age,VfxRuntime.Canvas c){draw.accept(age,c);}};}
+
+    @Test void aModelLivesExactlyAsLongAsItIsDrawn(){
+        var scene=new Models();var runtime=new VfxRuntime(scene,Limits.defaults(),()->0);
+        runtime.play("model",pose(),Mode.COMBAT,effect(6,(age,c)->{if(age<3)c.model(0,Look.block("stone"),V.UP,1);c.model(1,Look.block("dirt"),new V(0,age,0),1);}),1,false,0,1);
+        for(int i=0;i<3;i++)runtime.tick();assertEquals(2,scene.alive);runtime.tick();assertEquals(1,scene.alive);
+        for(int i=0;i<4;i++)runtime.tick();assertEquals(0,scene.alive);assertEquals(0,runtime.stats().models());
+        assertEquals(0,scene.log.stream().filter("move stone"::equals).count(),"a still model must not be sent again");
+        assertTrue(scene.log.stream().filter("move dirt"::equals).count()>=2);
+    }
+    /** A block display cannot show text: asked for a sheet of light it would look for a block without a name. */
+    @Test void aPartThatChangesItsKindGetsANewBody(){
+        var scene=new Models();var runtime=new VfxRuntime(scene,Limits.defaults(),()->0);
+        runtime.play("kind",pose(),Mode.COMBAT,effect(9,(age,c)->c.model(0,age<3?Look.block("stone"):age<6?Look.sheet(0x80FFFFFF):Look.glyph("a",-1),V.UP,1)),1,false,0,1);
+        for(int i=0;i<3;i++)runtime.tick();
+        assertEquals(List.of("spawn stone"),scene.log);
+        for(int i=0;i<3;i++)runtime.tick();
+        assertEquals(1,scene.alive);assertEquals(1,runtime.stats().models());
+        assertEquals(2,scene.log.stream().filter(line->line.startsWith("spawn")).count(),scene.log::toString);
+        for(int i=0;i<3;i++)runtime.tick();
+        assertEquals(2,scene.log.stream().filter(line->line.startsWith("spawn")).count(),"text and sheets are the same kind of entity");
+        runtime.tick();assertEquals(0,scene.alive);assertEquals(0,scene.failures);
+    }
+    @Test void cancellingOrFailingRemovesEveryModel(){
+        for(boolean fail:new boolean[]{false,true}){
+            var scene=new Models();var runtime=new VfxRuntime(scene,Limits.defaults(),()->0);
+            runtime.play("model",pose(),Mode.COMBAT,effect(20,(age,c)->{if(fail&&age==2)throw new IllegalStateException();for(int i=0;i<5;i++)c.model(i,Look.block("stone"),V.ZERO,1);}),1,false,0,1);
+            runtime.tick();runtime.tick();assertEquals(5,scene.alive);
+            if(fail)runtime.tick();else runtime.cancel(OWNER,Mode.COMBAT);
+            assertEquals(0,scene.alive);assertEquals(0,runtime.stats().models());
+        }
+    }
+    @Test void modelBudgetsHoldPerEffectPerOwnerAndForEverybody(){
+        var scene=new Models();var runtime=new VfxRuntime(scene,new Limits(16,8,1024,240,1024,1024,4,32,30,20,100),()->0);
+        Effect greedy=new Effect(){public int duration(){return 10;}public int modelBudget(){return 12;}public void frame(int age,VfxRuntime.Canvas c){for(int i=0;i<40;i++)c.model(i,Look.block("stone"),V.ZERO,1);}};
+        runtime.play("a",pose(),Mode.COMBAT,greedy,1,false,0,1);runtime.tick();assertEquals(12,scene.alive);
+        runtime.play("b",pose(),Mode.COMBAT,greedy,1,false,0,1);runtime.tick();assertEquals(20,scene.alive);
+        runtime.play("c",new Pose(UUID.randomUUID(),WORLD,V.ZERO,V.FORWARD,0,null),Mode.COMBAT,greedy,1,false,0,1);runtime.tick();assertEquals(30,scene.alive);
+        assertTrue(runtime.stats().rejectedModels()>0);
+    }
+    @Test void aRefusedModelIsNotRequestedEveryTick(){
+        var scene=new Models(){int asked;public Model model(Pose p,Mode mode,V anchor,Look look,V at,V scale,com.customrpg.vfx.VfxMath.Quat rotation){asked++;return null;}};
+        var runtime=new VfxRuntime(scene,Limits.defaults(),()->0);
+        runtime.play("x",pose(),Mode.COMBAT,effect(10,(age,c)->c.model(0,Look.block("stone"),V.ZERO,1)),1,false,0,1);
+        for(int i=0;i<6;i++)runtime.tick();assertEquals(1,scene.asked);
+    }
+    @Test void childrenKeepTheirOwnSlotsAndFrame(){
+        var scene=new Models(){List<V> places=new ArrayList<>();public Model model(Pose p,Mode mode,V anchor,Look look,V at,V scale,com.customrpg.vfx.VfxMath.Quat rotation){places.add(at);return super.model(p,mode,anchor,look,at,scale,rotation);}};
+        var runtime=new VfxRuntime(scene,Limits.defaults(),()->0);
+        runtime.play("x",pose(),Mode.COMBAT,effect(4,(age,c)->{c.model(0,Look.block("stone"),V.ZERO,1);c.child(0,new V(0,0,5),new V(1,0,0)).model(0,Look.block("dirt"),V.FORWARD,1);}),1,false,0,1);
+        runtime.tick();assertEquals(2,scene.alive);assertEquals(0,scene.places.get(1).sub(new V(1,0,5)).length(),1e-9);assertEquals(0,scene.failures);
+    }
+    @Test void anEffectThatIsDoneFreesItsPlaceAtOnce(){
+        var scene=new Models();var runtime=new VfxRuntime(scene,Limits.defaults(),()->0);
+        Effect early=new Effect(){public int duration(){return 100;}public boolean done(int age){return age>=3;}public void frame(int age,VfxRuntime.Canvas c){c.model(0,Look.block("stone"),V.ZERO,1);}};
+        runtime.play("x",pose(),Mode.COMBAT,early,1,false,0,1);for(int i=0;i<4;i++)runtime.tick();
+        assertEquals(0,scene.alive);assertEquals(0,runtime.stats().active());
+    }
+    @Test void anAnchoredEffectFollowsAndClosesWhenItsAnchorEnds(){
+        var scene=new Models();var runtime=new VfxRuntime(scene,Limits.defaults(),()->0);var anchor=new Anchor(V.ZERO);List<Double> closing=new ArrayList<>();
+        runtime.play("x",pose(),Mode.COMBAT,new TrackedEffect(anchor,100,4){protected void draw(int age,double close,VfxRuntime.Canvas c){closing.add(close);c.model(0,Look.block("stone"),V.ZERO,1);}},1,false,0,1);
+        for(int i=0;i<5;i++){anchor.move(new V(i,0,0));runtime.tick();}
+        anchor.end();for(int i=0;i<6;i++)runtime.tick();
+        assertEquals(9,closing.size());assertEquals(0,closing.get(4));assertEquals(1,closing.getLast(),1e-9);assertEquals(0,scene.alive);
     }
 }

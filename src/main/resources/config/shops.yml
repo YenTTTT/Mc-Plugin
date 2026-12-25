@@ -1,0 +1,346 @@
+# 誰賣什麼。改完打 /rpgcraft reload 就生效。寫錯的那一筆會跳過，原因寫在伺服器紀錄裡。
+#
+#   npc       跟誰說話會打開（代號在 crown-era-data.yml 的 npcs）。不寫就只能由事件打開：caravan 是商隊，events 是 /events shop
+#   title     視窗標題
+#   line      老闆的一句話
+#   from-step 主線走完這一步才開張，可省
+#   shelves   貨架，最多七個，每個最多 36 樣
+#     name icon   貨架名稱、圖示（原版物品）
+#     gear kinds  工坊的手藝，寫「傳承_t階級」。kinds 可以寫 weapons armour jewels，不寫就全部。價錢照 crafting.yml
+#     goods       其他東西。短的寫成 '種類:代號*數量 = 幾顆綠寶石'，要加條件就寫成 {…}：
+#                   item 東西　price 綠寶石　coins 事件貨幣　needs 另外要交的素材
+#                   level 幾級才賣（武器和裝備自己會看）　step 主線走完第幾步　per-day 一天賣幾次　text 一句話
+#     today       寫 4 就是每天從這個貨架挑 4 樣擺出來，所有人看到的都一樣
+#   buys      他收什麼，'種類:代號*數量 = 給幾顆綠寶石'
+#   exchange  精華兌換的階級：兩份同階精華換一份別族的
+#
+# 收購價要比賣價低，也要比「買材料回來做」低，不然會有人靠這間店發財。src/test 裡有測試把關。
+
+shops:
+  # ---- 序章與第一章 ----
+  coop:
+    npc: chicken
+    title: 阿咕的雞舍
+    line: 蛋不賣。蛋的主人都在看。
+    shelves:
+      - name: 雜貨
+        icon: wheat
+        goods: ['vanilla:bread*8 = 1', 'vanilla:wheat*6 = 1', 'vanilla:sugar*6 = 1', 'vanilla:glass_bottle*6 = 1', 'vanilla:torch*8 = 1', 'vanilla:arrow*32 = 1', 'potion:health_crude*2 = 2', 'potion:mana_crude*2 = 2',
+          {item: 'material:slime_gel', price: 1, per-day: 6, text: 草坡上撿的。牠們說可以。}]
+    buys: ['material:slime_gel*5 = 1', 'material:dawn_essence_t1*5 = 1', 'material:binding_t1*8 = 1', 'material:faceless_scrap*6 = 1', 'vanilla:rotten_flesh*12 = 1']
+
+  yard:
+    npc: trainer
+    title: 教頭的武器架
+    line: 先拿得動，再談揮得好。
+    shelves:
+      - name: 訓練用的
+        icon: wooden_sword
+        goods: ['weapon:star_sword = 8', 'weapon:star_axe = 8', 'weapon:star_greatsword = 8', 'weapon:star_scythe = 8', 'weapon:star_spear = 8', 'weapon:star_staff = 8', 'weapon:star_bow = 8', 'weapon:star_musket = 8', 'vanilla:arrow*32 = 1']
+      - {name: 暖爐丘的手藝, icon: copper_sword, gear: dawn_t1}
+
+  kitchen:
+    npc: mayor
+    title: 暖爐丘鎮公所兼廚房
+    line: 買得越多，鎮的稅就越少。我們沒有算過為什麼。
+    shelves:
+      - name: 吃的
+        icon: bread
+        goods: ['vanilla:bread*8 = 1', 'vanilla:cooked_beef*8 = 2', 'vanilla:baked_potato*10 = 1', 'vanilla:pumpkin_pie*6 = 1', 'vanilla:cookie*16 = 1',
+          {item: 'vanilla:golden_carrot*4', price: 3, text: 女王才吃的。女王不知道我們也吃。}]
+      - name: 喝的
+        icon: potion
+        goods: ['potion:health_crude*2 = 2', 'potion:mana_crude*2 = 2', {item: 'potion:health_refined*2', price: 5, level: 10}, {item: 'potion:mana_refined*2', price: 5, level: 10}]
+      - name: 廚房用品
+        icon: glass_bottle
+        goods: ['vanilla:glass_bottle*6 = 1', 'vanilla:wheat*6 = 1', 'vanilla:sugar*6 = 1', 'vanilla:honey_bottle*3 = 1', {item: 'material:binding_t1', price: 1, per-day: 8}, {item: 'material:binding_t2', price: 2, per-day: 8, level: 8}]
+    buys: ['material:slime_gel*5 = 1', 'material:mist_silk*4 = 1', 'material:dawn_essence_t1*5 = 1', 'vanilla:string*10 = 1', 'vanilla:porkchop*10 = 1']
+
+  barracks:
+    npc: captain
+    title: 王盾城軍需處
+    line: 簽名，拿貨，別跟新兵說價錢。
+    shelves:
+      - {name: 王盾城的手藝, icon: iron_sword, gear: dawn_t2}
+      - {name: 暖爐丘的手藝, icon: copper_sword, gear: dawn_t1}
+      - name: 補給
+        icon: arrow
+        goods: ['vanilla:arrow*32 = 1', 'vanilla:bread*8 = 1', 'vanilla:torch*8 = 1', {item: 'material:binding_t2', price: 2, per-day: 10, level: 8}]
+    buys: ['material:faceless_scrap*6 = 1', 'material:dawn_essence_t2*4 = 1', 'material:binding_t2*6 = 1', 'vanilla:gunpowder*8 = 1']
+
+  halfway:
+    npc: innkeep
+    title: 旅人驛站
+    line: 三個同盟的錢，在我這裡都一樣重。
+    shelves:
+      - name: 路上用的
+        icon: potion
+        goods: ['potion:health_crude*2 = 2', 'potion:mana_crude*2 = 2', 'potion:health_refined*2 = 5', 'potion:mana_refined*2 = 5', 'potion:martha_ale = 2', 'potion:lamp_draught = 3',
+          'vanilla:cooked_beef*8 = 2', 'vanilla:bread*8 = 1', 'vanilla:arrow*32 = 1', 'vanilla:torch*8 = 1', 'vanilla:glass_bottle*6 = 1', 'vanilla:wheat*6 = 1', 'vanilla:sugar*6 = 1', 'vanilla:honey_bottle*3 = 1']
+      - name: 櫃檯底下
+        icon: crossbow
+        goods: [{item: 'weapon:gun_scout', price: 18, text: 一個矮人拿來抵酒錢。他說會回來贖。那是六年前。}]
+    buys: ['material:faceless_scrap*6 = 1', 'material:mist_silk*4 = 1', 'material:rotwood*4 = 1', 'material:dawn_essence_t2*4 = 1', 'vanilla:string*10 = 1', 'vanilla:spider_eye*8 = 1']
+    exchange: [3]
+
+  silverleaf:
+    npc: elfelder
+    title: 銀葉林的樹上工坊
+    line: 慢慢看。這一件做了九年，不差你這一會兒。
+    shelves:
+      - {name: 銀葉林的手藝, icon: bow, gear: dawn_t3}
+      - name: 樹上的東西
+        icon: oak_sapling
+        goods: ['vanilla:arrow*32 = 1', 'vanilla:honey_bottle*3 = 1', {item: 'material:binding_t2', price: 2, per-day: 10}, {item: 'material:binding_t3', price: 3, per-day: 10, level: 18}]
+    buys: ['material:rotwood*4 = 1', 'material:mist_silk*4 = 1', 'material:dawn_essence_t3*3 = 1', 'material:binding_t3*5 = 1']
+
+  heaven:
+    npc: angelguard
+    title: 天庭門口的小桌子
+    line: 上面不准賣東西。這裡是下面。
+    shelves:
+      - {name: 曦光天庭的手藝, icon: golden_sword, gear: dawn_t4}
+      - {name: 銀葉林的手藝, icon: bow, gear: dawn_t3, kinds: [bow, staff, jewels]}
+    buys: ['material:faceless_scrap*6 = 1', 'material:dawn_essence_t3*3 = 1']
+    exchange: [3, 4, 5]
+
+  # ---- 第二章 ----
+  frostmirror:
+    npc: general_dawn
+    title: 霜鏡橋軍械帳
+    line: 對岸賣得比較便宜。我不知道我為什麼知道。
+    shelves:
+      - {name: 霜鏡軍工的手藝, icon: diamond_sword, gear: dawn_t5}
+      - name: 補給
+        icon: arrow
+        goods: ['vanilla:arrow*32 = 1', 'vanilla:cooked_beef*8 = 2', 'potion:health_refined*2 = 5']
+    buys: ['material:faceless_scrap*6 = 1']
+
+  anvil:
+    npc: smith
+    title: 托林的鍛造爐
+    line: 打壞的不收。打不壞的，表示你沒在用。
+    shelves:
+      - {name: 鐵砧堡的手藝, icon: iron_chestplate, gear: deep_t3}
+      - {name: 靜石原的手藝, icon: stone_axe, gear: deep_t4}
+      - name: 火槍
+        icon: crossbow
+        goods: ['weapon:gun_scout = 18', 'weapon:gun_dwarf = 28', 'weapon:gun_bell = 40', 'weapon:gun_ember = 56', 'weapon:gun_siege = 76']
+      - name: 邊角料
+        icon: iron_chain
+        goods: [{item: 'material:binding_t3', price: 3, per-day: 12, level: 18}, {item: 'material:binding_t4', price: 4, per-day: 12, level: 28}, {item: 'material:bell_shard', price: 2, per-day: 6, step: 18, text: 別敲。}]
+    buys: ['material:bell_shard*3 = 1', 'material:deep_essence_t3*3 = 1', 'material:deep_essence_t4*2 = 1', 'material:binding_t3*5 = 1', 'vanilla:raw_copper*10 = 1', 'vanilla:coal*12 = 1']
+
+  stones:
+    npc: golemelder
+    title: 石環
+    line: ……要哪一個。……不急。
+    shelves:
+      - {name: 靜石原的手藝, icon: stone_sword, gear: deep_t4}
+    buys: ['material:bog_moss*3 = 1', 'material:rotwood*4 = 1']
+
+  whispers:
+    npc: spymaster
+    title: 情報塔的側門
+    line: 今天有的，明天不會承認。
+    shelves:
+      - name: 今天的
+        icon: ender_eye
+        today: 4
+        goods:
+          - {item: 'weapon:lookout_dagger', price: 24, per-day: 1, text: 在磨坊數人數的那一把。}
+          - {item: 'weapon:black_flag', price: 30, per-day: 1, text: 黑旗的人說沒有丟過。}
+          - {item: 'weapon:mist_fang', price: 34, per-day: 1, text: 小心拿。牙還在工作。}
+          - {item: 'weapon:split_banner', price: 46, per-day: 1, text: 兩面都洗過了。還是兩個顏色。}
+          - {item: 'accessory:bandit_purse', price: 26, per-day: 1, text: 裡面是空的。裝了才算數。}
+          - {item: 'accessory:mist_veil', price: 32, per-day: 1, text: 我有三件。你只看得到這一件。}
+          - {item: 'accessory:two_faced_medal', price: 46, per-day: 1, text: 哪一面是正面，要看誰付錢。}
+          - {item: 'accessory:tomb_rosary', price: 60, per-day: 1, text: 莫蘭在找。別說是我賣的。}
+          - {item: 'armor:deep_oath_helmet', price: 48, per-day: 1, text: 發過誓的人不需要它了。}
+          - {item: 'material:core_mine', price: 60, per-day: 1, step: 19, text: 鐘聲也可以買。付錢的時候小聲一點。}
+      - {name: 月蝕幽林的手藝, icon: netherite_sword, gear: deep_t5}
+    buys: ['material:mist_silk*4 = 1', 'material:faceless_scrap*6 = 1', 'material:deep_essence_t4*2 = 1']
+    exchange: [3, 4, 5, 6]
+
+  chapel:
+    npc: priest
+    title: 長眠沼的舊教堂
+    line: 需要急救的往左，不需要的往右。我站右邊。
+    shelves:
+      - name: 藥
+        icon: potion
+        goods: ['potion:health_refined*2 = 5', 'potion:mana_refined*2 = 5', {item: 'potion:health_elixir*2', price: 12, level: 30}, {item: 'potion:mana_elixir*2', price: 12, level: 30}, 'potion:bell_water = 4', 'vanilla:glass_bottle*6 = 1', 'vanilla:honey_bottle*3 = 1', 'vanilla:sugar*6 = 1',
+          {item: 'material:bog_moss', price: 2, per-day: 6}]
+      - {name: 靜石原的手藝, icon: iron_chestplate, gear: deep_t4}
+      - {name: 長眠沼的手藝, icon: netherite_chestplate, gear: deep_t6}
+    buys: ['material:tomb_dust*3 = 1', 'material:bog_moss*3 = 1', 'material:deep_essence_t4*2 = 1', 'material:binding_t4*4 = 1', 'vanilla:bone*10 = 1', 'vanilla:rotten_flesh*12 = 1']
+    exchange: [4]
+
+  # ---- 第三章 ----
+  lostfound:
+    npc: ferryman
+    title: 渡口失物招領
+    line: 撿到的。沒有人回來問過。
+    shelves:
+      - name: 今天撈到的
+        icon: fishing_rod
+        today: 4
+        goods:
+          - {item: 'weapon:siege_crossbow', price: 60, per-day: 1, text: 兩個人才抬得動。河一個人就抬走了。}
+          - {item: 'weapon:split_banner', price: 46, per-day: 1, text: 旗桿比較值錢。}
+          - {item: 'accessory:siege_pauldron', price: 60, per-day: 1, text: 左邊的。右邊的還在河裡。}
+          - {item: 'accessory:two_faced_medal', price: 46, per-day: 1, text: 背面刻著另一邊的軍歌。}
+          - {item: 'armor:dawn_oath_chestplate', price: 40, per-day: 1, text: 內襯有人寫了一半的信。}
+          - {item: 'armor:dawn_oath_leggings', price: 34, per-day: 1, text: 乾淨的。河洗的。}
+          - {item: 'armor:deep_oath_leggings', price: 44, per-day: 1, text: 矮人尺寸。站直就好。}
+          - {item: 'armor:deep_oath_boots', price: 40, per-day: 1, text: 兩隻都是左腳。你會習慣的。}
+          - {item: 'potion:martha_ale*3', price: 5, per-day: 2, text: 瓶塞沒開過。算是活著的那個運氣好。}
+      - name: 船上用的
+        icon: oak_boat
+        goods: ['vanilla:arrow*32 = 1', 'vanilla:cooked_cod*8 = 1', 'potion:bell_water = 4', 'potion:health_refined*2 = 5', {item: 'material:faceless_scrap*2', price: 1, per-day: 6, text: 洗過了。}]
+    buys: ['material:faceless_scrap*6 = 1', 'material:tomb_dust*3 = 1', 'vanilla:gunpowder*8 = 1', 'vanilla:bone*10 = 1']
+
+  longhouse:
+    npc: beastchief
+    title: 群嘯長屋
+    line: 牙是自己掉的。大部分。
+    shelves:
+      - {name: 群嘯與血岩的手藝, icon: copper_chestplate, gear: ember_t4}
+      - name: 獵人的東西
+        icon: cooked_porkchop
+        goods: ['vanilla:arrow*32 = 1', 'vanilla:cooked_porkchop*8 = 2', {item: 'material:binding_t4', price: 4, per-day: 12}, {item: 'material:mane_ash', price: 2, per-day: 6, step: 27}]
+    buys: ['material:mane_ash*3 = 1', 'material:ember_essence_t4*2 = 1', 'material:binding_t4*4 = 1', 'vanilla:porkchop*10 = 1', 'vanilla:bone*10 = 1']
+
+  pit:
+    npc: announcer
+    title: 嘎嘎的場邊攤
+    line: 買一把。買兩把。死了不退，活著也不退。
+    shelves:
+      - {name: 血岩的武器, icon: copper_axe, gear: ember_t4, kinds: [weapons]}
+      - {name: 燼鱗的武器, icon: golden_axe, gear: ember_t5, kinds: [weapons]}
+      - name: 中場休息
+        icon: cooked_beef
+        goods: ['vanilla:cooked_beef*8 = 2', 'potion:martha_ale = 2', {item: 'potion:health_elixir*2', price: 12, level: 30}, {item: 'potion:mana_elixir*2', price: 12, level: 30}]
+    buys: ['material:mane_ash*3 = 1', 'material:ember_essence_t5*3 = 2']
+
+  scales:
+    npc: dragonelder
+    title: 長老塔的爐邊
+    line: 鱗片是我年輕時候的。三千年前。
+    shelves:
+      - {name: 燼鱗火山的手藝, icon: golden_chestplate, gear: ember_t5}
+      - name: 爐子旁邊
+        icon: magma_block
+        goods: ['potion:ember_tea = 5', 'potion:health_elixir*2 = 12', 'potion:mana_elixir*2 = 12', {item: 'material:binding_t5', price: 5, per-day: 12}, {item: 'material:scorch_shard', price: 2, per-day: 6}]
+    buys: ['material:scorch_shard*3 = 1', 'material:weeping_gold*2 = 1', 'material:ember_essence_t5*3 = 2', 'material:binding_t5*3 = 1', 'vanilla:gold_nugget*18 = 1', 'vanilla:blaze_powder*6 = 1', 'vanilla:magma_cream*6 = 1', 'vanilla:coal*12 = 1']
+    exchange: [4, 5]
+
+  contracts:
+    npc: demonlord
+    title: 焦獄裂谷・簽約處
+    line: 每一條都寫得很清楚。字小是因為紙貴。
+    shelves:
+      - {name: 焦獄裂谷的手藝, icon: netherite_sword, gear: ember_t6}
+      - name: 合約
+        icon: writable_book
+        goods:
+          - {item: 'weapon:tax_sword', price: 40, needs: ['material:imp_horn*13'], per-day: 1, text: 第三條：稅吏本人不得反對。}
+          - {item: 'accessory:tax_receipt', price: 30, needs: ['material:imp_horn*8'], per-day: 1, text: 第九條：金額待議。}
+          - {item: 'material:core_forge', needs: ['material:core_arena*2'], text: 兩份掌聲，換一份眼淚。}
+          - {item: 'material:core_arena', needs: ['material:core_forge*2'], text: 兩份眼淚，換一份掌聲。}
+          - {item: 'material:core_crypt', price: 13, needs: ['material:core_mill', 'material:core_tree', 'material:core_mine'], text: 三個小的，換十二個王的。國王聽了會生氣。}
+          - {item: 'material:binding_t7', price: 12, per-day: 4, step: 34, text: 看不見的線。看不見，所以請相信我。}
+          - {item: 'vanilla:paper', price: 13, per-day: 1, text: 一張白紙。簽了才會有字。}
+      - name: 茶水
+        icon: potion
+        goods: ['potion:ember_tea = 5', 'potion:health_elixir*2 = 12', 'potion:mana_elixir*2 = 12', {item: 'material:binding_t6', price: 7, per-day: 12}]
+    buys: ['material:imp_horn*2 = 1', 'material:ember_essence_t6 = 1', 'material:binding_t6*2 = 1', 'material:weeping_gold*2 = 1']
+    exchange: [4, 5, 6]
+
+  # ---- 第四章以後 ----
+  threeflags:
+    npc: envoy
+    title: 三族帳棚
+    line: 三邊都託我賣。三邊都說別告訴另外兩邊。
+    shelves:
+      - {name: 曙光同盟的手藝, icon: diamond_sword, gear: dawn_t6}
+      - {name: 長眠沼的手藝, icon: netherite_chestplate, gear: deep_t6}
+      - {name: 焦獄裂谷的手藝, icon: netherite_axe, gear: ember_t6}
+      - name: 軍糧
+        icon: bread
+        goods: ['vanilla:arrow*32 = 1', 'vanilla:cooked_beef*8 = 2', 'potion:health_elixir*2 = 12', 'potion:mana_elixir*2 = 12', {item: 'material:binding_t6', price: 7, per-day: 12}]
+    buys: ['material:dawn_essence_t6 = 1', 'material:deep_essence_t6 = 1', 'material:ember_essence_t6 = 1', 'material:binding_t6*2 = 1', 'material:faceless_scrap*6 = 1', 'material:crown_dust*2 = 1']
+    exchange: [6]
+
+  echoes:
+    npc: council
+    title: 議事廳的回聲
+    line: 要買什麼……買什麼……什麼……
+    from-step: 36
+    shelves:
+      - {name: 無名城的手藝, icon: netherite_helmet, gear: nameless_t7}
+      - name: 樓下傳上來的
+        icon: soul_lantern
+        goods: ['weapon:gun_silent = 98', 'potion:health_elixir*2 = 12', 'potion:mana_elixir*2 = 12', 'vanilla:arrow*32 = 1', {item: 'material:binding_t7', price: 10, per-day: 8}]
+    buys: ['material:crown_dust*2 = 1', 'material:nameless_essence_t7*2 = 3', 'material:binding_t7 = 1', 'material:faceless_scrap*6 = 1']
+
+  temple:
+    npc: hen
+    title: 金雞聖殿
+    line: 咕。（牠看著你的錢包。）
+    shelves:
+      - name: 供品
+        icon: egg
+        goods: [{item: 'vanilla:egg', price: 999, per-day: 1, text: 一顆蛋。普通的。牠說不是，但是牠就是這樣說的。}]
+
+  # ---- 事件 ----
+  caravan:
+    title: 商隊的貨
+    line: 活著到的，都打折。
+    shelves:
+      - name: 車上的
+        icon: chest_minecart
+        goods: ['potion:health_crude*3 = 2', 'potion:mana_crude*3 = 2', {item: 'potion:health_refined*3', price: 6, level: 10}, {item: 'potion:mana_refined*3', price: 6, level: 10}, {item: 'potion:health_elixir*3', price: 15, level: 30}, {item: 'potion:mana_elixir*3', price: 15, level: 30},
+          'vanilla:arrow*48 = 1', 'vanilla:cooked_beef*10 = 2', 'vanilla:honey_bottle*4 = 1',
+          {item: 'material:binding_t1*2', price: 1, per-day: 6}, {item: 'material:binding_t2*3', price: 5, per-day: 4, level: 8}, {item: 'material:binding_t3*3', price: 8, per-day: 4, level: 18}, {item: 'material:binding_t4*3', price: 10, per-day: 4, level: 28}, {item: 'material:binding_t5*3', price: 13, per-day: 4, level: 38}, {item: 'material:binding_t6*3', price: 18, per-day: 4, level: 48}]
+      - name: 剛好掉在車上的
+        icon: barrel
+        today: 3
+        goods:
+          - {item: 'accessory:slime_button', price: 16, per-day: 1, text: 鎮長在找這一顆。}
+          - {item: 'accessory:mill_weight', price: 18, per-day: 1, text: 秤起來剛好少二兩。}
+          - {item: 'accessory:ring_of_rings', price: 34, per-day: 1, text: 樹沒有手指。所以這是誰的。}
+          - {item: 'accessory:foreman_whistle', price: 52, per-day: 1, text: 別吹。會有人叫你上班。}
+          - {item: 'weapon:honey_ladle', price: 16, per-day: 1, text: 洗過三次。還是黏。}
+          - {item: 'weapon:ring_staff', price: 38, per-day: 1, text: 年輪朝上。}
+          - {item: 'weapon:foreman_pick', price: 48, per-day: 1, text: 握把磨掉一半。工頭自己沒有用過。}
+    exchange: [3, 4, 5, 6]
+
+  events:
+    title: 收星星和月亮的人
+    line: 別的地方不收這種錢。我也不知道為什麼我收。
+    shelves:
+      - name: 隕石
+        icon: amethyst_shard
+        goods:
+          - {item: 'accessory:star_core', coins: {meteor_fragment: 32, astral_crystal: 12, meteor_core_fragment: 4}, text: 還在跳。別放太靠近心臟，會吵架。}
+          - {item: 'armor:meteor_helmet', coins: {meteor_fragment: 14, astral_crystal: 5, meteor_core_fragment: 1}}
+          - {item: 'armor:meteor_chestplate', coins: {meteor_fragment: 20, astral_crystal: 8, meteor_core_fragment: 2}}
+          - {item: 'armor:meteor_leggings', coins: {meteor_fragment: 18, astral_crystal: 6, meteor_core_fragment: 1}}
+          - {item: 'armor:meteor_boots', coins: {meteor_fragment: 12, astral_crystal: 4, meteor_core_fragment: 1}}
+          - {item: 'weapon:star_iron_axe', coins: {meteor_fragment: 20, astral_crystal: 8, meteor_core_fragment: 2}}
+          - {item: 'weapon:star_iron_staff', coins: {meteor_fragment: 32, astral_crystal: 12, meteor_core_fragment: 3}}
+          - {item: 'potion:mana_refined*3', coins: {meteor_fragment: 3}, level: 10}
+          - {item: 'potion:mana_elixir*3', coins: {meteor_fragment: 4, astral_crystal: 1}, level: 30}
+      - name: 血月
+        icon: redstone
+        goods:
+          - {item: 'accessory:moon_tear', coins: {blood_moon_essence: 40, blood_moon_crystal: 4}, text: 她哭的時候，我在下面拿著碗。}
+          - {item: 'armor:moon_helmet', coins: {blood_moon_essence: 16, blood_moon_crystal: 1}}
+          - {item: 'armor:moon_chestplate', coins: {blood_moon_essence: 26, blood_moon_crystal: 2}}
+          - {item: 'armor:moon_leggings', coins: {blood_moon_essence: 22, blood_moon_crystal: 1}}
+          - {item: 'armor:moon_boots', coins: {blood_moon_essence: 14, blood_moon_crystal: 1}}
+          - {item: 'weapon:moon_scythe', coins: {blood_moon_essence: 26, blood_moon_crystal: 2}}
+          - {item: 'weapon:moon_greatsword', coins: {blood_moon_essence: 40, blood_moon_crystal: 3}}
+          - {item: 'potion:health_refined*3', coins: {blood_moon_essence: 3}, level: 10}
+          - {item: 'potion:health_elixir*3', coins: {blood_moon_essence: 5}, level: 30}

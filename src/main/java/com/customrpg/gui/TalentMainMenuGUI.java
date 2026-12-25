@@ -2,125 +2,124 @@ package com.customrpg.gui;
 
 import com.customrpg.CustomRPG;
 import com.customrpg.managers.TalentManager;
+import com.customrpg.players.PlayerTalents;
 import com.customrpg.talents.*;
 import org.bukkit.*;
 import org.bukkit.entity.Player;
 import org.bukkit.event.*;
 import org.bukkit.event.inventory.*;
 import org.bukkit.inventory.*;
+
 import java.util.*;
 
-/** Direct navigation to the original branches, including Hunter character pages. */
+/** All branches on one page, and the page that puts a learned skill into a slot. */
 public class TalentMainMenuGUI implements Listener {
+    private static final int[] SLOTS = {10, 11, 12, 13, 14, 15, 16, 19, 20, 21, 22, 23, 24, 25, 30, 31, 32};
+    private static final int BACK = 45, FIRST_SLOT = 47, ULTIMATE = 52, RACIAL = 53, RESPEC = 53;
+    /** @param binding the skill that is being put into a slot, or null on the overview
+     *  @param sure the player has clicked the grindstone once */
+    private record View(Inventory inventory, String binding, boolean sure) {}
+    private final CustomRPG plugin;
     private final TalentManager talents;
     private final TalentTreeGUI trees;
-    private record View(Inventory inventory, String binding) {}
     private final Map<UUID, View> views = new HashMap<>();
-    private static final int[] SLOTS = {10,11,12,13,14,15,16,19,20,21,22,23,24,25,28,29,30};
-    public TalentMainMenuGUI(CustomRPG plugin, TalentManager talents, TalentTreeGUI trees) {
-        this.talents = talents;
-        this.trees = trees;
-    }
-    private ItemStack icon(Material material, String name, List<String> lore) {
-        var item = new ItemStack(material);
-        var meta = item.getItemMeta();
-        if (meta != null) {
-            meta.setDisplayName(name);
-            meta.setLore(lore);
-            item.setItemMeta(meta);
-        }
-        return item;
-    }
-    private Inventory create(String title) {
-        var inventory = Bukkit.createInventory(null, 54, title);
-        var filler = icon(Material.BLACK_STAINED_GLASS_PANE, " ", List.of());
+
+    public TalentMainMenuGUI(CustomRPG plugin, TalentManager talents, TalentTreeGUI trees) { this.plugin = plugin; this.talents = talents; this.trees = trees; }
+
+    private static Inventory create(String title) {
+        Inventory inventory = Bukkit.createInventory(null, 54, title);
+        ItemStack filler = TalentTreeGUI.icon(Material.BLACK_STAINED_GLASS_PANE, " ", List.of());
         for (int slot = 0; slot < 54; slot++) inventory.setItem(slot, filler);
         return inventory;
     }
     private void display(Player player, Inventory inventory, String binding) {
-        views.put(player.getUniqueId(), new View(inventory, binding));
+        views.put(player.getUniqueId(), new View(inventory, binding, false));
         player.openInventory(inventory);
     }
-    private Material material(TalentBranch branch) {
-        return switch (branch) {
-            case FIRE -> Material.BLAZE_POWDER;
-            case DARK -> Material.WITHER_ROSE;
-            case WEAPON -> Material.IRON_SWORD;
-            case TECH -> Material.REDSTONE;
-            case NATURE -> Material.OAK_SAPLING;
-            case SUKUNA -> Material.NETHERITE_SWORD;
-            case BLOOD -> Material.RED_DYE;
-            case ASSASSIN -> Material.IRON_AXE;
-            case BEAST -> Material.BONE;
-            case BOW -> Material.BOW;
-            case FROST -> Material.BLUE_ICE;
-            case STORM -> Material.LIGHTNING_ROD;
-            case EARTH -> Material.SHIELD;
-            case LIGHT -> Material.GLOWSTONE_DUST;
-            case HUNTER -> Material.AMETHYST_SHARD;
-            case NECROMANCER -> Material.SKELETON_SKULL;
-            case CHICKEN -> Material.EGG;
-        };
-    }
     public void open(Player player) {
-        var inventory = create("§6§l選擇天賦流派");
-        for (var branch : TalentBranch.values()) {
-            inventory.setItem(SLOTS[branch.ordinal()], icon(material(branch), "§e§l" + branch.getDisplayName(),
-                    List.of("§7" + branch.getDescription(), "§a點擊開啟天賦樹")));
+        Inventory inventory = create("§6§l選擇天賦流派");
+        PlayerTalents own = talents.getPlayerTalents(player);
+        for (TalentBranch branch : TalentBranch.values()) {
+            TalentTree tree = talents.getTalentTree(branch);
+            List<String> lore = new ArrayList<>();
+            lore.add("§6" + tree.signature().name());
+            tree.signature().lines().forEach(line -> lore.add("§7" + line));
+            lore.add("");
+            if (own.points(tree) > 0) lore.add("§a已投入 " + own.points(tree) + " 點");
+            lore.add("§8拿著這樣物品右鍵也能施放，蹲下右鍵換招");
+            lore.add("§e點擊打開天賦樹");
+            lore.add("§7按 Q 看這一系的大絕");
+            inventory.setItem(SLOTS[branch.ordinal()], TalentTreeGUI.icon(TalentTreeGUI.material(tree.focus()), "§e§l" + branch.getDisplayName(), lore));
         }
-        inventory.setItem(46, icon(Material.EXPERIENCE_BOTTLE,
-                "§e可用天賦點數：" + talents.getPlayerTalents(player).getAvailablePoints(),
-                List.of("§7右鍵已學主動技能可選擇快捷槽", "§71～4／F 施放技能；5 施放種族能力")));
+        inventory.setItem(49, TalentTreeGUI.icon(Material.EXPERIENCE_BOTTLE, "§e可用點數 " + own.getAvailablePoints(),
+                List.of("§7每升一級得到 1 點", "§7每一系都能混著學", "§7一般技能帶五招，大絕帶一招")));
+        if (own.getTotalPointsSpent() > 0) inventory.setItem(RESPEC, respec(player, own, false));
         display(player, inventory, null);
     }
+    private ItemStack respec(Player player, PlayerTalents own, boolean sure) {
+        int price = talents.respecPrice(player);
+        return TalentTreeGUI.icon(sure ? Material.TNT : Material.GRINDSTONE, sure ? "§c§l確定？再點一次就全部重來" : "§e重新分配天賦",
+                List.of("§7忘掉所有天賦，退回 §f" + own.getTotalPointsSpent() + "§7 點", price == 0 ? "§a第一次免費" : "§7價錢：§a" + price + " 顆綠寶石", sure ? "§7離開選單就當沒這回事" : "§e點擊"));
+    }
     public void openBindings(Player player, String id) {
-        var definition = talents.findTalent(id);
-        if (definition == null) return;
-        if (definition.getType() != TalentType.ACTIVE || talents.getPlayerTalents(player).getTalentLevel(id) <= 0) {
-            player.sendMessage("§c請選擇已學習的主動技能。");
-            return;
-        }
-        var inventory = create("§6§l攜帶技能 - " + definition.getName());
-        inventory.setItem(22, icon(Material.BOOK, "§e" + definition.getName(),
-                TalentLore.describe(definition, talents.getPlayerTalents(player).getTalentLevel(id))));
-        inventory.setItem(45, icon(Material.ARROW, "§e返回天賦流派", List.of()));
-        var selected = talents.getPlayerTalents(player).getSelectedSkills();
-        for (int slot = 0; slot < 5; slot++) {
-            var equipped = talents.findTalent(selected[slot]);
-            inventory.setItem(47 + slot, icon(Material.PAPER,
-                    "§a技能槽 " + (slot + 1) + (slot == 4 ? "（F）" : ""),
-                    List.of("§f" + (equipped == null ? "空" : equipped.getName()), "§7點擊將技能放入此槽")));
-        }
-        var ultimate=talents.findTalent(talents.getPlayerTalents(player).getUltimateSkill());
-        inventory.setItem(52,icon(Material.NETHER_STAR,"§d大絕槽（Shift＋F）",List.of("§f"+(ultimate==null?"空":ultimate.getName()),"§7各流派共用一個大絕攜帶槽")));
-        inventory.setItem(53, icon(Material.SHIELD, "§b5：種族能力", List.of("§7獨立於天賦技能槽")));
+        Talent talent = talents.findTalent(id);
+        PlayerTalents own = talents.getPlayerTalents(player);
+        if (talent == null) return;
+        if (!talent.type().castable() || own.getTalentLevel(id) <= 0) { player.sendMessage("§c請選擇已學會的主動技能。"); return; }
+        Inventory inventory = create("§6§l攜帶技能：" + talent.name());
+        inventory.setItem(22, TalentTreeGUI.icon(TalentTreeGUI.material(talent.icon()), "§e" + talent.name(), TalentLore.describe(talent, own.getTalentLevel(id))));
+        inventory.setItem(BACK, TalentTreeGUI.icon(Material.ARROW, "§e返回天賦樹", List.of()));
+        for (int slot = 0; slot < PlayerTalents.SLOTS; slot++)
+            inventory.setItem(FIRST_SLOT + slot, slot(own.getSelectedSkills()[slot], "§a" + (slot == 4 ? "F" : String.valueOf(slot + 1)), talent.ultimate() ? "§8大絕不能放這裡" : "§7點擊放入"));
+        inventory.setItem(ULTIMATE, slot(own.getUltimateSkill(), "§dShift＋F", talent.ultimate() ? "§7點擊放入" : "§8只能放大絕"));
+        inventory.setItem(RACIAL, TalentTreeGUI.icon(Material.SHIELD, "§b5　種族技能", List.of("§7固定，不佔天賦槽")));
         display(player, inventory, id);
+    }
+    private ItemStack slot(String skill, String key, String hint) {
+        Talent equipped = talents.findTalent(skill);
+        return TalentTreeGUI.icon(equipped == null ? Material.LIGHT_GRAY_STAINED_GLASS_PANE : TalentTreeGUI.material(equipped.icon()),
+                key + "　§f" + (equipped == null ? "空" : equipped.name()), List.of(hint));
     }
     @EventHandler public void onInventoryClick(InventoryClickEvent event) {
         if (!(event.getWhoClicked() instanceof Player player)) return;
-        var view = views.get(player.getUniqueId());
+        View view = views.get(player.getUniqueId());
         if (view == null || view.inventory != event.getView().getTopInventory()) return;
         event.setCancelled(true);
         int slot = event.getRawSlot();
         if (slot < 0 || slot >= 54) return;
         if (view.binding != null) {
-            if (slot == 45) open(player);
-            else if (slot >= 47 && slot <= 52 && talents.bindSkill(player, view.binding, slot - 47, slot==52))
-                openBindings(player, view.binding);
+            Talent talent = talents.findTalent(view.binding);
+            if (slot == BACK && talent != null) trees.open(player, talent.branch());
+            else if (slot >= FIRST_SLOT && slot <= ULTIMATE && talents.bindSkill(player, view.binding, slot - FIRST_SLOT, slot == ULTIMATE)) openBindings(player, view.binding);
             return;
         }
-        for (var branch : TalentBranch.values()) if (SLOTS[branch.ordinal()] == slot) {
-            trees.open(player, branch);
+        PlayerTalents own = talents.getPlayerTalents(player);
+        if (slot == RESPEC && own.getTotalPointsSpent() > 0) {
+            if (view.sure) { talents.respec(player); open(player); return; }
+            views.put(player.getUniqueId(), new View(view.inventory, null, true));
+            view.inventory.setItem(RESPEC, respec(player, own, true));
+            return;
+        }
+        for (TalentBranch branch : TalentBranch.values()) if (SLOTS[branch.ordinal()] == slot) {
+            if (event.getClick() == ClickType.DROP || event.getClick() == ClickType.CONTROL_DROP)
+                trees.demonstrate(player, talents.getTalentTree(branch).talents().values().stream().filter(Talent::ultimate).findFirst().orElse(null), () -> open(player));
+            else trees.open(player, branch);
             return;
         }
     }
     @EventHandler public void onDrag(InventoryDragEvent event) {
-        var view = views.get(event.getWhoClicked().getUniqueId());
+        View view = views.get(event.getWhoClicked().getUniqueId());
         if (view != null && view.inventory == event.getView().getTopInventory()) event.setCancelled(true);
     }
     @EventHandler public void onClose(InventoryCloseEvent event) {
-        var view = views.get(event.getPlayer().getUniqueId());
+        View view = views.get(event.getPlayer().getUniqueId());
         if (view != null && view.inventory == event.getInventory()) views.remove(event.getPlayer().getUniqueId());
     }
-    public void cleanup() { views.clear(); }
+    public void cleanup() {
+        for (Player player : plugin.getServer().getOnlinePlayers()) {
+            View view = views.get(player.getUniqueId());
+            if (view != null && view.inventory == player.getOpenInventory().getTopInventory()) player.closeInventory();
+        }
+        views.clear();
+    }
 }

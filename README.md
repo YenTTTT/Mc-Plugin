@@ -1,148 +1,119 @@
-# CustomRPG - Minecraft Paper Plugin
+# CustomRPG：碎冠紀元
 
-> **2026-10-24 Chicken motion repair:** Egg trails now use actual world positions and current projectile velocity; healer and fighting chickens can descend cliffs and hop one-block steps while retaining collision and unloaded-chunk checks. See [verification and deployment](docs/CHICKEN_RUNTIME.md). Live Paper visuals still need acceptance. **822 tests pass; the backed-up JAR is staged in plugins/update for the next full restart.**
+Paper 1.21.11 的 MMORPG 插件，加上一張用 Python 生成的 1536 × 1536 故事地圖。玩家用原版用戶端就能玩，不用裝模組或材質包。
 
-> **2026-10-24 Chicken tuning:** Chicken damage now scales with total Spirit; baby and stampede participation/bonus caps are removed. Supply summons two real adult healers for ten seconds; Chicken God stays thirty seconds. Nest places a real temporary composter with protected placement and a restoration journal. Growth and heart visuals use supported Java particles. See [current mechanics and deployment](docs/CHICKEN_RUNTIME.md); earlier Chicken notes below describe the first version. **814 tests pass; the backed-up live server JAR was updated while the server was offline. Full startup required.**
+三百年前十二族立約鑄冠。三十年前王冠碎了，大家打到現在。玩家在拾星村的泉水邊醒來，一路走到冠都底下，去問那個名字被刮掉的人。
 
-> **2026-10-24 Chicken Master:** Added an independent seventeenth branch, seven normals plus Chicken God, real egg hatching, supplies, projectile interception, a controlled fighting rooster and a genuinely scaled Chicken ultimate. Current catalog: **220 talents / 43 VFX DNA definitions / 240 inventory entries**. Egg mechanism; equip five normals on 1–4 / F, shared ultimate on Shift+F. See [mechanics, verification and deployment](docs/CHICKEN_RUNTIME.md). Live Paper behavior, visuals and multiplayer performance still require acceptance; earlier counts below are historical. **Final validation: 793 tests pass; the backed-up offline server JAR is installed for the next full startup.**
+## 有什麼
 
-> **2026-10-24 fang update:** Spinal Lance now displays native EvokerFangs in combat and harmless previews; existing damage, aim, range, MP and cooldown remain intact. Temporary jaws have native-damage guards, visibility filtering, caps and cleanup. **754 tests pass**. The server stopped before deployment; the backed-up live JAR is updated for the next full startup. See [details](docs/NECROMANCER_RUNTIME.md).
+為什麼這樣設計、哪些是替你做的決定，寫在 [CROWN_ERA_PLAN](docs/CROWN_ERA_PLAN.md)。
 
-> Necromancer now adds an independent branch with seven normal abilities, the Gate of the Dead ultimate, a two-slot controlled undead roster, sacrifice and Colossus fusion. Current catalog: **16 branches / 212 talents**, with **35 independent VFX DNA definitions**. Mechanism item: **bone**; equip five normal skills on 1–4 / F, ultimate on Shift+F. See [Necromancer mechanics and acceptance](docs/NECROMANCER_RUNTIME.md). Live Paper combat, visuals and multiplayer performance remain unverified; older counts below are historical. Final `mvn verify`: **745 tests pass**, JAR backed up and installed in the offline server plugins directory; full startup required.
+| | 內容 | 文件 |
+|---|---|---|
+| 主線 | 40 步，35 個會說話的人物，有開場和結局 | [STORY_IN_GAME](docs/STORY_IN_GAME.md) |
+| 支線 | 40 條，另有 15 塊每天換內容的佈告欄 | [SIDE_QUESTS](docs/SIDE_QUESTS.md) |
+| 種族 | 12 族，各有成長方式和一個種族技能 | [plugin-spec](docs/plugin-spec.md) |
+| 天賦 | 17 系、187 個，每一系有別系沒有的招牌機制和攻擊方式 | [plugin-spec](docs/plugin-spec.md)、[TALENT_LIST](docs/TALENT_LIST.md) |
+| 怪物 | 71 種和 8 個首領，24 種會預警的招式，分布在 18 個怪物區 | [MOB_ABILITIES](docs/MOB_ABILITIES.md) |
+| 首領 | 8 場，每一場要學不一樣的事 | [BOSSES](docs/BOSSES.md) |
+| 武器 | 68 把，60 種絕招 | [WEAPONS](docs/WEAPONS.md) |
+| 裝備 | 14 套、32 件飾品，效果都真的會動 | [EQUIPMENT](docs/EQUIPMENT.md) |
+| 合成與商店 | 196 件可以合成的裝備、10 種藥水和飲料、22 家店 | [CRAFTING_AND_SHOPS](docs/CRAFTING_AND_SHOPS.md) |
+| 路邊 | 37 個地點，從祝福碑到會走路的旅人 | [ROADSIDE](docs/ROADSIDE.md) |
+| 世界事件 | 8 種，全部不會改動方塊 | [WORLD_EVENTS](docs/WORLD_EVENTS.md) |
 
-A professional Minecraft Paper plugin featuring custom weapons, skills with cooldowns, and custom mobs with special behaviors.
+組隊、傳送石、渡船、寶箱和強化也都在裡面。升級、屬性、選單和存檔的細節在 [CHARACTER](docs/CHARACTER.md)，傷害怎麼算在 [BALANCE](docs/BALANCE.md)。
 
-## Current Project Status
+## 安裝
 
-Dark now implements Eternal Night: seven normal abilities, Eclipse ultimate, innate soul brands, actual-damage Echo recording, a particle-only claw servant and eight separate previews. The original twelve Dark actives resolve to eight new abilities while raw ranks, points and saved bindings remain preserved. Current total: **15 branches / 204 talents**. Dark uses wither roses; Frost sticks; Earth flint. See [Dark mechanics, compatibility and acceptance](docs/DARK_RUNTIME.md). Latest complete build: **717 tests pass**. Live combat, visuals and server performance remain unverified; earlier counts below are historical.
+照 [INSTALL](docs/INSTALL.md) 做。從舊版升級也看那一份：舊設定會自動收到旁邊，不會被刪掉。
 
-Earth Guardian now implements Mountain Oath: seven normal skills, Titan's Dominion, innate resilience, party damage sharing, directional defense and eight independent VFX previews. The 15 branches now contain **208 talents**. Equip five normals and one shared ultimate (Frost Crown or Titan) on Shift+F. Earth uses flint; Frost uses sticks. See [Earth mechanics and acceptance notes](docs/EARTH_RUNTIME.md). Latest complete build: **683 tests pass**. Live Paper combat, visuals and multiplayer performance remain unverified. Earlier baseline counts below are historical.
+## 玩家的操作
 
-Frost now has seven learnable normal skills (equip five on 1–4 / F), Zero-Degree Sovereignty on Shift+F, innate frost marks, eight distinct particle animations and harmless `/vfx` previews. Old Frost IDs and learned ranks are preserved. The original 15 branches now contain 204 talents; the eight-theme menu and 80 core talents remain removed. See [Frost controls, mechanics and acceptance notes](docs/FROST_RUNTIME.md). Latest `mvn clean verify`: **651 tests pass**; live Paper combat, visuals and multiplayer performance need verification.
+| 按鍵 | 做什麼 |
+|---|---|
+| `1`～`4`、`F` | 五個天賦技能 |
+| `Shift` + `F` | 天賦大絕 |
+| `5` | 種族技能 |
+| `6`～`9` | 拿武器和物品 |
+| 右鍵 | 絕招（法杖是蹲下 + 右鍵，弓是左鍵） |
 
-Player-owned burn ticks carry the caster in a native ON_FIRE DamageSource, retaining combat budgets and native kill attribution. All 204 talent tooltips and binding previews show only introduction, trigger, cooldown, cost, mechanism item and damage formula. See [damage and tooltip notes](docs/TALENT_DAMAGE_AND_LORE.md).
+| 指令 | 做什麼 |
+|---|---|
+| `/menu` | 所有畫面的入口 |
+| `/quest` | 任務日誌 |
+| `/talent`、`/race`、`/stats`、`/equipment` | 天賦、種族、屬性、裝備 |
+| `/party` | 組隊，經驗和任務擊殺一起算 |
+| `/events` | 現在哪裡有事 |
+| `/rpgcraft` | 工坊：看做法、製作、升階 |
+| `/skillbar` | 開關快捷技能列 |
+| `/vfx` | 特效多寡、傷害數字 |
 
-The VFX engine offers eight Frost previews plus the original three independent samples. W01 remains a preview sample only. See [the runtime guide](docs/VFX_RUNTIME.md). Headless 32/64-animation budget checks are recorded in the Frost guide; they do not measure server TPS or client FPS.
+管理員指令在各自的文件裡。最常用的是 `/crown status`、`/crown quest <玩家> <步驟>`、`/crown boss <代號> start`、`/weapon <代號>` 和 `/custommob spawn <代號>`。
 
-Custom weapons hide their level requirement once the holder reaches the required RPG level, and restore it for a lower-level recipient. Inventory and level changes refresh the display; see [runtime notes](docs/BALANCE_RUNTIME.md).
+## 改內容
 
-The [Lv.1–60 PvE balance model](docs/INITIAL_BALANCE_MODEL.md) is integrated into combat v2, with backed-up player migration. See [deployment and verification](docs/BALANCE_RUNTIME.md); Paper gameplay testing is still pending.
+台詞、任務、數字、獎勵、武器、怪物全部寫在 YAML，不用改程式。寫錯的那一筆會跳過，主控台會用中文說是哪個檔案、哪一項、錯在哪裡。
 
-See [the feature inventory and implementation progress](docs/PROJECT_STATUS.md) for the current MMORPG systems, vanilla-world spawning rules, configuration migration, and verification checklist. The original feature overview below is not a complete inventory.
+有兩種改法：
 
-## Features
+- **改專案裡的**（`src/main/resources/`），重新打包、換上新的 jar、重開伺服器。伺服器上沒有人動過的設定檔會自動跟著更新。
+- **直接改伺服器上的**（`plugins/CustomRPG/`），打重讀指令馬上看得到。改過的檔案以後不會再被新的 jar 蓋掉，新版會放在 `data/new-content/` 讓你比對。`crown/` 的檔案平常包在 jar 裡，要先從專案複製一份過去。
 
-### Custom Weapons
-- **Iron Scythe (鐮刀)**: Deals extra damage when attacking from behind
-- **Fire Sword**: Sets enemies on fire with each hit
-- **Thunder Axe**: 30% chance to strike lightning on hit
+| 想改 | 檔案 | 重讀 |
+|---|---|---|
+| 主線獎勵、人物、傳送石、怪物區 | `crown/*.yml` | `/crown reload` |
+| 首領 | `crown/bosses.yml` | `/crown reload` |
+| 天賦 | `config/talents/<系>.yml` | `/talent reload` |
+| 怪物 | `config/mobs/*.yml` | `/custommob reload` |
+| 武器 | `config/weapons/*.yml` | `/weapon reload` |
+| 世界事件 | `config/world_events.yml` | `/mmorpg event reload` |
+| 商店 | `config/shops.yml` | `/rpgcraft reload` |
+| 套裝、飾品 | `config/equipment/*.yml` | `/equipment reload` |
+| 合成、藥水 | `config/crafting.yml`、`config/potions.yml` | 重開伺服器 |
 
-### Skills with Cooldowns
-- **Fireball** (Blaze Rod + Right Click): Launch a fireball projectile, 10s cooldown
-- **Heal** (Golden Apple + Left Click): Restore 5 hearts, 20s cooldown
-- **Dash** (Feather + Right Click): Quick forward dash, 5s cooldown
+主線台詞和座標由地圖產生，請改 `src/story.py`，做法寫在 [CLAUDE.md](CLAUDE.md)。
 
-### Custom Mobs
-- **Snow Zombie**: Zombie that throws snowballs at players
-- **Fire Skeleton**: Skeleton that shoots fire arrows
-- **Giant Slime**: Extra large slime that splits into smaller slimes on death
+## 建置
 
-## Requirements
-
-- Java 21
-- Built against Paper API 1.21.11; use a compatible Paper 1.21.11 test server. Other 1.21.x versions have not been verified.
-- Maven (for building)
-
-## Building
+需要 Java 21 和 Maven。
 
 ```bash
-mvn clean package
+mvn package               # 做出 target/CustomRPG-1.0.jar，順便跑完測試，大約 5 分鐘
+mvn package -DskipTests   # 只改了數字、想快點試的時候
 ```
 
-The compiled plugin JAR will be in `target/CustomRPG-1.0.jar`
+地圖需要 Python 3 和大約 5 GB 記憶體：
 
-Run `mvn clean verify` to build and execute the regression suite. See [the recovery and audit handoff](docs/AI_AGENT_HANDOFF.md) for verified fixes, remaining risks, and the Paper server acceptance checklist.
-
-World events use Common / Rare / Epic / Legendary tiers. Blood Moon (Epic) adds a native 1.21.11 red sky/fog, escalating nighttime monster waves, elites and survival/combat rewards; Meteor Impact (Legendary) retains permanent cut/fill terrain and optional temporary islands. Other example events remain planned. Rewards use personal material wallets. Read [the world event guide](docs/WORLD_EVENTS.md) for commands, datapack installation, rarity weights, terrain behavior and pending live acceptance.
-
-Six [crossbow-backed firearms](docs/FIREARMS.md) cover levels 1–60, with ammo-free left-click shots, agility scaling, SPIT trails and short native guardian beams. Obtain them with `/weapon musket_recruit` through `/weapon musket_dawn`.
-
-The race roster now has 12 races. Read [the race guide and balance review](docs/RACES.md) for new race IDs, safe configuration upgrades, working passives, persistence fixes, and the existing seven-race assessment.
-
-The vanilla-client [mob encounter guide](docs/MOB_ENCOUNTERS.md) lists 153 appearance/ability profiles, 20 new biome mobs, 10 rare wilderness bosses, upgrade settings, and `/custommob spawn <id> [level]` testing commands.
-
-There are now 15 talent trees and 200 talents, including a [Hunter-inspired Nen tree](docs/HUNTER_TALENTS.md) with 36 talents grouped into Gon, Killua, Kurapika, Hisoka, Netero and common training pages. Character effects include charged fists, lightning afterimages, chains, cards and a golden multi-arm aura. Use `/talent hunter`. The [talent expansion guide](docs/TALENT_EXPANSION.md) covers 24 new frost, storm, earth, and light talents, hotkeys, party support, and safe configuration upgrades.
-
-The [crafting and village merchant guide](docs/CRAFTING_AND_MERCHANTS.md) adds 980 equipment items, 84 mob materials, native crafting-table recipes, and persistent village equipment traders selling gear for emeralds at local region levels. Use `/rpgcraft` for the in-game guide. Three grades of [health and mana potions](docs/POTIONS.md) can also be crafted from mob materials; browse `/rpgcraft potions`.
-
-## Installation
-
-1. Build the plugin using Maven
-2. Copy the JAR file to your Paper server's `plugins` folder
-3. Start or restart your server
-4. The plugin will generate a `config.yml` file in `plugins/CustomRPG/`
-
-## Commands
-
-- `/weapon <weapon_name> [player]` - Give a custom weapon
-- `/weapon list` - List all available weapons
-
-### Examples
-```
-/weapon iron_scythe
-/weapon fire_sword PlayerName
-/weapon list
+```bash
+python make.py setup  # 第一次先跑
+python make.py all    # 重建地圖，成品在 out/
 ```
 
-## Permissions
+技能和首領的動畫可以先在電腦上看，不用開伺服器：
 
-- `customrpg.*` - All permissions
-- `customrpg.weapon` - Use weapon command for yourself
-- `customrpg.weapon.others` - Give weapons to other players
-- `customrpg.admin` - Administrative access
-
-## Configuration
-
-The `config.yml` file contains all weapon, skill, and mob configurations. You can customize:
-
-- Weapon damage multipliers and special effects
-- Skill cooldowns and effects
-- Mob health, damage, and behaviors
-
-## Project Structure
-
-```
-src/main/java/com/customrpg/
-├── CustomRPG.java              # Main plugin class
-├── commands/
-│   └── WeaponCommand.java      # /weapon command handler
-├── managers/
-│   ├── WeaponManager.java      # Weapon creation and management
-│   ├── SkillManager.java       # Skill activation and cooldowns
-│   └── MobManager.java         # Custom mob spawning
-├── listeners/
-│   ├── WeaponListener.java     # Weapon special effects
-│   ├── SkillListener.java      # Skill activation events
-│   └── MobListener.java        # Custom mob behaviors
-└── utils/
-    └── CooldownUtil.java       # Cooldown management utility
-
-src/main/resources/
-├── plugin.yml                  # Plugin metadata
-└── config.yml                  # Plugin configuration
+```bash
+mvn test -Dtest=VfxSheetTest -Dvfx.sheets=fire   # 圖片在 target/vfx-sheets/fire/
 ```
 
-## Development
+## 程式在哪裡
 
-This plugin uses a modular architecture with clear separation of concerns:
+`src/main/java/com/customrpg/` 底下：
 
-- **Managers**: Handle data loading and business logic
-- **Listeners**: Process Bukkit events
-- **Commands**: Handle player commands
-- **Utils**: Provide utility functions
+| 資料夾 | 內容 |
+|---|---|
+| `crown/` | 故事世界：人物、主線、支線、傳送、怪物區、首領、寶箱、地圖保護 |
+| `talents/` | 天賦。`runtime/` 是共用的引擎，`series/<系>/` 一系一個資料夾 |
+| `vfx/` | 特效引擎：形狀、動作、預算 |
+| `mobs/`、`balance/` | 怪物引擎、傷害和等級的計算 |
+| `items/`、`equipment/`、`crafting/` | 武器、裝備、合成 |
+| `worldevent/` | 世界事件 |
+| `races/`、`party/`、`hud/`、`gui/` | 種族、組隊、側欄、選單 |
 
-All classes are well-documented with JavaDoc comments explaining their purpose and usage.
+地圖的 Python 程式直接放在 `src/*.py`。
 
-## License
+想寫新的天賦系看 [TALENTS](docs/TALENTS.md)，想寫新首領看 [BOSSES](docs/BOSSES.md) 最後一節。
 
-This project is provided as a template for Minecraft plugin development.
+## 目前狀態
+
+做到哪裡、測過什麼、還有什麼沒做好，都寫在 [PROJECT_STATUS](docs/PROJECT_STATUS.md)。

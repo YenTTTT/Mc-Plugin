@@ -1,0 +1,210 @@
+# 獵人・念能力
+# 威力 power：整招全部命中一個目標時，相當於幾秒的普攻傷害（1.0 = 一秒）。大絕上限 8，一般技能上限 2.5。
+# 這一系的 power 是以「練」計算：沒有氣或只有「纏」時打七成，「硬」打十四成。大絕、撲克牌和圓不受影響。
+# 氣的刻度寫在程式裡：上限 100，10 點是纏、40 點是練、90 點是硬。
+# 說明 text 可以寫 {數值名稱}，例如 {range}；加 % 會顯示成百分比，例如 {guard%}。
+# 一個數字代表每一級都相同；寫成清單就是每一級各一個。
+branch: HUNTER
+version: 1
+focus: AMETHYST_SHARD
+signature:
+  name: 聚氣
+  icon: EMERALD
+  lines:
+    - '蹲下就會聚氣，普攻打中也多 8 點。揮擊時會停一下。'
+    - '10 點是纏，40 點是練，90 點是硬。耗氣的招式一次用光。'
+    - '不到練只有七成威力，練是十成，硬是十四成，而且更大。'
+    - '蹲著挨打會散掉 12 點；太久沒動作，氣也會慢慢散光。'
+talents:
+  nen_cards:
+    name: 撲克牌連射
+    type: ACTIVE
+    icon: PAPER
+    slot: 11
+    max-rank: 3
+    cooldown: 2.5
+    mana: 4
+    power: [0.48, 0.55, 0.62]
+    text:
+      - '甩出 {cards} 張牌，各走各的弧線，繞過去打同一個人。'
+      - '每中一張，收回 {aura} 點氣。這招不耗氣。'
+      - '目標黏著你的念線時，牌會彈回來再割一次。'
+    values:
+      cards: 4
+      aura: [3, 4, 5]
+      range: 20
+  nen_janken:
+    name: 猜猜拳
+    type: ACTIVE
+    icon: EMERALD
+    slot: 13
+    max-rank: 3
+    cooldown: 6
+    mana: 8
+    power: [1.00, 1.15, 1.30]
+    text:
+      - '敵人離你多遠，決定你出什麼拳。'
+      - '{rock} 格內是石頭，一拳打飛。{scissors} 格內是剪刀，前方全剪到。'
+      - '再遠就是布，一掌飛過去，最遠 {paper} 格。'
+      - '會用光聚起來的氣。氣越多，打得越大越痛。'
+    values:
+      rock: 3.5
+      scissors: 8
+      paper: [14, 16, 18]
+  nen_en:
+    name: 圓
+    type: ACTIVE
+    icon: ENDER_EYE
+    slot: 15
+    max-rank: 3
+    cooldown: 12
+    mana: 8
+    power: 0
+    text:
+      - '把氣攤成 {radius} 格的圓，維持 {duration} 秒。'
+      - '每感應到一個敵人就多 {feed} 點氣，首領算三個。'
+      - '被感應到的敵人無處可藏，多受 {expose%} 天賦傷害。'
+      - '不耗氣，但身上的氣越足，圓就越大。'
+    values:
+      radius: [6, 7, 8]
+      duration: 5
+      feed: [8, 10, 12]
+      expose: [0.06, 0.08, 0.10]
+  nen_bungee:
+    name: 伸縮自在的愛
+    type: ACTIVE
+    icon: LEAD
+    slot: 20
+    max-rank: 3
+    points: 3
+    after: [nen_cards]
+    cooldown: 11
+    mana: 10
+    power: [1.10, 1.25, 1.40]
+    text:
+      - '把有彈性的念線黏在敵人身上。再按一次，或等 {hold} 秒，'
+      - '線就彈回來：一個人會飛向你，幾個人會撞成一團。'
+      - '線拉得越長，彈得越痛，拉到 10 格最痛。'
+      - '耗氣。氣 40 點多黏 1 人，90 點多黏 3 人。'
+    values:
+      range: [12, 14, 16]
+      hold: 6
+  nen_ten:
+    name: 纏
+    type: PASSIVE
+    icon: GREEN_STAINED_GLASS
+    slot: 22
+    max-rank: 3
+    points: 3
+    text:
+      - '身上永遠留著一層氣，再怎麼散也不會低於纏。'
+      - '氣每高一階，受到敵人的傷害就少 {guard%}，最多三階。'
+    values:
+      guard: [0.02, 0.03, 0.04]
+  nen_chain:
+    name: 束縛鎖鏈
+    type: ACTIVE
+    icon: IRON_CHAIN
+    slot: 24
+    max-rank: 3
+    points: 3
+    after: [nen_en]
+    cooldown: 13
+    mana: 12
+    power: [1.00, 1.15, 1.30]
+    text:
+      - '鎖鏈纏住敵人 {hold} 秒。首領不會停下，只會變慢。'
+      - '會用光聚起來的氣。40 點：他被纏住時攻擊弱 {weaken%}。'
+      - '90 點：還有一根釘子跟著他 {judge} 秒。'
+      - '他每傷人一次，釘子就刺他一下，最多 5 下。'
+    values:
+      range: [10, 12, 14]
+      hold: [1.6, 1.9, 2.2]
+      weaken: 0.2
+      judge: 7
+  nen_zetsu:
+    name: 絕
+    type: PASSIVE
+    icon: GRAY_DYE
+    slot: 29
+    max-rank: 3
+    points: 8
+    after: [nen_ten]
+    text:
+      - '蹲著不動 {wait} 秒，就收起全部氣息：怪物會忘記你。'
+      - '收著的時候照樣聚氣，每秒恢復 {heal%} 生命。'
+      - '這時別人也看不見你。移動、出手、挨打，都會露餡。'
+    values:
+      wait: [3, 2.5, 2]
+      heal: [0.01, 0.015, 0.02]
+  nen_ko:
+    name: 硬・全力一擊
+    type: ACTIVE
+    icon: MACE
+    slot: 31
+    max-rank: 3
+    points: 8
+    after: [nen_janken]
+    cooldown: 14
+    mana: 14
+    power: [1.30, 1.50, 1.70]
+    text:
+      - '把氣全部壓進一個拳頭，{charge} 秒後一拳打穿前方。'
+      - '蓄力時走不快，還會多受 {open%} 傷害。'
+      - '地上的框就是拳頭會到的地方，可以邊蓄邊瞄。'
+      - '耗氣。氣越足，拳頭越大，打得越遠。'
+    values:
+      charge: 1.2
+      open: 0.2
+      reach: [5, 5.5, 6]
+  nen_godspeed:
+    name: 神速
+    type: ACTIVE
+    icon: LIGHTNING_ROD
+    slot: 33
+    max-rank: 3
+    points: 8
+    after: [nen_chain]
+    cooldown: 16
+    mana: 12
+    power: [0.60, 0.70, 0.80]
+    text:
+      - '一瞬間貼到敵人面前，補上一掌。'
+      - '接著 {duration} 秒全身帶電，跑得快 {speed%}。'
+      - '這段時間挨打，身體會自己擋掉一半，還他一掌。'
+      - '耗氣。還手 2 次；氣 40 點 3 次，90 點 5 次。'
+    values:
+      range: [8, 10, 12]
+      duration: [5, 6, 7]
+      speed: [0.2, 0.25, 0.3]
+  nen_kannon:
+    name: 百式觀音
+    type: ULTIMATE
+    icon: GOLD_BLOCK
+    slot: 40
+    max-rank: 1
+    points: 15
+    after: [nen_ko]
+    cooldown: 110
+    mana: 60
+    power: 6.0
+    text:
+      - '合掌。身後升起一座長滿手臂的金色巨像。'
+      - '金掌一下接一下打進 {radius} 格範圍，越打越快。'
+      - '最後所有的手合成一掌，從天上壓下來，震暈敵人。'
+      - '耗氣。氣越多，掌越多：10 到 16 掌，總威力相同。'
+    values:
+      range: 10
+      radius: 5
+  nen_vow:
+    name: 誓約
+    type: PASSIVE
+    icon: NAME_TAG
+    slot: 42
+    max-rank: 3
+    points: 15
+    after: [nen_ten]
+    text:
+      - '生命低於 40% 時，聚氣快 {haste%}，挨打也不會散氣。'
+    values:
+      haste: [0.4, 0.6, 0.8]

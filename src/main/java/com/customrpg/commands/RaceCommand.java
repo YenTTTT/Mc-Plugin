@@ -1,307 +1,86 @@
 package com.customrpg.commands;
 
 import com.customrpg.CustomRPG;
-import com.customrpg.gui.RaceGUI;
-import com.customrpg.players.PlayerStats;
-import com.customrpg.races.RaceData;
-import com.customrpg.races.RaceManager;
-import org.bukkit.Bukkit;
-import org.bukkit.ChatColor;
-import org.bukkit.command.Command;
-import org.bukkit.command.CommandExecutor;
-import org.bukkit.command.CommandSender;
-import org.bukkit.command.TabCompleter;
+import com.customrpg.gui.*;
+import com.customrpg.races.*;
+import org.bukkit.command.*;
 import org.bukkit.entity.Player;
 
-import java.util.ArrayList;
-import java.util.Arrays;
-import java.util.List;
-import java.util.Map;
-import java.util.Locale;
+import java.util.*;
 
-/**
- * RaceCommand - 種族系統指令處理器
- *
- * 指令功能：
- * - /race - 開啟種族選擇 GUI
- * - /race info [玩家] - 查看種族資訊
- * - /race set <玩家> <種族> - 管理員設定種族
- * - /race reset <玩家> - 管理員重置種族
- * - /race list - 列出所有種族
- * - /race reload - 重新載入種族配置
- * - /race help - 顯示幫助
- */
+/** /race opens the menu; info and list for everybody; set, reset and reload for admins. */
 public class RaceCommand implements CommandExecutor, TabCompleter {
-
+    private static final String ADMIN = "customrpg.race.admin";
     private final CustomRPG plugin;
-    private final RaceManager raceManager;
-    private final RaceGUI raceGUI;
+    private final RaceManager races;
+    private final RaceGUI menu;
 
-    public RaceCommand(CustomRPG plugin, RaceManager raceManager, RaceGUI raceGUI) {
-        this.plugin = plugin;
-        this.raceManager = raceManager;
-        this.raceGUI = raceGUI;
-    }
+    public RaceCommand(CustomRPG plugin, RaceManager races, RaceGUI menu) { this.plugin = plugin; this.races = races; this.menu = menu; }
 
-    @Override
-    public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
-        // 無參數 → 開啟 GUI
-        if (args.length == 0) {
-            if (!(sender instanceof Player player)) {
-                sender.sendMessage(ChatColor.RED + "只有玩家可以使用此指令！");
-                return true;
+    @Override public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
+        String what = args.length == 0 ? "" : args[0].toLowerCase(Locale.ROOT);
+        if (List.of("set", "reset", "reload").contains(what) && !sender.hasPermission(ADMIN)) { sender.sendMessage("§c你沒有權限。"); return true; }
+        switch (what) {
+            case "" -> { if (sender instanceof Player player) menu.open(player); else sender.sendMessage("§c選種族要本人來。"); }
+            case "info" -> { Player target = target(sender, args); if (target != null) info(sender, target); }
+            case "list" -> races.getAllRaces().forEach(race -> sender.sendMessage("§e" + race.getId() + " §7" + race.getDisplayName() + " §8" + race.getHome()));
+            case "set" -> {
+                Player target = args.length < 3 ? null : target(sender, args);
+                RaceData race = args.length < 3 ? null : races.getRaceData(args[2]);
+                if (args.length < 3) sender.sendMessage("§c用法：/race set <玩家> <種族>");
+                else if (target != null && race == null) sender.sendMessage("§c沒有這個種族。可以用：" + String.join(", ", races.getAllRaceIds()));
+                else if (target != null && races.setPlayerRace(target, race.getId())) {
+                    sender.sendMessage("§a" + target.getName() + " 現在是" + race.getDisplayName() + "§a。");
+                    target.sendMessage("§a你現在是" + race.getDisplayName() + "§a了。");
+                } else if (target != null) sender.sendMessage("§c沒有改成，原本的種族還在。" + races.getLastError());
             }
-            raceGUI.open(player);
-            return true;
-        }
-
-        String sub = args[0].toLowerCase(Locale.ROOT);
-        return switch (sub) {
-            case "info" -> handleInfoCommand(sender, args);
-            case "set" -> handleSetCommand(sender, args);
-            case "reset" -> handleResetCommand(sender, args);
-            case "list" -> handleListCommand(sender);
-            case "reload" -> handleReloadCommand(sender);
-            case "help" -> handleHelpCommand(sender);
+            case "reset" -> {
+                Player target = args.length < 2 ? null : target(sender, args);
+                if (args.length < 2) sender.sendMessage("§c用法：/race reset <玩家>");
+                else if (target != null && races.tryResetPlayerRace(target)) {
+                    sender.sendMessage("§a" + target.getName() + " 可以重新選種族了。");
+                    target.sendMessage("§e你可以重新選一次種族：/race");
+                } else if (target != null) sender.sendMessage("§c沒有重置成，原本的種族還在。" + races.getLastError());
+            }
+            case "reload" -> sender.sendMessage(races.reloadConfiguration() ? "§a已重新讀取 " + races.getRaceCount() + " 個種族，線上玩家也更新了。" : "§c讀取失敗，先沿用舊的設定。" + races.getLastError());
             default -> {
-                sender.sendMessage(ChatColor.RED + "未知的子指令！使用 /race help 查看幫助");
-                yield true;
+                sender.sendMessage("§e/race §7選種族");
+                sender.sendMessage("§e/race info [玩家] §7看種族加成");
+                sender.sendMessage("§e/race list §7所有種族");
+                if (sender.hasPermission(ADMIN)) sender.sendMessage("§c/race set <玩家> <種族>、/race reset <玩家>、/race reload");
             }
+        }
+        return true;
+    }
+    private Player target(CommandSender sender, String[] args) {
+        if (args.length < 2) { if (sender instanceof Player self) return self; sender.sendMessage("§c請指定玩家。"); return null; }
+        Player found = plugin.getServer().getPlayerExact(args[1]);
+        if (found == null) sender.sendMessage("§c" + args[1] + " 不在線上。");
+        return found;
+    }
+    private void info(CommandSender sender, Player target) {
+        RaceData race = races.getPlayerRaceData(target);
+        if (!races.isPlayerDataAvailable(target)) { sender.sendMessage("§c種族資料讀不出來，選擇先鎖住。請管理員檢查 data/races 裡的檔案。"); return; }
+        if (race == null) { sender.sendMessage("§e" + target.getName() + (races.hasRace(target) ? " 選過的種族已經停用。" : " 還沒有選種族。")); return; }
+        var stats = plugin.getPlayerStatsManager().getStats(target);
+        sender.sendMessage("§e" + target.getName() + " §7是" + race.getDisplayName() + " §8" + race.getHome());
+        sender.sendMessage("§7Lv." + stats.getLevel() + " 的種族加成：§c力量 +" + stats.getRaceStrength() + " §b魔法 +" + stats.getRaceMagic() + " §a敏捷 +" + stats.getRaceAgility()
+                + " §d體力 +" + stats.getRaceVitality() + " §9防禦 +" + stats.getRaceDefense() + " §5精神 +" + stats.getRaceSpirit());
+        if (race.getSkill() != null) {
+            sender.sendMessage("§d" + race.getSkill().name());
+            TalentLore.describe(race.getSkill(), 1, "§8按數字鍵 5 施放").forEach(line -> { if (!line.isEmpty()) sender.sendMessage("　" + line); });
+        }
+    }
+    @Override public List<String> onTabComplete(CommandSender sender, Command command, String alias, String[] args) {
+        boolean admin = sender.hasPermission(ADMIN);
+        List<String> choices = switch (args.length) {
+            case 1 -> admin ? List.of("info", "list", "set", "reset", "reload") : List.of("info", "list");
+            case 2 -> args[0].equalsIgnoreCase("info") || admin && List.of("set", "reset").contains(args[0].toLowerCase(Locale.ROOT))
+                    ? plugin.getServer().getOnlinePlayers().stream().map(Player::getName).toList() : List.of();
+            case 3 -> admin && args[0].equalsIgnoreCase("set") ? List.copyOf(races.getAllRaceIds()) : List.of();
+            default -> List.of();
         };
-    }
-
-    /**
-     * /race info [玩家]
-     */
-    private boolean handleInfoCommand(CommandSender sender, String[] args) {
-        Player target;
-        if (args.length >= 2) {
-            target = Bukkit.getPlayer(args[1]);
-            if (target == null) {
-                sender.sendMessage(ChatColor.RED + "找不到玩家: " + args[1]);
-                return true;
-            }
-        } else {
-            if (!(sender instanceof Player)) {
-                sender.sendMessage(ChatColor.RED + "請指定玩家名稱！");
-                return true;
-            }
-            target = (Player) sender;
-        }
-
-        String raceId = raceManager.getPlayerRaceId(target);
-        if(!raceManager.isPlayerDataAvailable(target)) {
-            sender.sendMessage("§c種族資料讀取失敗，選擇已鎖定；請管理員修復原始存檔後重新載入。"); return true;
-        }
-        if (raceId == null) {
-            sender.sendMessage(ChatColor.YELLOW + target.getName() + " §e尚未選擇種族。");
-            return true;
-        }
-
-        RaceData race = raceManager.getRaceData(raceId);
-        if (race == null) {
-            sender.sendMessage(ChatColor.RED + "種族資料異常: " + raceId);
-            return true;
-        }
-
-        PlayerStats stats = plugin.getPlayerStatsManager().getStats(target);
-
-        sender.sendMessage("§6§l════════ 種族資訊 ════════");
-        sender.sendMessage("§e玩家: §f" + target.getName());
-        sender.sendMessage("§e種族: " + race.getDisplayName());
-        sender.sendMessage("§e等級: §f" + stats.getLevel());
-        sender.sendMessage("");
-
-        sender.sendMessage("§e§l── 種族額外加成（Lv.1 起始）──");
-        int[] starting = race.effectiveStats(1);
-        sender.sendMessage("§c力量: §f+" + starting[0] + " §b魔法: §f+" + starting[1] + " §a敏捷: §f+" + starting[2]);
-        sender.sendMessage("§d體力: §f+" + starting[3] + " §9防禦: §f+" + starting[4] + " §5精神: §f+" + starting[5]);
-
-        sender.sendMessage("");
-        sender.sendMessage("§e§l── 目前種族額外加成 (Lv" + stats.getLevel() + ") ──");
-        sender.sendMessage("§c力量: §f+" + stats.getRaceStrength()
-                + " §b魔法: §f+" + stats.getRaceMagic()
-                + " §a敏捷: §f+" + stats.getRaceAgility());
-        sender.sendMessage("§d體力: §f+" + stats.getRaceVitality()
-                + " §9防禦: §f+" + stats.getRaceDefense()
-                + " §5精神: §f+" + stats.getRaceSpirit());
-
-        var skill = com.customrpg.races.RacialSkill.forRace(race.getId());
-        if (skill != null) {
-            sender.sendMessage("§d§l── 種族技能 [數字鍵 5] ──");
-            sender.sendMessage("§b" + skill.displayName() + " §7— " + skill.description());
-            sender.sendMessage("§7冷卻 " + skill.cooldown() + " 秒；消耗 " + skill.manaCost() + " MANA");
-        }
-
-        sender.sendMessage("");
-        sender.sendMessage("§3§l── 武器親和 ──");
-        java.util.Map<String, Double> weaponBonuses = race.getWeaponBonuses();
-        if (weaponBonuses.isEmpty()) {
-            sender.sendMessage("§7所有武器: §f" + String.format("%.0f%%", race.getDefaultWeaponBonus() * 100));
-        } else {
-            for (java.util.Map.Entry<String, Double> entry : weaponBonuses.entrySet()) {
-                double bonus = entry.getValue();
-                String color = bonus > 1.0 ? "§a" : (bonus < 1.0 ? "§c" : "§f");
-                sender.sendMessage("§e" + entry.getKey() + ": " + color + String.format("%.0f%%", bonus * 100));
-            }
-            sender.sendMessage("§7其他武器: §f" + String.format("%.0f%%", race.getDefaultWeaponBonus() * 100));
-        }
-
-        sender.sendMessage("§6§l════════════════════════════");
-        return true;
-    }
-
-    /**
-     * /race set <玩家> <種族> (管理員)
-     */
-    private boolean handleSetCommand(CommandSender sender, String[] args) {
-        if (!sender.hasPermission("customrpg.race.admin")) {
-            sender.sendMessage(ChatColor.RED + "你沒有權限使用此指令！");
-            return true;
-        }
-
-        if (args.length < 3) {
-            sender.sendMessage(ChatColor.RED + "用法: /race set <玩家> <種族ID>");
-            return true;
-        }
-
-        Player target = Bukkit.getPlayer(args[1]);
-        if (target == null) {
-            sender.sendMessage(ChatColor.RED + "找不到玩家: " + args[1]);
-            return true;
-        }
-
-        String raceId = args[2].toLowerCase(Locale.ROOT);
-        RaceData raceData = raceManager.getRaceData(raceId);
-        if (raceData == null) {
-            sender.sendMessage(ChatColor.RED + "無效的種族 ID: " + raceId);
-            sender.sendMessage(ChatColor.GRAY + "可用種族: " + String.join(", ", raceManager.getAllRaceIds()));
-            return true;
-        }
-
-        // 原子替換種族，儲存成功後才清理舊技能並套用新屬性
-        boolean success = raceManager.setPlayerRace(target, raceId);
-
-        if (success) {
-            sender.sendMessage(ChatColor.GREEN + "已將 " + target.getName() + " 的種族設定為: " + raceData.getDisplayName());
-            target.sendMessage("§a§l[種族] §e管理員已將你的種族設定為: " + raceData.getDisplayName());
-        } else {
-            sender.sendMessage(ChatColor.RED + "設定種族失敗；原有種族保留。"+raceManager.getLastError());
-        }
-
-        return true;
-    }
-
-    /**
-     * /race reset <玩家> (管理員)
-     */
-    private boolean handleResetCommand(CommandSender sender, String[] args) {
-        if (!sender.hasPermission("customrpg.race.admin")) {
-            sender.sendMessage(ChatColor.RED + "你沒有權限使用此指令！");
-            return true;
-        }
-
-        if (args.length < 2) {
-            sender.sendMessage(ChatColor.RED + "用法: /race reset <玩家>");
-            return true;
-        }
-
-        Player target = Bukkit.getPlayer(args[1]);
-        if (target == null) {
-            sender.sendMessage(ChatColor.RED + "找不到玩家: " + args[1]);
-            return true;
-        }
-
-        if(!raceManager.tryResetPlayerRace(target)) {
-            sender.sendMessage(ChatColor.RED+"重置失敗；原有種族保留。"+raceManager.getLastError()); return true;
-        }
-        sender.sendMessage(ChatColor.GREEN + "已重置 " + target.getName() + " 的種族。");
-        target.sendMessage("§c§l[種族] §e你的種族已被管理員重置。使用 §a/race §e重新選擇。");
-        return true;
-    }
-
-    /**
-     * /race list - 列出所有種族
-     */
-    private boolean handleListCommand(CommandSender sender) {
-        sender.sendMessage("§6§l════════ 所有種族 ════════");
-        for (RaceData race : raceManager.getAllRaces()) {
-            sender.sendMessage("§e• " + race.getId() + " §7- " + race.getDisplayName());
-        }
-        sender.sendMessage("§7共 " + raceManager.getRaceCount() + " 個種族");
-        sender.sendMessage("§6§l════════════════════════════");
-        return true;
-    }
-
-    /**
-     * /race reload (管理員)
-     */
-    private boolean handleReloadCommand(CommandSender sender) {
-        if (!sender.hasPermission("customrpg.race.admin")) {
-            sender.sendMessage(ChatColor.RED + "你沒有權限使用此指令！");
-            return true;
-        }
-
-        if(!raceManager.reloadConfiguration()) {
-            sender.sendMessage(ChatColor.RED+"重載失敗，保留先前設定。"+raceManager.getLastError()); return true;
-        }
-        sender.sendMessage(ChatColor.GREEN + "種族配置已重新載入！共 " + raceManager.getRaceCount() + " 個種族。");
-
-        // 重新套用所有在線玩家的種族屬性
-        sender.sendMessage(ChatColor.GREEN + "已重新套用所有在線玩家的種族屬性。");
-
-        return true;
-    }
-
-    /**
-     * /race help
-     */
-    private boolean handleHelpCommand(CommandSender sender) {
-        sender.sendMessage("§6§l════════ 種族指令幫助 ════════");
-        sender.sendMessage("§e/race §7- 開啟種族選擇介面");
-        sender.sendMessage("§e/race info §7[玩家] §7- 查看種族資訊");
-        sender.sendMessage("§e/race list §7- 列出所有種族");
-        if (sender.hasPermission("customrpg.race.admin")) {
-            sender.sendMessage("§c/race set §7<玩家> <種族> §7- 設定玩家種族 (管理員)");
-            sender.sendMessage("§c/race reset §7<玩家> §7- 重置玩家種族 (管理員)");
-            sender.sendMessage("§c/race reload §7- 重新載入種族配置 (管理員)");
-        }
-        sender.sendMessage("§e/race help §7- 顯示此幫助");
-        sender.sendMessage("§6§l════════════════════════════════");
-        return true;
-    }
-
-    @Override
-    public List<String> onTabComplete(CommandSender sender, Command command, String alias, String[] args) {
-        List<String> completions = new ArrayList<>();
-
-        if (args.length == 1) {
-            List<String> subs = new ArrayList<>(Arrays.asList("info", "list", "help"));
-            if (sender.hasPermission("customrpg.race.admin")) {
-                subs.addAll(Arrays.asList("set", "reset", "reload"));
-            }
-            String prefix = args[0].toLowerCase();
-            for (String s : subs) {
-                if (s.startsWith(prefix)) completions.add(s);
-            }
-        } else if (args.length == 2) {
-            String sub = args[0].toLowerCase();
-            if (sub.equals("info") || sub.equals("set") || sub.equals("reset")) {
-                String prefix = args[1].toLowerCase();
-                for (Player p : Bukkit.getOnlinePlayers()) {
-                    if (p.getName().toLowerCase().startsWith(prefix)) completions.add(p.getName());
-                }
-            }
-        } else if (args.length == 3) {
-            if (args[0].equalsIgnoreCase("set")) {
-                String prefix = args[2].toLowerCase();
-                for (String id : raceManager.getAllRaceIds()) {
-                    if (id.startsWith(prefix)) completions.add(id);
-                }
-            }
-        }
-
-        return completions;
+        String typed = args[args.length - 1].toLowerCase(Locale.ROOT);
+        return choices.stream().filter(choice -> choice.toLowerCase(Locale.ROOT).startsWith(typed)).toList();
     }
 }
-

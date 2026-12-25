@@ -1,0 +1,75 @@
+# 枯王樹裡面。樹死了，住在裡面的東西沒有收到通知。
+area: tree
+family: plant
+lines: [dawn]
+kinds:
+  rotroot_walker:
+    name: 腐根行者
+    about: 有人把根種在他身上。他沒有反對，也沒有機會反對。
+    levels: [12, 16]
+    areas: 5
+    wild: {weight: 5, when: night, where: [forest, swamp, jungle]}
+    body: {entity: husk, silent: true}
+    look:
+      head: oak_leaves
+      chest: {item: leather_chestplate, color: '#4A5A2A'}
+      legs: {item: leather_leggings, color: '#4A5A2A'}
+      feet: {item: leather_boots, color: '#3A2E1C'}
+    voice: {ambient: block.mangrove_roots.break, hurt: block.wood.hit, death: entity.creaking.death, pitch: .7}
+    stats: {health: 1.1, speed: -.05}
+    theme: {color: '#5E7A34', accent: '#C2D67A', block: mangrove_roots}
+    abilities:
+      - {type: quake, every: 9, range: [1, 10], windup: 17, damage: 1, length: 10}
+    drops: ['material:rotwood*1-2@0.45']
+  bark_spider:
+    name: 樹皮蛛
+    about: 躲在樹皮後面。仔細看，樹皮也是牠。
+    levels: [12, 16]
+    areas: 4
+    wild: {weight: 3, when: night, where: [forest]}
+    body: {entity: cave_spider, scale: 1.2}
+    stats: {health: .7, speed: .1}
+    theme: {color: '#6B4F30', accent: '#A7C66B', block: stripped_oak_wood}
+    abilities:
+      - {type: leap, every: 7, range: [1, 8], windup: 18, damage: .7, radius: 1.6, touch: poison}
+    drops: ['material:rotwood@0.3', 'vanilla:spider_eye@0.2']
+  spore_shaman:
+    name: 孢子祭司
+    about: 他為所有還活著的東西祈禱，希望它們早點停下來。
+    levels: [13, 16]
+    areas: 2
+    wild: {weight: 2, when: night, where: [swamp, jungle]}
+    body: {entity: husk, silent: true}
+    look:
+      head: red_mushroom_block
+      chest: {item: leather_chestplate, color: '#6E3B34'}
+      legs: {item: leather_leggings, color: '#3C2A26'}
+      hand: red_mushroom
+    voice: {ambient: entity.creaking.ambient, hurt: entity.creaking.twitch, death: entity.creaking.death, pitch: 1.4}
+    stats: {health: .85, damage: .7, speed: -.1}
+    theme: {color: '#A8473C', accent: '#E9D7B0', block: red_mushroom_block}
+    abilities:
+      - {type: pool, every: 9, range: [1, 12], windup: 19, damage: .9, radius: 2.6, touch: poison, shot: flask}
+      - {type: mend, every: 12, range: [0, 12], windup: 20}
+    drops: ['material:rotwood*1-2@0.4', 'vanilla:red_mushroom@0.2']
+  ring_warden:
+    name: 年輪守衛
+    about: 一百年長一圈。他記得每一圈是誰砍的。
+    tier: elite
+    levels: [15, 17]
+    body: {entity: husk, scale: 1.5, silent: true}
+    look:
+      head: oak_log
+      chest: {item: leather_chestplate, color: '#5A4A2E'}
+      legs: {item: leather_leggings, color: '#5A4A2E'}
+      feet: {item: leather_boots, color: '#3A2E1C'}
+      hand: mangrove_roots
+    voice: {ambient: entity.creaking.ambient, hurt: block.wood.hit, death: entity.creaking.death, pitch: .5}
+    stats: {speed: -.1, knockback: .6}
+    theme: {color: '#8A6B3E', accent: '#B9D65E', block: oak_log}
+    abilities:
+      - {type: ring, every: 9, range: [0, 8], windup: 22, damage: 1.4, radius: 8}
+      - {type: quake, every: 8, range: [1, 14], windup: 18, damage: 1.2, length: 14}
+      - {type: snare, every: 12, range: [1, 12], windup: 18, damage: .6, radius: 2.6, form: roots}
+      - {type: guard, every: 15, range: [0, 8], windup: 10}
+    drops: ['weapon:ring_staff@0.18', 'accessory:ring_of_rings@0.22', 'material:rotwood*3-5']

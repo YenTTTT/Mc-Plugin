@@ -1,0 +1,198 @@
+# 自然系
+# 威力 power：整招全部命中一個目標時，相當於幾秒的普攻傷害（1.0 = 一秒）。植物的份以滿開計算。
+# 百花齊放的威力包含花本身：每朵追加的花瓣是威力的兩成，最多三次。
+# 植物每 2 秒長大一階：新芽 → 花苞 → 滿開。新芽綻放只有滿開的四成威力，花苞七成。
+# 說明 text 可以寫 {數值名稱}，例如 {range}；加 % 會顯示成百分比，例如 {slow%}。
+branch: NATURE
+version: 1
+focus: FLOWERING_AZALEA
+signature:
+  name: 花期
+  icon: PINK_PETALS
+  lines:
+    - '種子種在地上或敵人身上，自己長：新芽、花苞、滿開。'
+    - '綻放會打傷附近的敵人，也治療隊友。長得越大越強。'
+    - '普攻會在敵人身上種下種子，再打就催它和旁邊的植物。'
+    - '地上的花滿開後，等敵人靠近才綻放。'
+talents:
+  nature_seed:
+    name: 撒種
+    type: ACTIVE
+    icon: WHEAT_SEEDS
+    slot: 11
+    max-rank: 3
+    cooldown: 6
+    mana: 8
+    power: [0.90, 1.05, 1.20]
+    text:
+      - '撒出一把種子，在瞄準處長出 3 株植物。'
+      - '滿開約要 4 秒。把敵人留在花旁邊。'
+    values:
+      range: [14, 16, 18]
+  nature_petal:
+    name: 飛花
+    type: ACTIVE
+    icon: CHERRY_LEAVES
+    slot: 13
+    max-rank: 3
+    cooldown: 3
+    mana: 4
+    power: [0.50, 0.57, 0.64]
+    text:
+      - '甩出一排花刃，掃過前方 {range} 格。'
+      - '中刀的敵人身上種下種子，已經有的就長大一階。'
+    values:
+      range: [8, 9, 10]
+      angle: 50
+  nature_bloom:
+    name: 百花齊放
+    type: ACTIVE
+    icon: SPORE_BLOSSOM
+    slot: 15
+    max-rank: 3
+    cooldown: 9
+    mana: 10
+    power: [0.90, 1.05, 1.20]
+    text:
+      - '{range} 格內的植物立刻綻放，不管多大，一次最多 10 株。'
+      - '每朵多噴一圈花瓣，同一個敵人最多中 3 次。'
+      - '3 朵以上會連成花鏈，站在鏈上的敵人也會中。'
+    values:
+      range: 20
+  nature_growth:
+    name: 沃土
+    type: PASSIVE
+    icon: BONE_MEAL
+    slot: 20
+    max-rank: 3
+    points: 3
+    text:
+      - '植物長得快 {speed%}。'
+      - '地上原本最多 4 株，再加 {plots} 株。'
+    values:
+      speed: [0.15, 0.25, 0.35]
+      plots: [1, 1, 2]
+  nature_vine:
+    name: 荊棘奔行
+    type: ACTIVE
+    icon: VINE
+    slot: 22
+    max-rank: 3
+    points: 3
+    after: [nature_petal]
+    cooldown: 8
+    mana: 10
+    power: [1.00, 1.15, 1.30]
+    text:
+      - '荊棘在地面鑽進鑽出，往前跑 {range} 格。'
+      - '碰到的前 3 個敵人被纏住 {root} 秒。'
+      - '沿路的植物和敵人身上的種子都長大一階。'
+      - '停下的地方長出一株新芽。'
+    values:
+      range: [10, 12, 14]
+      root: [1, 1.3, 1.6]
+  nature_rain:
+    name: 甘霖
+    type: ACTIVE
+    icon: WATER_BUCKET
+    slot: 24
+    max-rank: 3
+    points: 3
+    after: [nature_seed]
+    cooldown: 15
+    mana: 12
+    power: 0
+    text:
+      - '叫來一小片雨雲，下 {duration} 秒，範圍 {radius} 格。'
+      - '隊友每秒恢復 {heal%} 生命，敵人慢 {slow%}。'
+      - '雨裡的植物和種子，生長速度變成 {boost} 倍。'
+    values:
+      range: 16
+      radius: [3.5, 4, 4.5]
+      duration: [5, 6, 6]
+      heal: [0.01, 0.01, 0.015]
+      slow: [0.15, 0.20, 0.25]
+      boost: [2.5, 3, 3.5]
+  nature_mushroom:
+    name: 彈跳菇
+    type: ACTIVE
+    icon: RED_MUSHROOM
+    slot: 29
+    max-rank: 3
+    points: 8
+    after: [nature_vine]
+    cooldown: 11
+    mana: 10
+    power: [1.00, 1.15, 1.30]
+    text:
+      - '腳下冒出大香菇，把敵人連彈 3 次。'
+      - '第一彈會在敵人身上種下種子。'
+      - '自己和隊友在菇上蹲下就會彈高，落地不會受傷。'
+    values:
+      range: 16
+      radius: [2, 2.2, 2.4]
+  nature_wind:
+    name: 木葉旋風
+    type: ACTIVE
+    icon: OAK_LEAVES
+    slot: 31
+    max-rank: 3
+    points: 8
+    after: [nature_rain]
+    cooldown: 12
+    mana: 12
+    power: [1.10, 1.25, 1.40]
+    text:
+      - '落葉旋風往前飄 {duration} 秒，會自己找敵人。'
+      - '它記得碰過最大的植物，種給身上沒有種子的敵人。'
+      - '先碰到花，後面的敵人就直接帶花。'
+    values:
+      duration: [3.5, 4, 4.5]
+      pull: 3.5
+  nature_reseed:
+    name: 落花生根
+    type: PASSIVE
+    icon: FLOWERING_AZALEA_LEAVES
+    slot: 33
+    max-rank: 3
+    points: 8
+    after: [nature_bloom]
+    text:
+      - '地上滿開的花綻放後，原地再長一株，威力 {share%}。'
+      - '再長出來的不會再留種。地上滿了就不長。'
+    values:
+      share: [0.25, 0.30, 0.35]
+  nature_tree:
+    name: 世界樹
+    type: ULTIMATE
+    icon: CHERRY_SAPLING
+    slot: 40
+    max-rank: 1
+    points: 15
+    after: [nature_wind]
+    cooldown: 110
+    mana: 60
+    power: 6.0
+    text:
+      - '大樹破土而出，樹根纏住 {radius} 格內的敵人再抽打。'
+      - '樹冠張開時，範圍內的植物全部滿開並綻放。'
+      - '抽打會讓敵人身上的種子長大，落花治療隊友。'
+      - '最後入秋，整樹落葉砸下。'
+    values:
+      range: 22
+      radius: 7
+      heal: 0.015
+  nature_shelter:
+    name: 花蔭
+    type: PASSIVE
+    icon: PINK_TULIP
+    slot: 42
+    max-rank: 3
+    points: 15
+    after: [nature_mushroom]
+    text:
+      - '綻放治療隊友時，再給最多 {shield%} 生命的護盾。'
+      - '護盾維持 {duration} 秒。'
+    values:
+      shield: [0.03, 0.04, 0.05]
+      duration: [4, 5, 6]

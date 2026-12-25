@@ -1,0 +1,44 @@
+# 通往銀葉林的霧谷。看得見的蛛網不是危險的那些。
+area: spider
+family: insect
+lines: [dawn]
+kinds:
+  mist_spider:
+    name: 霧蛛
+    about: 霧不是牠弄的。牠只是很懂得利用。
+    levels: [10, 13]
+    areas: 5
+    wild: {weight: 6, when: night, where: [forest, swamp]}
+    body: {entity: spider}
+    stats: {health: .9, speed: .05}
+    theme: {color: '#8FA9B8', accent: '#E3F1F5', block: cobweb}
+    abilities:
+      - {type: fade, every: 14, range: [2, 16], windup: 12, damage: 1.1, weapon: claw}
+      - {type: lunge, every: 8, range: [1, 7], windup: 13, damage: .7, length: 7, touch: poison}
+    drops: ['material:mist_silk*1-2@0.45']
+  silk_spider:
+    name: 織絲蛛
+    about: 手藝很好。住過牠房子的人都沒有搬走。
+    levels: [10, 13]
+    areas: 3
+    wild: {weight: 3, when: night, where: [forest, jungle]}
+    body: {entity: cave_spider, scale: 1.3}
+    stats: {health: .8, damage: .8}
+    theme: {color: '#C9D2D6', accent: '#FFFFFF', block: white_wool}
+    abilities:
+      - {type: snare, every: 10, range: [1, 12], windup: 16, damage: .5, radius: 2, form: web}
+    drops: ['material:mist_silk*1-3@0.6', 'vanilla:string*1-3@0.5']
+  mist_matriarch:
+    name: 霧蛛之母
+    about: 她有四百個孩子，記得每一個的名字。你踩到的那個叫小柔。
+    tier: elite
+    levels: [13, 14]
+    body: {entity: spider, scale: 1.9}
+    voice: {ambient: entity.spider.ambient, hurt: entity.spider.hurt, death: entity.spider.death, pitch: .6}
+    theme: {color: '#6F8C9E', accent: '#D6EEF5', block: cobweb}
+    abilities:
+      - {type: snare, every: 9, range: [1, 14], windup: 18, damage: .8, radius: 3, form: web}
+      - {type: leap, every: 8, range: [1, 12], windup: 22, damage: 1.4, radius: 3}
+      - {type: volley, every: 10, range: [2, 14], windup: 16, damage: 1, count: 5, touch: poison, shot: thorn}
+      - {type: call, every: 20, range: [0, 18], windup: 20, kind: mist_spider, count: 2, below: .75}
+    drops: ['weapon:mist_fang@0.18', 'accessory:mist_veil@0.22', 'material:mist_silk*4-6']

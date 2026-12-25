@@ -1,0 +1,305 @@
+# 《碎冠紀元》八個首領的打法數字、台詞和戰利品。改完執行 /crown reload，正在打的那一場會先用舊數字打完。
+# 怎麼改、每個數字是什麼意思：docs/BOSSES.md。時間單位都是秒，距離單位是格。
+#
+# arena    center 是場地中心的 x、z，radius 是半徑。不寫就用地圖資料裡首領的位置和半徑。
+# wake     主線進度夠的人走到離中心這麼近，首領就醒來。
+# phases   血量剩下這個比例時進入下一階段。
+# enrage   打了這麼久還沒分出勝負，牠就失去耐心：傷害 1.5 倍，停頓減半。
+# damage   傷害倍率。pace 停頓倍率，越小越急。adds 小怪同時最多幾隻。bonus 破綻期間多受的傷害。
+# attacks  k 是力道（1 等於首領的一下普通攻擊，大約六下會倒），windup 預警，cooldown 冷卻，rest 打完的喘息，
+#          weight 出現的機會，near / far 目標離牠多遠才用，from / until 哪幾個階段會用。
+# lines    寫成清單就隨機挑一句。用「」開頭的是牠說的，其他是旁白。
+
+# 每個人各自擲一次：兩把武器之一、一件套裝、飾品。第一次打贏另外可以自己挑一把武器。
+chances: {weapon: 0.35, set: 0.5, accessory: 0.15}
+
+bosses:
+  mill:
+    arena: {center: [448, 251], radius: 11}
+    phases: [0.5]
+    theme: {color: '#5FD3D3', accent: '#EAF7F7', block: smooth_stone}
+    attacks:
+      sweep:     {k: 1.0, windup: 1.1, cooldown: 2.5, rest: 0.9, weight: 4, far: 6, until: 1}
+      slam:      {k: 1.5, windup: 1.4, cooldown: 6, rest: 1.1, weight: 3, far: 8}
+      millstone: {k: 2.0, windup: 2.0, cooldown: 15, rest: 0.9, weight: 4}
+      barrels:   {k: 0.8, windup: 1.5, cooldown: 11, rest: 0.9, weight: 3, near: 2}
+      blind:     {k: 1.1, windup: 0.9, cooldown: 3, rest: 1.1, weight: 5, from: 2}
+    # chain 鐵鍊最長幾格；puddle 麥酒黏在地上幾秒；hollow 沒有頭時身體只受幾成傷害；
+    # helmet 頭盔能承受多少（首領血量的比例）；open 打掉頭盔後的破綻幾秒；back 頭盔再次飄走後，隔幾秒才能再打
+    numbers: {chain: 13, puddle: 8, hollow: 0.75, helmet: 0.03, open: 5, back: 9}
+    lines:
+      hint: 角落那副空盔甲動了一下。它還不急，你最好也別急。
+      stone: ['「這間磨坊歸我管。石頭也是。」', '「讓開。它不會轉彎。」', '「磨坊最重要的，是保持轉動。」']
+      ale: ['「喝一杯再走。」', '「帳記在村長那裡。」']
+      phase2: 「……頭掉了。沒關係，裡面本來就沒東西。」
+      noise: 它看不見了。誰打出聲音，它就轉向誰。
+      opening: ['「別踢。那是我的頭。」', '「左邊……不，那是你們的左邊。」']
+      enrage: 「太久了。斥候不該被人看這麼久。」
+      reset: 「……又沒有人看見我。」
+      end: 「……你真的，看得見。」
+    loot:
+      core: core_mill
+      weapons: [hollow_sword, millstone_hammer]
+      set: mill
+      accessory: hollow_helmet
+      items: ['vanilla:emerald*8-16', 'material:dawn_essence_t1*4-6', 'material:binding_t1*2-3', 'material:faceless_scrap*3-5']
+
+  tree:
+    arena: {center: [326.5, -133.5], radius: 18}
+    pace: 0.8
+    phases: [0.66, 0.25]
+    theme: {color: '#E07A3A', accent: '#FFD9A0', block: mangrove_roots}
+    attacks:
+      outward:    {k: 1.4, windup: 1.6, cooldown: 8, rest: 1.0, weight: 4}
+      inward:     {k: 1.4, windup: 1.6, cooldown: 8, rest: 1.0, weight: 4}
+      lash:       {k: 1.6, windup: 1.4, cooldown: 6, rest: 0.8, weight: 4}
+      bind:       {k: 0.6, windup: 1.3, cooldown: 12, rest: 0.6, weight: 3}
+      spores:     {k: 1.0, windup: 1.6, cooldown: 9, rest: 0.8, weight: 4, from: 2}
+      brood:      {k: 0, windup: 1.2, cooldown: 24, rest: 1.0, weight: 4, from: 2, until: 2}
+      thirteenth: {k: 3.5, windup: 3.2, cooldown: 12, rest: 1.6, weight: 9, from: 3}
+    # beat 年輪一圈接一圈的間隔（秒）；bark 沒有破綻時只受幾成傷害；heart 隔幾秒露出下一顆心；awake 心露出來幾秒；
+    # tough 心能承受多少（首領血量的比例）；open 打爆心後的破綻幾秒；brood 八個人時一次下來幾隻蜘蛛
+    numbers: {beat: 1.1, bark: 0.8, heart: 8, awake: 9, tough: 0.035, open: 6, brood: 4}
+    lines:
+      hint: 樹心裡有心跳，很慢。它還沒注意到你，先別敲門。
+      rings: ['「你們踩在我的年輪上。」', '「這一圈，是乾旱。下一圈，是你。」', '「數著走。我數了三百年。」']
+      opening: ['「別碰那裡。那是三百年前的事。」', 爛掉的心露出來了。]
+      phase2: 「根不夠用了。孩子們，下來。」
+      phase3: 「還有一圈……我從來不讓人數的那一圈。」
+      enrage: 「你們的腳步聲，根都記住了。」
+      reset: 樹洞又安靜下來。它最擅長的就是等。
+      end: 「……十三。你數對了。」
+    loot:
+      core: core_tree
+      weapons: [rotheart_bow, thirteenth_branch]
+      set: tree
+      accessory: rotheart_seed
+      items: ['vanilla:emerald*10-20', 'material:dawn_essence_t2*4-6', 'material:binding_t2*2-3', 'material:rotwood*3-5']
+
+  mine:
+    arena: {center: [-138.5, -403.5], radius: 13}
+    wake: 14
+    phases: [0.62, 0.3]
+    theme: {color: '#E0803A', accent: '#FFE08A', block: raw_gold_block}
+    attacks:
+      swing:      {k: 1.1, windup: 1.1, cooldown: 2.5, rest: 0.8, weight: 4, far: 6}
+      hammer:     {k: 1.7, windup: 1.8, cooldown: 8, rest: 0.8, weight: 8}
+      toll:       {k: 1.2, windup: 1.9, cooldown: 12, rest: 0.9, weight: 7}
+      rocks:      {k: 0.9, windup: 1.3, cooldown: 10, rest: 0.6, weight: 3}
+      miners:     {k: 0, windup: 1.4, cooldown: 26, rest: 0.6, weight: 3, from: 2}
+      # 數到十二以後一定會來，所以不靠 weight
+      thirteenth: {k: 3.6, windup: 4.2, cooldown: 0, rest: 1.4, weight: 0}
+    # beat 兩下鐘聲隔幾秒；suit 沒有破綻時受幾成傷害；open 舊鐘裂開後的破綻幾秒；slip 第二階段最後一下假的，手被打歪後的破綻幾秒；
+    # drift 第三階段舊鐘每秒走幾格
+    numbers: {beat: 2, suit: 0.78, open: 5, slip: 2.5, drift: 0.7}
+    lines:
+      hint: 鐘窟裡有人在數拍子，數到十二就停。你現在進去，只會打斷他。
+      hammer: 他要敲你。那幾口舊鐘掛得很低。
+      toll: 「一下一下來。別插隊。」
+      thirteenth: 十二下敲完了，他還舉著手。裂開的鐘下面沒有聲音。
+      phase2: 「下面的，上工了。」
+      miner: 「……早退。」
+      phase3: 「停不下來。那就一起轉。」
+      opening: ['「回音……停不下來……」', '「那口鐘……是我掛的。」']
+      enrage: 「鐘不等人。」
+      reset: 「今天敲到這裡。」
+      end: 「聽見了嗎……底下，有人回應。」
+    loot:
+      core: core_mine
+      weapons: [bell_hammer, clapper_spear]
+      set: mine
+      accessory: thirteenth_toll
+      items: ['vanilla:emerald*14-24', 'material:deep_essence_t3*4-6', 'material:binding_t3*2-3', 'material:bell_shard*3-5']
+
+  crypt:
+    arena: {center: [-404.5, -2.5], radius: 13}
+    phases: [0.64, 0.32]
+    adds: 3
+    theme: {color: '#3E8FA8', accent: '#BFF3FF', block: chiseled_deepslate}
+    attacks:
+      cleave:  {k: 1.0, windup: 1.2, cooldown: 3, rest: 0.9, weight: 5, far: 6.5}
+      lunge:   {k: 1.5, windup: 1.2, cooldown: 7, rest: 1.0, weight: 4, near: 3}
+      doors:   {k: 1.5, windup: 1.9, cooldown: 13, rest: 0.8, weight: 6}
+      guards:  {k: 0, windup: 1.6, cooldown: 12, rest: 0.6, weight: 9, until: 2}
+      verdict: {k: 3.0, windup: 4.5, cooldown: 17, rest: 0.9, weight: 6, from: 2}
+      lock:    {k: 2.4, windup: 2.6, cooldown: 14, rest: 1.0, weight: 5, from: 3}
+    # chained 鐵鍊還在時受幾成傷害；armour 沒有鐵鍊時；chain 一條鐵鍊多耐打（首領血量的比例）；open 最後一條鐵鍊斷掉後的破綻幾秒；
+    # shame 判決送進石棺後的破綻幾秒；speed 石門每秒走幾格；row 兩排石門隔幾秒；chamber 第三階段墓室剩下的半徑
+    numbers: {chained: 0.45, armour: 0.95, chain: 0.018, open: 6, shame: 5, speed: 5.2, row: 2.5, chamber: 9.6}
+    lines:
+      hint: 門後有人在念名字，念到一半又從頭開始。等他念完再說。
+      doors: 「每一排，我都留了一扇。」
+      guards: 「起來。還沒有換班。」
+      chained: 鐵鍊替他擋掉了大半。鍊子的另一頭，扣在石棺上。
+      verdict: 「你有罪。簽名，放進石棺。」
+      phase2: 「名冊念完了。現在，念判決。」
+      phase3: 「都退下。這一段，我自己站著聽。」
+      lock: 「過來，站近一點。我只騙過人一次。」
+      opening: 「……該跪的，是我們。」
+      enrage: 「門要關了。這次，從裡面關。」
+      reset: 「供詞，改天再讀。」
+      end: 「我們把門……從外面鎖上。」
+    loot:
+      core: core_crypt
+      weapons: [confession_scythe, tomb_key_sword]
+      set: crypt
+      accessory: kings_confession
+      items: ['vanilla:emerald*18-30', 'material:deep_essence_t4*4-6', 'material:binding_t4*2-3', 'material:tomb_dust*3-5']
+
+  arena:
+    arena: {center: [-293.5, 490.5], radius: 14}
+    wake: 13
+    phases: [0.6, 0.3]
+    theme: {color: '#E8742C', accent: '#FFD27A', block: red_terracotta}
+    attacks:
+      cleave: {k: 1.2, windup: 1.2, cooldown: 4, rest: 0.7, weight: 4, far: 5.5}
+      rush:   {k: 1.9, windup: 1.4, cooldown: 12, rest: 0.7, weight: 4, near: 2}
+      hurl:   {k: 1.4, windup: 1.4, cooldown: 11, rest: 0.8, weight: 4, near: 2.5}
+      whirl:  {k: 1.2, windup: 1.4, cooldown: 14, rest: 0.6, weight: 3, far: 8}
+      leap:   {k: 1.7, windup: 1.1, cooldown: 10, rest: 0.7, weight: 4, near: 2}
+      dare:   {k: 0, windup: 3.4, cooldown: 22, rest: 0.8, weight: 4}
+    # calm 平常受幾成傷害；bare 脫掉護甲後受幾成傷害；daze 撞牆後頭昏幾秒；
+    # dodge 躲開一招得到的喝采（1 是滿的，最後一刻才躲算兩倍）；back 打到背後的喝采；dare 回應挑釁的喝采；
+    # nerve 挑釁時要打掉他多少血才算回應；bored 幾秒沒有動作就會被丟番茄；fruit 番茄的力道；
+    # open 觀眾丟東西下來後的破綻幾秒；spear 標槍射中再多幾秒；ham 火腿補幾成血（旁邊的人補一半）
+    numbers: {calm: 0.8, bare: 1.15, daze: 2.2, dodge: 0.09, back: 0.05, dare: 0.3, nerve: 0.014, bored: 8, fruit: 0.6, open: 4.5, spear: 2.5, ham: 0.4}
+    lines:
+      hint: 看台上的人看了你一眼，繼續吃東西。還沒輪到你。
+      opening: ['「喂，誰准你們往場上丟火腿的。」', '「我在打架，你們在野餐？」']
+      phase2: 「右手累了。把另一把丟下來。」
+      phase3: 「熱。這件誰要，拿去。」
+      dare: 「來，站近一點。我打完這個還要吃飯。」
+      dizzy: 「誰把牆放在這裡的。」
+      bored: 「動一下。他們買了票的。」
+      enrage: 「打太久了。我還要吃飯。」
+      reset: 「下一個。」
+      end: 「哈！這個人，我認了。」
+    loot:
+      core: core_arena
+      weapons: [champion_greataxe, crowd_roar]
+      set: arena
+      accessory: champion_belt
+      items: ['vanilla:emerald*24-38', 'material:ember_essence_t5*4-6', 'material:binding_t5*2-3', 'material:mane_ash*3-5']
+
+  forge:
+    arena: {center: [9.5, 373.5], radius: 15}
+    phases: [0.6, 0.3]
+    theme: {color: '#E0661A', accent: '#FFE08A', block: magma_block}
+    adds: 3
+    # 冷掉的金子很脆，破綻比別的首領值錢
+    bonus: 0.5
+    attacks:
+      hammer: {k: 2.0, windup: 2.1, cooldown: 6, rest: 1.2, weight: 4, far: 11}
+      # 有人敲水槽的時候才會用，weight 留 0
+      answer: {k: 2.0, windup: 2.2, cooldown: 0, rest: 1.0, weight: 0}
+      sweep:  {k: 1.4, windup: 1.6, cooldown: 7, rest: 1.1, weight: 4, far: 6.5}
+      tears:  {k: 0.8, windup: 1.8, cooldown: 9, rest: 0.9, weight: 4}
+      pour:   {k: 1.4, windup: 3.0, cooldown: 26, rest: 0.9, weight: 4}
+      boil:   {k: 3.5, windup: 3.8, cooldown: 34, rest: 1.2, weight: 9, from: 3}
+    # hot 通紅時受幾成傷害；cold 剛冷過時受幾成傷害；glow 重新燒紅要幾秒；open 澆了水以後的破綻幾秒；
+    # refill 水槽幾秒裝滿；patience 幾秒沒有冷卻就會燒到沸騰；burn 火焰傷害的倍率；
+    # arm 斷掉的手臂的力道；grab 手臂抓人前的預警幾秒
+    numbers: {hot: 0.6, cold: 0.9, glow: 9, open: 8, refill: 25, patience: 42, burn: 0.8, arm: 1.0, grab: 1.6}
+    lines:
+      hint: 坩堝裡的金水在冒泡，像是有話要說。你還不知道該問什麼。
+      cool: 牆邊的水槽是滿的。敲一下，它聽得見。
+      phase2: 坩堝裂了。流出來的金子，長著臉。
+      phase3: 模子撐不住了。掉下來的那隻手，還想抓住什麼。
+      spill: 金窪裡有一張臉。站上去，它就起不來。
+      boil: 它燒到發白了。只有水槽旁邊還是濕的。
+      opening: 外殼變黑了，一敲就裂。
+      enrage: 坩堝滿了，金水開始往外流。
+      reset: 爐火暗下去，巨像躺回它的模子。
+      end: 「……七天……到了嗎……」
+    loot:
+      core: core_forge
+      weapons: [weeping_greatsword, crucible_staff]
+      set: forge
+      accessory: gold_tear
+      items: ['vanilla:emerald*28-44', 'material:ember_essence_t5*4-6', 'material:binding_t5*2-3', 'material:weeping_gold*3-5']
+
+  marshal:
+    arena: {center: [166.5, 264.5], radius: 16}
+    wake: 16
+    phases: [0.65, 0.35]
+    theme: {color: '#E0564A', accent: '#E4E7EE', block: netherite_block}
+    adds: 4
+    attacks:
+      # 藍：長槍和盾，一整排往前走
+      thrust:  {k: 1.2, windup: 1.1, cooldown: 2.5, rest: 0.8, weight: 4, far: 10}
+      line:    {k: 1.5, windup: 1.7, cooldown: 9, rest: 0.8, weight: 5}
+      # 紫：慢，重，地會裂
+      hammer:  {k: 1.6, windup: 1.6, cooldown: 3, rest: 1.0, weight: 4, far: 9}
+      trench:  {k: 1.4, windup: 1.6, cooldown: 8, rest: 0.8, weight: 5}
+      # 紅：兩把刀，還有灰燼騎兵
+      cuts:    {k: 1.1, windup: 1.2, cooldown: 3, rest: 0.9, weight: 4, far: 9, from: 2}
+      cavalry: {k: 1.5, windup: 1.7, cooldown: 9, rest: 0.8, weight: 5, from: 2}
+    # uniform 穿著軍服時只受幾成傷害；fresh 換上新軍服後幾秒插旗；tough 一面旗能承受多少（首領血量的比例）；open 打斷旗子後的破綻幾秒，army 第三階段每多一支軍隊看懂就多幾秒；
+    # volley 旗子每隔幾秒下令放箭，aim 放箭前的預警，arrow 箭的力道；soldiers 每隔幾秒來一個士兵
+    numbers: {uniform: 0.75, tough: 0.035, open: 6, army: 1, fresh: 6, volley: 8, aim: 2, arrow: 1, soldiers: 11}
+    lines:
+      hint: 三面旗都有人守。仗還沒打到你這裡，別急著報名。
+      dawn: 「藍的。穿起來最像好人。」
+      deep: 「紫的。口袋比較深。」
+      ember: 「紅的。沾到什麼都看不出來。」
+      opening: ['「軍服而已。我還有兩套。」', '「別扯。那是公家的。」']
+      phase2: 「旗子拿穩，跑起來。他們只認旗子，不認人。」
+      phase3: 「三套一起穿。反正你們也沒看清楚過。」
+      army: 有一支軍隊放下望遠鏡，把矛頭轉了過來。
+      empty: 「……原來你們會自己看。」
+      enrage: 「三天太久了。今天就死光吧。」
+      reset: 「又少一個來勸架的。」
+      end: 「沒有我……他們也會打的。」
+    loot:
+      core: core_marshal
+      weapons: [truce_sword, three_army_bow]
+      set: marshal
+      accessory: truce_ribbon
+      items: ['vanilla:emerald*36-56', 'material:dawn_essence_t6*2', 'material:deep_essence_t6*2', 'material:ember_essence_t6*2', 'material:binding_t6*2-3', 'material:faceless_scrap*6-10']
+
+  nameless:
+    arena: {center: [0.5, -47.5], radius: 18}
+    wake: 18
+    phases: [0.65, 0.35, 0.1]
+    theme: {color: '#8FD6DE', accent: '#E8B84B', block: crying_obsidian}
+    attacks:
+      # 一個拿劍的王
+      cleave:  {k: 1.3, windup: 1.5, cooldown: 3, rest: 1.0, weight: 4, far: 8, until: 3}
+      verdict: {k: 1.6, windup: 1.5, cooldown: 5, rest: 0.9, weight: 4, until: 3}
+      blades:  {k: 1.1, windup: 1.6, cooldown: 11, rest: 0.6, weight: 6, until: 1}
+      # 王冠記得的七堂課：磨盤、年輪、鐘聲、石門、衝鋒、金水、槍陣
+      stone:   {k: 1.5, windup: 1.8, cooldown: 34, rest: 0.6, weight: 20, from: 2, until: 2}
+      years:   {k: 1.3, windup: 1.8, cooldown: 34, rest: 0.6, weight: 20, from: 2, until: 2}
+      toll:    {k: 1.3, windup: 1.7, cooldown: 34, rest: 0.6, weight: 20, from: 2, until: 2}
+      doors:   {k: 1.6, windup: 1.8, cooldown: 34, rest: 0.6, weight: 20, from: 2, until: 2}
+      horns:   {k: 1.5, windup: 1.3, cooldown: 34, rest: 0.8, weight: 20, from: 2, until: 2}
+      gold:    {k: 1.2, windup: 2.0, cooldown: 34, rest: 0.6, weight: 20, from: 2, until: 2}
+      spears:  {k: 1.1, windup: 1.2, cooldown: 34, rest: 0.8, weight: 20, from: 2, until: 2}
+      # 燈滅了
+      dark:    {k: 4.0, windup: 3.6, cooldown: 14, rest: 0.8, weight: 30, from: 3, until: 3}
+      # 他忘了自己是誰
+      ward:    {k: 1.1, windup: 1.6, cooldown: 2, rest: 1.2, weight: 4, from: 4}
+      rain:    {k: 1.0, windup: 1.6, cooldown: 2, rest: 1.2, weight: 4, from: 4}
+    # calm 平常只受幾成傷害；fallen 掉下來的碎片躺幾秒；tough 碎片能承受多少（首領血量的比例）；pieces 打碎幾片他會跪下；open 跪幾秒；
+    # beat 年輪兩次爆開隔幾秒；veil 燈全滅時只受幾成傷害，每點一盞就多一點；lamps 燈離中心幾格；glow 碰到燈、躲進燈光的距離；still 十三盞全亮後停幾秒
+    numbers: {calm: 0.75, fallen: 8, tough: 0.02, pieces: 2, open: 5, beat: 1.3, veil: 0.45, lamps: 10.5, glow: 2.7, still: 8}
+    lines:
+      hint: 很深的地方有燈亮著。不是為你點的。
+      piece: 「……輕了一點。」
+      opening: ['「這頂東西……本來就不該這麼重。」', '「……三十年前，我也是這樣撞開的。」']
+      phase2: 「十二族教過你們的，我也都記得。他們是踩著我學會的。」
+      phase3: 「燈滅了。那天也是這樣，沒有人說要走。」
+      lamps: 黑暗會從牆邊過來。牆邊有十三盞燈，碰一下就亮。
+      lamps_lit: 「這盞燈……是他的。」
+      phase4: 「等等……我是……」
+      # 照點亮的順序念出來。最後一盞是燈伯的，別換位置。
+      names: ['阿禾，織布的', '小滿，愛哭', '老岑，會修鐘', '春生，剛滿月', '石婆，賣湯', '冬至，怕冷', '阿樹，長最高', '念兒，在學寫字', '大魚，不會游泳', '細妹，只會數到十二', '三更，守夜的', '盼歸，等人', '阿燈，出門買燈油']
+      enrage: 「我等了三百年。你們連一刻鐘都等不了。」
+      reset: 「門又關上了。沒關係，我習慣了。」
+      end: 「……你們……叫我什麼？」
+    loot:
+      core: core_nameless
+      weapons: [crown_of_none, lamp_of_thirteen]
+      set: nameless
+      accessory: broken_crown
+      items: ['vanilla:emerald*60-90', 'material:nameless_essence_t7*4-6', 'material:binding_t7*2-3', 'material:crown_dust*3-5']

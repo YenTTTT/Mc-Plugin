@@ -1,0 +1,57 @@
+# 焦獄裂谷。惡魔族收稅，小惡魔收其他的。
+area: imp
+family: demon
+lines: [ember]
+kinds:
+  chasm_imp:
+    name: 小惡魔
+    about: 偷東西不是為了錢，是為了看你摸口袋的表情。
+    levels: [46, 48]
+    areas: 5
+    wild: {weight: 4, when: any, where: [nether]}
+    body: {entity: wither_skeleton, scale: .62}
+    look: {hand: golden_sword}
+    stats: {health: .75, speed: .2}
+    theme: {color: '#8A1F2A', accent: '#FF9A5C', block: red_nether_bricks}
+    abilities:
+      - {type: blink, every: 9, range: [0, 12], windup: 10, damage: .8, weapon: claw}
+      - {type: steal, every: 13, range: [0, 3], windup: 12, damage: .6}
+    drops: ['material:imp_horn@0.4', 'vanilla:emerald@0.2']
+  chasm_lurker:
+    name: 裂谷潛伏者
+    about: 掛在崖邊的鐵鍊不是用來爬的。是用來釣的。
+    levels: [46, 48]
+    areas: 4
+    wild: {weight: 2, when: any, where: [nether]}
+    body: {entity: wither_skeleton, scale: 1.1}
+    look:
+      head: {item: leather_helmet, color: '#1A0A0E'}
+      chest: {item: leather_chestplate, color: '#3A0A0A'}
+      legs: {item: leather_leggings, color: '#1A0A0E'}
+      hand: iron_chain
+    stats: {health: 1.1}
+    theme: {color: '#4A1420', accent: '#E8742C', block: blackstone}
+    abilities:
+      - {type: pull, every: 10, range: [3, 13], windup: 17, damage: 1.1, touch: shadow, length: 13}
+      - {type: cleave, every: 8, range: [0, 3.8], windup: 15, damage: 1, radius: 3.8, weapon: claw}
+    drops: ['material:imp_horn*1-2@0.45']
+  chasm_taxman:
+    name: 裂谷稅吏
+    about: 你剛剛呼吸了。一共十七口。請付現。
+    tier: elite
+    levels: [48, 49]
+    body: {entity: wither_skeleton, scale: 1.2}
+    look:
+      head: {item: leather_helmet, color: '#141014'}
+      chest: {item: netherite_chestplate, trim: wayfinder/gold}
+      legs: {item: leather_leggings, color: '#3A0A0A'}
+      hand: golden_sword
+      offhand: writable_book
+    voice: {ambient: entity.evoker.ambient, hurt: entity.wither_skeleton.hurt, death: entity.evoker.death, pitch: .8}
+    theme: {color: '#7A1A24', accent: '#FFC85A', block: red_nether_bricks}
+    abilities:
+      - {type: steal, every: 10, range: [0, 3], windup: 14, damage: 1}
+      - {type: mark, every: 9, range: [0, 18], windup: 22, damage: 1.5, radius: 2.8, count: 2, touch: shadow, from: sky}
+      - {type: pull, every: 12, range: [3, 14], windup: 18, damage: 1.2, length: 14}
+      - {type: call, every: 22, range: [0, 18], windup: 18, kind: chasm_imp, count: 3, below: .75}
+    drops: ['weapon:tax_sword@0.18', 'accessory:tax_receipt@0.22', 'material:imp_horn*3-5', 'vanilla:emerald*4-8', 'armor:ember_oath_chestplate@0.12']

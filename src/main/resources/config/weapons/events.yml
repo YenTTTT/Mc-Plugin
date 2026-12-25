@@ -1,0 +1,174 @@
+# 世界事件的武器。用事件代幣換，或在事件裡贏來。
+# 格式、效果種類和絕招種類都寫在 docs/WEAPONS.md。傷害只看類別和等級，不寫在這裡。
+
+moon_scythe:
+  name: 血月鐮
+  about: 月亮缺的那一塊，原來在這裡。
+  category: two_hand_scythe
+  level: 25
+  rarity: epic
+  material: netherite_hoe
+  glint: true
+  theme: {color: '#A3161E', accent: '#FF8A8A', block: redstone_block}
+  effect: {type: leech, heal: 0.005, night: 0.009}
+  art:
+    type: red_crescent
+    name: 缺的那一塊
+    text:
+      - '丟出一彎紅月亮，飛 {range} 格再繞回來'
+      - '去一次，回一次，一共 {power%} 傷害'
+    cooldown: 12
+    mana: 12
+    power: 1.1
+    values: {range: 9}
+  source: 血月
+
+moon_greatsword:
+  name: 月蝕大劍
+  about: 只有在別人看不見的時候，它才是滿月。
+  category: two_hand_sword
+  level: 45
+  rarity: epic
+  material: netherite_sword
+  glint: true
+  theme: {color: '#5A1016', accent: '#FFB0A0', block: crimson_hyphae}
+  effect: {type: execute, below: 0.25, power: 0.25}
+  art:
+    type: eclipse
+    name: 滿月
+    text:
+      - '黑色的月亮從你背後升起來，跟著劍一起砸下去'
+      - '面前半徑 {radius} 格 {power%} 傷害，2 秒內走不快'
+    cooldown: 14
+    mana: 14
+    power: 1.2
+    values: {radius: 3.5}
+  source: 血月
+
+star_iron_axe:
+  name: 隕鐵斧
+  about: 從天上掉下來，直接插在鐵匠的屋頂上。他說是命運，也說要賠。
+  category: axe
+  level: 20
+  rarity: epic
+  material: iron_axe
+  glint: true
+  theme: {color: '#5A3FB0', accent: '#D9C8FF', block: crying_obsidian}
+  effect: {type: shock, every: 3, power: 0.24, range: 5}
+  art:
+    type: small_meteor
+    name: 再掉一顆
+    text:
+      - '叫一顆小隕石下來。這次沒有屋頂'
+      - '瞄準的地方，半徑 {radius} 格 {power%} 傷害'
+    cooldown: 13
+    mana: 13
+    power: 1.1
+    values: {radius: 3}
+  source: 隕石
+
+star_iron_staff:
+  name: 星核杖
+  about: 星星冷掉以後，心還會跳很久。
+  category: staff
+  level: 42
+  rarity: epic
+  material: amethyst_shard
+  glint: true
+  theme: {color: '#6A4BE0', accent: '#FFFFFF', block: amethyst_block}
+  effect: {type: echo, every: 4, power: 0.25}
+  art:
+    type: six_stars
+    name: 六顆星星
+    text:
+      - '六顆星星繞著你轉 {seconds} 秒，{range} 格內有敵人就自己飛過去'
+      - '六顆一共 {power%} 傷害'
+    cooldown: 14
+    mana: 14
+    power: 1.1
+    values: {range: 10, seconds: 8}
+  source: 隕石
+
+false_flag_spear:
+  name: 偽旗槍
+  about: 哪一邊撿到它，另一邊就有藉口了。
+  category: spear
+  level: 22
+  rarity: epic
+  material: iron_spear
+  theme: {color: '#55504A', accent: '#C9D2DC', block: gray_wool}
+  effect: {type: stagger, every: 4, push: 0.5, power: 0.25}
+  art:
+    type: false_flag
+    name: 不是我
+    text:
+      - '留一副空盔甲替你站著，你往後跳，{seconds} 秒內沒人看得到你'
+      - '{reach} 格內的敵人會被它吸過去。然後它炸成刀片，半徑 {radius} 格 {power%} 傷害'
+    cooldown: 14
+    mana: 13
+    power: 1.1
+    values: {seconds: 2, radius: 3.5, reach: 7}
+  source: 世界事件
+
+mask_bow:
+  name: 面具弓
+  about: 三張臉，沒有一張是它自己的。
+  category: bow
+  level: 44
+  rarity: epic
+  material: bow
+  theme: {color: '#E8E6DF', accent: '#B8322A', block: smooth_quartz}
+  effect: {type: backstab, power: 0.1}
+  art:
+    type: three_masks
+    name: 三張臉
+    text:
+      - '三張面具浮在你旁邊，跟著你瞄準的人一起射'
+      - '八箭一共 {power%} 傷害，{range} 格'
+    cooldown: 14
+    mana: 14
+    power: 1.2
+    values: {range: 24}
+  source: 世界事件
+
+golden_feather:
+  name: 金羽
+  about: 金雞掉的。牠說不用還，可是每天早上五點會來看一眼。
+  category: sword
+  level: 30
+  rarity: epic
+  material: golden_sword
+  theme: {color: '#FFD24A', accent: '#FFFBE0', block: gold_block}
+  effect: {type: momentum, power: 0.009, stacks: 6, speed: 0.15}
+  art:
+    type: gold_glide
+    name: 貴氣滑翔
+    text:
+      - '展開金翅膀往前滑 {range} 格，路上的人都會被撞到'
+      - '羽毛慢一步才下來，跟刀子一樣。一共 {power%} 傷害'
+    cooldown: 12
+    mana: 12
+    power: 1.0
+    values: {range: 9}
+  source: 金雞聖殿
+
+egg_cannon:
+  name: 母雞砲
+  about: 砲彈是自願的。
+  category: firearm
+  level: 15
+  rarity: epic
+  material: crossbow
+  theme: {color: '#F2EFE6', accent: '#FFB84A', block: white_wool}
+  effect: {type: chick, every: 8, seconds: 6, power: 0.5}
+  art:
+    type: big_egg
+    name: 大顆的
+    text:
+      - '發射一顆大蛋。裡面有六顆小蛋。小蛋裡面是脾氣'
+      - '半徑 {radius} 格，炸兩次，一共 {power%} 傷害'
+    cooldown: 12
+    mana: 12
+    power: 1.1
+    values: {radius: 3}
+  source: 逃跑的母雞

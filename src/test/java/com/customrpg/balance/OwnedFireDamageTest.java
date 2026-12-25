@@ -26,7 +26,7 @@ class OwnedFireDamageTest {
         when(plugin.getMobManager()).thenReturn(mock(MobManager.class));
         when(target.getPersistentDataContainer()).thenReturn(BalanceTestFixtures.pdc(new HashMap<>(Map.of("mob_balance_version",2,"balance_vanilla_level",10))));
         var stats=mock(PlayerStatsManager.class); when(plugin.getPlayerStatsManager()).thenReturn(stats);
-        when(stats.getStats(owner)).thenReturn(new PlayerStats()); when(stats.isDataAvailable(owner)).thenReturn(true);
+        when(stats.getStats(any(Player.class))).thenReturn(new PlayerStats()); when(stats.isDataAvailable(owner)).thenReturn(true);
         var weapons=mock(WeaponManager.class); when(plugin.getWeaponManager()).thenReturn(weapons);
         var inventory=mock(org.bukkit.inventory.PlayerInventory.class); when(owner.getInventory()).thenReturn(inventory);
         balance=new CombatBalance(plugin,time::get); listener=new BalanceCombatListener(plugin,balance,time::get);
@@ -47,7 +47,7 @@ class OwnedFireDamageTest {
         try(var guard=mockStatic(SkillDamageGuard.class)) {
             listener.attributeFireTick(event);
             assertTrue(event.isCancelled());
-            double expected=InitialBalanceModel.mobHealth(10,InitialBalanceModel.Role.NORMAL,1)/20;
+            double expected=balance.skillDps(owner)*DamagePool.DOT.refill;
             guard.verify(()->SkillDamageGuard.damageFireTick(target,expected,owner));
             // A recursive typed event is entity-attributed and is never converted a second time.
             listener.attributeFireTick(BalanceTestFixtures.damage(owner,target,expected));
@@ -95,6 +95,6 @@ class OwnedFireDamageTest {
         doAnswer(i->{listener.startDamage(first);listener.onDamage(first);return null;}).when(target).damage(dps,owner);
         SkillDamageGuard.damageNormalized(target,dps,owner);
         first.setCancelled(true); listener.afterDamage(first);
-        assertEquals(dps*2,balance.extras().reserve(owner.getUniqueId(),target.getUniqueId(),dps*2,dps).damage(dps),1e-8);
+        assertEquals(dps*DamagePool.PROC.capacity,balance.extras().reserve(owner.getUniqueId(),target.getUniqueId(),dps*9,dps).damage(dps),1e-8);
     }
 }

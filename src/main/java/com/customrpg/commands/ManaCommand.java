@@ -1,88 +1,23 @@
 package com.customrpg.commands;
 
-import com.customrpg.CustomRPG;
 import com.customrpg.managers.ManaManager;
-import com.customrpg.players.PlayerStats;
-import org.bukkit.ChatColor;
-import org.bukkit.command.Command;
-import org.bukkit.command.CommandExecutor;
-import org.bukkit.command.CommandSender;
-import org.bukkit.command.TabCompleter;
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.format.NamedTextColor;
+import org.bukkit.command.*;
 import org.bukkit.entity.Player;
 
-import java.util.*;
+import java.util.List;
 
-/**
- * ManaCommand - /mana unlimit | limit
- * unlimit: 管理員模式，無限魔力
- * limit: 恢復正常魔力模式
- */
-public class ManaCommand implements CommandExecutor, TabCompleter {
+/** /mana lets an administrator try skills without counting. Again, or a restart, ends it. */
+public final class ManaCommand implements TabExecutor {
+    private final ManaManager mana;
+    public ManaCommand(ManaManager mana) { this.mana = mana; }
 
-    private final CustomRPG plugin;
-    private final ManaManager manaManager;
-    private final Set<UUID> unlimitedPlayers = new HashSet<>();
-
-    public ManaCommand(CustomRPG plugin, ManaManager manaManager) {
-        this.plugin = plugin;
-        this.manaManager = manaManager;
+    @Override public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
+        if (!sender.hasPermission(RpgCommand.ADMIN)) sender.sendMessage(Component.text("這個要管理員才能用。", NamedTextColor.RED));
+        else if (!(sender instanceof Player player)) sender.sendMessage("主控台沒有魔力。");
+        else player.sendMessage(mana.toggleEndless(player) ? Component.text("魔力用不完了。再打一次 /mana 就恢復。", NamedTextColor.GREEN) : Component.text("魔力又要省著用了。", NamedTextColor.GRAY));
+        return true;
     }
-
-    public boolean isUnlimited(UUID uuid) {
-        return unlimitedPlayers.contains(uuid);
-    }
-
-    @Override
-    public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
-        if (!(sender instanceof Player)) {
-            sender.sendMessage(ChatColor.RED + "此指令只能由玩家執行！");
-            return true;
-        }
-
-        Player player = (Player) sender;
-
-        if (args.length < 1) {
-            player.sendMessage(ChatColor.YELLOW + "用法: /mana <unlimit|limit>");
-            return true;
-        }
-
-        switch (args[0].toLowerCase()) {
-            case "unlimit":
-                if (!player.hasPermission("customrpg.admin")) {
-                    player.sendMessage(ChatColor.RED + "你沒有權限使用此指令！");
-                    return true;
-                }
-                unlimitedPlayers.add(player.getUniqueId());
-                player.sendMessage(ChatColor.GREEN + "已啟用無限魔力模式！");
-                return true;
-
-            case "limit":
-                if (!player.hasPermission("customrpg.admin")) {
-                    player.sendMessage(ChatColor.RED + "你沒有權限使用此指令！");
-                    return true;
-                }
-                unlimitedPlayers.remove(player.getUniqueId());
-                player.sendMessage(ChatColor.GREEN + "已恢復正常魔力模式！");
-                return true;
-
-            default:
-                player.sendMessage(ChatColor.YELLOW + "用法: /mana <unlimit|limit>");
-                return true;
-        }
-    }
-
-    @Override
-    public List<String> onTabComplete(CommandSender sender, Command command, String alias, String[] args) {
-        if (args.length == 1) {
-            List<String> completions = new ArrayList<>();
-            for (String sub : Arrays.asList("unlimit", "limit")) {
-                if (sub.startsWith(args[0].toLowerCase())) {
-                    completions.add(sub);
-                }
-            }
-            return completions;
-        }
-        return Collections.emptyList();
-    }
+    @Override public List<String> onTabComplete(CommandSender sender, Command command, String alias, String[] args) { return List.of(); }
 }
-

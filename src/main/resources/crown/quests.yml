@@ -1,0 +1,145 @@
+# 主線四十步的獎勵，以及插件替主線加上的條件與提示。
+# 台詞、目標和座標在 crown-era-data.yml（由地圖的 src/story.py 產生），這個檔案只補上地圖不知道的東西。
+# 改完存檔，執行 /crown reload 就會生效。
+#
+#   reward   xp 經驗　talent-points 天賦點　items 物品，寫成「種類:代號*數量」
+#   choose   從清單挑一件帶走。關掉視窗也不會消失：再找那個人說話，或打開 /quest 就能領
+#   compass  送出星路羅盤
+#   need     race 要先選好種族　talent 要先學會一個天賦，這一步才算完成
+#   before   條件還沒達成時，先說前幾句台詞
+#   hint     條件還沒達成時顯示的目標
+#   gift     一走到就先給的天賦點（學第一個天賦要用）
+#   lesson   這一步走完後教玩家的操作，一行一句，只說一次。有禮物要挑的，挑完才說
+
+# 完成第幾步之後，玩家大約是幾級。/quest 用它顯示建議等級。
+# 兩個數字之間所需的經驗，主線大約給六成五，其餘來自路上的怪物；src/test 裡有測試把關。
+levels: {0: 1, 1: 1, 4: 2, 7: 5, 8: 7, 11: 11, 14: 17, 16: 21, 19: 27, 24: 34, 25: 36, 27: 38, 29: 41, 32: 47, 34: 52, 37: 57, 38: 59, 40: 60}
+
+steps:
+  # 序章・拾星村
+  1:
+    reward: {xp: 10, items: ["vanilla:bread*8"]}
+  2:
+    need: race
+    before: 1
+    hint: 站到一座基座前，選出你的種族
+    reward: {xp: 20, items: ["potion:health_crude*3"]}
+  3:
+    need: talent
+    gift: 1
+    hint: 找一塊會回應你的星碑，學會第一個天賦
+    reward: {xp: 20, items: ["potion:mana_crude*3"]}
+    lesson:
+      - 以後每升一級都有一點。在哪裡都能花，打 /talent。
+  4:
+    reward: {xp: 25}
+    choose: ["weapon:star_sword", "weapon:star_axe", "weapon:star_greatsword", "weapon:star_scythe",
+             "weapon:star_spear", "weapon:star_staff", "weapon:star_bow", "weapon:star_musket"]
+    lesson:
+      - 1～5 是招式，手上拿不了東西。武器、食物和藥水放 6～9。
+      - 地上亮起來的地方，等一下會很痛。走出去就好。
+  5:
+    reward: {xp: 150, items: ["armor:star_chestplate", "armor:star_leggings", "vanilla:emerald*4"]}
+    lesson:
+      - 護甲拿在手上按右鍵就穿上。打 /equipment 看全身還缺什麼。
+      - 教頭也做生意。他沒話要交代的時候，對他按右鍵。
+  6:
+    compass: true
+    reward: {xp: 130, talent-points: 1, items: ["accessory:lamp_oil", "armor:star_helmet", "armor:star_boots", "potion:health_crude*4"]}
+    lesson:
+      - 羅盤拿在手上按右鍵，地上會亮出一段路。
+      - 村裡那塊磁石是傳送石。你路過的每一塊都記得你，對它按右鍵就能過去。
+      - 一時找不到什麼，就打 /menu。大部分東西都在裡面。
+
+  # 第一章・曙光之路
+  7:
+    reward: {xp: 310, items: ["vanilla:emerald*6", "material:dawn_essence_t1*4", "material:binding_t1*3"]}
+  8:
+    reward: {xp: 715, items: ["vanilla:emerald*8", "potion:health_crude*5"]}
+  9:
+    reward: {xp: 600, items: ["vanilla:cooked_beef*16", "gear:dawn_t2_leggings"]}
+    lesson:
+      - 怪物掉的精華和繩子能做裝備。打 /rpgcraft，打勾的現在就做得出來。
+  10:
+    reward: {xp: 500, items: ["gear:dawn_t2_boots"]}
+    choose: ["gear:dawn_t2_sword", "gear:dawn_t2_greatsword", "gear:dawn_t2_axe", "gear:dawn_t2_greataxe",
+             "gear:dawn_t2_scythe", "gear:dawn_t2_staff", "gear:dawn_t2_bow", "gear:dawn_t2_spear"]
+  11:
+    reward: {xp: 1110, items: ["vanilla:emerald*10", "material:dawn_essence_t2*4", "material:binding_t2*3"]}
+  12:
+    reward: {xp: 1200, items: ["gear:dawn_t2_necklace", "potion:health_refined*3", "potion:mana_refined*3"]}
+  13:
+    reward: {xp: 1700, items: ["vanilla:emerald*10", "material:dawn_essence_t2*5", "material:binding_t2*3"]}
+  14:
+    reward: {xp: 2400, items: ["vanilla:emerald*16", "potion:health_refined*4"]}
+  15:
+    reward: {xp: 2300, talent-points: 1, items: ["gear:dawn_t3_chestplate"]}
+    choose: ["gear:dawn_t3_sword", "gear:dawn_t3_greatsword", "gear:dawn_t3_axe", "gear:dawn_t3_greataxe",
+             "gear:dawn_t3_scythe", "gear:dawn_t3_staff", "gear:dawn_t3_bow", "gear:dawn_t3_spear"]
+
+  # 第二章・深岩之秘
+  16:
+    reward: {xp: 2500, items: ["vanilla:emerald*14", "material:deep_essence_t3*4", "material:binding_t3*3"]}
+  17:
+    reward: {xp: 2000, items: ["gear:deep_t3_leggings", "potion:health_refined*4"]}
+  18:
+    reward: {xp: 2900, items: ["vanilla:emerald*16", "material:deep_essence_t3*5", "material:binding_t3*4"]}
+  19:
+    reward: {xp: 4300, items: ["vanilla:emerald*24", "potion:health_refined*5", "potion:mana_refined*5"]}
+  20:
+    reward: {xp: 1900, items: ["gear:deep_t4_ring"]}
+  21:
+    reward: {xp: 1900, items: ["gear:deep_t4_necklace"]}
+  22:
+    reward: {xp: 1900, items: ["potion:health_refined*5"]}
+    choose: ["gear:deep_t4_sword", "gear:deep_t4_greatsword", "gear:deep_t4_axe", "gear:deep_t4_greataxe",
+             "gear:deep_t4_scythe", "gear:deep_t4_staff", "gear:deep_t4_bow", "gear:deep_t4_spear"]
+  23:
+    reward: {xp: 3350, items: ["vanilla:emerald*18", "material:deep_essence_t4*5", "material:binding_t4*4"]}
+  24:
+    reward: {xp: 4600, talent-points: 1, items: ["vanilla:emerald*30", "gear:deep_t4_chestplate"]}
+
+  # 第三章・赤焰之怒
+  25:
+    reward: {xp: 4500, items: ["vanilla:emerald*18", "material:ember_essence_t4*5", "material:binding_t4*4"]}
+  26:
+    reward: {xp: 1700, items: ["gear:ember_t4_boots", "vanilla:cooked_porkchop*32"]}
+  27:
+    reward: {xp: 3050, items: ["vanilla:emerald*20", "material:ember_essence_t5*4", "material:binding_t5*3"]}
+  28:
+    reward: {xp: 2200}
+    choose: ["gear:ember_t5_sword", "gear:ember_t5_greatsword", "gear:ember_t5_axe", "gear:ember_t5_greataxe",
+             "gear:ember_t5_scythe", "gear:ember_t5_staff", "gear:ember_t5_bow", "gear:ember_t5_spear"]
+  29:
+    reward: {xp: 5400, items: ["vanilla:emerald*36", "potion:health_elixir*3"]}
+  30:
+    reward: {xp: 3200, items: ["gear:ember_t5_chestplate", "potion:mana_elixir*3"]}
+  31:
+    reward: {xp: 5600, items: ["vanilla:emerald*24", "material:ember_essence_t5*6", "material:binding_t5*5"]}
+  32:
+    reward: {xp: 8200, items: ["vanilla:emerald*42", "potion:health_elixir*4"]}
+  33:
+    reward: {xp: 4200, talent-points: 1, items: ["material:ember_essence_t6*4", "material:binding_t6*3"]}
+    choose: ["gear:ember_t6_sword", "gear:ember_t6_greatsword", "gear:ember_t6_axe", "gear:ember_t6_greataxe",
+             "gear:ember_t6_scythe", "gear:ember_t6_staff", "gear:ember_t6_bow", "gear:ember_t6_spear"]
+
+  # 第四章・冠都。三支軍隊各送一件胸甲，只能挑一件
+  34:
+    reward: {xp: 11700, items: ["vanilla:emerald*48"]}
+    choose: ["gear:dawn_t6_chestplate", "gear:deep_t6_chestplate", "gear:ember_t6_chestplate"]
+  35:
+    reward: {xp: 4500, items: ["potion:health_elixir*5", "potion:mana_elixir*5"]}
+  36:
+    reward: {xp: 4500, talent-points: 1, items: ["material:binding_t6*5"]}
+
+  # 第五章・無名城
+  37:
+    reward: {xp: 8550, items: ["vanilla:emerald*30", "material:nameless_essence_t7*4", "material:binding_t7*3"]}
+  38:
+    reward: {xp: 7500, talent-points: 1, items: ["vanilla:emerald*64", "gear:nameless_t7_ring"]}
+
+  # 終章・第十三席
+  39:
+    reward: {xp: 1800, items: ["gear:nameless_t7_necklace"]}
+  40:
+    reward: {xp: 2050, talent-points: 1, items: ["vanilla:emerald*64", "vanilla:bread*13"]}

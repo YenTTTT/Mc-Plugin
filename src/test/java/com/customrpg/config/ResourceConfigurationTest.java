@@ -20,10 +20,11 @@ class ResourceConfigurationTest {
         }
     }
 
-    @Test void pluginDescriptorDeclaresOptionalDependenciesRecognizedByBukkit() throws Exception {
+    @Test void thePluginNeedsNoOtherPlugin() throws Exception {
         try (var input = Files.newInputStream(Path.of("src/main/resources/plugin.yml"))) {
             PluginDescriptionFile descriptor = new PluginDescriptionFile(input);
-            assertEquals(java.util.List.of("WorldGuard", "WorldEdit", "FastAsyncWorldEdit", "LibsDisguises", "BeautyQuests"), descriptor.getSoftDepend());
+            assertEquals(java.util.List.of(), descriptor.getDepend());
+            assertEquals(java.util.List.of(), descriptor.getSoftDepend());
         }
     }
 
@@ -45,6 +46,5 @@ class ResourceConfigurationTest {
         }
         assertNotNull(last);
         assertEquals(60, last.baseLevel(100_000));
-        assertFalse(config.getBoolean("legacy-regions-enabled"));
     }
 }

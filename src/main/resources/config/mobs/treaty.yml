@@ -1,0 +1,88 @@
+# 斷盟平原。三支軍隊面對面站著，每一支裡面都有幾個人沒有影子。
+area: treaty
+family: faceless
+lines: [dawn, deep, ember]
+kinds:
+  faceless_elite_blue:
+    name: 無面精兵
+    about: 曙光的制服，燙得很平。真正的士兵不會燙衣服。
+    levels: [48, 51]
+    areas: 4
+    body: {entity: husk, invisible: true, silent: true}
+    look:
+      head: {item: iron_helmet, trim: sentry/lapis}
+      chest: {item: iron_chestplate, trim: sentry/lapis}
+      legs: {item: iron_leggings, trim: sentry/lapis}
+      feet: {item: iron_boots, trim: sentry/lapis}
+      hand: diamond_sword
+      offhand: shield
+    voice: {ambient: item.armor.equip_iron, hurt: block.chain.hit, death: entity.armor_stand.break, pitch: .8}
+    stats: {knockback: .3}
+    theme: {color: '#2B4C9B', accent: '#CFE0FF', block: blue_concrete}
+    abilities:
+      - {type: guard, every: 11, range: [0, 8], windup: 10}
+      - {type: lunge, every: 8, range: [1, 10], windup: 15, damage: 1.2, length: 10}
+    drops: ['material:faceless_scrap*1-2@0.5']
+    tags: [blue]
+  faceless_elite_red:
+    name: 無面精兵
+    about: 赤焰的制服，連血跡都是畫上去的。
+    levels: [48, 51]
+    areas: 4
+    body: {entity: husk, invisible: true, silent: true}
+    look:
+      head: {item: iron_helmet, trim: sentry/redstone}
+      chest: {item: iron_chestplate, trim: sentry/redstone}
+      legs: {item: iron_leggings, trim: sentry/redstone}
+      feet: {item: iron_boots, trim: sentry/redstone}
+      hand: diamond_axe
+    voice: {ambient: item.armor.equip_iron, hurt: block.chain.hit, death: entity.armor_stand.break, pitch: .7}
+    stats: {speed: .05, knockback: .3}
+    theme: {color: '#B8322A', accent: '#FFB070', block: red_concrete}
+    abilities:
+      - {type: cleave, every: 7, range: [0, 4.2], windup: 15, damage: 1.2, radius: 4.2, touch: fire, weapon: axe}
+      - {type: leap, every: 10, range: [1, 11], windup: 20, damage: 1.2, radius: 2.6}
+    drops: ['material:faceless_scrap*1-2@0.5']
+    tags: [red]
+  faceless_elite_purple:
+    name: 無面精兵
+    about: 深岩的制服，口袋裡有三份不同的命令。
+    levels: [48, 51]
+    areas: 4
+    body: {entity: husk, invisible: true, silent: true}
+    look:
+      head: {item: iron_helmet, trim: sentry/amethyst}
+      chest: {item: iron_chestplate, trim: sentry/amethyst}
+      legs: {item: iron_leggings, trim: sentry/amethyst}
+      feet: {item: iron_boots, trim: sentry/amethyst}
+      hand: diamond_pickaxe
+    voice: {ambient: item.armor.equip_iron, hurt: block.chain.hit, death: entity.armor_stand.break, pitch: .6}
+    stats: {health: 1.15, speed: -.05, knockback: .4}
+    theme: {color: '#6B4E9B', accent: '#E2CFFF', block: purple_concrete}
+    abilities:
+      - {type: quake, every: 8, range: [1, 12], windup: 17, damage: 1.2, length: 12}
+      - {type: ring, every: 13, range: [0, 7], windup: 20, damage: 1.1, radius: 7, touch: shock}
+    drops: ['material:faceless_scrap*1-2@0.5']
+    tags: [purple]
+  faceless_colonel:
+    name: 無面校官
+    about: 胸前的勳章來自三個國家，頒獎典禮都沒有人記得。
+    tier: elite
+    levels: [51, 52]
+    body: {entity: husk, scale: 1.25, invisible: true, silent: true}
+    look:
+      head: {item: netherite_helmet, trim: spire/gold}
+      chest: {item: netherite_chestplate, trim: spire/gold}
+      legs: {item: netherite_leggings, trim: spire/gold}
+      feet: {item: netherite_boots, trim: spire/gold}
+      hand: netherite_sword
+    voice: {ambient: item.armor.equip_netherite, hurt: block.netherite_block.hit, death: block.anvil.break, pitch: .7}
+    stats: {knockback: .5}
+    theme: {color: '#4A4650', accent: '#F2CC6A', block: netherite_block}
+    abilities:
+      - {type: banner, every: 22, range: [0, 16], windup: 20}
+      - {type: cleave, every: 6, range: [0, 5], windup: 18, damage: 1.5, radius: 5}
+      - {type: mark, every: 10, range: [0, 20], windup: 24, damage: 1.6, radius: 2.8, count: 4, from: sky}
+      - {type: call, every: 22, range: [0, 18], windup: 18, kind: faceless_elite_red, count: 2, below: .7}
+      - {type: rage, every: 120, range: [0, 24], windup: 20, below: .3}
+    drops: ['weapon:colonel_sabre@0.18', 'accessory:colonel_epaulette@0.22', 'material:faceless_scrap*4-6']

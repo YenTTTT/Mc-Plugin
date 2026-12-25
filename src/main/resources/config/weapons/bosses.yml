@@ -1,0 +1,343 @@
+# 首領的武器。史詩，元帥的是傳說，無名王的是神話。
+# 格式、效果種類和絕招種類都寫在 docs/WEAPONS.md。傷害只看類別和等級，不寫在這裡。
+
+hollow_sword:
+  name: 空心劍
+  about: 有時候它會自己多砍一下。不要回頭看是誰。
+  category: sword
+  level: 7
+  rarity: epic
+  material: iron_sword
+  theme: {color: '#8C8FA0', accent: '#E8ECF2', block: iron_block}
+  effect: {type: echo, every: 4, power: 0.22}
+  art:
+    type: empty_copy
+    name: 多砍一下
+    text:
+      - '你橫掃一劍。一副空盔甲從你背後走出來，照著再砍一次，比你大聲'
+      - '兩劍一共 {power%} 傷害，{range} 格'
+    cooldown: 10
+    mana: 10
+    power: 1.0
+    values: {range: 4.5}
+  source: 無面斥候長
+
+millstone_hammer:
+  name: 磨盤錘
+  about: 磨過三代人的麵粉。現在什麼都磨。
+  category: two_hand_axe
+  level: 7
+  rarity: epic
+  material: mace
+  theme: {color: '#9A948A', accent: '#E0D8C6', block: smooth_stone}
+  effect: {type: stagger, every: 3, push: 0.5, power: 0.3}
+  art:
+    type: rolling_stone
+    name: 滾磨
+    text:
+      - '放出一塊磨盤，滾 {range} 格，再滾回來'
+      - '去一次，回一次，一共 {power%} 傷害，順便把人撞開'
+    cooldown: 11
+    mana: 12
+    power: 1.0
+    values: {range: 8}
+  source: 無面斥候長
+
+rotheart_bow:
+  name: 朽心弓
+  about: 拉弓的時候聽得到心跳。不是你的。
+  category: bow
+  level: 17
+  rarity: epic
+  material: bow
+  theme: {color: '#5E7A34', accent: '#C2D67A', block: mangrove_roots}
+  effect: {type: venom, power: 0.09, seconds: 3, stacks: 3, spread: 4}
+  art:
+    type: seed_rain
+    name: 種子雨
+    text:
+      - '瞄準的地方下四陣種子，落地就生根'
+      - '半徑 {radius} 格，一共 {power%} 傷害，最後一陣把腳纏住 {root} 秒'
+    cooldown: 14
+    mana: 14
+    power: 1.1
+    values: {radius: 3.5, root: 1.5}
+  source: 朽心樹靈
+
+thirteenth_branch:
+  name: 第十三枝
+  about: 十二枝都枯了。這一枝沒有人記得去砍。
+  category: staff
+  level: 17
+  rarity: epic
+  material: mangrove_propagule
+  theme: {color: '#B9D65E', accent: '#FFFFFF', block: oak_leaves}
+  effect: {type: light, every: 3, heal: 0.012, range: 12}
+  art:
+    type: young_tree
+    name: 沒人砍的樹
+    text:
+      - '腳邊冒出一棵小樹，站 {seconds} 秒'
+      - '樹下的朋友少受 {less%} 傷害，每秒回 {heal%} 生命'
+    cooldown: 18
+    mana: 18
+    power: 0
+    values: {radius: 4.5, seconds: 6, less: 0.2, heal: 0.01}
+  source: 朽心樹靈
+
+bell_hammer:
+  name: 沉鐘巨錘
+  about: 敲十二下都沒事。請不要好奇。
+  category: two_hand_axe
+  level: 26
+  rarity: epic
+  material: mace
+  theme: {color: '#E0B64A', accent: '#FFF3C2', block: gold_block}
+  effect: {type: toll, every: 13, radius: 5, power: 1}
+  art:
+    type: great_bell
+    name: 大鐘當頭
+    text:
+      - '一口大鐘扣在敵人頭上，罩住 {stun} 秒，然後你去敲它'
+      - '鐘聲傳 {radius} 格，一共 {power%} 傷害'
+    cooldown: 16
+    mana: 16
+    power: 1.3
+    values: {radius: 5, stun: 0.6}
+  source: 鳴鐘者
+
+clapper_spear:
+  name: 鐘舌槍
+  about: 鐘少了舌頭就不會說話。你手上拿的就是證據。
+  category: spear
+  level: 26
+  rarity: epic
+  material: golden_spear
+  theme: {color: '#B87333', accent: '#FFE6A8', block: raw_gold_block}
+  effect: {type: shock, every: 3, power: 0.22, range: 5}
+  art:
+    type: clapper_leap
+    name: 鐘舌亂跳
+    text:
+      - '鐘舌飛出去，在最多 {targets} 個敵人之間跳，每個高一個音'
+      - '最後回到第一個人身上。他一共吃 {power%} 傷害'
+    cooldown: 12
+    mana: 12
+    power: 1.0
+    values: {targets: 5, range: 7}
+  source: 鳴鐘者
+
+confession_scythe:
+  name: 供詞鐮
+  about: 十二位王都簽了名。字跡很整齊，手沒有抖。
+  category: two_hand_scythe
+  level: 33
+  rarity: epic
+  material: netherite_hoe
+  theme: {color: '#2E7F7C', accent: '#9FF5E6', block: soul_soil}
+  effect: {type: execute, below: 0.25, power: 0.2}
+  art:
+    type: sentence
+    name: 宣判
+    text:
+      - '供詞繞著敵人攤開，唸完，刀就下來'
+      - '{power%} 傷害。血越少越重，最多再加 {more%}'
+    cooldown: 14
+    mana: 14
+    power: 1.1
+    values: {more: 0.5}
+  source: 守陵王
+
+tomb_key_sword:
+  name: 陵鑰劍
+  about: 門是從外面鎖的，所以鑰匙一直在外面。
+  category: sword
+  level: 33
+  rarity: epic
+  material: golden_sword
+  theme: {color: '#C9A43E', accent: '#7FE3DA', block: gilded_blackstone}
+  effect: {type: pierce, armor: 0.6, every: 5, power: 0.22}
+  art:
+    type: tomb_door
+    name: 開門
+    text:
+      - '敵人背後開了一扇石門，裡面的手想要他進去'
+      - '拉三下，再把門關上，一共 {power%} 傷害'
+    cooldown: 14
+    mana: 14
+    power: 1.2
+    values: {radius: 2.5}
+  source: 守陵王
+
+champion_greataxe:
+  name: 冠軍大斧
+  about: 上一任主人輸得很開心，還教你怎麼握。
+  category: two_hand_axe
+  level: 40
+  rarity: epic
+  material: netherite_axe
+  theme: {color: '#B5622A', accent: '#FFD86A', block: red_sandstone}
+  effect: {type: cleave, radius: 3, targets: 3, power: 0.12}
+  art:
+    type: arena_leap
+    name: 跳起來砍
+    text:
+      - '跳到 {range} 格內瞄準的地方，斧頭先到'
+      - '半徑 {radius} 格 {power%} 傷害，把人震開'
+    cooldown: 12
+    mana: 12
+    power: 1.1
+    values: {range: 8, radius: 3.5}
+  source: 鬥技場冠軍
+
+crowd_roar:
+  name: 全場起立
+  about: 舉起來就會有人歡呼。沒有人的地方也會。
+  category: two_hand_sword
+  level: 40
+  rarity: epic
+  material: golden_sword
+  theme: {color: '#D8452E', accent: '#FFE08A', block: red_wool}
+  effect: {type: crowd, range: 6, power: 0.025, most: 5}
+  art:
+    type: standing_ovation
+    name: 一百隻腳
+    text:
+      - '看不見的觀眾站起來跺腳，一次比一次遠，最後 {radius} 格'
+      - '三下一共 {power%} 傷害，腳邊的人走不快'
+    cooldown: 14
+    mana: 14
+    power: 1.1
+    values: {radius: 6}
+  source: 鬥技場冠軍
+
+weeping_greatsword:
+  name: 泣金大劍
+  about: 下雨的時候它會哭。沒下雨的時候也會。
+  category: two_hand_sword
+  level: 46
+  rarity: epic
+  material: golden_sword
+  theme: {color: '#E2AE2C', accent: '#FFF6C8', block: gold_block}
+  effect: {type: burn, power: 0.33, seconds: 3}
+  art:
+    type: molten_crest
+    name: 哭牆
+    text:
+      - '推出一道融化的金浪，浪頭上有幾張臉'
+      - '往前 {range} 格，一共 {power%} 傷害，最後的 {burn%} 在 3 秒內慢慢燒'
+    cooldown: 14
+    mana: 14
+    power: 1.1
+    values: {range: 10, width: 5, burn: 0.4}
+  source: 熔鑄巨像
+
+crucible_staff:
+  name: 坩堝杖
+  about: 不要倒過來拿。真的不要。
+  category: staff
+  level: 46
+  rarity: epic
+  material: blaze_rod
+  theme: {color: '#E8841C', accent: '#FFF0A8', block: magma_block}
+  effect: {type: burn, power: 0.3, seconds: 3}
+  art:
+    type: tipped_crucible
+    name: 倒過來拿
+    text:
+      - '瞄準的地方上面出現一口坩堝。它倒了'
+      - '一池金水留 {seconds} 秒，半徑 {radius} 格，站滿一共 {power%} 傷害'
+    cooldown: 15
+    mana: 16
+    power: 1.1
+    values: {radius: 3.2, seconds: 4}
+  source: 熔鑄巨像
+
+truce_sword:
+  name: 停戰之劍
+  about: 第一個放下劍的人，放下的就是這一把。
+  category: sword
+  level: 52
+  rarity: legendary
+  material: diamond_sword
+  theme: {color: '#F2F2F2', accent: '#E8B84B', block: white_concrete}
+  effect: {type: guard, rest: 6, less: 0.3}
+  art:
+    type: truce
+    name: 先坐下來談
+    text:
+      - '把劍插在地上，三族的盾繞著你轉 {seconds} 秒'
+      - '擋掉飛進來的東西，盾裡的朋友少受 {less%} 傷害'
+      - '談不攏的時候盾牌一拍，{radius} 格內 {power%} 傷害'
+    cooldown: 18
+    mana: 18
+    power: 1.1
+    values: {seconds: 5, less: 0.15, radius: 4}
+  source: 無面元帥
+
+three_army_bow:
+  name: 三軍弓
+  about: 三支軍隊各出了一根弦，然後為了順序吵了一個月。
+  category: bow
+  level: 52
+  rarity: legendary
+  material: bow
+  theme: {color: '#2B4C9B', accent: '#FFB070', block: white_wool}
+  effect: {type: trio, slow: 0.25, power: 0.2, fire: 0.3, seconds: 3}
+  art:
+    type: three_volleys
+    name: 總算同時到
+    text:
+      - '三支軍隊從三個方向射同一個地方'
+      - '藍的緩 {slow%}，紫的讓他更怕痛，紅的點火'
+      - '半徑 {radius} 格，一共 {power%} 傷害'
+    cooldown: 14
+    mana: 15
+    power: 1.2
+    values: {radius: 3.2, slow: 0.4}
+  source: 無面元帥
+
+crown_of_none:
+  name: 無冠
+  about: 他戴著它三百年，從來沒有人叫過他王。
+  category: two_hand_sword
+  level: 60
+  rarity: mythic
+  material: netherite_sword
+  glint: true
+  theme: {color: '#B8BCC6', accent: '#FFD86A', block: chiseled_quartz_block}
+  effect: {type: shards, every: 3, power: 0.01, radius: 4.5, strike: 0.8}
+  art:
+    type: broken_crown
+    name: 碎冠
+    text:
+      - '王冠升起來，再碎一次。碎片飛出 {radius} 格，又回來找他'
+      - '去一次，回一次，一共 {power%} 傷害'
+    cooldown: 16
+    mana: 18
+    power: 1.3
+    values: {radius: 7}
+  source: 無名王
+
+lamp_of_thirteen:
+  name: 十三燈
+  about: 十三盞燈，十三個名字。最後一盞是你點的。
+  category: staff
+  level: 60
+  rarity: mythic
+  material: soul_lantern
+  glint: true
+  theme: {color: '#5FD3D3', accent: '#FFF2C0', block: sea_lantern}
+  effect: {type: light, every: 3, heal: 0.014, range: 16}
+  art:
+    type: thirteen_lamps
+    name: 點名
+    text:
+      - '十三盞燈一盞一盞亮起來，亮 {seconds} 秒'
+      - '燈裡的朋友少受 {less%} 傷害，每秒回 {heal%} 生命'
+      - '附近的敵人被光照八次，一共 {power%} 傷害'
+    cooldown: 20
+    mana: 20
+    power: 1.2
+    values: {radius: 4.5, seconds: 8, less: 0.25, heal: 0.01}
+  source: 無名王

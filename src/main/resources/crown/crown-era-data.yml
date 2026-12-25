@@ -1,0 +1,1150 @@
+# 《碎冠紀元》地圖資料　Minecraft Java 1.21
+# 所有座標都是方塊座標，傳送玩家時建議用 x+0.5, y, z+0.5。
+# yaw: 0 南 / 90 西 / 180 北 / -90 東
+
+map:
+  name: 碎冠紀元
+  world_folder: crown_era
+  minecraft: Java 1.21
+  size: 1536
+  bounds: {min: [-768, -64, -768], max: [767, 255, 767]}
+  spawn: {x: 495, y: 74, z: 417, yaw: 180}
+
+# 命運殿的種族基座。座標是玩家站的位置；spare_1 ~ spare_4 是空位
+races:
+- {id: human, name: 人類, skill: 不屈戰意, x: 455, y: 74, z: 398, yaw: 180}
+- {id: elf, name: 精靈, skill: 疾風祝福, x: 458, y: 74, z: 398, yaw: 180}
+- {id: orc, name: 獸人, skill: 狂戰怒吼, x: 460, y: 74, z: 400, yaw: 180}
+- {id: dwarf, name: 矮人, skill: 山脈壁壘, x: 462, y: 74, z: 402, yaw: -90}
+- {id: undead, name: 不死族, skill: 靈魂汲取, x: 462, y: 74, z: 405, yaw: -90}
+- {id: demon, name: 惡魔族, skill: 煉獄爆發, x: 462, y: 74, z: 408, yaw: -90}
+- {id: angel, name: 天使族, skill: 聖光庇佑, x: 460, y: 74, z: 410, yaw: 0}
+- {id: dragonkin, name: 龍裔, skill: 龍翼覺醒, x: 458, y: 74, z: 412, yaw: 0}
+- {id: beastkin, name: 獸裔, skill: 獵獸突襲, x: 455, y: 74, z: 412, yaw: 0}
+- {id: dark_elf, name: 暗精靈, skill: 暗影帷幕, x: 452, y: 74, z: 412, yaw: 0}
+- {id: halfling, name: 半身人, skill: 幸運閃避, x: 450, y: 74, z: 410, yaw: 0}
+- {id: golem, name: 魔像族, skill: 大地震盪, x: 448, y: 74, z: 408, yaw: 90}
+- {id: spare_1, name: （預留）, skill: '', x: 448, y: 74, z: 405, yaw: 90}
+- {id: spare_2, name: （預留）, skill: '', x: 448, y: 74, z: 402, yaw: 90}
+- {id: spare_3, name: （預留）, skill: '', x: 450, y: 74, z: 400, yaw: 180}
+- {id: spare_4, name: （預留）, skill: '', x: 452, y: 74, z: 398, yaw: 180}
+
+# 星碑園的天賦星碑。座標是玩家站的位置；18 ~ 20 是空位
+talents:
+- {id: 1, name: 烈焰系, x: 526, y: 74, z: 404, yaw: 90}
+- {id: 2, name: 暗黑系, x: 527, y: 74, z: 401, yaw: 90}
+- {id: 3, name: 武器系, x: 528, y: 74, z: 398, yaw: 180}
+- {id: 4, name: 科技系, x: 531, y: 74, z: 397, yaw: 180}
+- {id: 5, name: 自然系, x: 534, y: 74, z: 396, yaw: 180}
+- {id: 6, name: 宿儺系, x: 536, y: 74, z: 396, yaw: 180}
+- {id: 7, name: 赤血操術系, x: 539, y: 74, z: 397, yaw: 180}
+- {id: 8, name: 刺客系, x: 542, y: 74, z: 398, yaw: 180}
+- {id: 9, name: 野獸系, x: 543, y: 74, z: 401, yaw: -90}
+- {id: 10, name: 風獵者之道, x: 544, y: 74, z: 404, yaw: -90}
+- {id: 11, name: 冰霜系, x: 544, y: 74, z: 406, yaw: -90}
+- {id: 12, name: 雷霆系, x: 543, y: 74, z: 409, yaw: -90}
+- {id: 13, name: 大地守衛系, x: 542, y: 74, z: 412, yaw: 0}
+- {id: 14, name: 聖光系, x: 539, y: 74, z: 413, yaw: 0}
+- {id: 15, name: 獵人・念能力, x: 536, y: 74, z: 414, yaw: 0}
+- {id: 16, name: 死靈法師系, x: 534, y: 74, z: 414, yaw: 0}
+- {id: 17, name: 養雞大師, x: 531, y: 74, z: 413, yaw: 0}
+- {id: 18, name: （預留）, x: 528, y: 74, z: 412, yaw: 0}
+- {id: 19, name: （預留）, x: 527, y: 74, z: 409, yaw: 90}
+- {id: 20, name: （預留）, x: 526, y: 74, z: 406, yaw: 90}
+
+# 依主線順序排列。type: village 村莊 / castle 城堡 / dungeon 野外副本 / battlefield 戰場 / final_dungeon 最終副本
+locations:
+- id: start
+  name: 拾星村
+  order: 1
+  type: village
+  difficulty: 0
+  arrive: {x: 498, y: 74, z: 414, yaw: 0}
+  race: 全種族共用
+  alliance: 中立
+  area: {center: [495, 405], radius: 64}
+- id: mill
+  name: 老磨坊
+  order: 2
+  type: dungeon
+  difficulty: 1
+  arrive: {x: 457, y: 76, z: 296, yaw: 180}
+  area: {center: [448, 292], radius: 17}
+- id: half
+  name: 暖爐丘
+  order: 3
+  type: village
+  difficulty: 1
+  arrive: {x: 545, y: 73, z: 216, yaw: 180}
+  race: 半身人
+  alliance: 曙光
+  area: {center: [560, 185], radius: 46}
+- id: human
+  name: 王盾城
+  order: 4
+  type: castle
+  difficulty: 1
+  arrive: {x: 518, y: 72, z: 24, yaw: 180}
+  race: 人類
+  alliance: 曙光
+  area: {center: [520, -35], radius: 80}
+- id: inn
+  name: 旅人驛站
+  order: 5
+  type: rest
+  difficulty: 1
+  arrive: {x: 483, y: 75, z: -168, yaw: -90}
+  alliance: 曙光
+  area: {center: [500, -168], radius: 18}
+- id: elf
+  name: 銀葉林
+  order: 6
+  type: village
+  difficulty: 2
+  arrive: {x: 456, y: 77, z: -260, yaw: 180}
+  race: 精靈
+  alliance: 曙光
+  area: {center: [470, -290], radius: 54}
+- id: tree
+  name: 枯王樹
+  order: 7
+  type: dungeon
+  difficulty: 2
+  arrive: {x: 318, y: 76, z: -141, yaw: 180}
+  area: {center: [318, -165], radius: 42}
+- id: angel
+  name: 曦光天庭
+  order: 8
+  type: castle
+  difficulty: 2
+  arrive: {x: 299, y: 93, z: -428, yaw: 180}
+  race: 天使族
+  alliance: 曙光
+  area: {center: [290, -478], radius: 52}
+- id: north
+  name: 霜鏡橋
+  order: 9
+  type: battlefield
+  difficulty: 3
+  arrive: {x: 148, y: 70, z: -314, yaw: 90}
+  area: {center: [148, -314], radius: 24}
+- id: dwarf
+  name: 鐵砧堡
+  order: 10
+  type: castle
+  difficulty: 3
+  arrive: {x: -28, y: 101, z: -468, yaw: 180}
+  race: 矮人
+  alliance: 深岩
+  area: {center: [-20, -500], radius: 42}
+- id: mine
+  name: 沉鐘礦坑
+  order: 11
+  type: dungeon
+  difficulty: 3
+  arrive: {x: -165, y: 89, z: -406, yaw: 0}
+  area: {center: [-165, -395], radius: 34}
+- id: golem
+  name: 靜石原
+  order: 12
+  type: village
+  difficulty: 3
+  arrive: {x: -300, y: 92, z: -460, yaw: 180}
+  race: 魔像族
+  alliance: 深岩
+  area: {center: [-325, -480], radius: 56}
+- id: delf
+  name: 月蝕幽林
+  order: 13
+  type: village
+  difficulty: 3
+  arrive: {x: -492, y: 77, z: -304, yaw: 180}
+  race: 暗精靈
+  alliance: 深岩
+  area: {center: [-500, -290], radius: 54}
+- id: undead
+  name: 長眠沼
+  order: 14
+  type: village
+  difficulty: 4
+  arrive: {x: -530, y: 66, z: -20, yaw: 180}
+  race: 不死族
+  alliance: 深岩
+  area: {center: [-560, -25], radius: 50}
+- id: crypt
+  name: 長眠王陵
+  order: 15
+  type: dungeon
+  difficulty: 4
+  arrive: {x: -432, y: 70, z: -6, yaw: 180}
+  area: {center: [-432, -12], radius: 24}
+- id: west
+  name: 灰燼渡口
+  order: 16
+  type: battlefield
+  difficulty: 4
+  arrive: {x: -325, y: 69, z: 110, yaw: 180}
+  area: {center: [-325, 108], radius: 24}
+- id: beast
+  name: 群嘯叢林
+  order: 17
+  type: village
+  difficulty: 4
+  arrive: {x: -470, y: 77, z: 238, yaw: 180}
+  race: 獸裔
+  alliance: 赤焰
+  area: {center: [-485, 255], radius: 52}
+- id: orc
+  name: 血岩寨
+  order: 18
+  type: castle
+  difficulty: 4
+  arrive: {x: -312, y: 83, z: 448, yaw: 180}
+  race: 獸人
+  alliance: 赤焰
+  area: {center: [-290, 455], radius: 64}
+- id: arena
+  name: 血岩鬥技場
+  order: 19
+  type: dungeon
+  difficulty: 4
+  arrive: {x: -294, y: 83, z: 459, yaw: 0}
+  area: {center: [-294, 493], radius: 24}
+- id: dragon
+  name: 燼鱗火山
+  order: 20
+  type: village
+  difficulty: 5
+  arrive: {x: -66, y: 84, z: 550, yaw: 180}
+  race: 龍裔
+  alliance: 赤焰
+  area: {center: [-40, 540], radius: 50}
+- id: forge
+  name: 龍骨鍛場
+  order: 21
+  type: dungeon
+  difficulty: 5
+  arrive: {x: 15, y: 77, z: 385, yaw: 180}
+  area: {center: [15, 345], radius: 50}
+- id: demon
+  name: 焦獄裂谷
+  order: 22
+  type: castle
+  difficulty: 5
+  arrive: {x: 236, y: 85, z: 460, yaw: 180}
+  race: 惡魔族
+  alliance: 赤焰
+  area: {center: [285, 465], radius: 58}
+- id: treaty
+  name: 斷盟平原
+  order: 23
+  type: battlefield
+  difficulty: 5
+  arrive: {x: 178, y: 69, z: 274, yaw: 180}
+  area: {center: [170, 262], radius: 34}
+- id: crown
+  name: 冠都
+  order: 24
+  type: ruined_city
+  difficulty: 5
+  arrive: {x: 6, y: 69, z: 88, yaw: 180}
+  alliance: 中立
+  area: {center: [0, 0], radius: 96}
+- id: nameless
+  name: 無名城
+  order: 25
+  type: final_dungeon
+  difficulty: 6
+  arrive: {x: 0, y: 0, z: 74, yaw: 180}
+  area: {center: [0, 0], radius: 84, y: [-36, 34]}
+- id: hen
+  name: 金雞聖殿
+  order: 26
+  type: hidden
+  difficulty: 0
+  arrive: {x: 640, y: 67, z: 481, yaw: 180}
+  area: {center: [640, 470], radius: 15}
+
+# 每座城鎮的傳送石
+waystones:
+- {id: start, name: 拾星村, x: 480, y: 74, z: 400, yaw: 180}
+- {id: half, name: 暖爐丘, x: 545, y: 73, z: 216, yaw: 180}
+- {id: human, name: 王盾城, x: 518, y: 72, z: 24, yaw: 180}
+- {id: elf, name: 銀葉林, x: 456, y: 77, z: -260, yaw: 180}
+- {id: angel, name: 曦光天庭, x: 299, y: 93, z: -428, yaw: 180}
+- {id: dwarf, name: 鐵砧堡, x: -28, y: 101, z: -468, yaw: 180}
+- {id: golem, name: 靜石原, x: -300, y: 92, z: -460, yaw: 180}
+- {id: delf, name: 月蝕幽林, x: -492, y: 77, z: -304, yaw: 180}
+- {id: undead, name: 長眠沼, x: -530, y: 66, z: -20, yaw: 180}
+- {id: beast, name: 群嘯叢林, x: -470, y: 77, z: 238, yaw: 180}
+- {id: orc, name: 血岩寨, x: -312, y: 83, z: 448, yaw: 180}
+- {id: dragon, name: 燼鱗火山, x: -66, y: 84, z: 550, yaw: 180}
+- {id: demon, name: 焦獄裂谷, x: 236, y: 85, z: 460, yaw: 180}
+- {id: crown, name: 冠都, x: 6, y: 69, z: 88, yaw: 180}
+
+# idle_line 是沒有任務時說的話
+npcs:
+- id: elder
+  name: 燈伯
+  pos: {x: 498, y: 74, z: 414, yaw: 0}
+  idle_line: 星星掉下來的那晚，我數了整整一夜。一顆都沒少。
+- id: keeper
+  name: 記錄員小蘭
+  pos: {x: 460, y: 74, z: 403, yaw: -90}
+  idle_line: 名字要寫端正。有些名字，是會不見的。
+- id: trainer
+  name: 教頭老鐵
+  pos: {x: 536, y: 74, z: 436, yaw: 180}
+  idle_line: 腰挺直。敵人不會因為你駝背就手下留情。
+- id: guard
+  name: 守門人阿盾
+  pos: {x: 499, y: 74, z: 347, yaw: 0}
+  idle_line: 出村往北，先到老磨坊。天黑前回得來的話，幫我帶塊麵包。
+- id: chicken
+  name: 雞農阿咕
+  pos: {x: 494, y: 74, z: 450, yaw: 180}
+  idle_line: 有隻母雞昨晚對著東南邊的海叫了一整夜。那裡不是只有一座小島嗎？
+- id: mayor
+  name: 鎮長波波
+  pos: {x: 536, y: 73, z: 181, yaw: -90}
+  idle_line: 在暖爐丘，第二頓早餐是法律。
+- id: queen
+  name: 女王伊莉絲
+  pos: {x: 563, y: 73, z: -35, yaw: 90}
+  idle_line: 王冠碎的那天我十二歲。我父親在鼓掌，然後他的臉色就變了。
+- id: captain
+  name: 騎士長羅蘭
+  pos: {x: 553, y: 72, z: -32, yaw: 90}
+  idle_line: 北門出去就是驛站。沿著路走，別抄近路。
+- id: gatehuman
+  name: 城門衛兵
+  pos: {x: 524, y: 72, z: 26, yaw: 0}
+  idle_line: 進城請收好武器。出城請記得帶武器。
+- id: innkeep
+  name: 驛站老闆娘瑪莎
+  pos: {x: 483, y: 75, z: -168, yaw: -90}
+  idle_line: 三個同盟的人都在我這裡喝過酒。喝醉了說的話，其實都差不多。
+- id: elfelder
+  name: 長老希爾溫
+  pos: {x: 471, y: 91, z: -279, yaw: 0}
+  idle_line: 年輪不會說謊。可惜大家都不愛看年輪。
+- id: angelguard
+  name: 天庭守衛
+  pos: {x: 294, y: 93, z: -440, yaw: 0}
+  idle_line: 往上走就是了。累了可以扶欄杆，別扶我。
+- id: judge
+  name: 審判官賽蓮
+  pos: {x: 290, y: 128, z: -517, yaw: 0}
+  idle_line: 在天庭，沉默也會被記錄下來。
+- id: general_dawn
+  name: 曙光將軍艾德溫
+  pos: {x: 146, y: 70, z: -310, yaw: -90}
+  idle_line: 對岸也在說，是我們先動的手。
+- id: general_deep
+  name: 深岩斥候長格琳
+  pos: {x: 60, y: 70, z: -309, yaw: -90}
+  idle_line: 橋是你們炸的？不是？那就怪了。
+- id: dwarfking
+  name: 矮人王布隆
+  pos: {x: -20, y: 103, z: -606, yaw: 0}
+  idle_line: 矮人不說謊。矮人只是不說話。
+- id: smith
+  name: 鍛造大師托林
+  pos: {x: -48, y: 101, z: -558, yaw: -90}
+  idle_line: 這座爐子三十年沒打過王冠了。以後也不會。
+- id: miner
+  name: 老礦工奧金
+  pos: {x: -159, y: 89, z: -404, yaw: 180}
+  idle_line: 聽見鐘聲就往回跑。那口鐘沒有人在敲。
+- id: golemelder
+  name: 石長老・三七
+  pos: {x: -325, y: 92, z: -472, yaw: 0}
+  idle_line: 我是第三十七塊。前面三十六塊，記得的比我多。
+- id: spymaster
+  name: 情報女王薇絲
+  pos: {x: -526, y: 77, z: -290, yaw: -90}
+  idle_line: 祕密也有保存期限。這一條，快過期了。
+- id: priest
+  name: 亡者祭司莫蘭
+  pos: {x: -560, y: 67, z: -35, yaw: 0}
+  idle_line: 活人怕死人。死人怕的是被忘記。
+- id: ferryman
+  name: 擺渡人老顧
+  pos: {x: -320, y: 68, z: 18, yaw: 0}
+  idle_line: 以前載貨，現在載傷兵。船票還是一樣的價錢。
+- id: general_ember
+  name: 赤焰戰將卡爾薩
+  pos: {x: -320, y: 69, z: 112, yaw: 180}
+  idle_line: 對面的死人打不死，我們的人一直少。這仗不對勁。
+- id: beastchief
+  name: 獸裔酋長拉卡
+  pos: {x: -527, y: 77, z: 257, yaw: -90}
+  idle_line: 風裡有味道。三十年前那晚，也是這個味道。
+- id: warchief
+  name: 大酋長葛洛克
+  pos: {x: -288, y: 83, z: 414, yaw: 0}
+  idle_line: 想講道理？先進場打一架。
+- id: announcer
+  name: 鬥技場主持人嘎嘎
+  pos: {x: -289, y: 83, z: 461, yaw: 180}
+  idle_line: 各位觀眾！今天的挑戰者，看起來很好吃！
+- id: dragonelder
+  name: 龍裔長老薩爾
+  pos: {x: -81, y: 84, z: 534, yaw: -90}
+  idle_line: 借出去的火，三百年了還沒有人還。
+- id: demonlord
+  name: 惡魔領主瑪爾巴斯
+  pos: {x: 295, y: 86, z: 465, yaw: 90}
+  idle_line: 世人說惡魔說謊。多方便的說法。
+- id: envoy
+  name: 三族信使莉雅
+  pos: {x: 186, y: 69, z: 278, yaw: 90}
+  idle_line: 三封信，三種筆跡，同一句話：「先停手。」
+- id: delegate_dawn
+  name: 女王伊莉絲
+  pos: {x: -5, y: 69, z: 60, yaw: 0}
+  idle_line: 我把劍留在城門外了。這輩子第一次。
+- id: delegate_deep
+  name: 矮人王布隆
+  pos: {x: 0, y: 69, z: 58, yaw: 0}
+  idle_line: 我帶了鑰匙。我爺爺叫我永遠別拿出來的那一把。
+- id: delegate_ember
+  name: 大酋長葛洛克
+  pos: {x: 5, y: 69, z: 60, yaw: 0}
+  idle_line: 十二張椅子，坐不下十三個人。我早該數一數的。
+- id: council
+  name: 議事廳的回聲
+  pos: {x: 0, y: 69, z: 12, yaw: 0}
+  idle_line: （風穿過破掉的穹頂，聽起來像有人在數數。）
+- id: lastelder
+  name: 燈伯
+  pos: {x: 2, y: -33, z: -66, yaw: 0}
+  idle_line: ……
+- id: hen
+  name: 神雞天墜
+  pos: {x: 640, y: 67, z: 479, yaw: 0}
+  idle_line: 咕。（牠看你的眼神，像是早就讀過結局。）
+
+# 怪物生成區。difficulty 0 ~ 6 是建議難度
+mob_areas:
+- id: training
+  name: 稻草傀儡
+  difficulty: 0
+  center: [542, 74, 438]
+  radius: 22
+  max_alive: 4
+  spawn_points: [[541, 74, 439], [545, 74, 436], [539, 74, 442], [546, 74, 440], [543, 74, 433], [536, 74, 440]]
+- id: mill
+  name: 無面斥候
+  difficulty: 1
+  center: [465, 55, 259]
+  radius: 44
+  max_alive: 6
+  spawn_points: [[455, 55, 268], [461, 55, 264], [458, 55, 262], [452, 55, 269], [472, 55, 255], [476, 55, 252], [468, 55, 252], [480, 55, 251]]
+- id: slime
+  name: 草坡史萊姆
+  difficulty: 1
+  center: [540, 74, 350]
+  radius: 26
+  max_alive: 6
+  spawn_points: [[541, 75, 344], [545, 75, 346], [546, 75, 351], [544, 74, 355], [539, 74, 356], [535, 74, 354], [534, 74, 349], [536, 75, 345]]
+- id: bandit
+  name: 黑旗盜匪
+  difficulty: 2
+  center: [453, 74, -127]
+  radius: 30
+  max_alive: 6
+  spawn_points: [[456, 73, -132], [459, 73, -121], [450, 74, -122], [449, 74, -127], [451, 74, -131]]
+- id: spider
+  name: 霧蛛
+  difficulty: 2
+  center: [507, 76, -224]
+  radius: 28
+  max_alive: 6
+  spawn_points: [[507, 76, -231], [511, 77, -229], [512, 77, -224], [510, 76, -220], [505, 76, -219], [501, 75, -221], [500, 76, -226]]
+- id: tree
+  name: 腐根怪
+  difficulty: 2
+  center: [306, 57, -186]
+  radius: 52
+  max_alive: 7
+  spawn_points: [[313, 58, -195], [324, 58, -201], [318, 58, -205], [327, 58, -193], [308, 58, -201], [287, 55, -163], [296, 55, -175], [285, 55, -177], [295, 55, -164]]
+- id: north
+  name: 無面士兵
+  difficulty: 3
+  center: [101, 72, -314]
+  radius: 48
+  max_alive: 9
+  spawn_points: [[108, 74, -314], [94, 74, -313], [118, 73, -312], [84, 73, -316], [101, 75, -311], [72, 70, -311], [130, 70, -317], [126, 71, -311], [76, 71, -318]]
+- id: mine
+  name: 無面礦工
+  difficulty: 3
+  center: [-169, 66, -361]
+  radius: 60
+  max_alive: 8
+  spawn_points: [[-163, 67, -373], [-168, 67, -372], [-164, 67, -363], [-165, 67, -356], [-179, 67, -361], [-185, 67, -361], [-197, 66, -363], [-195, 66, -358], [-200, 66, -360], [-129, 62, -353], [-119, 62, -353]]
+- id: bog
+  name: 泥沼骸骨
+  difficulty: 3
+  center: [-499, 67, -88]
+  radius: 28
+  max_alive: 6
+  spawn_points: [[-499, 67, -94], [-495, 67, -92], [-494, 67, -87], [-496, 67, -83], [-505, 67, -84], [-506, 67, -89]]
+- id: crypt
+  name: 守陵骸骨
+  difficulty: 4
+  center: [-442, 48, -30]
+  radius: 56
+  max_alive: 8
+  spawn_points: [[-437, 49, -47], [-427, 49, -47], [-432, 49, -51], [-424, 49, -45], [-453, 46, -23], [-453, 46, -15], [-453, 46, -7], [-456, 46, -1]]
+- id: west
+  name: 無面重甲兵
+  difficulty: 4
+  center: [-324, 67, 77]
+  radius: 48
+  max_alive: 9
+  spawn_points: [[-325, 69, 80], [-325, 64, 70], [-324, 64, 60], [-326, 64, 52], [-325, 68, 42], [-340, 70, 94], [-308, 69, 92], [-325, 69, 100], [-316, 69, 104]]
+- id: hunt
+  name: 熔鬃獸
+  difficulty: 4
+  center: [-430, 77, 302]
+  radius: 34
+  max_alive: 5
+  spawn_points: [[-429, 77, 294], [-424, 76, 301], [-426, 77, 305], [-431, 78, 306], [-435, 77, 304], [-436, 77, 299]]
+- id: scorch
+  name: 焦土熔怪
+  difficulty: 4
+  center: [-170, 88, 497]
+  radius: 28
+  max_alive: 5
+  spawn_points: [[-169, 88, 491], [-165, 88, 493], [-164, 88, 498], [-166, 88, 502], [-171, 88, 503], [-175, 88, 501], [-176, 88, 496], [-174, 88, 492]]
+- id: forge
+  name: 無面鍛工
+  difficulty: 5
+  center: [31, 57, 332]
+  radius: 60
+  max_alive: 9
+  spawn_points: [[12, 57, 336], [19, 57, 335], [15, 57, 327], [11, 57, 333], [27, 57, 325], [45, 57, 333], [53, 57, 333], [49, 57, 325], [49, 57, 341]]
+- id: imp
+  name: 小惡魔
+  difficulty: 5
+  center: [207, 76, 426]
+  radius: 30
+  max_alive: 6
+  spawn_points: [[208, 75, 420], [212, 76, 422], [213, 77, 427], [211, 78, 431], [206, 77, 432], [202, 76, 430], [201, 75, 425], [203, 75, 421]]
+- id: treaty
+  name: 無面精兵
+  difficulty: 5
+  center: [168, 69, 266]
+  radius: 40
+  max_alive: 6
+  spawn_points: [[159, 69, 271], [173, 69, 271], [154, 69, 264], [180, 69, 258], [170, 69, 278], [161, 69, 249], [182, 69, 270]]
+- id: crown
+  name: 冠都殘影
+  difficulty: 5
+  center: [-1, 69, -20]
+  radius: 80
+  max_alive: 9
+  spawn_points: [[-14, 69, 40], [16, 69, 46], [50, 69, 28], [-40, 69, -36], [44, 69, -40], [0, 69, -52], [-20, 69, -70], [26, 69, -66], [-66, 69, -14], [-8, 69, -40]]
+- id: nameless
+  name: 無名守衛
+  difficulty: 6
+  center: [0, -33, 3]
+  radius: 70
+  max_alive: 10
+  spawn_points: [[-18, -33, 10], [18, -33, 12], [-22, -33, -6], [24, -33, -4], [0, -33, 14], [0, -33, -4], [-34, -33, 18], [36, -33, 20], [-12, -33, -14], [12, -33, -14]]
+
+# 生命值、傷害、體型都是建議值，請依天賦強度調整
+bosses:
+- id: mill
+  name: 無面斥候長
+  difficulty: 1
+  pos: {x: 443, y: 53, z: 251, yaw: -90}
+  arena_entry: {x: 455, y: 53, z: 251, yaw: 90}
+  arena_radius: 9
+  suggested_health: 60
+  suggested_damage: 5
+  suggested_scale: 1.3
+  intro: 「……你看得見我？」
+- id: tree
+  name: 朽心樹靈
+  difficulty: 2
+  pos: {x: 326, y: 48, z: -129, yaw: 180}
+  arena_entry: {x: 322, y: 48, z: -148, yaw: 0}
+  arena_radius: 18
+  suggested_health: 160
+  suggested_damage: 7
+  suggested_scale: 2.2
+  intro: 樹根開始收緊。
+- id: mine
+  name: 鳴鐘者
+  difficulty: 3
+  pos: {x: -139, y: 49, z: -406, yaw: 0}
+  arena_entry: {x: -134, y: 49, z: -394, yaw: 180}
+  arena_radius: 14
+  suggested_health: 220
+  suggested_damage: 8
+  suggested_scale: 2.0
+  intro: 鐘聲從牠的頭裡傳出來。
+- id: crypt
+  name: 守陵王
+  difficulty: 4
+  pos: {x: -405, y: 41, z: -5, yaw: 90}
+  arena_entry: {x: -417, y: 41, z: 1, yaw: -90}
+  arena_radius: 16
+  suggested_health: 260
+  suggested_damage: 9
+  suggested_scale: 2.0
+  intro: 「還沒有人……准你們……說出來。」
+- id: arena
+  name: 鬥技場冠軍・碎顱
+  difficulty: 4
+  pos: {x: -294, y: 77, z: 493, yaw: 180}
+  arena_entry: {x: -294, y: 77, z: 479, yaw: 0}
+  arena_radius: 14
+  suggested_health: 300
+  suggested_damage: 10
+  suggested_scale: 1.8
+  intro: 全場：「碎、顱！碎、顱！」
+- id: forge
+  name: 熔鑄巨像
+  difficulty: 5
+  pos: {x: 9, y: 48, z: 373, yaw: -90}
+  arena_entry: {x: 23, y: 48, z: 371, yaw: 90}
+  arena_radius: 15
+  suggested_health: 380
+  suggested_damage: 11
+  suggested_scale: 2.5
+  intro: 坩堝翻倒，金水站了起來。
+- id: marshal
+  name: 無面元帥
+  difficulty: 5
+  pos: {x: 166, y: 69, z: 264, yaw: 0}
+  arena_entry: {x: 178, y: 69, z: 274, yaw: 180}
+  arena_radius: 20
+  suggested_health: 420
+  suggested_damage: 12
+  suggested_scale: 1.6
+  intro: 「再三天，你們就死光了。真可惜。」
+- id: nameless
+  name: 無名王
+  difficulty: 6
+  pos: {x: 0, y: -33, z: -50, yaw: 0}
+  arena_entry: {x: 0, y: -33, z: -30, yaw: 180}
+  arena_radius: 22
+  suggested_health: 760
+  suggested_damage: 14
+  suggested_scale: 2.4
+  intro: 「三百年。終於有人，從那扇門走進來。」
+
+# 需要由插件判斷進度的入口
+gates:
+- id: nameless_seal
+  name: 無名城封印
+  note: 主線第 37 步之前，玩家走進這個範圍應該被擋下
+  box: {min: [-3, 40, 7], max: [3, 46, 9]}
+  send_back_to: {x: 0, y: 69, z: 15}
+  unlock_step: 37
+
+# 劇情用的特殊位置
+special:
+- {id: seat_13, name: 議事廳第十三席空位, x: 0, y: 69, z: -15, yaw: 180}
+- {id: seat_name, name: 無名城王座前刻名石牌, x: 0, y: -32, z: -67, yaw: 180}
+
+# 主線 40 步，照 step 順序進行。type: talk 對話 / reach 抵達 / kill 擊殺 / boss 首領
+quests:
+- step: 1
+  chapter: 序章・拾星村
+  title: 拾星的孩子
+  type: talk
+  objective: 和燈伯說話
+  place: 拾星村・星泉
+  npc: elder
+  target: {x: 498, y: 74, z: 414}
+  dialogue:
+  - 醒了？你在星泉邊睡了一整夜。
+  - 三十年前，天上的王冠碎了，流星落進這個坑裡。我在坑裡撿到十二個族的嬰兒，你是其中一個。
+  - 外面十二族還在打仗。只有這個村子，沒有人問你是哪一族。
+  - 但你自己總得知道。去西邊的命運殿吧。
+- step: 2
+  chapter: 序章・拾星村
+  title: 命運殿
+  type: talk
+  objective: 到命運殿找記錄員小蘭
+  place: 拾星村・命運殿
+  npc: keeper
+  target: {x: 460, y: 74, z: 403}
+  dialogue:
+  - 十二座基座，十二個種族。站到屬於你的那一座前面。
+  - 選好了？我記下來了。
+  - 東邊的星碑園有十七塊碑，每一塊都是一顆流星。去看看哪一顆會回應你。
+- step: 3
+  chapter: 序章・拾星村
+  title: 會回應的星星
+  type: reach
+  objective: 走進星碑園
+  place: 拾星村・星碑園
+  target: {x: 528, y: 74, z: 405}
+  radius: 9
+  on_complete:
+  - 石碑微微發亮。有什麼東西在你身體裡醒了過來。
+- step: 4
+  chapter: 序章・拾星村
+  title: 第一堂課
+  type: talk
+  objective: 找訓練場的教頭老鐵
+  place: 拾星村・訓練場
+  npc: trainer
+  target: {x: 536, y: 74, z: 436}
+  dialogue:
+  - 剛醒的天賦最會傷到自己人，所以先拿稻草練。
+  - 打倒五個稻草傀儡。放心，它們會還手，但不痛。
+- step: 5
+  chapter: 序章・拾星村
+  title: 稻草也會還手
+  type: kill
+  objective: 打倒稻草傀儡
+  place: 拾星村・訓練場
+  target: {x: 536, y: 74, z: 436}
+  mob_area: training
+  count: 5
+- step: 6
+  chapter: 序章・拾星村
+  title: 往北的路
+  type: talk
+  objective: 向燈伯回報
+  place: 拾星村・星泉
+  npc: elder
+  target: {x: 498, y: 74, z: 414}
+  dialogue:
+  - 老鐵說你行。那我就放心了一半。
+  - 北邊的老磨坊，底下有聲音。去看看，然後往暖爐丘報個平安。
+  - 這個羅盤給你，它只認得你該去的地方。
+  - 對了……路上如果有人問起，別說是我叫你去的。
+- step: 7
+  chapter: 第一章・曙光之路
+  title: 磨坊底下的聲音
+  type: kill
+  objective: 從穀倉的樓梯下去，清掉地窖裡的無面斥候
+  place: 老磨坊・地窖
+  target: {x: 457, y: 76, z: 296}
+  mob_area: mill
+  count: 8
+- step: 8
+  chapter: 第一章・曙光之路
+  title: 空盔甲
+  type: boss
+  objective: 擊敗無面斥候長
+  place: 老磨坊・釀酒窖
+  target: {x: 455, y: 53, z: 251}
+  boss: mill
+  on_complete:
+  - 盔甲倒下，裡面什麼都沒有。
+  - 桌上的命令寫著：穿不死族的盔甲去燒，穿人類的盔甲撤退。
+- step: 9
+  chapter: 第一章・曙光之路
+  title: 第二頓早餐
+  type: talk
+  objective: 把空頭盔帶給暖爐丘的鎮長波波
+  place: 暖爐丘
+  npc: mayor
+  target: {x: 536, y: 73, z: 181}
+  dialogue:
+  - 先吃。吃完再說壞消息。
+  - 空的？盔甲裡面是空的？可是上個月燒我們糧倉的，明明是不死族……
+  - 如果連這個都是假的，那這場仗到底是誰在打？
+  - 去王盾城。女王得親眼看到這頂頭盔。
+- step: 10
+  chapter: 第一章・曙光之路
+  title: 女王的疑心
+  type: talk
+  objective: 進入王盾城，觀見女王伊莉絲
+  place: 王盾城・王座廳
+  npc: queen
+  target: {x: 563, y: 73, z: -35}
+  dialogue:
+  - 這頂頭盔的內襯是王盾城的針腳。有人偷了我們的軍備。
+  - 北邊的黑旗盜匪專門劫軍車。先問問他們，把貨賣給了誰。
+  - 不必留情面。問得出來就問，問不出來就算了。
+- step: 11
+  chapter: 第一章・曙光之路
+  title: 黑旗盜匪
+  type: kill
+  objective: 剿滅黑旗盜匪
+  place: 王盾城北・盜匪營地
+  target: {x: 455, y: 73, z: -126}
+  mob_area: bandit
+  count: 8
+- step: 12
+  chapter: 第一章・曙光之路
+  title: 銀葉的沉默
+  type: talk
+  objective: 沿螺旋梯上樹，拜訪長老希爾溫
+  place: 銀葉林・樹上議會
+  npc: elfelder
+  target: {x: 471, y: 91, z: -279}
+  dialogue:
+  - 盜匪說，買家付的是三百年前的金幣？
+  - ……西南方有一棵枯王樹。它見過王冠立約的那一天，然後就開始爛了。
+  - 我們不准任何人靠近它，說是為了安全。
+  - 其實是怕有人去數它的年輪。去吧，替我們數一數。
+- step: 13
+  chapter: 第一章・曙光之路
+  title: 枯王樹
+  type: kill
+  objective: 走進樹洞，清掉根窟裡的腐根怪
+  place: 枯王樹・根窟
+  target: {x: 318, y: 76, z: -141}
+  mob_area: tree
+  count: 10
+- step: 14
+  chapter: 第一章・曙光之路
+  title: 朽心
+  type: boss
+  objective: 擊敗朽心樹靈
+  place: 枯王樹・樹心
+  target: {x: 322, y: 48, z: -148}
+  boss: tree
+  on_complete:
+  - 樹心裂開，露出最裡面的一圈年輪。
+  - 上面有十三個手印。十二個刻了名字，一個被刮平。
+  - 【第一份證詞】立約的，不只十二族。
+- step: 15
+  chapter: 第一章・曙光之路
+  title: 天庭的審判
+  type: talk
+  objective: 走上天梯，把證詞呈給審判官賽蓮
+  place: 曦光天庭・大教堂
+  npc: judge
+  target: {x: 290, y: 128, z: -517}
+  dialogue:
+  - 十三個手印。我要你發誓，你沒有刻上去一個。
+  - ……我相信你。因為我的前任臨終前，也說過同一個數字。
+  - 沒有人相信他。我也沒有。
+  - 帶著這張通行令過霜鏡橋。深岩同盟住在地底，他們一定聽過更多。
+- step: 16
+  chapter: 第二章・深岩之秘
+  title: 霜鏡橋
+  type: kill
+  objective: 擊退混在兩軍之中的無面士兵
+  place: 霜鏡橋戰場
+  target: {x: 148, y: 70, z: -314}
+  mob_area: north
+  count: 12
+- step: 17
+  chapter: 第二章・深岩之秘
+  title: 不肯開口的王
+  type: talk
+  objective: 觀見矮人王布隆
+  place: 鐵砧堡・大殿
+  npc: dwarfking
+  target: {x: -20, y: 103, z: -606}
+  dialogue:
+  - 證詞？矮人沒有證詞。矮人只有一口不響的鐘。
+  - 它每年響十二下。碎冠那晚，它響了第十三下，然後就再也不肯響了。
+  - 我派了三隊人下去看。三隊都沒回來。
+  - 你想知道什麼，自己下去聽。
+- step: 18
+  chapter: 第二章・深岩之秘
+  title: 沉鐘礦坑
+  type: kill
+  objective: 深入礦坑，擊退無面礦工
+  place: 沉鐘礦坑
+  target: {x: -165, y: 89, z: -406}
+  mob_area: mine
+  count: 12
+- step: 19
+  chapter: 第二章・深岩之秘
+  title: 第十三下
+  type: boss
+  objective: 擊敗鳴鐘者
+  place: 沉鐘礦坑・鐘窟
+  target: {x: -134, y: 49, z: -394}
+  boss: mine
+  on_complete:
+  - 鐘終於響了。一下，又一下……
+  - 第十三下的餘音裡，你聽見地底有人在回應。
+  - 【第二份證詞】礦坑不是為了挖礦。矮人一直在確認，底下那扇門還關著。
+- step: 20
+  chapter: 第二章・深岩之秘
+  title: 石頭記得
+  type: talk
+  objective: 向石長老・三七請教
+  place: 靜石原・石環
+  npc: golemelder
+  target: {x: -325, y: 92, z: -472}
+  dialogue:
+  - 我被雕出來的那天，有人教我念名字。
+  - 人類。精靈。獸人。矮人……我會念十三個。
+  - 後來有人拿著鑿子來，把第十三個從我背上鑿掉。
+  - 很痛。所以我記得。去問暗精靈，他們收購過那把鑿子。
+- step: 21
+  chapter: 第二章・深岩之秘
+  title: 祕密的價格
+  type: talk
+  objective: 找情報女王薇絲買一個祕密
+  place: 月蝕幽林・情報塔
+  npc: spymaster
+  target: {x: -526, y: 77, z: -290}
+  dialogue:
+  - 第十三族？噓。這條祕密，十二個王都買過，買的是「永遠不要賣給別人」。
+  - 他們每個人都知道。每個人都寧可打三十年的仗，也不肯先說出來。
+  - 因為先說的那個，就是兇手。
+  - 我不收你的錢。去長眠沼，死人沒有名聲要顧。
+- step: 22
+  chapter: 第二章・深岩之秘
+  title: 死者的朋友
+  type: talk
+  objective: 拜訪亡者祭司莫蘭
+  place: 長眠沼・殘破教堂
+  npc: priest
+  target: {x: -560, y: 67, z: -35}
+  dialogue:
+  - 十二位先王葬在一起，多感人啊。朝聖的人都這麼說。
+  - 其實是互相看守。怕有哪一個，死了之後突然想說實話。
+  - 王陵最近很吵。他們大概忍不住了。
+  - 從東邊的陵墓下去。替我跟他們說：三百年了，夠了。
+- step: 23
+  chapter: 第二章・深岩之秘
+  title: 長眠王陵
+  type: kill
+  objective: 進入王陵，清掉甦醒的守陵骸骨
+  place: 長眠王陵
+  target: {x: -432, y: 70, z: -6}
+  mob_area: crypt
+  count: 10
+- step: 24
+  chapter: 第二章・深岩之秘
+  title: 十二王的供詞
+  type: boss
+  objective: 擊敗守陵王
+  place: 長眠王陵・墓室
+  target: {x: -417, y: 41, z: 1}
+  boss: crypt
+  on_complete:
+  - 守陵王跪下來，把一卷供詞放在你手上。
+  - 「王冠需要一整個民族來封口。他們信任我們，開門迎接我們。我們把門從外面鎖上。」
+  - 【第三份證詞】有一整族人，被活埋在冠都底下。
+- step: 25
+  chapter: 第三章・赤焰之怒
+  title: 灰燼渡口
+  type: kill
+  objective: 過浮橋，擊退無面重甲兵
+  place: 灰燼渡口戰場
+  target: {x: -325, y: 69, z: 110}
+  mob_area: west
+  count: 12
+- step: 26
+  chapter: 第三章・赤焰之怒
+  title: 獵場的規矩
+  type: talk
+  objective: 拜見獸裔酋長拉卡
+  place: 群嘯叢林・酋長長屋
+  npc: beastchief
+  target: {x: -527, y: 77, z: 257}
+  dialogue:
+  - 你身上有死人的味道，還有……老實的味道。少見。
+  - 獵場裡的熔鬃獸瘋了。從地底的裂縫跑出來的，眼睛是空的。
+  - 幫我放倒八頭。在這裡，這就算自我介紹。
+- step: 27
+  chapter: 第三章・赤焰之怒
+  title: 熔鬃獸
+  type: kill
+  objective: 獵殺發狂的熔鬃獸
+  place: 群嘯叢林・獵場
+  target: {x: -430, y: 77, z: 300}
+  mob_area: hunt
+  count: 8
+- step: 28
+  chapter: 第三章・赤焰之怒
+  title: 用拳頭說話
+  type: talk
+  objective: 向大酋長葛洛克說明來意
+  place: 血岩寨・戰爭大廳
+  npc: warchief
+  target: {x: -288, y: 83, z: 414}
+  dialogue:
+  - 三份證詞？寫字的東西，我的戰士不信。
+  - 在血岩寨，話要大聲講。最大聲的地方，是鬥技場。
+  - 贏了冠軍，全寨的人都會聽你把話說完。
+- step: 29
+  chapter: 第三章・赤焰之怒
+  title: 血岩鬥技場
+  type: boss
+  objective: 在鬥技場擊敗冠軍
+  place: 血岩寨・鬥技場
+  target: {x: -294, y: 77, z: 479}
+  boss: arena
+  on_complete:
+  - 全場安靜了三秒，然後開始用力跺腳。
+  - 葛洛克站起來：「他說的話，我聽。」
+- step: 30
+  chapter: 第三章・赤焰之怒
+  title: 龍焰的債
+  type: talk
+  objective: 拜訪龍裔長老薩爾
+  place: 燼鱗火山・長老塔
+  npc: dragonelder
+  target: {x: -81, y: 84, z: 534}
+  dialogue:
+  - 鑄冠的火，是我祖父借出去的。
+  - 他們說要七天。到了第七天，爐子裡傳出哭聲。祖父想把火收回來，已經來不及了。
+  - 他飛到北邊，倒在那裡。骨頭還在，火也還在。
+  - 去龍骨鍛場，把那口爐子關掉。
+- step: 31
+  chapter: 第三章・赤焰之怒
+  title: 龍骨鍛場
+  type: kill
+  objective: 從龍口進入鍛場，擊退無面鍛工與殘火
+  place: 龍骨鍛場
+  target: {x: 15, y: 77, z: 385}
+  mob_area: forge
+  count: 12
+- step: 32
+  chapter: 第三章・赤焰之怒
+  title: 王冠的材料
+  type: boss
+  objective: 擊敗熔鑄巨像
+  place: 龍骨鍛場・坩堝室
+  target: {x: 23, y: 48, z: 371}
+  boss: forge
+  on_complete:
+  - 巨像碎開，金水裡浮出一張張沒有五官的臉。
+  - 鑄冠日誌的最後一頁寫著：「王冠成了。十二位王鼓掌。我聽見金子裡有人在哭。」
+- step: 33
+  chapter: 第三章・赤焰之怒
+  title: 唯一說實話的人
+  type: talk
+  objective: 過熔岩橋，會見惡魔領主瑪爾巴斯
+  place: 焦獄裂谷・惡魔王座
+  npc: demonlord
+  target: {x: 295, y: 86, z: 465}
+  dialogue:
+  - 恭喜，你繞了世界一大圈，終於走到一個肯開口的人面前。
+  - 沒有人打碎王冠。是底下的那位，從裡面把它撞開的。
+  - 我們想毀掉王冠，不是因為恨，是因為我們聽得見裡面的哭聲。
+  - 無面元帥正在斷盟平原，等三軍死光。去攔住他。這次，我的軍隊跟你走。
+- step: 34
+  chapter: 第四章・冠都
+  title: 斷盟平原
+  type: boss
+  objective: 在三軍面前擊敗無面元帥
+  place: 斷盟平原
+  target: {x: 178, y: 69, z: 274}
+  boss: marshal
+  on_complete:
+  - 元帥的頭盔滾到三軍陣前。空的。
+  - 安靜了很久之後，有人先放下了劍。分不清是哪一族的。
+  - 河的對岸，你看見拾星村的燈火。
+- step: 35
+  chapter: 第四章・冠都
+  title: 三把椅子
+  type: talk
+  objective: 過長橋進入冠都，與三盟代表會合
+  place: 冠都・南門
+  npc: delegate_dawn
+  target: {x: -5, y: 69, z: 60}
+  dialogue:
+  - 你帶來的四樣東西，我們都看過了。
+  - 我父親知道。布隆的祖父知道。葛洛克的先祖也知道。
+  - 我們吵了三十年，是為了不必說出同一句話。
+  - 議事廳在前面。我們……需要一個沒有坐過那些椅子的人，走在前面。
+- step: 36
+  chapter: 第四章・冠都
+  title: 第十三塊地磚
+  type: talk
+  objective: 進入議事廳，檢查北側的空位
+  place: 冠都・議事廳
+  npc: council
+  target: {x: 0, y: 69, z: 12}
+  dialogue:
+  - 十二張王座圍成一圈。地板的花紋，卻是為十三張畫的。
+  - 十二位王依序說出祖先的名字，和祖先做過的事。
+  - 說完最後一個，大廳中央的封印，自己開了。
+- step: 37
+  chapter: 第五章・無名城
+  title: 向下
+  type: kill
+  objective: 從議事廳中央的螺旋梯往下，穿過無名城的守衛
+  place: 無名城
+  target: {x: 0, y: 0, z: 74}
+  mob_area: nameless
+  count: 12
+- step: 38
+  chapter: 第五章・無名城
+  title: 無名王
+  type: boss
+  objective: 擊敗無名王
+  place: 無名城・王座大廳
+  target: {x: 0, y: -33, z: -30}
+  boss: nameless
+  on_complete:
+  - 他倒下時，頭頂那頂破碎的王冠，終於停止了轉動。
+  - 「……你們……叫我什麼？」
+- step: 39
+  chapter: 終章・第十三席
+  title: 第十三席
+  type: talk
+  objective: 王座旁有一個你認識的人
+  place: 無名城・王座前
+  npc: lastelder
+  target: {x: 2, y: -33, z: -66}
+  dialogue:
+  - 他是我哥哥。
+  - 門關上的那天，我在外面替他買燈油。就差了那麼一條街。
+  - 三百年來，我不敢把帽子摘下來。沒有名字的人，是沒有臉的。
+  - 我把你們十二個族的孩子放在同一個坑裡養大，想證明給他看：本來可以不用這樣的。
+  - 來，這塊石碑空了很久。你替我們，把名字刻回去吧。
+- step: 40
+  chapter: 終章・第十三席
+  title: 回家
+  type: talk
+  objective: 回到拾星村
+  place: 拾星村・星泉
+  npc: elder
+  target: {x: 498, y: 74, z: 414}
+  dialogue:
+  - 你回來啦。十三個孩子，一個都沒少。
+  - 喔，你在看我的臉？
+  - ……原來我長這個樣子。
+  - （《碎冠紀元》主線完）
+
+# 路旁小景點，可放支線、採集或隨機事件
+points_of_interest:
+- {name: 旅人營地, x: 483, y: 73, z: 263}
+- {name: 路旁小祠, x: 550, y: 72, z: 99}
+- {name: 翻倒的貨車, x: 389, y: 81, z: -253}
+- {name: 廢棄哨塔, x: 298, y: 76, z: -243}
+- {name: 獨居小屋, x: 335, y: 84, z: -340}
+- {name: 立石圈, x: 233, y: 92, z: -426}
+- {name: 瞭望台, x: 16, y: 79, z: -346}
+- {name: 無主墓地, x: -129, y: 89, z: -447}
+- {name: 路邊水井, x: -208, y: 96, z: -437}
+- {name: 無名石像, x: -385, y: 92, z: -441}
+- {name: 旅人營地, x: -416, y: 85, z: -369}
+- {name: 路旁小祠, x: -517, y: 71, z: -202}
+- {name: 翻倒的貨車, x: -559, y: 71, z: -122}
+- {name: 廢棄哨塔, x: -375, y: 74, z: -15}
+- {name: 獨居小屋, x: -349, y: 77, z: 165}
+- {name: 立石圈, x: -461, y: 77, z: 339}
+- {name: 瞭望台, x: -402, y: 80, z: 386}
+- {name: 無主墓地, x: -168, y: 85, z: 482}
+- {name: 路邊水井, x: 6, y: 83, z: 459}
+- {name: 無名石像, x: 98, y: 80, z: 368}
+- {name: 旅人營地, x: 176, y: 79, z: 376}
+- {name: 路旁小祠, x: 126, y: 72, z: 229}
+- {name: 翻倒的貨車, x: 55, y: 74, z: 182}
+- {name: 廢棄哨塔, x: 320, y: 78, z: -85}
+- {name: 獨居小屋, x: 328, y: 77, z: 0}
+- {name: 立石圈, x: 319, y: 75, z: 92}
+- {name: 瞭望台, x: 304, y: 74, z: 170}
+- {name: 無主墓地, x: 401, y: 72, z: 40}
+- {name: 路邊水井, x: -149, y: 77, z: -329}
+- {name: 無名石像, x: -161, y: 74, z: -247}
+- {name: 旅人營地, x: -188, y: 74, z: -182}
+- {name: 路旁小祠, x: -228, y: 71, z: -113}
+- {name: 翻倒的貨車, x: -277, y: 72, z: -49}
+- {name: 廢棄哨塔, x: 1, y: 76, z: 243}
+- {name: 獨居小屋, x: -41, y: 76, z: 178}
+- {name: 立石圈, x: -122, y: 77, z: 168}
+- {name: 瞭望台, x: -222, y: 73, z: 148}

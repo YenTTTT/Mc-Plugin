@@ -1,0 +1,199 @@
+# 雷霆系
+# 威力 power：整招全部命中一個目標時，相當於幾秒的普攻傷害（1.0 = 一秒）。大絕上限 8，一般技能上限 2.5。
+# 說明 text 可以寫 {數值名稱}，例如 {range}；加 % 會顯示成百分比，例如 {slow%}。
+# 一個數字代表每一級都相同；寫成清單就是每一級各一個。
+branch: STORM
+version: 1
+focus: PRISMARINE_CRYSTALS
+signature:
+  name: 極性
+  icon: LIGHTNING_ROD
+  lines:
+    - '普攻會讓敵人帶電，最多 3 格，維持 10 秒。黃色是＋，青色是－。'
+    - '每放一招，你手上的電性就反過來。技能列會寫下一擊是哪一種。'
+    - '異性電碰在一起就放電，閃電跳到最近的異性敵人，把兩邊扯到一塊。'
+    - '旁邊沒有異性敵人時，閃電直接打進地裡。'
+talents:
+  storm_arc:
+    name: 躍動電弧
+    type: ACTIVE
+    icon: AMETHYST_SHARD
+    slot: 11
+    max-rank: 3
+    cooldown: 3
+    mana: 5
+    power: [0.50, 0.58, 0.66]
+    text:
+      - '電弧一路跳過 {links} 個敵人，每跳一次就換一種電性。'
+      - '再放一次，剛好讓他們全部放電。'
+      - '跳不過去時，會借你的引雷針再跳一次。'
+    values:
+      range: 18
+      links: [3, 4, 4]
+      leap: [5, 5.5, 6]
+  storm_strike:
+    name: 落雷
+    type: ACTIVE
+    icon: TRIDENT
+    slot: 13
+    max-rank: 3
+    cooldown: 8
+    mana: 10
+    power: [1.10, 1.25, 1.40]
+    text:
+      - '天上開出相反的電性，片刻後一道雷打中目標。'
+      - '威力以 3 格電計算，沒帶電的敵人只吃四成。'
+      - '打在 3 格電的敵人身上，還會暈 {stun} 秒。'
+    values:
+      range: 20
+      stun: [0.6, 0.8, 1.0]
+  storm_gust:
+    name: 排斥震波
+    type: ACTIVE
+    icon: IRON_INGOT
+    slot: 15
+    max-rank: 3
+    cooldown: 8
+    mana: 8
+    power: [0.75, 0.85, 0.95]
+    text:
+      - '前方 {range} 格：同性電的敵人被轟飛，電越多飛越遠。'
+      - '異性電的敵人反而被拉到你腳前，緩速 {slow%}。'
+      - '沒帶電的會沾上你手上的電性。'
+    values:
+      range: [5.5, 6, 6.5]
+      angle: 100
+      slow: [0.30, 0.35, 0.40]
+  storm_conductor:
+    name: 良導體
+    type: PASSIVE
+    icon: COPPER_INGOT
+    slot: 20
+    max-rank: 3
+    points: 3
+    after: [storm_arc]
+    text:
+      - '放電和躍動電弧都多跳 {links} 個敵人。'
+    values:
+      links: [1, 2, 3]
+  storm_rod:
+    name: 引雷針
+    type: ACTIVE
+    icon: LIGHTNING_ROD
+    slot: 22
+    max-rank: 3
+    points: 3
+    after: [storm_strike]
+    cooldown: 10
+    mana: 12
+    power: [1.10, 1.35, 1.60]
+    text:
+      - '立一根銅針，{life} 秒內每 {interval} 秒引一道雷，'
+      - '劈 {radius} 格內的敵人，每次電性都和上次相反。'
+      - '落單的敵人在針旁邊放電，威力多五成。'
+      - '最多同時立著 {rods} 根。'
+    values:
+      range: 16
+      radius: [3.5, 3.8, 4]
+      interval: 3
+      life: [12, 15, 18]
+      rods: [1, 2, 2]
+  storm_dash:
+    name: 乘風閃步
+    type: ACTIVE
+    icon: FEATHER
+    slot: 24
+    max-rank: 3
+    points: 3
+    after: [storm_gust]
+    cooldown: 10
+    mana: 8
+    power: [0.55, 0.65, 0.75]
+    text:
+      - '化成閃電往前竄 {distance} 格，擦過的敵人帶上 {charge} 格電。'
+      - '看著自己的引雷針時，會直接竄到針旁，並引下一道雷。'
+    values:
+      distance: [6, 7, 8]
+      wire: 16
+      charge: [1, 2, 2]
+  storm_flip:
+    name: 逆轉極性
+    type: ACTIVE
+    icon: COMPASS
+    slot: 29
+    max-rank: 3
+    points: 8
+    after: [storm_conductor]
+    cooldown: 10
+    mana: 10
+    power: [1.00, 1.15, 1.30]
+    text:
+      - '{range} 格內所有帶電的敵人同時翻轉電性，彼此放電。'
+      - '威力以 3 格電計算，格數少就按比例減少。'
+      - '放完電，他們身上還留 1 格反過來的電。'
+    values:
+      range: 18
+  storm_field:
+    name: 磁暴場
+    type: ACTIVE
+    icon: IRON_NUGGET
+    slot: 31
+    max-rank: 3
+    points: 8
+    after: [storm_rod]
+    cooldown: 13
+    mana: 14
+    power: [1.20, 1.38, 1.56]
+    text:
+      - '兩塊磁極夾住 {radius} 格的範圍 {duration} 秒，裡面的敵人輪流帶電。'
+      - '異性電的敵人互相吸過去，碰到就放電。'
+      - '最後磁極撞在一起，把所有人夾到中間。'
+    values:
+      range: 16
+      radius: [3.8, 4.2, 4.5]
+      duration: [4, 4, 5]
+  storm_footwork:
+    name: 逐風步法
+    type: PASSIVE
+    icon: RABBIT_FOOT
+    slot: 33
+    max-rank: 3
+    points: 8
+    after: [storm_dash]
+    text:
+      - '放電後跑速多 {speed%}，持續 {time} 秒，並回復 {mana} 點魔力。'
+      - '一秒最多一次。'
+    values:
+      speed: [0.10, 0.15, 0.20]
+      time: [2, 2.5, 3]
+      mana: [1, 2, 3]
+  storm_tempest:
+    name: 隨行雷暴
+    type: ULTIMATE
+    icon: HEART_OF_THE_SEA
+    slot: 40
+    max-rank: 1
+    points: 15
+    after: [storm_field]
+    cooldown: 110
+    mana: 60
+    power: 6.0
+    text:
+      - '雷雲聚在頭頂，跟著你走 {duration} 秒。'
+      - '它輪流劈 {radius} 格內的敵人，先挑帶電的。'
+      - '散去之前把剩下的電一次放光，所有人一起挨劈。'
+    values:
+      radius: 10
+      duration: 8
+  storm_attunement:
+    name: 雷脈感應
+    type: PASSIVE
+    icon: CLOCK
+    slot: 42
+    max-rank: 3
+    points: 15
+    after: [storm_strike]
+    text:
+      - '每次放電，落雷的冷卻減少 {seconds} 秒，一秒最多一次。'
+    values:
+      seconds: [0.5, 0.75, 1.0]

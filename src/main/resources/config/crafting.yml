@@ -1,0 +1,255 @@
+# 工坊：四個傳承的手藝、所有素材、首領套裝的做法。改完要重開伺服器。
+# 說明在 docs/CRAFTING_AND_SHOPS.md。寫錯的那一筆會跳過，其他照常；原因寫在伺服器紀錄裡。
+#
+# 裝備代號是「傳承_t階級_種類」，例如 dawn_t2_sword。已經給出去的物品靠代號認人，所以傳承和種類的代號不要改。
+
+# 階級：幾級能穿、商店裡一把武器多少綠寶石。其他部位照 shares 打折。
+tiers:
+  1: {level: 1,  price: 8}
+  2: {level: 8,  price: 14}
+  3: {level: 18, price: 22}
+  4: {level: 28, price: 32}
+  5: {level: 38, price: 45}
+  6: {level: 48, price: 62}
+  7: {level: 58, price: 85}
+shares: {weapon: 1, helmet: 0.6, chestplate: 0.9, leggings: 0.7, boots: 0.5, ring: 0.5, necklace: 0.6}
+
+# 升階：把做好的東西帶到下一階。essence 是精華數量（重做的幾成），binding 和 flux 是份數，keep 是保留幾成強化等級。
+# flux 是每一階要的怪物素材，寫的是「升到」那一階。六階不管哪一國的，都可以升成無名七階。
+upgrade:
+  essence: 0.5
+  binding: 2
+  flux-amount: 2
+  keep: 0.5
+  flux: {2: slime_gel, 3: rotwood, 4: bog_moss, 5: scorch_shard, 6: imp_horn, 7: crown_dust}
+
+# 一個傳承的寫法：
+#   color accent block   武器特效用的主色、亮色、碎片方塊
+#   effect    這個傳承的武器都有的小特性，種類見 docs/WEAPONS.md。
+#             power 和 heal 寫的是「一秒打一下」的武器要多少，打得快的武器會自動除回去；燒傷不會疊加，所以照寫的算
+#   lean      防具和飾品的個性：把多少 from 換成 to，總點數不變
+#   primary   每個部位加哪一種主屬性。三個同盟剛好錯開：四階以後，任何流派在每個部位都挑得到自己的屬性
+#   tiers     craft 誰做的　tool / wear 看起來是哪一種材質　trim 紋飾　weapons / wears 物品上的那句話
+#             essence 這一階的精華：name 名字、look 看起來像哪個原版物品、from 從哪裡來
+#             names 十四樣東西的名字，依序是：劍 大劍 斧 巨斧 鐮 杖 弓 長槍 頭盔 胸甲 護腿 靴子 戒指 項鍊
+lines:
+  dawn:
+    name: 曙光
+    color: '#E8B84B'
+    accent: '#FFF1C2'
+    block: gold_block
+    effect: {type: light, every: 5, heal: 0.012, range: 10}
+    lean: {from: DEFENSE, to: SPIRIT, share: 0.25}
+    primary: {helmet: INTELLIGENCE, chestplate: STRENGTH, leggings: AGILITY, boots: AGILITY, ring: STRENGTH, necklace: INTELLIGENCE}
+    tiers:
+      1:
+        craft: 暖爐丘
+        tool: copper
+        wear: copper
+        trim: sentry/copper
+        weapons: 暖爐丘的鐵匠也是廚師。兩份工作用同一個爐子。
+        wears: 半身人做的東西都會留位置給肚子。
+        essence: {name: 爐火餘溫, look: glowstone_dust, from: '拾星村和老磨坊一帶的怪物，一到七級'}
+        names: [麵包長刀, 年糕大刀, 剁骨斧, 開桶巨斧, 薄荷鐮, 擀麵杖, 趕烏鴉弓, 烤肉長叉, 小湯鍋盔, 厚圍裙胸甲, 灶邊護腿, 出爐軟靴, 麥穗戒, 大蒜項鍊]
+      2:
+        craft: 王盾城
+        tool: iron
+        wear: chainmail
+        trim: coast/lapis
+        weapons: 每一把都登記過編號。編號是對的，人名不一定。
+        wears: 擦到可以當鏡子。長官會檢查，無面者不會。
+        essence: {name: 王盾銀屑, look: iron_nugget, from: '暖爐丘到枯王樹一帶的怪物，八到十七級'}
+        names: [城衛長劍, 閱兵大劍, 攻門斧, 公文巨斧, 王田鐮, 傳令長杖, 城垛弓, 北門長槍, 護面鋼盔, 王盾胸甲, 操練護腿, 換崗戰靴, 蓋章戒, 三等勳鍊]
+      3:
+        craft: 銀葉林
+        tool: iron
+        wear: iron
+        trim: wild/emerald
+        weapons: 精靈花了九年做這一把。前八年在跟樹商量。
+        wears: 穿著它走過落葉，落葉不會說出去。
+        essence: {name: 銀葉露, look: ghast_tear, from: '霜鏡橋的藍衣無面兵，十八到二十七級'}
+        names: [葉脈劍, 風折大劍, 修枝斧, 倒木巨斧, 新月草鐮, 年輪長杖, 銀葉長弓, 蘆葦長槍, 葉冠, 樹皮胸甲, 藤編護腿, 無聲軟靴, 露珠戒, 落葉項鍊]
+      4:
+        craft: 曦光天庭
+        tool: golden
+        wear: golden
+        trim: eye/quartz
+        weapons: 天庭的工匠不落款。他們說，上面看得到。
+        wears: 白的。洗的時候會開始懷疑自己的信仰。
+        essence: {name: 曦光羽絮, look: feather, from: '這一帶沒有怪物帶在身上。拿兩份深岩或赤焰的精華，跟商人換'}
+        names: [晨禱劍, 審判大劍, 破曉斧, 雲階巨斧, 彎光鐮, 燭臺長杖, 長羽弓, 天梯長槍, 光環盔, 白石胸甲, 跪禱護腿, 不沾塵戰靴, 見證之戒, 沉默念珠]
+      5:
+        craft: 霜鏡軍工
+        tool: diamond
+        wear: diamond
+        trim: ward/quartz
+        weapons: 照著橋下的倒影打的。倒影那邊也有人在打。
+        wears: 內襯縫了一封家書。字跡比盔甲還新。
+        essence: {name: 霜鏡冰片, look: prismarine_crystals, from: '這一帶沒有怪物帶在身上。拿兩份赤焰的精華，跟商人換'}
+        names: [冰面劍, 渡橋大劍, 碎冰斧, 拆橋巨斧, 霜草鐮, 霧燈長杖, 隔岸弓, 橋頭長槍, 霜面盔, 守橋胸甲, 雪線護腿, 防滑戰靴, 薄冰戒, 家書墜]
+      6:
+        craft: 曙光同盟
+        tool: diamond
+        wear: diamond
+        trim: ward/gold
+        glint: true
+        weapons: 四族合打的。每一族都說，握把是自己做的。
+        wears: 日出的時候會亮一下。睡懶覺的人沒見過。
+        essence: {name: 日出之芒, look: blaze_powder, from: '斷盟平原的無面精銳，四十八級以上；無面元帥身上一定有'}
+        names: [守約劍, 同袍大劍, 斷盟斧, 鑄冠巨斧, 誓言鐮, 曙光長杖, 日出弓, 旗手長槍, 曦冠盔, 盟約胸甲, 長征護腿, 歸鄉戰靴, 四族之戒, 曙光項鍊]
+
+  deep:
+    name: 深岩
+    color: '#6B4E9B'
+    accent: '#E0B088'
+    block: copper_block
+    effect: {type: pierce, armor: 0.15, every: 5, power: 0.2}
+    lean: {from: VITALITY, to: DEFENSE, share: 1}
+    primary: {helmet: STRENGTH, chestplate: INTELLIGENCE, leggings: STRENGTH, boots: INTELLIGENCE, ring: AGILITY, necklace: AGILITY}
+    tiers:
+      3:
+        craft: 鐵砧堡
+        tool: iron
+        wear: iron
+        trim: rib/copper
+        weapons: 矮人保固三百年。三百年前的那批，剛剛過期。
+        wears: 重。矮人說，輕的東西不值得扛。
+        essence: {name: 鐵砧火花, look: raw_copper, from: '霜鏡橋、沉鐘礦坑、長眠沼的怪物，十八到二十七級'}
+        names: [鍛打長劍, 兩錘大劍, 礦脈斧, 開山巨斧, 翻煤鐮, 火鉗長杖, 鋼臂弓, 探坑長槍, 礦燈盔, 鍋爐胸甲, 鍛工護腿, 鐵頭戰靴, 螺帽戒, 工牌項鍊]
+      4:
+        craft: 靜石原
+        tool: stone
+        wear: iron
+        trim: bolt/lapis
+        weapons: 石頭人打了七十年。他說還沒好，可以先拿去用。
+        wears: 有石頭的耐心，也有石頭的體重。
+        essence: {name: 靜石心, look: flint, from: '長眠沼、長眠王陵、灰燼渡口的怪物，二十八到三十七級'}
+        names: [石刃劍, 碑石大劍, 岩片斧, 沉默巨斧, 割苔鐮, 石環長杖, 拱石弓, 石筍長槍, 無言盔, 磐石胸甲, 石柱護腿, 慢走戰靴, 卵石戒, 小花墜]
+      5:
+        craft: 月蝕幽林
+        tool: netherite
+        wear: netherite
+        trim: silence/amethyst
+        weapons: 賣家不記得賣過你。這句話是價格的一部分。
+        wears: 口袋比看起來多三個。第三個要自己找。
+        essence: {name: 月蝕墨, look: ink_sac, from: '這一帶沒有怪物帶在身上。拿兩份赤焰的精華，跟商人換'}
+        names: [無聲劍, 半影大劍, 暗巷斧, 滅口巨斧, 月牙鐮, 竊聽長杖, 匿名弓, 密信長槍, 兜帽盔, 夜行胸甲, 潛行護腿, 沒來過戰靴, 假名戒, 祕密墜]
+      6:
+        craft: 長眠沼
+        tool: netherite
+        wear: netherite
+        trim: rib/quartz
+        glint: true
+        weapons: 上一任主人還在用。你們可以輪流。
+        wears: 尺寸是躺著量的。站起來請自己拉一拉。
+        essence: {name: 長眠燭淚, look: white_candle, from: '斷盟平原的無面精銳，四十八級以上；無面元帥身上一定有'}
+        names: [守夜劍, 墓碑大劍, 棺木斧, 封棺巨斧, 送行鐮, 引魂長杖, 肋骨弓, 陪葬長槍, 入殮盔, 長眠胸甲, 裹布護腿, 最後一雙靴, 遺物戒, 安息鍊]
+
+  ember:
+    name: 赤焰
+    color: '#B8322A'
+    accent: '#FFB45A'
+    block: magma_block
+    effect: {type: burn, power: 0.15, seconds: 3}
+    lean: {from: DEFENSE, to: VITALITY, share: 0.25}
+    primary: {helmet: AGILITY, chestplate: AGILITY, leggings: INTELLIGENCE, boots: STRENGTH, ring: INTELLIGENCE, necklace: STRENGTH}
+    tiers:
+      4:
+        craft: 群嘯與血岩
+        tool: copper
+        wear: copper
+        trim: dune/redstone
+        weapons: 獸裔負責牙，獸人負責吼。
+        wears: 聞得出上一個主人贏過幾次。
+        essence: {name: 獵場血砂, look: redstone, from: '灰燼渡口和群嘯獵場的怪物，二十八到三十七級'}
+        names: [獠牙劍, 血岩大劍, 裂骨斧, 戰吼巨斧, 爪痕鐮, 圖騰長杖, 獵群弓, 捕獸長槍, 狼首盔, 獸皮胸甲, 奔行護腿, 厚掌戰靴, 牙戒, 戰利品項鍊]
+      5:
+        craft: 燼鱗火山
+        tool: golden
+        wear: golden
+        trim: snout/redstone
+        weapons: 龍裔只用自己掉下來的鱗。拔的不算。
+        wears: 內裡是溫的。冬天不用還。
+        essence: {name: 燼鱗片, look: armadillo_scute, from: '獵場、焦土、龍骨鍛場、裂谷的怪物，三十八到四十七級'}
+        names: [鱗刃劍, 火山大劍, 熔縫斧, 龍顎巨斧, 灰燼鐮, 餘火長杖, 龍筋弓, 龍牙長槍, 龍角盔, 燼鱗胸甲, 焦土護腿, 踏灰戰靴, 火星戒, 逆鱗墜]
+      6:
+        craft: 焦獄裂谷
+        tool: netherite
+        wear: netherite
+        trim: snout/netherite
+        glint: true
+        weapons: 附一份合約。背面也有字，請用火烤。
+        wears: 穿上就算簽名。脫下來不算。
+        essence: {name: 焦獄契蠟, look: resin_clump, from: '焦獄裂谷和斷盟平原的怪物，四十八級以上'}
+        names: [條款長劍, 違約大劍, 催款斧, 清算巨斧, 到期鐮, 公證長杖, 附件弓, 釘契長槍, 羊角盔, 擔保胸甲, 連帶護腿, 不退換戰靴, 抵押戒, 契約鍊]
+
+  nameless:
+    name: 無名
+    color: '#B8BCC6'
+    accent: '#5FD3D3'
+    block: smooth_stone
+    effect: {type: echo, every: 5, power: 0.25}
+    lean: {from: DEFENSE, to: VITALITY, share: 0}
+    primary: {helmet: INTELLIGENCE, chestplate: STRENGTH, leggings: AGILITY, boots: STRENGTH, ring: AGILITY, necklace: INTELLIGENCE}
+    tiers:
+      7:
+        craft: 無名城
+        tool: iron
+        wear: netherite
+        trim: silence/quartz
+        glint: true
+        weapons: 匠人的名字被刮掉了。刮痕倒是磨得很仔細。
+        wears: 穿起來剛好。像是有人一直記得你的尺寸。
+        essence: {name: 無名微光, look: glow_ink_sac, from: '冠都和無名城的怪物，五十二級以上'}
+        names: [沒有名字的劍, 空座大劍, 刮痕斧, 十三族巨斧, 燈下鐮, 數燈長杖, 無弦弓, 封門長槍, 無名之冠, 第十三胸甲, 三百年護腿, 回家的靴子, 第十三枚戒, 空白名牌]
+
+# 綁材：幾乎每隻怪物都會掉，階級看牠的等級。三份可以在工作台換一份高一階的。
+bindings:
+  1: {name: 草繩, look: string, from: '一到七級的怪物'}
+  2: {name: 皮繩, look: lead, from: '八到十七級的怪物'}
+  3: {name: 細鐵鍊, look: iron_chain, from: '十八到二十七級的怪物'}
+  4: {name: 筋線, look: rabbit_hide, from: '二十八到三十七級的怪物'}
+  5: {name: 紅銅扣, look: copper_nugget, from: '三十八到四十七級的怪物'}
+  6: {name: 黑蠟線, look: black_candle, from: '四十八到五十七級的怪物'}
+  7: {name: 看不見的線, look: phantom_membrane, from: '五十八級以上的怪物，或三份黑蠟線'}
+
+# 首領核心：打贏就有一顆。四階以上的武器和胸甲要用；也能做那個首領的套裝，或拆成六份綁材。
+cores:
+  core_mill:     {tier: 1, name: 空盔裡的回音, look: chainmail_helmet, from: 無面斥候長}
+  core_tree:     {tier: 2, name: 還在跳的樹心, look: creaking_heart, from: 朽心樹靈}
+  core_mine:     {tier: 3, name: 第十三下鐘聲, look: bell, from: 鳴鐘者}
+  core_crypt:    {tier: 4, name: 十二王的指印, look: skeleton_skull, from: 守陵王}
+  core_arena:    {tier: 5, name: 冠軍的掌聲, look: nether_star, from: 鬥技場冠軍碎顱}
+  core_forge:    {tier: 5, name: 坩堝底的眼淚, look: magma_cream, from: 熔鑄巨像}
+  core_marshal:  {tier: 6, name: 三軍的假印, look: ominous_trial_key, from: 無面元帥}
+  core_nameless: {tier: 7, name: 無名的火, look: soul_lantern, from: 無名王}
+
+# 怪物素材。tier 只決定名字的顏色和商人出的價。
+families:
+  faceless_scrap: {tier: 1, name: 無面碎甲, look: netherite_scrap, from: 各地的無面者}
+  slime_gel:      {tier: 1, name: 黏液凝膠, look: slime_ball, from: 拾星村北邊的史萊姆草坡}
+  mist_silk:      {tier: 2, name: 霧絲, look: cobweb, from: 霧裡的蜘蛛}
+  rotwood:        {tier: 2, name: 腐根, look: mangrove_roots, from: 枯王樹}
+  bell_shard:     {tier: 3, name: 鐘片, look: gold_nugget, from: 沉鐘礦坑}
+  bog_moss:       {tier: 3, name: 沼苔, look: moss_block, from: 長眠沼}
+  tomb_dust:      {tier: 4, name: 陵土, look: gunpowder, from: 長眠王陵}
+  mane_ash:       {tier: 4, name: 鬃灰, look: gray_dye, from: 群嘯叢林的獵場}
+  scorch_shard:   {tier: 5, name: 焦石, look: magma_block, from: 燼鱗火山腳下的焦土}
+  weeping_gold:   {tier: 5, name: 泣金, look: raw_gold, from: 龍骨鍛場}
+  imp_horn:       {tier: 6, name: 裂谷角, look: goat_horn, from: 焦獄裂谷的小惡魔}
+  crown_dust:     {tier: 7, name: 冠塵, look: sugar, from: 冠都和無名城}
+
+# 工坊做得出來的套裝：一顆核心、同階綁材，加上 stuff 那一種素材。套裝本身寫在裝備檔裡，這裡只管做法。
+# core 寫好幾顆的話，哪一顆都可以。stuff 是數量比較多的那一種。
+sets:
+  mill:       {name: 空甲, tier: 1, core: [core_mill], stuff: faceless_scrap}
+  dawn_oath:  {name: 曙光之誓, tier: 2, core: [core_mill, core_tree], stuff: dawn_essence_t2}
+  tree:       {name: 年輪, tier: 2, core: [core_tree], stuff: rotwood}
+  mine:       {name: 第十三下, tier: 3, core: [core_mine], stuff: bell_shard}
+  deep_oath:  {name: 深岩之誓, tier: 4, core: [core_mine, core_crypt], stuff: deep_essence_t4}
+  crypt:      {name: 先王的侍衛, tier: 4, core: [core_crypt], stuff: tomb_dust}
+  arena:      {name: 滿場, tier: 5, core: [core_arena], stuff: mane_ash}
+  ember_oath: {name: 赤焰之誓, tier: 5, core: [core_arena, core_forge], stuff: ember_essence_t5}
+  forge:      {name: 泣金, tier: 5, core: [core_forge], stuff: weeping_gold}
+  marshal:    {name: 三色制服, tier: 6, core: [core_marshal], stuff: imp_horn}
+  nameless:   {name: 被刮掉的名字, tier: 7, core: [core_nameless], stuff: crown_dust}

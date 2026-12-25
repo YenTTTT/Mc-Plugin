@@ -1,0 +1,194 @@
+# 風獵者之道
+# 威力 power：整招全部命中一個目標時，相當於幾秒的普攻傷害（1.0 = 一秒）。大絕上限 8，一般技能上限 2.5。
+# 風門的加成另外算：一支箭穿過一道門約多三成威力，兩道約多五成。
+# 說明 text 可以寫 {數值名稱}，例如 {range}；加 % 會顯示成百分比。
+branch: BOW
+version: 1
+focus: BOW
+signature:
+  name: 風門
+  icon: WIND_CHARGE
+  lines:
+    - '風門是立在空中的風環，最多 3 道，每道維持 14 秒。'
+    - '你的箭穿過一道門會分成三支，自己去找敵人。'
+    - '再穿過第二道門，箭會加速並貫穿敵人。'
+    - '技能箭和真的弓弩都算。兩道門至少要隔 2 格。'
+talents:
+  bow_fan:
+    name: 閃速連射
+    type: ACTIVE
+    icon: ARROW
+    slot: 11
+    max-rank: 3
+    cooldown: 3
+    mana: 4
+    power: [0.50, 0.58, 0.66]
+    text:
+      - '連射五箭，各走各的弧線，最後在目標身上會合。'
+    values:
+      range: 22
+  bow_gate:
+    name: 立風門
+    type: ACTIVE
+    icon: WIND_CHARGE
+    slot: 13
+    max-rank: 3
+    cooldown: 6
+    mana: 5
+    power: [0.36, 0.42, 0.48]
+    text:
+      - '在前方 {ahead} 格立起一道風門，正對你看的方向。'
+      - '開門的那陣風會吹退門前 {gust} 格內的敵人。'
+    values:
+      ahead: 4
+      gust: [4, 4.5, 5]
+  bow_pierce:
+    name: 極息穿心箭
+    type: ACTIVE
+    icon: SPECTRAL_ARROW
+    slot: 15
+    max-rank: 3
+    cooldown: 8
+    mana: 9
+    power: [1.00, 1.14, 1.28]
+    text:
+      - '屏住半口氣，射出貫穿一切的重箭。'
+      - '在第一個中箭的敵人面前留下一道風門。'
+      - '沒射中的話，門就立在箭停下的地方。'
+    values:
+      range: [20, 22, 24]
+  bow_gates:
+    name: 四方門
+    type: PASSIVE
+    icon: TARGET
+    slot: 20
+    max-rank: 3
+    points: 3
+    text:
+      - '風門上限增加 {extra} 道。'
+      - '穿過三道門的箭命中時，炸開 {radius} 格陣風。屏息箭先算一道。'
+    values:
+      extra: 1
+      radius: [2, 2.5, 3]
+  bow_rain:
+    name: 箭雨
+    type: ACTIVE
+    icon: TIPPED_ARROW
+    slot: 22
+    max-rank: 3
+    points: 3
+    after: [bow_fan]
+    cooldown: 10
+    mana: 12
+    power: [1.10, 1.26, 1.42]
+    text:
+      - '朝天一箭，化成六波箭雨落在 {radius} 格範圍。'
+      - '落點 {reach} 格內的風門會飛到上空躺平，雨停才回去。'
+      - '穿門落下的箭多 {lens%} 威力，並減速 {slow%}。'
+    values:
+      range: 20
+      radius: [3, 3.3, 3.6]
+      reach: 10
+      lens: 0.25
+      slow: 0.25
+  bow_step:
+    name: 幻影步伐
+    type: ACTIVE
+    icon: RABBIT_FOOT
+    slot: 24
+    max-rank: 3
+    points: 3
+    after: [bow_gate]
+    cooldown: 11
+    mana: 8
+    power: [0.50, 0.58, 0.66]
+    text:
+      - '向後躍開最多 {distance} 格，原地留下一道風門。'
+      - '落地後馬上回敬一箭，通常剛好穿門而過。'
+    values:
+      distance: [5, 6, 7]
+      range: 24
+  bow_mark:
+    name: 追蹤標記
+    type: ACTIVE
+    icon: FEATHER
+    slot: 29
+    max-rank: 3
+    points: 8
+    after: [bow_step]
+    cooldown: 14
+    mana: 10
+    power: [0.80, 0.92, 1.04]
+    text:
+      - '放出風鷹盯住目標 {duration} 秒，弓弩的箭會轉向牠。'
+      - '技能箭也是，除非你正瞄著別人。'
+      - '風鷹先啄一口；你打中目標時，牠再補一口。'
+      - '最多補 {pecks} 口。'
+    values:
+      range: 24
+      duration: [8, 9, 10]
+      pecks: 5
+  bow_cyclone:
+    name: 龍捲箭風
+    type: ACTIVE
+    icon: PHANTOM_MEMBRANE
+    slot: 31
+    max-rank: 3
+    points: 8
+    after: [bow_rain]
+    cooldown: 12
+    mana: 13
+    power: [1.20, 1.36, 1.52]
+    text:
+      - '這一箭拖著橫躺的旋風，把沿路的敵人捲走。'
+      - '旋風停下時把敵人拋起，落地再受一次傷害。'
+      - '穿過風門後，旋風會變大 {grow%}。'
+    values:
+      range: [12, 13, 14]
+      radius: 2.2
+      grow: [0.3, 0.4, 0.5]
+  bow_wake:
+    name: 逆風箭
+    type: PASSIVE
+    icon: CYAN_DYE
+    slot: 33
+    max-rank: 3
+    points: 8
+    after: [bow_pierce]
+    text:
+      - '穿過風門的箭會減速命中的敵人 {slow%}，{time} 秒。'
+    values:
+      slow: [0.15, 0.20, 0.25]
+      time: [2, 2.5, 3]
+  bow_storm:
+    name: 萬箭風暴
+    type: ULTIMATE
+    icon: END_CRYSTAL
+    slot: 40
+    max-rank: 1
+    points: 15
+    after: [bow_cyclone]
+    cooldown: 110
+    mana: 60
+    power: 5.6
+    text:
+      - '六道風門圍住 {radius} 格，一支箭在門間越彈越多。'
+      - '五秒多後萬箭齊射中央。範圍內的敵人減速。'
+      - '立著的風門會飛來助陣，每道多 {join%} 威力。'
+    values:
+      range: 24
+      radius: 5
+      join: 0.05
+  bow_calm:
+    name: 屏息
+    type: PASSIVE
+    icon: CLOCK
+    slot: 42
+    max-rank: 3
+    points: 15
+    after: [bow_mark]
+    text:
+      - '戰鬥中站定 {still} 秒，下一箭不必穿門就會分裂。'
+      - '連射、重箭、躍後一箭和真的弓弩都能用。'
+    values:
+      still: [2.5, 2, 1.5]

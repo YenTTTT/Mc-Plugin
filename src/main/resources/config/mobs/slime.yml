@@ -1,0 +1,44 @@
+# 拾星村外的草坡。第一批會跳向玩家的東西。
+area: slime
+family: slime
+lines: [dawn]
+kinds:
+  meadow_slime:
+    name: 草坡史萊姆
+    about: 牠不恨你。牠只是想知道你是什麼味道。
+    levels: [2, 4]
+    areas: 5
+    wild: {weight: 8, when: any, where: [plains, swamp]}
+    body: {entity: slime, size: 2}
+    stats: {health: .9, damage: .8}
+    theme: {color: '#7FBF5A', accent: '#D8F2A8', block: slime_block}
+    abilities:
+      - {type: leap, every: 8, range: [1, 8], windup: 18, damage: .8, radius: 1.8}
+    drops: ['material:slime_gel*1-2@0.45']
+  honey_slime:
+    name: 蜂蜜史萊姆
+    about: 村裡的小孩說牠是甜的。舔過的那個，現在還黏在籬笆上。
+    levels: [2, 4]
+    areas: 3
+    wild: {weight: 4, when: any, where: [plains, jungle]}
+    body: {entity: slime, size: 2}
+    stats: {health: 1.2, damage: .7, speed: -.15}
+    theme: {color: '#E39A22', accent: '#FFE08A', block: honey_block}
+    abilities:
+      - {type: pool, every: 10, range: [1, 9], windup: 18, damage: .6, radius: 2.2, touch: frost, shot: orb}
+    drops: ['material:slime_gel*1-2@0.45', 'vanilla:honey_bottle@0.15']
+  slime_mayor:
+    name: 史萊姆鎮長
+    about: 草坡上選出來的。唯一的政見是跳，而且他做到了。
+    tier: elite
+    levels: [4, 5]
+    wild: {weight: 1, when: any, where: [plains]}
+    body: {entity: slime, size: 4}
+    stats: {health: 1.1, damage: .9}
+    theme: {color: '#5AA83C', accent: '#F2E36B', block: slime_block}
+    abilities:
+      - {type: leap, every: 7, range: [1, 12], windup: 23, damage: 1.4, radius: 3.2}
+      - {type: slam, every: 9, range: [0, 3.6], windup: 18, damage: 1.2, radius: 3.6, touch: shock}
+      - {type: call, every: 18, range: [0, 16], windup: 20, kind: meadow_slime, count: 2}
+      - {type: burst, every: 120, range: [0, 48], windup: 20, damage: 1.2, radius: 3, kind: honey_slime, count: 2}
+    drops: ['weapon:honey_ladle@0.18', 'accessory:slime_button@0.22', 'material:slime_gel*4-6', 'armor:star_boots@0.15']

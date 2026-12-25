@@ -1,88 +1,56 @@
 package com.customrpg.listeners;
 
-import com.customrpg.managers.TalentManager;
-import com.customrpg.managers.TalentSkillManager;
-import com.customrpg.talents.Talent;
-import com.customrpg.talents.TalentItemBinding;
-import com.customrpg.talents.TalentType;
-import org.bukkit.GameMode;
-import org.bukkit.Material;
+import com.customrpg.managers.*;
+import com.customrpg.talents.*;
+import org.bukkit.*;
 import org.bukkit.entity.Player;
-import org.bukkit.event.Event;
-import org.bukkit.event.EventHandler;
-import org.bukkit.event.EventPriority;
-import org.bukkit.event.Listener;
+import org.bukkit.event.*;
 import org.bukkit.event.block.Action;
-import org.bukkit.event.player.PlayerInteractEvent;
-import org.bukkit.event.player.PlayerQuitEvent;
+import org.bukkit.event.player.*;
 import org.bukkit.inventory.EquipmentSlot;
 
-import java.util.ArrayList;
-import java.util.HashMap;
-import java.util.LinkedHashMap;
-import java.util.List;
-import java.util.Map;
-import java.util.UUID;
+import java.util.*;
 
-/** Item casting is an alternative to hotkeys; both enter the same validated casting service. */
+/**
+ * Casting with an item in hand instead of hotkeys. Every branch has one focus item: right-click casts the chosen
+ * skill of that branch, sneaking and right-clicking chooses the next one.
+ */
 public final class TalentItemListener implements Listener {
     private final TalentManager talents;
     private final TalentSkillManager skills;
-    private final Map<UUID, Map<Material, String>> selected = new HashMap<>();
+    private final Map<UUID, Map<TalentBranch, String>> chosen = new HashMap<>();
 
-    public TalentItemListener(TalentManager talents, TalentSkillManager skills) {
-        this.talents = talents;
-        this.skills = skills;
-    }
+    public TalentItemListener(TalentManager talents, TalentSkillManager skills) { this.talents = talents; this.skills = skills; }
 
     @EventHandler(priority = EventPriority.HIGHEST)
     public void onInteract(PlayerInteractEvent event) {
         if (event.getHand() != EquipmentSlot.HAND || event.getItem() == null) return;
         Action action = event.getAction();
-        boolean right = action == Action.RIGHT_CLICK_AIR || action == Action.RIGHT_CLICK_BLOCK;
-        boolean left = action == Action.LEFT_CLICK_AIR || action == Action.LEFT_CLICK_BLOCK;
-        if (!right && !left) return;
-        // Right-clicking empty air may deny only block use by vanilla prediction.
-        if (event.useItemInHand() == Event.Result.DENY
-                || ((action == Action.RIGHT_CLICK_BLOCK || action == Action.LEFT_CLICK_BLOCK)
-                    && event.useInteractedBlock() == Event.Result.DENY)) return;
+        if (action != Action.RIGHT_CLICK_AIR && action != Action.RIGHT_CLICK_BLOCK) return;
+        // Vanilla denies only the block use when the air is clicked; a denied item use means another plugin took the click.
+        if (event.useItemInHand() == Event.Result.DENY || action == Action.RIGHT_CLICK_BLOCK && event.useInteractedBlock() == Event.Result.DENY) return;
         Player player = event.getPlayer();
         if (!player.isOnline() || player.isDead() || player.getGameMode() == GameMode.SPECTATOR) return;
-        Material material = event.getItem().getType();
-        List<Talent> available = available(player, material);
-        if (available.isEmpty()) return;
-
-        Map<Material, String> choices = selected.computeIfAbsent(player.getUniqueId(), key -> new HashMap<>());
-        Talent current = available.stream().filter(t -> t.getId().equals(choices.get(material)))
-                .findFirst().orElse(available.get(0));
-        if (right && player.isSneaking()) {
-            // Switching never casts or spends resources, even when only one skill is equipped.
-            current = available.get((available.indexOf(current) + 1) % available.size());
-            choices.put(material, current.getId());
-            player.sendMessage("§e[技能切換] §a" + current.getName() + " §7（"
-                    + TalentItemBinding.triggerName(current.getTriggerType()) + "施放）");
-            event.setCancelled(true);
+        TalentBranch branch = focus(event.getItem().getType());
+        if (branch == null) return;
+        List<Talent> carried = talents.getPlayerTalents(player).equippedSkills().stream().map(talents::findTalent)
+                .filter(talent -> talent != null && talent.branch() == branch).toList();
+        if (carried.isEmpty()) return;
+        var own = chosen.computeIfAbsent(player.getUniqueId(), key -> new EnumMap<>(TalentBranch.class));
+        int index = 0;
+        for (int i = 0; i < carried.size(); i++) if (carried.get(i).id().equals(own.get(branch))) index = i;
+        event.setCancelled(true);
+        if (player.isSneaking()) {
+            Talent next = carried.get((index + 1) % carried.size());
+            own.put(branch, next.id());
+            player.sendMessage("§7右鍵施放：§e" + next.name());
             return;
         }
-        String trigger = (right ? "RIGHT_CLICK" : "LEFT_CLICK") + (player.isSneaking() ? "_SNEAK" : "");
-        if (!trigger.equalsIgnoreCase(current.getTriggerType())) return;
-        // Also suppress vanilla use / weapon skills on cooldown or insufficient mana.
-        event.setCancelled(true);
-        skills.castSkillDirectly(player, current.getId(), event.getItem());
+        skills.castSkillDirectly(player, carried.get(index).id());
     }
-
-    private List<Talent> available(Player player, Material material) {
-        var investment = talents.getPlayerTalents(player);
-        Map<String, Talent> result = new LinkedHashMap<>();
-        for (String id : investment.equippedSkills()) {
-            if (id == null || investment.getTalentLevel(id) <= 0) continue;
-            Talent talent = talents.findTalent(id);
-            if (talent != null && talent.getType() == TalentType.ACTIVE
-                    && TalentItemBinding.matches(talent.getMechanism(), material)) result.put(id, talent);
-        }
-        return new ArrayList<>(result.values());
+    private TalentBranch focus(Material held) {
+        for (TalentTree tree : talents.getAllTalentTrees().values()) if (!tree.talents().isEmpty() && held.name().equals(tree.focus())) return tree.branch();
+        return null;
     }
-
-    @EventHandler
-    public void onQuit(PlayerQuitEvent event) { selected.remove(event.getPlayer().getUniqueId()); }
+    @EventHandler public void onQuit(PlayerQuitEvent event) { chosen.remove(event.getPlayer().getUniqueId()); }
 }

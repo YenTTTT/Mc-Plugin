@@ -1,0 +1,87 @@
+# 拾星村的八把武器。一級，沒有絕招，只有一點點小脾氣。
+# 格式、效果種類和絕招種類都寫在 docs/WEAPONS.md。傷害只看類別和等級，不寫在這裡。
+
+star_sword:
+  name: 拾星短劍
+  about: 鐵匠說這把劍沒有殺過任何東西。他說的是優點。
+  category: sword
+  level: 1
+  rarity: common
+  material: iron_sword
+  theme: {color: '#C9D2DC', accent: '#FFF3B0', block: iron_block}
+  source: 拾星村的教頭
+
+star_axe:
+  name: 劈柴斧
+  about: 劈了二十年的柴，從來沒有一根抱怨過。
+  category: axe
+  level: 1
+  rarity: common
+  material: stone_axe
+  theme: {color: '#8A6B3E', accent: '#D8C08A', block: oak_log}
+  effect: {type: hunter, prey: plants, power: 0.06}
+  source: 拾星村的教頭
+
+star_greatsword:
+  name: 門板
+  about: 真的是門板。門把還在，方便握。
+  category: two_hand_sword
+  level: 1
+  rarity: common
+  material: wooden_sword
+  theme: {color: '#A07845', accent: '#E6C88C', block: oak_planks}
+  effect: {type: stagger, every: 5, push: 0.4}
+  source: 拾星村的教頭
+
+star_scythe:
+  name: 割麥鐮
+  about: 割麥子和割別的東西，動作是一樣的。不要想太多。
+  category: scythe
+  level: 1
+  rarity: common
+  material: stone_hoe
+  theme: {color: '#D8B84A', accent: '#FFF0B0', block: hay_block}
+  effect: {type: cleave, radius: 2.5, targets: 1, power: 0.06}
+  source: 拾星村的教頭
+
+star_spear:
+  name: 曬衣竿
+  about: 上面還夾著一隻襪子。問過全村了，沒有人承認。
+  category: spear
+  level: 1
+  rarity: common
+  material: wooden_spear
+  theme: {color: '#B59A6A', accent: '#FFFFFF', block: white_wool}
+  source: 拾星村的教頭
+
+star_staff:
+  name: 點燈杖
+  about: 燈伯用它點村口的燈。點著點著，就越點越遠了。
+  category: staff
+  level: 1
+  rarity: common
+  material: blaze_rod
+  theme: {color: '#F2B84A', accent: '#FFF2C0', block: lantern}
+  effect: {type: light, every: 3, heal: 0.01}
+  source: 燈伯
+
+star_bow:
+  name: 打鳥弓
+  about: 打鳥用的。鳥到現在都很健康。
+  category: bow
+  level: 1
+  rarity: common
+  material: bow
+  theme: {color: '#8A6B3E', accent: '#EDE3CC', block: oak_planks}
+  source: 拾星村的教頭
+
+star_musket:
+  name: 煙火筒
+  about: 過年放剩的。朝自己的那一端有寫字，請先看一下。
+  category: firearm
+  level: 1
+  rarity: common
+  material: crossbow
+  theme: {color: '#D8452E', accent: '#FFD86A', block: red_concrete}
+  effect: {type: burn, power: 0.05, seconds: 2, burst: 6, burst-power: 0.15, burst-radius: 2.5}
+  source: 拾星村的教頭

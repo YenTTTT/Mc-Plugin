@@ -26,9 +26,17 @@ final class BalanceTestFixtures {
             };
         });
     }
-    @SuppressWarnings("deprecation")
     static EntityDamageByEntityEvent damage(Entity source,LivingEntity target,double amount) {
-        var event=mock(EntityDamageByEntityEvent.class);
+        var event=prepare(mock(EntityDamageByEntityEvent.class),target,EntityDamageEvent.DamageCause.ENTITY_ATTACK,amount);
+        when(event.getDamager()).thenReturn(source);
+        return event;
+    }
+    /** Falls, fire, hunger: nobody did it. */
+    static EntityDamageEvent surroundings(LivingEntity target,EntityDamageEvent.DamageCause cause,double amount) {
+        return prepare(mock(EntityDamageEvent.class),target,cause,amount);
+    }
+    @SuppressWarnings("deprecation")
+    private static <E extends EntityDamageEvent> E prepare(E event,LivingEntity target,EntityDamageEvent.DamageCause cause,double amount) {
         var modifiers=new EnumMap<EntityDamageEvent.DamageModifier,Double>(EntityDamageEvent.DamageModifier.class);
         modifiers.put(EntityDamageEvent.DamageModifier.BASE,amount);
         modifiers.put(EntityDamageEvent.DamageModifier.ARMOR,0.0);
@@ -36,8 +44,7 @@ final class BalanceTestFixtures {
         modifiers.put(EntityDamageEvent.DamageModifier.RESISTANCE,0.0);
         modifiers.put(EntityDamageEvent.DamageModifier.ABSORPTION,0.0);
         AtomicBoolean cancelled=new AtomicBoolean();
-        when(event.getDamager()).thenReturn(source); when(event.getEntity()).thenReturn(target);
-        when(event.getCause()).thenReturn(EntityDamageEvent.DamageCause.ENTITY_ATTACK);
+        when(event.getEntity()).thenReturn(target); when(event.getCause()).thenReturn(cause);
         when(event.getDamage()).thenAnswer(i->modifiers.get(EntityDamageEvent.DamageModifier.BASE));
         when(event.getOriginalDamage(EntityDamageEvent.DamageModifier.BASE)).thenReturn(amount);
         when(event.getDamage(any(EntityDamageEvent.DamageModifier.class))).thenAnswer(i->modifiers.getOrDefault(i.getArgument(0),0.0));

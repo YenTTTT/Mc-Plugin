@@ -1,0 +1,51 @@
+# 燼鱗火山腳下的焦土。地面是熱的，而且會動。
+area: scorch
+family: slime
+lines: [ember]
+kinds:
+  scorch_slime:
+    name: 焦土熔怪
+    about: 火山打嗝的時候掉出來的。牠也不知道自己要去哪裡。
+    levels: [37, 40]
+    areas: 5
+    wild: {weight: 4, when: any, where: [nether]}
+    body: {entity: magma_cube, size: 2}
+    theme: {color: '#C2441A', accent: '#FFC24A', block: magma_block}
+    abilities:
+      - {type: leap, every: 8, range: [1, 9], windup: 18, damage: 1, radius: 2.2, touch: fire}
+      - {type: burst, every: 120, range: [0, 48], windup: 18, damage: .9, radius: 2.4, touch: fire}
+    drops: ['material:scorch_shard*1-2@0.4', 'vanilla:magma_cream@0.2']
+  scorch_walker:
+    name: 焦土行者
+    about: 走過的地方都留下腳印。腳印比他先到。
+    levels: [37, 40]
+    areas: 4
+    family: construct
+    wild: {weight: 3, when: any, where: [nether, desert]}
+    body: {entity: husk, silent: true}
+    look:
+      head: magma_block
+      chest: {item: leather_chestplate, color: '#2A1E1A'}
+      legs: {item: leather_leggings, color: '#2A1E1A'}
+      feet: {item: leather_boots, color: '#8A3A1A'}
+    voice: {ambient: block.deepslate.hit, hurt: block.deepslate.break, death: entity.blaze.death, pitch: .7}
+    stats: {health: 1.15, speed: -.05}
+    theme: {color: '#A63A16', accent: '#FFB347', block: blackstone}
+    abilities:
+      - {type: trail, every: 12, range: [0, 14], windup: 10, damage: .9, touch: fire}
+      - {type: quake, every: 10, range: [1, 11], windup: 18, damage: 1.1, length: 11, touch: fire}
+    drops: ['material:scorch_shard*1-2@0.45']
+  scorch_heart:
+    name: 焦土之心
+    about: 火山不是生氣。火山只是心跳得比較大聲。
+    tier: elite
+    levels: [40, 41]
+    body: {entity: magma_cube, size: 5}
+    stats: {health: 1.1}
+    theme: {color: '#E84A12', accent: '#FFE27A', block: magma_block}
+    abilities:
+      - {type: ring, every: 9, range: [0, 9], windup: 22, damage: 1.5, radius: 9, touch: fire}
+      - {type: mark, every: 9, range: [0, 18], windup: 24, damage: 1.5, radius: 2.6, count: 4, touch: fire, from: ground}
+      - {type: leap, every: 10, range: [1, 12], windup: 27, damage: 1.6, radius: 4, touch: fire}
+      - {type: call, every: 22, range: [0, 18], windup: 20, kind: scorch_slime, count: 2, below: .65}
+    drops: ['weapon:scorch_maul@0.18', 'accessory:scorch_ember@0.22', 'material:scorch_shard*3-5', 'armor:ember_oath_leggings@0.12']

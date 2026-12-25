@@ -1,0 +1,146 @@
+# 主線的八個首領。這裡只管牠們的身體：外型、大小、血量倍數、聲音。
+# 怎麼打、階段、台詞在 crown/boss 的程式裡，給什麼獎勵在 crown/bosses.yml。
+# 等級要跟 crown/story.yml 的 bosses 一樣。tags 的 fight 不能拿掉。
+kinds:
+  boss_mill:
+    name: 無面斥候長
+    about: 它把磨坊當成司令部。磨坊沒有意見。
+    family: faceless
+    tier: boss
+    levels: [7, 7]
+    lines: [dawn]
+    body: {entity: husk, scale: 1.3, invisible: true, silent: true}
+    look:
+      head: chainmail_helmet
+      chest: chainmail_chestplate
+      legs: chainmail_leggings
+      feet: chainmail_boots
+      hand: iron_sword
+    voice: {ambient: item.armor.equip_chain, hurt: block.chain.hit, death: entity.armor_stand.break, pitch: .6}
+    stats: {health: .55, speed: .08, knockback: 1, follow: 48}
+    theme: {color: '#7E8A94', accent: '#5FD3D3', block: smooth_stone}
+    tags: [fight]
+  boss_tree:
+    name: 朽心樹靈
+    about: 精靈的王在樹裡藏了一封信。樹把信看完了。
+    family: plant
+    tier: boss
+    levels: [17, 17]
+    lines: [dawn]
+    body: {entity: husk, scale: 2.2, silent: true}
+    look:
+      head: oak_log
+      chest: {item: leather_chestplate, color: '#5A4A2E'}
+      legs: {item: leather_leggings, color: '#5A4A2E'}
+      feet: {item: leather_boots, color: '#4A3C24'}
+      hand: mangrove_roots
+    voice: {ambient: entity.creaking.ambient, hurt: block.wood.hit, death: entity.creaking.death, pitch: .6}
+    stats: {health: .7, knockback: 1, follow: 48}
+    theme: {color: '#6B5430', accent: '#A8D86A', block: mangrove_roots}
+    tags: [fight]
+  boss_mine:
+    name: 鳴鐘者
+    about: 礦塌的那天沒有人敲鐘。從那之後，它每天敲。
+    family: faceless
+    tier: boss
+    levels: [26, 26]
+    lines: [deep]
+    body: {entity: husk, scale: 2, invisible: true, silent: true}
+    look:
+      head: bell
+      chest: {item: leather_chestplate, color: '#8A6A3A'}
+      legs: {item: leather_leggings, color: '#8A6A3A'}
+      feet: {item: leather_boots, color: '#5E4826'}
+      hand: golden_pickaxe
+    voice: {ambient: block.bell.resonate, hurt: block.bell.use, death: block.anvil.land, pitch: .5}
+    stats: {health: .8, speed: -.04, knockback: 1, follow: 48}
+    theme: {color: '#B8862E', accent: '#FFE08A', block: raw_gold_block}
+    tags: [fight]
+  boss_crypt:
+    name: 守陵王
+    about: 他守的不是墓，是墓裡那份沒有人敢讀的供詞。
+    family: undead
+    tier: boss
+    levels: [33, 33]
+    lines: [deep]
+    body: {entity: husk, scale: 2, invisible: true, silent: true}
+    look:
+      head: skeleton_skull
+      chest: {item: golden_chestplate, trim: ward/diamond}
+      legs: {item: golden_leggings, trim: ward/diamond}
+      feet: {item: golden_boots, trim: ward/diamond}
+      hand: netherite_sword
+    voice: {ambient: entity.wither_skeleton.ambient, hurt: entity.wither_skeleton.hurt, death: entity.wither_skeleton.death, pitch: .5}
+    stats: {health: .85, speed: .04, knockback: 1, follow: 48}
+    theme: {color: '#3E8FA8', accent: '#BFF3FF', block: chiseled_deepslate}
+    tags: [fight]
+  boss_arena:
+    name: 鬥技場冠軍・碎顱
+    about: 觀眾要看的是他。他要看的是有誰能讓他坐下來休息。
+    family: human
+    tier: boss
+    levels: [40, 40]
+    lines: [ember]
+    body: {entity: piglin_brute, scale: 1.8}
+    look:
+      chest: {item: leather_chestplate, color: '#B5622A'}
+      legs: golden_leggings
+      feet: {item: leather_boots, color: '#B5622A'}
+      hand: netherite_axe
+    stats: {health: .9, speed: -.03, knockback: 1, follow: 48}
+    theme: {color: '#B5622A', accent: '#FFD27A', block: red_terracotta}
+    tags: [fight]
+  boss_forge:
+    name: 熔鑄巨像
+    about: 熔進去的東西裡，有些本來是有名字的。
+    family: construct
+    tier: boss
+    levels: [46, 46]
+    lines: [ember]
+    body: {entity: husk, scale: 2.5, silent: true}
+    look:
+      head: magma_block
+      chest: golden_chestplate
+      legs: golden_leggings
+      feet: golden_boots
+      hand: mace
+    voice: {ambient: block.lava.ambient, hurt: block.netherite_block.hit, death: block.anvil.destroy, pitch: .6}
+    stats: {health: 1, speed: -.13, knockback: 1, follow: 48}
+    theme: {color: '#E0661A', accent: '#FFE08A', block: magma_block}
+    tags: [fight]
+  boss_marshal:
+    name: 無面元帥
+    about: 三面旗子都是它發的。戰爭能打三十年，後勤做得很好。
+    family: faceless
+    tier: boss
+    levels: [52, 52]
+    lines: [dawn, deep, ember]
+    body: {entity: husk, scale: 1.6, invisible: true, silent: true}
+    look:
+      head: {item: netherite_helmet, trim: spire/redstone}
+      chest: {item: netherite_chestplate, trim: spire/redstone}
+      legs: {item: netherite_leggings, trim: spire/redstone}
+      feet: {item: netherite_boots, trim: spire/redstone}
+      hand: netherite_sword
+    voice: {ambient: item.armor.equip_netherite, hurt: block.netherite_block.hit, death: entity.armor_stand.break, pitch: .5}
+    stats: {health: 1, speed: .22, knockback: 1, follow: 48}
+    theme: {color: '#B8322A', accent: '#B8BCC6', block: netherite_block}
+    tags: [fight]
+  boss_nameless:
+    name: 無名王
+    about: 名字被刮掉的那一天，他還在等人叫他。
+    family: spirit
+    tier: boss
+    levels: [60, 60]
+    lines: [nameless]
+    body: {entity: husk, scale: 2.4, invisible: true, silent: true}
+    look:
+      head: golden_helmet
+      chest: {item: netherite_chestplate, trim: silence/gold}
+      legs: {item: netherite_leggings, trim: silence/gold}
+      feet: {item: netherite_boots, trim: silence/gold}
+      hand: {item: netherite_sword, glint: true}
+    voice: {ambient: block.beacon.ambient, hurt: block.netherite_block.hit, death: block.beacon.deactivate, pitch: .5}
+    stats: {health: 1.25, speed: .17, knockback: 1, follow: 48}
+    theme: {color: '#B8BCC6', accent: '#5FD3D3', block: crying_obsidian}
+    tags: [fight]

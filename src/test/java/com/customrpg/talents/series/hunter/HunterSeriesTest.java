@@ -1,0 +1,293 @@
+package com.customrpg.talents.series.hunter;
+
+import com.customrpg.balance.DamagePool;
+import com.customrpg.talents.TalentBranch;
+import com.customrpg.talents.runtime.Arena;
+import com.customrpg.talents.runtime.Arena.Fighter;
+import org.bukkit.attribute.Attribute;
+import org.bukkit.entity.EntityType;
+import org.bukkit.entity.Player;
+import org.bukkit.entity.Warden;
+import org.bukkit.event.entity.EntityDamageEvent;
+import org.junit.jupiter.api.Test;
+
+import java.util.Objects;
+import java.util.concurrent.atomic.AtomicReference;
+
+import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.*;
+import static org.mockito.Mockito.*;
+
+/** What aura promises: waiting makes everything bigger, one technique takes it all, strings pull, chains judge, and nobody else pays for it. */
+class HunterSeriesTest {
+    private static final double CLOSE = 1e-6;
+    private static Arena arena() { return Arena.of(TalentBranch.HUNTER); }
+    private static Arena beginner(String... known) {
+        Arena arena = Arena.of(TalentBranch.HUNTER, 0);
+        for (String id : known) arena.talents.getPlayerTalents(arena.player).setTalentLevel(id, 1);
+        return arena;
+    }
+    private static String gauge(Arena arena) { return String.valueOf(arena.hub.of(TalentBranch.HUNTER).gauge(arena.player)); }
+    private static double power(Arena arena, String talent) { return arena.tree.talent(talent).power(3); }
+    private static double speed(Arena arena) { return Objects.requireNonNull(arena.player.getAttribute(Attribute.MOVEMENT_SPEED)).getValue(); }
+    /** Gathers until the body is hard, then stands up again. */
+    private static void harden(Arena arena) { arena.crouch(true); arena.tick(70); arena.crouch(false); assertEquals("§f§l氣・硬 100", gauge(arena)); }
+    private static void unharmed(Arena arena) { assertTrue(arena.recorder.failures.isEmpty(), () -> String.valueOf(arena.recorder.failures)); }
+    private static double struck(Arena arena, Fighter attacker, double amount) {
+        EntityDamageEvent event = mock(EntityDamageEvent.class);
+        var damage = new AtomicReference<>(amount);
+        when(event.getDamage()).thenAnswer(call -> damage.get()); when(event.getFinalDamage()).thenAnswer(call -> damage.get());
+        doAnswer(call -> { damage.set(call.getArgument(0)); return null; }).when(event).setDamage(anyDouble());
+        arena.hub.mitigate(event, arena.player, attacker.body, amount);
+        return damage.get();
+    }
+
+    @Test void auraGathersWhileCrouchingAndDrainsWhenNobodyUsesIt() {
+        Arena arena = beginner("nen_cards");
+        Fighter foe = arena.foe(0, 3);
+        arena.tick(40);
+        assertEquals("null", gauge(arena), "standing around gathers nothing");
+        arena.crouch(true); arena.tick(10);
+        assertTrue(gauge(arena).startsWith("§a氣・纏"), gauge(arena));
+        arena.tick(20);
+        assertTrue(gauge(arena).startsWith("§e氣・練"), gauge(arena));
+        // A swing interrupts the breath for half a second.
+        String before = gauge(arena);
+        arena.swing(); arena.tick(8);
+        assertEquals(before, gauge(arena));
+        arena.tick(40);
+        assertEquals("§f§l氣・硬 100", gauge(arena));
+        arena.crouch(false); arena.tick(300);
+        assertEquals("null", gauge(arena));
+        arena.basic(foe); arena.tick(1);
+        assertEquals("§7氣 8", gauge(arena), "a blow that lands brings a little back");
+        unharmed(arena);
+    }
+
+    @Test void oneTechniqueTakesAllAuraAndIsWorthWhatWasGathered() {
+        double[] dealt = new double[3];
+        int[] wait = {0, 30, 70};
+        for (int form = 0; form < 3; form++) {
+            Arena arena = beginner("nen_janken");
+            Fighter foe = arena.foe(0, 6); arena.lookAt(foe);
+            arena.crouch(true); arena.tick(wait[form]); arena.crouch(false);
+            assertTrue(arena.cast("nen_janken")); arena.tick(1);
+            assertEquals("null", gauge(arena), "nothing is left over");
+            arena.tick(30);
+            dealt[form] = foe.taken();
+            unharmed(arena);
+        }
+        double whole = beginner().tree.talent("nen_janken").power(1);
+        assertEquals(.7 * whole, dealt[0], CLOSE); assertEquals(whole, dealt[1], CLOSE); assertEquals(1.4 * whole, dealt[2], CLOSE);
+    }
+
+    @Test void aLittleAuraIsWorthNoMoreThanNone() {
+        Arena arena = beginner("nen_janken");
+        Fighter foe = arena.foe(0, 3); arena.lookAt(foe);
+        arena.crouch(true); arena.tick(12); arena.crouch(false);
+        assertTrue(gauge(arena).startsWith("§a氣・纏"), gauge(arena));
+        assertTrue(arena.cast("nen_janken")); arena.tick(20);
+        assertEquals(.7 * arena.tree.talent("nen_janken").power(1), foe.taken(), CLOSE);
+    }
+    @Test void blowsScatterWhatIsBeingGatheredUnlessAnOathHoldsIt() {
+        Arena arena = arena();
+        Fighter foe = arena.foe(0, 3);
+        arena.basics(foe, 5);
+        assertEquals("§e氣・練 40", gauge(arena));
+        arena.hurt(foe, 4); arena.tick(1);
+        assertEquals("§e氣・練 40", gauge(arena), "standing, it is safe");
+        // The swing keeps the breath still, so only the blow changes it.
+        arena.swing(); arena.crouch(true); arena.hurt(foe, 4); arena.tick(1);
+        assertEquals("§a氣・纏 28", gauge(arena));
+        arena.tick(12); arena.hero.health = 30;
+        arena.swing(); arena.tick(1);
+        String before = gauge(arena);
+        arena.hurt(foe, 4); arena.tick(1);
+        assertEquals(before, gauge(arena));
+        unharmed(arena);
+    }
+
+    @Test void theDistanceChoosesBetweenRockScissorsAndPaper() {
+        Arena arena = arena();
+        Fighter near = arena.foe(0, 2.5); arena.lookAt(near);
+        assertTrue(arena.cast("nen_janken")); arena.tick(6);
+        assertEquals(0, near.taken(), CLOSE, "the fist is still on its way");
+        arena.tick(14);
+        assertTrue(near.taken() > 0); assertTrue(near.at.getZ() > 3.5, "a rock throws: " + near.at.getZ());
+
+        arena = arena();
+        Fighter left = arena.foe(.8, 6), right = arena.foe(-.8, 6), outside = arena.foe(6, 3); arena.lookAt(left);
+        assertTrue(arena.cast("nen_janken")); arena.tick(HandVfx.Scissors.SNIP + 1);
+        assertTrue(left.taken() > 0 && right.taken() > 0, "scissors take everything between the blades");
+        assertEquals(0, outside.taken(), CLOSE); assertEquals(6, left.at.getZ(), .1);
+
+        arena = arena();
+        Fighter far = arena.foe(0, 13); arena.lookAt(far);
+        assertTrue(arena.cast("nen_janken")); arena.tick(HandVfx.Scissors.SNIP + 1);
+        assertEquals(0, far.taken(), CLOSE, "paper has to fly");
+        arena.tick(12);
+        assertTrue(far.taken() > 0);
+        unharmed(arena);
+    }
+
+    @Test void theStringPullsOneAndCrashesTwoTogether() {
+        Arena arena = arena();
+        Fighter one = arena.foe(0, 9); arena.lookAt(one);
+        assertFalse(arena.again("nen_bungee"));
+        assertTrue(arena.cast("nen_bungee")); arena.tick(15);
+        double stuck = one.taken();
+        assertTrue(stuck > 0); assertTrue(arena.open("nen_bungee"));
+        assertTrue(arena.again("nen_bungee")); arena.tick(20);
+        assertTrue(one.at.getZ() < 4.5, "it flies to the hand: " + one.at.getZ()); assertTrue(one.at.getZ() > 0, "and not past it: " + one.at.getZ()); assertTrue(one.taken() > stuck * 2);
+        assertFalse(arena.again("nen_bungee"), "a string snaps only once");
+
+        arena = arena();
+        Fighter left = arena.foe(2.5, 8), right = arena.foe(-2.5, 8); arena.lookAt(left);
+        arena.crouch(true); arena.tick(30); arena.crouch(false);
+        assertTrue(arena.cast("nen_bungee")); arena.tick(15);
+        assertTrue(arena.again("nen_bungee")); arena.tick(BondVfx.Gum.CRASH + 2);
+        assertTrue(left.at.distance(right.at) < 2.5, "they meet in the middle: " + left.at.distance(right.at));
+        assertEquals(2, left.hits.size()); assertEquals(2, right.hits.size());
+
+        arena = arena();
+        Fighter boss = arena.monster(Warden.class, EntityType.WARDEN, 0, 9); boss.width = 2; boss.height = 4; arena.lookAt(boss);
+        assertTrue(arena.cast("nen_bungee")); arena.tick(15); assertTrue(arena.again("nen_bungee")); arena.tick(15);
+        assertEquals(9, boss.at.getZ(), .3, "too heavy to pull"); assertEquals(2, boss.hits.size());
+        unharmed(arena);
+    }
+
+    @Test void aStringNobodyPullsSnapsByItself() {
+        Arena arena = arena();
+        Fighter foe = arena.foe(0, 9); arena.lookAt(foe);
+        assertTrue(arena.cast("nen_bungee")); arena.tick(110);
+        assertEquals(1, foe.hits.size());
+        arena.tick(30);
+        assertEquals(2, foe.hits.size()); assertFalse(arena.open("nen_bungee"));
+        unharmed(arena);
+    }
+
+    @Test void aStringWithNobodyAtItsEndOffersNoSecondPress() {
+        Arena arena = arena();
+        Fighter foe = arena.foe(0, 7); arena.lookAt(foe);
+        assertTrue(arena.cast("nen_bungee")); arena.tick(12);
+        assertTrue(arena.open("nen_bungee"));
+        arena.kill(foe); arena.tick(2);
+        assertFalse(arena.open("nen_bungee"));
+        unharmed(arena);
+    }
+
+    @Test void cardsFindTheirManAndAStringThrowsThemBackThroughHim() {
+        Arena plain = arena();
+        Fighter bystander = plain.foe(1.2, 5), goal = plain.foe(0, 8); plain.lookAt(goal);
+        assertTrue(plain.cast("nen_cards")); plain.tick(50);
+        assertEquals(power(plain, "nen_cards"), goal.taken(), CLOSE); assertEquals(0, bystander.taken(), CLOSE, "they slip past everybody else");
+
+        Arena tied = arena();
+        Fighter held = tied.foe(0, 8); tied.lookAt(held);
+        assertTrue(tied.cast("nen_bungee")); tied.tick(12); held.hits.clear();
+        assertTrue(tied.cast("nen_cards")); tied.tick(60);
+        assertEquals(1.5 * power(tied, "nen_cards"), held.taken(), CLOSE); assertEquals(8, held.hits.size());
+        unharmed(plain); unharmed(tied);
+    }
+
+    @Test void onlyAFullChainPassesJudgementAndItWearsOut() {
+        for (boolean full : new boolean[]{false, true}) {
+            Arena arena = arena();
+            Fighter foe = arena.foe(0, 6); arena.lookAt(foe);
+            if (full) harden(arena);
+            assertTrue(arena.cast("nen_chain")); arena.tick(60);
+            assertEquals((full ? 1.4 : .7) * power(arena, "nen_chain"), foe.taken(), CLOSE);
+            foe.hits.clear();
+            for (int i = 0; i < 8; i++) { arena.hero.health = 100; arena.hurt(foe, 4); arena.tick(10); }
+            assertEquals(full ? 5 : 0, foe.hits.size());
+            assertEquals(foe.taken(), foe.taken(DamagePool.PROC), CLOSE);
+            unharmed(arena);
+        }
+    }
+
+    @Test void theGreatPunchIsDangerousForTheOneWhoWaitsForIt() {
+        Arena arena = arena();
+        Fighter front = arena.foe(0, 4), behind = arena.foe(0, -2), friend = arena.friend(.5, 3);
+        double calm = speed(arena), guarded = struck(arena, front, 10);
+        assertTrue(arena.cast("nen_ko")); arena.tick(5);
+        assertTrue(speed(arena) < calm * .5);
+        assertEquals(guarded * 1.2, struck(arena, front, 10), .05);
+        arena.tick(30);
+        assertEquals(.7 * power(arena, "nen_ko"), front.taken(), CLOSE);
+        assertEquals(0, behind.taken() + friend.taken(), CLOSE);
+        assertEquals(calm, speed(arena), CLOSE);
+        // Interrupted, it never lands and the legs are free again.
+        front.hits.clear();
+        assertTrue(arena.cast("nen_ko")); arena.tick(10); arena.hub.cancel(arena.player); arena.tick(40);
+        assertEquals(0, front.taken(), CLOSE); assertEquals(calm, speed(arena), CLOSE);
+        unharmed(arena);
+    }
+
+    @Test void aBodyOnCurrentAnswersACountedNumberOfBlows() {
+        Arena arena = beginner("nen_godspeed");
+        Fighter foe = arena.foe(0, 8); arena.lookAt(foe);
+        double calm = speed(arena);
+        assertTrue(arena.cast("nen_godspeed")); arena.tick(5);
+        assertTrue(arena.hero.at.distance(foe.at) < 3, "one step and there"); assertTrue(speed(arena) > calm);
+        foe.hits.clear();
+        assertEquals(5, struck(arena, foe, 10), CLOSE); arena.tick(10);
+        assertEquals(5, struck(arena, foe, 10), CLOSE); arena.tick(10);
+        assertEquals(10, struck(arena, foe, 10), CLOSE, "without aura it has two answers"); arena.tick(10);
+        assertEquals(2, foe.hits.size());
+        arena.tick(200);
+        assertEquals(calm, speed(arena), CLOSE);
+        unharmed(arena);
+    }
+
+    @Test void theCircleFeelsThroughWallsAndFeedsAura() {
+        Arena arena = beginner("nen_en");
+        arena.wall(-3, 2, 3, 2.5, 4);
+        arena.foe(0, 4); arena.foe(40, 40);
+        assertTrue(arena.cast("nen_en")); arena.tick(20);
+        assertEquals("§7氣 8", gauge(arena), "one enemy felt, once");
+        Arena alone = beginner("nen_en");
+        alone.monster(Warden.class, EntityType.WARDEN, 0, 4);
+        assertTrue(alone.cast("nen_en")); alone.tick(20);
+        assertEquals("§a氣・纏 24", gauge(alone), "a boss is worth three");
+        unharmed(arena); unharmed(alone);
+    }
+
+    @Test void whoCrouchesStillVanishesUntilTheyMove() {
+        Arena arena = arena();
+        arena.hero.health = 50;
+        arena.crouch(true); arena.tick(45);
+        assertTrue(arena.hub.stealth().hidden(arena.player));
+        arena.tick(60);
+        assertTrue(arena.hero.health > 52, "and recovers: " + arena.hero.health);
+        arena.hero.at.add(1, 0, 0); arena.tick(2);
+        assertFalse(arena.hub.stealth().hidden(arena.player));
+        unharmed(arena);
+    }
+
+    @Test void standingStillDoesNotCountAsCrouchingStill() {
+        Arena arena = arena();
+        arena.basic(arena.foe(0, 3)); arena.tick(60);
+        arena.crouch(true); arena.tick(5);
+        assertFalse(arena.hub.stealth().hidden(arena.player), "two seconds on the ground, not at once");
+        arena.tick(40);
+        assertTrue(arena.hub.stealth().hidden(arena.player));
+        unharmed(arena);
+    }
+
+    @Test void twoHuntersDoNotShareTheirBreathAndLeaveNothingBehind() {
+        Arena arena = arena();
+        Fighter foe = arena.foe(0, 6), other = arena.friend(2, 0);
+        Player second = (Player) other.body;
+        harden(arena); arena.lookAt(foe);
+        assertTrue(arena.hub.cast(second, arena.tree.talent("nen_bungee"), 3)); arena.tick(2);
+        assertEquals("§f§l氣・硬 100", gauge(arena), "a friend spends only their own aura");
+        assertTrue(arena.cast("nen_kannon")); arena.tick(50);
+        assertTrue(foe.taken() > 0);
+        arena.hub.cancel(arena.player); arena.hub.cancel(second); foe.hits.clear();
+        arena.tick(80);
+        assertEquals(0, foe.taken() + other.taken() + arena.hero.taken(), CLOSE);
+        arena.hub.clear(); arena.tick(20);
+        assertEquals(0, arena.vfx.stats().active());
+        unharmed(arena);
+    }
+}

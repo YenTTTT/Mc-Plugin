@@ -1,0 +1,206 @@
+# 養雞系
+# 威力 power：整招全部命中一個目標時，相當於幾秒的普攻傷害（1.0 = 一秒）。
+# 「隻份」：小雞算 1，母雞算 2。撒米、鬥雞、衝鋒都看雞群有幾隻份，算到 12 為止。
+branch: CHICKEN
+version: 1
+focus: EGG
+signature:
+  name: 雞群
+  icon: CHICKEN_SPAWN_EGG
+  lines:
+    - '每打中 5 下普攻就孵出一隻小雞，最多帶 12 隻。'
+    - '小雞吃飽長成母雞。母雞一隻抵兩隻，啄人也痛一倍。'
+    - '雞群跟著你走、自己啄敵人，也是其他招式的彈藥。'
+    - '牠們打不死，但小雞兩分鐘後會回家，長大的多待半分鐘。'
+    - '過程中沒有任何雞隻受傷。'
+talents:
+  chicken_egg:
+    name: 丟雞蛋
+    type: ACTIVE
+    icon: EGG
+    slot: 11
+    max-rank: 3
+    cooldown: 2.5
+    mana: 4
+    power: [0.50, 0.58, 0.66]
+    text:
+      - '丟出生雞蛋，砸中變荷包蛋黏在頭上，減速 {slow%}，{hold} 秒。'
+      - '雞群優先啄頂著荷包蛋的敵人，每一啄加倍。'
+      - '每第 3 顆蛋裡有小雞，落地就加入雞群。'
+    values:
+      slow: [0.20, 0.25, 0.30]
+      hold: [4, 5, 6]
+      range: 22
+  chicken_feed:
+    name: 撒米開飯
+    type: ACTIVE
+    icon: WHEAT_SEEDS
+    slot: 13
+    max-rank: 3
+    cooldown: 11
+    mana: 11
+    power: [1.15, 1.32, 1.50]
+    text:
+      - '把米撒在 {radius} 格內，雞群衝過去連人帶米啄 {duration} 秒。'
+      - '雞群越大啄得越痛，滿 12 隻時最痛，母雞算兩隻。'
+      - '最多餵大 {meals} 隻小雞；沒有小雞，就有新的聞香而來。'
+    values:
+      range: 16
+      radius: [3, 3.3, 3.6]
+      duration: [4, 4.5, 5]
+      meals: [2, 3, 4]
+  chicken_stampede:
+    name: 雞群衝鋒
+    type: ACTIVE
+    icon: GOAT_HORN
+    slot: 15
+    max-rank: 3
+    cooldown: 12
+    mana: 14
+    power: [1.30, 1.50, 1.70]
+    text:
+      - '公雞帶頭往前衝 {range} 格，把敵人撞飛。'
+      - '每 2 隻衝一排，母雞算兩隻。最多 6 排，全中才有全力。'
+      - '衝幾隻就用掉幾隻：母雞瘦回小雞，不夠再讓小雞回家。'
+      - '雞群不到 12 隻時，跑完差不多就散了。'
+    values:
+      range: 12
+  chicken_coop:
+    name: 擴建雞舍
+    type: PASSIVE
+    icon: HAY_BLOCK
+    slot: 20
+    max-rank: 3
+    points: 3
+    text:
+      - '雞群上限增加 {room} 隻。'
+      - '孵出一隻小雞需要的普攻減少 {faster} 下。'
+      - '同一個敵人被啄的傷害有上限，嘴太多會擠不下。'
+    values:
+      room: [8, 16, 28]
+      faster: [1, 1, 2]
+  chicken_rooster:
+    name: 鬥雞突襲
+    type: ACTIVE
+    icon: CHICKEN
+    slot: 22
+    max-rank: 3
+    points: 3
+    after: [chicken_egg]
+    cooldown: 8
+    mana: 8
+    power: [1.10, 1.25, 1.40]
+    text:
+      - '派鬥雞找準星上的敵人單挑，最遠 {range} 格：'
+      - '飛踢、迴旋踢、俯衝啄。'
+      - '最後一啄把敵人啄暈 {stun} 秒。'
+      - '雞群圍成一圈加油，觀眾滿 12 隻時這一啄最痛，母雞算兩隻。'
+    values:
+      range: 16
+      stun: [0.4, 0.5, 0.6]
+  chicken_supply:
+    name: 營養雙黃蛋
+    type: ACTIVE
+    icon: GOLDEN_APPLE
+    slot: 24
+    max-rank: 3
+    points: 3
+    after: [chicken_feed]
+    cooldown: 15
+    mana: 12
+    power: 0
+    text:
+      - '金蛋裡有兩顆蛋黃，給 {range} 格內傷得最重的兩個人，你也算。'
+      - '每顆回復 {heal%} 生命，蛋殼再擋 {shell%} 生命的傷害 {duration} 秒。'
+      - '身邊沒有隊友時，兩顆都歸你。'
+    values:
+      range: 10
+      heal: [0.045, 0.053, 0.06]
+      shell: [0.05, 0.06, 0.075]
+      duration: 8
+  chicken_nest:
+    name: 母雞護巢
+    type: ACTIVE
+    icon: WHITE_WOOL
+    slot: 29
+    max-rank: 3
+    points: 8
+    after: [chicken_supply]
+    cooldown: 18
+    mana: 12
+    power: [0.60, 0.70, 0.80]
+    text:
+      - '超大母雞坐下來孵你們 {duration} 秒，先把敵人擠出去。'
+      - '窩裡 {radius} 格的你和隊友少受 {guard%} 傷害。'
+      - '牠每秒啄一個靠近的敵人，優先啄剛才動手的那個。'
+    values:
+      duration: [5, 6, 7]
+      guard: [0.15, 0.18, 0.22]
+      radius: 3
+  chicken_dawn:
+    name: 破曉雞鳴
+    type: ACTIVE
+    icon: SUNFLOWER
+    slot: 31
+    max-rank: 3
+    points: 8
+    after: [chicken_rooster]
+    cooldown: 15
+    mana: 10
+    power: [0.45, 0.52, 0.60]
+    text:
+      - '公雞跳上草堆打鳴，把 {radius} 格內的敵人吵暈 {stun} 秒。'
+      - '你和隊友解除減速和定身，被打暈的隊友也會醒。'
+      - '你自己暈著的時候叫不出來。'
+      - '雞群精神大振，{frenzy} 秒內啄得快一倍。'
+    values:
+      radius: [7, 7.5, 8]
+      stun: [0.8, 0.9, 1.0]
+      frenzy: [6, 7, 8]
+  chicken_glide:
+    name: 咕咕滑翔
+    type: PASSIVE
+    icon: FEATHER
+    slot: 33
+    max-rank: 3
+    points: 8
+    after: [chicken_stampede]
+    text:
+      - '在空中蹲下，兩隻小雞會抓著你拍翅膀，慢慢往前滑。'
+      - '牠們最多撐 10 秒，這段時間落地不受傷。'
+      - '雞群要有雞，每 {cooldown} 秒一次。'
+    values:
+      cooldown: [10, 8, 6]
+  chicken_god:
+    name: 神雞天墜
+    type: ULTIMATE
+    icon: GOLD_BLOCK
+    slot: 40
+    max-rank: 1
+    points: 15
+    after: [chicken_dawn]
+    cooldown: 110
+    mana: 60
+    power: 6.0
+    text:
+      - '地上出現雞形的影子，神雞隨後用肚子著陸，震暈 {radius} 格。'
+      - '牠嚇得下了一顆金蛋，著陸兩秒後炸開，再痛一次。'
+      - '蛋裡跑出 {brood} 隻小雞。雞舍客滿時，改讓小雞長大。'
+    values:
+      range: 24
+      radius: 6
+      brood: 8
+  chicken_rescue:
+    name: 群雞抬轎
+    type: PASSIVE
+    icon: SADDLE
+    slot: 42
+    max-rank: 3
+    points: 15
+    after: [chicken_nest]
+    text:
+      - '受到致命傷時，雞群扛起你就跑，留下 {health%} 生命。'
+      - '雞群至少要有 3 隻，每 {cooldown} 秒最多一次。'
+    values:
+      health: [0.20, 0.25, 0.30]
+      cooldown: [180, 150, 120]

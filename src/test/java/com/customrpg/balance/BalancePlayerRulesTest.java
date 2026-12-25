@@ -8,9 +8,12 @@ class BalancePlayerRulesTest {
     @Test void temporaryFormsCannotRestoreAStaleMaximumAfterLevelOrGearChanges() {
         var stats=new PlayerStats(); stats.setLevel(60); stats.setVitality(44); stats.setEquipmentVitality(11);
         assertEquals(737,BalancePlayerRules.maxHealth(stats));
-        stats.setFormMaxHealth(100); assertEquals(837,BalancePlayerRules.maxHealth(stats));
-        stats.setEquipmentVitality(12); stats.setFormMaxHealth(0); assertEquals(740,BalancePlayerRules.maxHealth(stats));
+        stats.setBonusMaxHealth(100); assertEquals(837,BalancePlayerRules.maxHealth(stats));
+        stats.setEquipmentVitality(12); stats.setBonusMaxHealth(0); assertEquals(740,BalancePlayerRules.maxHealth(stats));
+        assertEquals(1,BalancePlayerRules.beyondLimit(stats));
         stats.setVitality(177); assertEquals(1024,BalancePlayerRules.maxHealth(stats));
+        // 572 + 3 * 189 = 1139 earned; what the server does not allow comes back as smaller blows.
+        assertEquals(1139/1024.0,BalancePlayerRules.beyondLimit(stats),1e-9);
     }
     @Test void sixtyLevelsGiveExactly177PointsAnd59TalentsWithoutAutoAllocations() {
         var stats=new PlayerStats(); stats.setExp(1_000_000);
@@ -24,8 +27,8 @@ class BalancePlayerRulesTest {
         assertEquals(1,stats.getLevel()); assertEquals(0,stats.getStatPoints());
         stats.setExp(100); assertTrue(BalancePlayerRules.advanceLevel(stats)); assertEquals(0,stats.getExp()); assertEquals(3,stats.getStatPoints());
     }
-    @Test void transientTalentAndRaceStatsAreNotSerializedBackIntoAllocatedPoints() {
-        var stats=new PlayerStats(); stats.setStrength(10); stats.setTalentStrength(6); stats.setRaceStrength(4);
+    @Test void transientRaceStatsAreNotSerializedBackIntoAllocatedPoints() {
+        var stats=new PlayerStats(); stats.setStrength(10); stats.setRaceStrength(10);
         assertEquals(20,stats.getTotalStrength());
         var restored=PlayerStats.deserialize(stats.serialize()); assertEquals(10,restored.getTotalStrength()); assertEquals(10,restored.getStrength());
     }
@@ -35,11 +38,7 @@ class BalancePlayerRulesTest {
         assertEquals(81,stats.getEquipmentStrength()+stats.getEquipmentVitality()+stats.getEquipmentDefense());
         assertEquals(28.6,stats.getBonusMaxHealth(),1e-9); assertEquals(5,stats.getBonusCritChance());
     }
-    @Test void talentManaCostUsesTheConfiguredFixedValue() {
-        var talent=new com.customrpg.talents.Talent("test","test","",com.customrpg.talents.TalentType.ACTIVE,
-                com.customrpg.talents.TalentBranch.FROST,3,1,java.util.List.of(),null,0,"PAPER","none",8,50,0,"hotkey");
-        assertEquals(50,talent.getManaCost(),1e-9);
+    @Test void raceBudgetGrowsFromEighteenToThirtySixPoints() {
         assertEquals(18,BalancePlayerRules.raceBudget(1)); assertEquals(36,BalancePlayerRules.raceBudget(60));
-        assertTrue(BalancePlayerRules.talentBudget(60)<=6);
     }
 }

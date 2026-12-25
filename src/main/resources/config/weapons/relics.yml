@@ -1,0 +1,277 @@
+# 幫過一個種族以後，那一族的王會給你的東西。全遊戲最有個性的武器。
+# 格式、效果種類和絕招種類都寫在 docs/WEAPONS.md。傷害只看類別和等級，不寫在這裡。
+
+relic_halfling:
+  name: 暖爐丘的平底鍋
+  about: 半身人的傳家寶。打過狼、打過稅吏，也煎過很多蛋。
+  category: axe
+  level: 6
+  rarity: legendary
+  material: iron_shovel
+  theme: {color: '#3E3E46', accent: '#FFD98A', block: campfire}
+  effect: {type: stagger, every: 4, push: 0.5, power: 0.3, clang: 1}
+  art:
+    type: pan_flip
+    name: 翻面
+    text:
+      - '把前面 {range} 格的人像煎餅一樣翻上天，{power%} 傷害'
+      - '有打到就會掉點心，會自己掉進你嘴裡，回 {heal%} 生命'
+    cooldown: 10
+    mana: 10
+    power: 1.0
+    values: {range: 4.5, heal: 0.03}
+  source: 幫助半身人
+
+relic_human:
+  name: 王盾城的守望
+  about: 騎士團有三百條規定。這把劍只記得其中一條：站在前面。
+  category: sword
+  level: 9
+  rarity: legendary
+  material: iron_sword
+  theme: {color: '#2B4C9B', accent: '#E8B84B', block: blue_wool}
+  effect: {type: guard, rest: 6, less: 0.3}
+  art:
+    type: shield_wall
+    name: 站在前面
+    text:
+      - '七面大盾立在你前面 {seconds} 秒，箭和法術過不來'
+      - '然後整排往前推 {steps} 格，一共 {power%} 傷害'
+    cooldown: 16
+    mana: 16
+    power: 1.1
+    values: {seconds: 3.5, steps: 4}
+  source: 幫助人類
+
+relic_elf:
+  name: 銀葉
+  about: 弦是樹自己給的。砍的話它會記一千年。
+  category: bow
+  level: 14
+  rarity: legendary
+  material: bow
+  theme: {color: '#8FD0A0', accent: '#F2FFF2', block: azalea_leaves}
+  effect: {type: momentum, power: 0.02, stacks: 5, speed: 0.1}
+  art:
+    type: leaf_arrow
+    name: 銀葉箭
+    text:
+      - '一支裹著葉子的箭。射到哪裡，風暴就開在哪裡'
+      - '箭和四陣葉子一共 {power%} 傷害，把半徑 {radius} 格的人往裡面捲'
+    cooldown: 12
+    mana: 12
+    power: 1.1
+    values: {radius: 3.5, range: 30}
+  source: 幫助精靈
+
+relic_angel:
+  name: 曦光長槍
+  about: 天使說它沒有重量。天使也說台階不多。
+  category: spear
+  level: 18
+  rarity: legendary
+  material: golden_spear
+  glint: true
+  theme: {color: '#FFE9A8', accent: '#FFFFFF', block: quartz_block}
+  effect: {type: light, every: 4, heal: 0.012, range: 12}
+  art:
+    type: falling_spear
+    name: 天上掉槍
+    text:
+      - '長槍帶著一道光插在瞄準的地方，站 {seconds} 秒'
+      - '半徑 {radius} 格的敵人一共吃 {power%} 傷害，朋友每秒回 {heal%} 生命'
+    cooldown: 16
+    mana: 16
+    power: 1.1
+    values: {radius: 3, seconds: 4, heal: 0.015}
+  source: 幫助天使族
+
+relic_dwarf:
+  name: 先祖的意見
+  about: 先祖有很多意見。都是用這個發表的。
+  category: two_hand_axe
+  level: 21
+  rarity: legendary
+  material: mace
+  theme: {color: '#B87333', accent: '#FFE0A0', block: anvil}
+  effect: {type: stagger, every: 4, push: 0.5, power: 0.4}
+  art:
+    type: ancestors_anvil
+    name: 先祖發言
+    text:
+      - '一塊鐵砧砸在 12 格內的敵人頭上，先祖再補充三點'
+      - '半徑 {radius} 格，四下一共 {power%} 傷害'
+    cooldown: 14
+    mana: 14
+    power: 1.2
+    values: {radius: 3}
+  source: 幫助矮人
+
+relic_golem:
+  name: 靜石拳
+  about: 魔像族花了九十年決定要不要送你。這在他們算是衝動。
+  category: two_hand_staff
+  level: 25
+  rarity: legendary
+  material: heavy_core
+  theme: {color: '#8C8F94', accent: '#C9F0E0', block: smooth_stone}
+  effect: {type: toll, every: 5, radius: 3, power: 0.35}
+  art:
+    type: stone_clap
+    name: 鼓掌
+    text:
+      - '兩個門板大的石拳，為 9 格內的敵人鼓掌一次'
+      - '半徑 {radius} 格 {power%} 傷害，暈 {stun} 秒'
+    cooldown: 13
+    mana: 14
+    power: 1.2
+    values: {radius: 2.4, stun: 0.8}
+  source: 幫助魔像族
+
+relic_dark_elf:
+  name: 月蝕雙影
+  about: 一把在手上，另一把也在你手上。你沒發現而已。
+  category: sword
+  level: 28
+  rarity: legendary
+  material: diamond_sword
+  theme: {color: '#5B2B86', accent: '#E2CFFF', block: amethyst_block}
+  effect: {type: backstab, power: 0.08}
+  art:
+    type: five_cuts
+    name: 五個方向
+    text:
+      - '你不見了。{range} 格內的敵人從五個方向各挨一刀'
+      - '最後一刀你才出現，在他背後。一共 {power%} 傷害'
+    cooldown: 13
+    mana: 13
+    power: 1.2
+    values: {range: 8}
+  source: 幫助暗精靈
+
+relic_undead:
+  name: 擺渡鐮
+  about: 船費兩枚。活人也是兩枚，因為船夫懶得分。
+  category: two_hand_scythe
+  level: 29
+  rarity: legendary
+  material: diamond_hoe
+  theme: {color: '#2F6F6A', accent: '#B0FFF0', block: soul_sand}
+  effect: {type: leech, heal: 0.006}
+  art:
+    type: ferry
+    name: 上船
+    text:
+      - '搭鬼船往前衝 {range} 格，路上的人一律上船'
+      - '船費 {power%} 傷害。在船上你少受三成傷害'
+    cooldown: 12
+    mana: 12
+    power: 1.0
+    values: {range: 9}
+  source: 幫助不死族
+
+relic_beast:
+  name: 祖狼之牙
+  about: 祖狼自己拔下來的。牠說反正也在晃了。
+  category: sword
+  level: 36
+  rarity: legendary
+  material: bone
+  theme: {color: '#C8CED8', accent: '#FFB070', block: bone_block}
+  effect: {type: bleed, power: 0.3, seconds: 3, wither: 0.3}
+  art:
+    type: ancestor_wolf
+    name: 放狼
+    text:
+      - '祖狼從你身上跳出去，咬住 {range} 格內的一個人，甩兩下'
+      - '一共 {power%} 傷害，傷口 4 秒內少回 {antiheal%} 的血'
+    cooldown: 13
+    mana: 13
+    power: 1.2
+    values: {range: 9, antiheal: 0.4}
+  source: 幫助獸裔
+
+relic_orc:
+  name: 血岩戰斧
+  about: 輸過一次。兩邊都覺得那次打得最好。
+  category: two_hand_axe
+  level: 39
+  rarity: legendary
+  material: netherite_axe
+  theme: {color: '#B8322A', accent: '#FFC24A', block: red_sandstone}
+  effect: {type: fury, power: 0.15}
+  art:
+    type: war_drums
+    name: 戰鼓
+    text:
+      - '四面鼓升起來，你跟著拍子轉五圈'
+      - '每一拍打 {radius} 格內的所有人，一共 {power%} 傷害'
+    cooldown: 14
+    mana: 15
+    power: 1.2
+    values: {radius: 4}
+  source: 幫助獸人
+
+relic_dragon:
+  name: 借來的火
+  about: 龍裔說：記得還。沒說什麼時候，所以你最好一直贏。
+  category: two_hand_sword
+  level: 42
+  rarity: legendary
+  material: golden_sword
+  theme: {color: '#E84A12', accent: '#FFE27A', block: magma_block}
+  effect: {type: burn, power: 0.36, seconds: 3}
+  art:
+    type: dragon_breath
+    name: 借用一下
+    text:
+      - '龍頭從你肩膀後面伸出來，由左噴到右'
+      - '{range} 格，一共 {power%} 傷害，最後的 {burn%} 在 3 秒內慢慢燒'
+    cooldown: 14
+    mana: 15
+    power: 1.2
+    values: {range: 8, burn: 0.4}
+  source: 幫助龍裔
+
+relic_demon:
+  name: 附加條款
+  about: 合約有三頁。第三頁是空白的，惡魔說以後再填。
+  category: scythe
+  level: 48
+  rarity: legendary
+  material: netherite_hoe
+  theme: {color: '#8A1F2A', accent: '#FF9A5C', block: red_nether_bricks}
+  effect: {type: pact, every: 10, cost: 0.02, power: 0.7}
+  art:
+    type: binding_contract
+    name: 第三頁
+    text:
+      - '用 {cost%} 生命蓋手印，鎖住 {range} 格內最多 {targets} 個敵人'
+      - '鎖鏈收緊，一共 {power%} 傷害，人也拖過來'
+    cooldown: 14
+    mana: 10
+    power: 1.3
+    values: {cost: 0.1, targets: 4, range: 10}
+  source: 幫助惡魔族
+
+relic_nameless:
+  name: 燈伯的燈
+  about: 他提著它走了三百年，等一個願意問名字的人。
+  category: staff
+  level: 60
+  rarity: mythic
+  material: lantern
+  glint: true
+  theme: {color: '#FFD98A', accent: '#FFFFFF', block: lantern}
+  effect: {type: light, every: 3, heal: 0.015, range: 20}
+  art:
+    type: old_lampman
+    name: 陪你走一段
+    text:
+      - '燈伯在你旁邊走 {seconds} 秒。{radius} 格內的敵人忘了在打誰，下手也輕 {weaken%}'
+      - '朋友每秒回 {heal%} 生命，敵人一共吃 {power%} 傷害'
+    cooldown: 20
+    mana: 18
+    power: .8
+    values: {radius: 8, seconds: 4, heal: 0.02, weaken: 0.2}
+  source: 完成全部故事

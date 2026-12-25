@@ -17,7 +17,7 @@ class InitialBalanceModelTest {
         assertEquals(new Allocation(106, 44, 27), allocation(60, Build.BALANCED));
         assertEquals(737, referenceHealth(60));
         assertEquals(34.55, weaponAttack(60, Weapon.SWORD), 1e-9);
-        assertEquals(438.208, mobHealth(60, Role.NORMAL, 1), 1e-6);
+        assertEquals(438.208 * 7 / 5, mobHealth(60, Role.NORMAL, 1), 1e-2);
         for (int l = 1; l <= 60; l++) for (Build b : Build.values()) {
             var a = allocation(l, b);
             assertEquals(earnedPoints(l), a.primary() + a.vitality() + a.defense());
@@ -39,7 +39,7 @@ class InitialBalanceModelTest {
             assertTrue(hits[Build.TANK.ordinal()] >= hits[Build.BALANCED.ordinal()]);
             assertTrue(hits[Build.BALANCED.ordinal()] >= hits[Build.GLASS.ordinal()]);
             assertTrue(hits[Build.GLASS.ordinal()] >= 4.3, "Glass must not be a routine one-shot build");
-            assertTrue(mobHealth(l, Role.NORMAL, 1) / dps[Build.TANK.ordinal()] < 6.6);
+            assertTrue(mobHealth(l, Role.NORMAL, 1) / dps[Build.TANK.ordinal()] < normalTtk(l) * 1.32);
         }
     }
 
@@ -49,19 +49,19 @@ class InitialBalanceModelTest {
             double primary = a.primary() + g.primary();
             double dps = expectedDps(l, w, primary, w.primary == Primary.AGILITY ? primary : 0, ACCURACY);
             double ttk = mobHealth(l, Role.NORMAL, 1) / dps;
-            assertTrue(ttk >= 4.8 && ttk <= 6, w + " continuous TTK " + ttk);
+            assertTrue(ttk >= normalTtk(l) * .96 && ttk <= normalTtk(l) * 1.2, w + " continuous TTK " + ttk);
             double discrete = discreteKillSeconds(mobHealth(l, Role.NORMAL, 1), fullHit(l, w, primary),
                     1 / (w.attacksPerSecond * ACCURACY));
-            assertTrue(discrete >= 4 && discrete <= 5.5, w + " no-crit discrete TTK " + discrete);
+            assertTrue(discrete >= normalTtk(l) * .7 && discrete <= normalTtk(l) * 1.2, w + " no-crit discrete TTK " + discrete);
         }
     }
 
-    @Test void actualCraftingTierGapsDoNotCreateAnEightSecondOrdinaryMobWall() {
+    @Test void craftingTierGapsCostAtMostAThirdOfThePlayersSpeed() {
         for (int l = 1; l <= 60; l++) {
             int itemLevel = availableCraftingLevel(l);
             var a = allocation(l, Build.BALANCED); var g = referenceGear(itemLevel);
             double dps = expectedDps(itemLevel, Weapon.SWORD, a.primary() + g.primary(), 0, ACCURACY);
-            assertTrue(mobHealth(l, Role.NORMAL, 1) / dps < 6.6, "Crafting gap at level " + l);
+            assertTrue(mobHealth(l, Role.NORMAL, 1) / dps < normalTtk(l) * 1.34, "Crafting gap at level " + l);
         }
         assertEquals(1, availableCraftingLevel(7));
         assertEquals(8, availableCraftingLevel(8));
@@ -83,8 +83,7 @@ class InitialBalanceModelTest {
         for (int l = 1; l <= 60; l++) {
             double solo = mobHealth(l, Role.GROUP_BOSS, 1);
             assertEquals(solo * 3.25, mobHealth(l, Role.GROUP_BOSS, 4), 1e-8);
-            assertEquals(97.5, mobHealth(l, Role.GROUP_BOSS, 4) / (.8 * 4 * referenceDps(l)), 1e-8);
-            assertEquals(78, mobHealth(l, Role.GROUP_BOSS, 4) / (.8 * 4 * referenceDps(l) * 1.25), 1e-8);
+            assertEquals(19.5 * normalTtk(l), mobHealth(l, Role.GROUP_BOSS, 4) / (.8 * 4 * referenceDps(l)), 1e-8);
             assertEquals(mobHealth(l, Role.NORMAL, 1), mobHealth(l, Role.NORMAL, 8));
         }
     }
@@ -121,5 +120,10 @@ class InitialBalanceModelTest {
         assertThrows(IllegalArgumentException.class, () -> expectedDps(1, Weapon.SWORD, 0, 0, 1.1));
         assertThrows(IllegalArgumentException.class, () -> mobHealth(1, Role.GROUP_BOSS, 9));
         assertThrows(IllegalArgumentException.class, () -> discreteKillSeconds(1, 0, 1));
+    }
+
+    @Test void ordinaryFightsGrowFromFiveToSevenSecondsWhileTheFirstSkillsAreLearned() {
+        assertEquals(5, normalTtk(1), 1e-9); assertEquals(7, normalTtk(15), 1e-9); assertEquals(7, normalTtk(60), 1e-9);
+        for (int l = 2; l <= 60; l++) assertTrue(normalTtk(l) >= normalTtk(l - 1));
     }
 }

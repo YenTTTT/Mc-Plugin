@@ -1,84 +1,346 @@
+# 世界事件：隔一陣子，世界上某個地方會發生一件事。
+# 沒有任何事件會改動方塊。營地、隕石坑、馬車都是展示物件，結束就消失。
+# 改完用 /mmorpg event reload 重新讀取；正在跑的事件照舊設定跑完。
 world-events:
   enabled: true
-  scheduler:
-    min-interval-minutes: 45
-    max-interval-minutes: 120
-    retry-seconds: 300
-  max-active-events: 1
-  minimum-online-players: 1
-  # Relative weights across ALL four tiers. Unimplemented/unavailable tiers yield a quiet interval.
-  # They are not redistributed, so Legendary remains rare while the catalog is small.
-  rarities:
-    COMMON: {weight: 60}
-    RARE: {weight: 25}
-    EPIC: {weight: 12}
-    LEGENDARY: {weight: 3}
-  blood-moon:
-    enabled: true
-    # Whole overworld, ends at dawn. Does not change the server clock or terrain.
-    night: {start-tick: 13000, end-tick: 23000}
-    # Additional monster waves, independent of the vanilla/supplemental spawn mode.
-    spawning:
-      wave-seconds: 12
-      per-player: 2
-      max-alive: 64
-      max-total: 512
-      empowered-chance: 0.30
-    rewards:
-      # Consecutive seconds outside safe/protected areas, alive and in survival/adventure.
-      # Must still be eligible at dawn; death/logout/world change resets the streak.
-      survival-seconds: 180
-      survival-essence: 8
-      elite-minimum-damage: 1.0
-      per-elite-essence: 3
-      per-elite-crystals: 1
-  location:
-    attempts-per-search: 32
-    min-player-distance: 64
-    max-player-distance: 256
-    # Permanent impacts cut/fill the footprint regardless of block types.
-    # Claims, border, loaded chunks and persistence checks still apply.
-    protection-padding: 4
-  terrain:
-    blocks-per-tick: 128
-  meteor:
-    # Fixed rarity: LEGENDARY. Blood moon is EPIC.
-    enabled: true
-    duration-minutes: 20
-    cleanup-delay-seconds: 120
-    # PERMANENT overwrites the construction volume and never restores it automatically.
-    # TEMPORARY_ARENA retains the previous above-ground island and restoration behavior.
-    terrain-mode: PERMANENT
-    arena:
-      radius: 12
-      thickness: 3
-      # Empty blocks between the highest existing terrain/building and the island bottom.
-      clearance: 6
-    crater:
-      # Radius is a fallback when arena.radius is absent. Permanent impacts sink by max-depth.
-      radius: 12
-      max-depth: 4
-      # Compatibility setting: height difference no longer rejects a candidate.
-      max-height-difference: 5
-    core:
-      radius: 3
-    animation:
-      enabled: true
-      falling-duration-ticks: 100
-      starting-height: 80
-      particles: true
-      sounds: true
-    mobs:
-      - {template: meteor_parasite, count: 8, rank: NORMAL}
-      - {template: astral_crawler, count: 4, rank: NORMAL}
-      - {template: fallen_guardian, count: 4, rank: TANK}
-      - {template: meteor_elite, count: 2, rank: ELITE}
-      - {template: meteor_core_guardian, count: 1, rank: BOSS}
-    contribution:
-      minimum-damage: 1.0
-      minimum-share: 0.01
-    # Stored in the durable personal material wallet, atomically with the claim receipt.
-    rewards:
-      meteor_fragment: 12
-      astral_crystal: 3
-      meteor_core_fragment: 1
+  # 有玩家在線上時，每隔幾分鐘發生一件事：[最短, 最長]
+  every-minutes: [20, 40]
+  # 同時最多幾個。標了 large 的大事件，永遠一次只有一個。
+  most-at-once: 2
+  # 沒有故事地圖的主世界要不要也有事件。地點會選在玩家附近沒有人住的空地。
+  other-worlds: true
+
+  # 每個事件的共同欄位：
+  #   enabled           關掉就寫 false
+  #   rarity            common 常見、uncommon 少見、rare 稀有
+  #   large             大事件，不和另一個大事件同時發生
+  #   players           同一個世界至少要有幾個玩家
+  #   place             battlefield 戰場、wild 野外、road 路上、player 玩家附近、world 整個世界
+  #   wait-seconds      公告之後，等多久還沒有人來就收掉
+  #   minutes           開始之後最多幾分鐘
+  #   announce          公告，{where} 會換成「西邊，灰燼渡口方向」
+  #   won / lost        結束時的話，寫成清單就隨機挑一句
+  #   reward.xp         經驗，以「升一級所需經驗」為單位，0.3 就是三成
+  #   reward.emeralds   綠寶石，一級時的數量，等級越高越多
+  #   reward.wallet     事件貨幣
+  #   reward.loot       物品。數字是事件等級，用符合的最高一段。@0.05 是 5% 機率
+  # 獎勵照出力多少分配：平均的人拿一份，出力多的最多 1.25 份，只要有參與至少 0.4 份。
+  events:
+    faceless_raid:
+      name: 無面突襲
+      subtitle: 守住那面旗子
+      color: '#5FD3D3'
+      rarity: common
+      place: battlefield
+      wait-seconds: 420
+      minutes: 6
+      announce: '{where}，有一隊士兵在攻擊旅人的營地。倒下的那個，頭盔裡是空的。'
+      nobody: 營地被拆得很整齊。沒有人去，所以也沒有人看見是誰拆的。
+      # {enemy} 是他們穿的軍服
+      hello:
+        - '是{enemy}的軍隊。可是我昨天才賣過麵包給{enemy}的軍隊，他們會說謝謝。'
+        - '{enemy}的人為什麼要打我們？我們只有三頂帳棚和一鍋湯。'
+        - '拜託看著旗子。旗子倒了，大家就會相信是{enemy}幹的。'
+      between:
+        - 又來了。他們連腳步聲都一樣。
+        - 我數過了，沒有一個人喊痛。
+        - 湯還是熱的。等一下再喝。
+      thanks:
+        - 回去說實話就好。說了有沒有人信，是另一回事。
+        - 這鍋湯請你們。少了一顆洋蔥，是他們踩的。
+        - 旗子我會洗。先讓它髒著，給別人看看。
+      orders:
+        - 攻擊後留下三面盾牌。盾牌要新的，上次有人看出來是舊的。
+        - 不要說話。你們沒有嘴，這點請善用。
+        - 目標是讓他們互相寫信罵人。信已經代寫好了，附在後面。
+        - 兩邊各死五個。多的那個算在天氣頭上。
+        - 如果被掀開頭盔，請保持鎮定。裡面沒有人，沒有人會難堪。
+        - 停戰談到第九條的時候動手。第九條通常是吃飯。
+        - 軍服用完要還。上面的血不用洗，那是他們要看的。
+        - 下次請不要排隊前進。真的士兵不會排得這麼直。
+        - 他們問起是誰下的令，就讓他們猜。他們每次都猜對方。
+        - 這場仗打了三十年，進度良好。署名的地方被刮掉了。
+        - 活口要留一個，要留話最多的那個。
+      won: 盔甲一件一件倒在地上，聲音很空。
+      lost: 旗子倒了。明天會有人說是誰幹的，而且說錯。
+      reward:
+        xp: 0.3
+        emeralds: 6
+        loot:
+          1: ['material:faceless_scrap*2-4', 'potion:health_crude*1-2@0.5']
+          12: ['material:faceless_scrap*3-5', 'potion:health_refined*1-2@0.5', 'weapon:false_flag_spear@0.06']
+          38: ['material:faceless_scrap*4-6', 'potion:health_elixir@0.5', 'weapon:mask_bow@0.06']
+
+    caravan:
+      name: 曙光商隊
+      subtitle: 陪那頭騾子走一段
+      color: '#E8B84B'
+      rarity: common
+      place: road
+      wait-seconds: 420
+      minutes: 7
+      # 車到了之後，商人擺攤幾秒
+      shop-seconds: 180
+      announce: '{where}，一輛商車停在路邊不敢走。騾子敢，商人不敢。'
+      nobody: 商人等了很久，最後跟騾子說：算了，我們走小路。
+      hello:
+        - 前面這段路，上個月搶過我兩次。同一批人，還跟我說下次見。
+        - 我付不起保鑣，但是到了有折扣。這是我能想到最誠實的說法。
+        - 騾子叫元帥。牠不怕強盜，牠怕橋。
+      ambush:
+        - 又是你們。我連貨單都還沒改。
+        - 車上沒有錢，只有洋蔥。好吧，有一點錢。
+        - 元帥，停。不是叫你，是叫那個元帥。算了，都停。
+      onward:
+        - 走吧。趁他們還在數人頭。
+        - 輪子還在，騾子還在，我也大致還在。
+      won:
+        - 到了。這是我第一次準時，有點不習慣。
+        - 元帥說你們走得很好。牠平常不誇人。
+      lost: 車輪滾進了草叢。商人抱著騾子坐在路邊，說貨可以再買，騾子只有一頭。
+      open: 攤子擺三分鐘。看完不買也沒關係，元帥會記住你。
+      reward:
+        xp: 0.3
+        emeralds: 8
+        loot:
+          1: ['potion:health_crude*1-3', 'potion:mana_crude*1-2@0.6']
+          18: ['potion:health_refined*1-3', 'potion:mana_refined*1-2@0.6']
+          45: ['potion:health_elixir*1-2', 'potion:mana_elixir*1-2@0.6']
+
+    star_night:
+      name: 流星夜
+      subtitle: 站在星星會掉下來的地方
+      color: '#BFD8FF'
+      rarity: uncommon
+      place: world
+      minutes: 5
+      # 接到幾顆可以許願
+      wish-at: 12
+      # 願望持續幾分鐘
+      wish-minutes: 15
+      announce: 今晚的星星比較鬆。看到地上亮一圈，就站過去接。接得到的算你的。
+      first: 溫的。還在小聲地說話，但是聽不懂。
+      bad: 這顆是壞的。它自己也不太高興。
+      enough: 你口袋裡的星星夠許一個願了。等天亮前結算。
+      won: 星星掉完了。天上看起來沒有變少。
+      reward:
+        xp: 0.25
+        emeralds: 4
+        wallet: {meteor_fragment: 4, astral_crystal: 1}
+
+    fog_bell:
+      name: 霧鐘
+      subtitle: 找到正在數數的那一個
+      color: '#8FA9AE'
+      rarity: uncommon
+      place: wild
+      wait-seconds: 420
+      minutes: 6
+      announce: '{where}響了一聲鐘。那裡沒有鐘。霧起來了，裡面有人影，他們不打人。'
+      nobody: 霧自己散了。鐘聲少敲了一下，沒有人在場可以作證。
+      # 霧裡其他人說的話
+      echoes:
+        - 你看得見我？那你幫我看看，我少了什麼。
+        - 我有名字的。剛剛還在嘴邊。
+        - 我們在等人數完。數完就可以回家了。
+        - 冠都的路怎麼走？我就住那裡。下面一點。
+        - 今天是什麼日子？……還是那一天啊。
+        - 不要在意鐘。在意的話，它會再敲一次。
+      counting: 一、二、三……十、十一、十二……不對。從頭來。
+      question: 我數了三百年，每次都有人說我多數了一個。你說，立約的有幾族？
+      right: 十三。……謝謝。原來不是我數錯。
+      wrong: 十二。對，他們也是這樣說的。
+      silly: 你沒有在聽。沒關係，我再數一次。
+      won:
+        - 鐘敲了第十三下，然後霧就散了。
+        - 霧散了。地上有十三個腳印，有一個是你的大小。
+      lost: 霧散了，他還在數。下次有霧，他會從一開始。
+      reward:
+        xp: 0.3
+        emeralds: 6
+        wallet: {astral_crystal: 2}
+        loot:
+          1: ['material:crown_dust*1-2']
+
+    hen_parade:
+      name: 金雞遊行
+      subtitle: 摸牠一下，不要客氣
+      color: '#FFD34D'
+      rarity: rare
+      place: player
+      minutes: 2
+      wait-seconds: 180
+      # 跑幾秒之後飛走
+      run-seconds: 90
+      announce: '{where}，一隻金色的母雞帶著小雞跑過去了。牠看起來有行程。'
+      nobody: 母雞走了。牠不等人的。
+      caught:
+        - 咯。（你擋到路了。）
+        - 咯咯。（這顆給你，讓開。）
+        - 咯？（你的手是冰的。）
+        - 咯咯咯。（小雞們，記住這個人。）
+      won: 金雞往東南邊飛走了。東南邊只有海。海上好像有一座小島。
+      lost: 沒有人敢碰牠。牠有點失望，往東南邊的海上飛走了。
+      reward:
+        xp: 0.15
+        emeralds: 6
+        loot:
+          1: ['weapon:egg_cannon@0.08']
+          20: ['weapon:egg_cannon@0.04', 'weapon:golden_feather@0.08']
+
+    lamp_run:
+      name: 送燈
+      subtitle: 別讓火熄了
+      color: '#F5B868'
+      rarity: common
+      place: road
+      wait-seconds: 420
+      minutes: 4
+      announce: '{where}，路邊的燈全熄了。有人想把火送過去，一個人走不到。'
+      nobody: 火自己燒完了。送燈的人說沒關係，明天還有一條路要走。
+      hello:
+        - 這是燈伯的火，從拾星村一路點過來的。到最後那盞燈為止，拜託了。
+        - 靠近燈座，火會自己跳過去。拿久了會熄，換人拿就好。一個人也行，跑快一點。
+      wind: 風來了。蹲下，用身體擋。
+      out: 火熄了。沒關係，上一盞燈還亮著，回去再拿一次。
+      won:
+        - 最後一盞亮了。整條路看起來像有人在等你回家。
+        - 路亮了。燈伯說過，燈不是給走路的人看的，是給還沒到的人看的。
+      lost: 天黑得比較快。已經亮的那幾盞，今晚會一直亮著。
+      reward:
+        xp: 0.25
+        emeralds: 5
+        loot:
+          1: ['potion:mana_crude*1-2@0.6']
+          18: ['potion:mana_refined*1-2@0.6']
+
+    meteor:
+      name: 隕石
+      subtitle: 它裡面有東西在敲
+      color: '#8E7BFF'
+      rarity: rare
+      large: true
+      place: wild
+      wait-seconds: 480
+      minutes: 8
+      # 從天空出現到落地的秒數
+      fall-seconds: 22
+      announce: '抬頭。{where}，有一顆星星決定不當星星了。'
+      nobody: 隕石涼了。裡面的東西敲了一陣子，沒有人應門。
+      landed: 地在響。坑裡的石頭還紅著，裡面有東西在敲。
+      core: 石頭裂開了。抱著星星心臟的那個站起來了。
+      won: 核心暗下去了。坑會自己合起來，像沒有發生過。
+      lost: 星星的心臟還在跳。牠抱著它走進土裡，沒有回頭。
+      reward:
+        xp: 0.7
+        emeralds: 14
+        wallet: {meteor_fragment: 8, astral_crystal: 3, meteor_core_fragment: 1}
+        loot:
+          1: ['weapon:star_iron_axe@0.1', 'accessory:star_core@0.04']
+          36: ['weapon:star_iron_axe@0.04', 'weapon:star_iron_staff@0.1', 'accessory:star_core@0.06']
+
+    blood_moon:
+      name: 血月
+      color: '#D0303A'
+      rarity: rare
+      large: true
+      place: world
+      # 整個晚上；天亮就結束
+      minutes: 25
+      announce: 月亮紅了。城裡和副本裡沒事，野外的人請結伴。
+      # 玩家在野外時，每隔幾秒來一波
+      wave-seconds: 26
+      # 全世界同時最多幾隻
+      most-alive: 48
+      dusk:
+        - 狗先安靜，然後是蟲，然後是你。
+        - 今晚的影子比人多。
+      count: 有人在屋頂上拉椅子坐下。血月伯爵起床了。
+      sunrise: 天快亮了。撐住。
+      won: 太陽出來了。它看了一眼，決定不問。
+      reward:
+        xp: 0.6
+        emeralds: 12
+        wallet: {blood_moon_essence: 10, blood_moon_crystal: 1}
+        loot:
+          1: ['weapon:moon_scythe@0.1', 'accessory:moon_tear@0.04']
+          40: ['weapon:moon_scythe@0.04', 'weapon:moon_greatsword@0.1', 'accessory:moon_tear@0.06']
+
+  # 故事地圖上的空地，都離開城鎮、營地和首領場地至少十格。
+  # type 是 battlefield（戰場）或 wild（野外，可以省略）；area 是怪物區，那裡的首領正在打的時候不會選它。
+  # 在戰場的事件偏好戰場，附近的戰場都太危險時，普通空地也可以。
+  sites:
+    north:    {type: battlefield, area: north, at: [166, 72, -320]}
+    west:     {type: battlefield, area: west, at: [-319, 69, 90]}
+    treaty:   {type: battlefield, area: treaty, at: [128, 71, 244]}
+    scorch:   {type: wild, area: scorch, at: [-164, 88, 506]}
+    imp:      {type: wild, area: imp, at: [203, 77, 412]}
+    bog:      {type: wild, area: bog, at: [-428, 69, -58]}
+    hunt:     {type: wild, area: hunt, at: [-454, 78, 342]}
+    bandit:   {type: wild, area: bandit, at: [452, 74, -110]}
+    meadow:        {at: [550, 76, 346]}
+    south_shore:   {at: [480, 73, 486]}
+    mill_field:    {at: [424, 73, 346]}
+    half_north:    {at: [578, 71, 122]}
+    half_west:     {at: [396, 75, 164]}
+    castle_south:  {at: [466, 75, 66]}
+    castle_west:   {at: [368, 76, -46]}
+    castle_east:   {at: [578, 70, -116]}
+    tree_south:    {at: [256, 79, -242]}
+    tree_west:     {at: [186, 70, -144]}
+    angel_east:    {at: [368, 92, -382]}
+    dwarf_south:   {at: [4, 76, -326]}
+    mine_south:    {at: [-122, 76, -242]}
+    golem_west:    {at: [-416, 91, -480]}
+    moon_south:    {at: [-528, 71, -200]}
+    marsh_south:   {at: [-598, 67, 38]}
+    crypt_east:    {at: [-276, 73, -60]}
+    orc_north:     {at: [-318, 82, 374]}
+    ember_north:   {at: [-80, 91, 416]}
+    crown_west:    {at: [-164, 76, -88]}
+    crown_east:    {at: [172, 73, 38]}
+
+  # 故事地圖上的路段，商隊和送燈走的。每隔大約十格一個點 [x, y, z]。
+  roads:
+    mill_half:
+      name: 老磨坊往暖爐丘
+      points: [[461, 74, 267], [469, 73, 267], [477, 73, 267], [485, 73, 267], [492, 73, 264], [498, 73, 260], [504, 74, 255], [510, 74, 249], [516, 73, 244], [522, 73, 239], [528, 73, 236]]
+    half_human:
+      name: 暖爐丘往王盾城
+      points: [[557, 73, 128], [553, 72, 121], [550, 72, 114], [547, 72, 107], [545, 72, 100], [541, 72, 94], [536, 73, 88], [530, 74, 82], [526, 74, 75], [524, 74, 68], [523, 74, 60]]
+    tree_angel:
+      name: 枯王樹往曦光天庭
+      points: [[313, 77, -276], [315, 78, -284], [316, 78, -291], [317, 79, -299], [320, 80, -306], [322, 81, -313], [324, 82, -320], [327, 83, -327], [329, 84, -334], [331, 84, -341], [331, 85, -349], [329, 86, -356], [325, 87, -362]]
+    angel_north:
+      name: 曦光天庭往霜鏡橋
+      points: [[209, 93, -416], [203, 93, -412], [197, 92, -408], [190, 91, -404], [185, 91, -399], [181, 90, -393], [180, 89, -386], [180, 88, -378], [180, 86, -370], [181, 85, -362], [183, 84, -355], [185, 82, -348], [187, 81, -341]]
+    north_dwarf:
+      name: 霜鏡橋往鐵砧堡
+      points: [[28, 86, -358], [33, 87, -361], [40, 89, -363], [48, 93, -365], [55, 96, -366], [62, 97, -369], [68, 96, -374], [72, 97, -380], [75, 98, -387], [75, 100, -395], [75, 101, -402], [74, 101, -410], [70, 102, -416]]
+    golem_delf:
+      name: 靜石原往月蝕幽林
+      points: [[-389, 92, -424], [-392, 91, -417], [-395, 90, -411], [-399, 88, -404], [-402, 87, -397], [-406, 86, -391], [-410, 85, -384], [-415, 85, -378], [-421, 85, -373], [-427, 84, -368], [-433, 83, -364], [-439, 82, -360], [-445, 81, -355]]
+    delf_undead:
+      name: 月蝕幽林往長眠沼
+      points: [[-530, 71, -198], [-535, 72, -192], [-539, 72, -186], [-543, 72, -179], [-546, 72, -173], [-548, 72, -165], [-549, 72, -158], [-550, 73, -150], [-553, 73, -143], [-556, 72, -137], [-560, 71, -130], [-565, 71, -124], [-569, 70, -118]]
+    west_beast:
+      name: 灰燼渡口往群嘯叢林
+      points: [[-351, 77, 158], [-357, 77, 164], [-361, 78, 170], [-365, 78, 177], [-369, 79, 183], [-374, 78, 189], [-380, 77, 195], [-386, 77, 201], [-392, 77, 206], [-398, 77, 209], [-406, 77, 211], [-414, 77, 211], [-422, 78, 212]]
+    beast_orc:
+      name: 群嘯叢林往血岩寨
+      points: [[-449, 78, 343], [-444, 79, 348], [-438, 79, 354], [-432, 80, 360], [-427, 80, 365], [-421, 81, 371], [-416, 81, 377], [-412, 81, 384], [-408, 80, 390], [-403, 80, 396], [-397, 80, 400], [-390, 80, 403], [-383, 80, 404]]
+    orc_dragon:
+      name: 血岩寨往燼鱗火山
+      points: [[-189, 82, 473], [-182, 83, 475], [-174, 83, 475], [-167, 84, 476], [-159, 86, 477], [-153, 88, 481], [-146, 89, 486], [-141, 90, 491], [-135, 90, 497], [-129, 89, 503], [-124, 88, 509], [-120, 87, 515], [-117, 86, 522]]
+    forge_demon:
+      name: 龍骨鍛場往焦獄裂谷
+      points: [[122, 80, 366], [128, 80, 369], [135, 79, 374], [141, 79, 377], [149, 79, 379], [157, 79, 379], [165, 79, 379], [173, 79, 379], [181, 79, 380], [189, 80, 380], [197, 80, 380], [205, 81, 380], [213, 81, 380]]
+    treaty_crown:
+      name: 斷盟平原往冠都
+      points: [[108, 74, 220], [102, 74, 214], [96, 75, 208], [90, 75, 202], [85, 75, 197], [79, 75, 191], [73, 75, 186], [67, 74, 182], [60, 74, 180], [53, 74, 177], [46, 74, 173], [40, 74, 169], [34, 74, 166]]
+    mine_south:
+      name: 礦坑南邊的舊路
+      points: [[-156, 75, -307], [-156, 74, -298], [-157, 74, -290], [-157, 74, -282], [-157, 74, -274], [-158, 74, -267], [-160, 74, -260], [-164, 74, -253], [-170, 74, -247], [-175, 74, -242], [-181, 75, -236], [-185, 75, -230], [-189, 75, -223]]
+    crown_west:
+      name: 冠都西邊的舊路
+      points: [[-41, 76, 173], [-49, 76, 172], [-57, 75, 172], [-65, 75, 172], [-73, 75, 172], [-81, 75, 172], [-89, 76, 172], [-97, 76, 172], [-105, 76, 172], [-113, 77, 172], [-121, 77, 172], [-129, 77, 172], [-137, 77, 172]]

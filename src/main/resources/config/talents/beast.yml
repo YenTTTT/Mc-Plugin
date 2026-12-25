@@ -1,0 +1,213 @@
+# 野獸系
+# 威力 power：整招全部命中一個目標時，相當於幾秒的普攻傷害（1.0 = 一秒）。大絕上限 8，一般技能上限 2.5。
+# 野性呼喚的威力是 30 口的總和；首領號令的威力以爪印全紅計算。化身的威力只算出手那一下，之後的普攻加成另外寫在數值裡。
+# 說明 text 可以寫 {數值名稱}，例如 {range}；加 % 會顯示成百分比，例如 {guard%}。
+# 一個數字代表每一級都相同；寫成清單就是每一級各一個。
+branch: BEAST
+version: 1
+focus: BONE
+signature:
+  name: 獵物
+  icon: RABBIT_FOOT
+  lines:
+    - '普攻會在一個敵人身上留下氣味，牠就是獵物，旁邊浮著爪印。'
+    - '你的野獸只追獵物。你每打一下、狼每咬一口，爪印紅一格。'
+    - '五格全紅，獸群一起撲上去。紅印會留 4 秒，快下號令。'
+    - '化身會改變你的普攻，一次只能有一種。'
+talents:
+  beast_call:
+    name: 野性呼喚
+    type: ACTIVE
+    icon: WOLF_SPAWN_EGG
+    slot: 11
+    max-rank: 3
+    cooldown: 18
+    mana: 10
+    power: [1.50, 1.75, 2.00]
+    text:
+      - '長嚎一聲，兩隻狼從草叢裡跳出來，同時最多 {pack} 隻。'
+      - '狼會跟著你 {stay} 秒。沒有獵物時，牠們先咬誰，誰就是獵物。'
+      - '被狼咬到的怪會轉頭打狼 3 秒。首領不會上當。'
+      - '再叫一次，還在的狼會恢復體力、重新計時。'
+    values:
+      pack: [2, 3, 3]
+      stay: [18, 21, 24]
+  beast_hunt:
+    name: 首領號令
+    type: ACTIVE
+    icon: BONE
+    slot: 13
+    max-rank: 3
+    cooldown: 7
+    mana: 8
+    power: [1.10, 1.25, 1.40]
+    text:
+      - '你和獸群從四面八方，同時撲向 {range} 格內的獵物。'
+      - '獵物是你普攻打過的那一隻。沒有就撲準星上的敵人。'
+      - '牠身上的爪印五格全紅是全力，少一格少 {step%}，打完歸零。'
+      - '狼形讓牠流血，熊形震暈牠，狐形補回一次閃避。'
+    values:
+      range: 16
+      step: 0.12
+      splash: 2.5
+  beast_wolf:
+    name: 狼化身
+    type: ACTIVE
+    icon: WOLF_ARMOR
+    slot: 15
+    max-rank: 3
+    cooldown: 14
+    mana: 10
+    power: [0.70, 0.80, 0.90]
+    text:
+      - '狼頭飛出去，一口咬住準星上的敵人，爪印多紅 {blood} 格。'
+      - '接著化身為狼 {duration} 秒，跑速增加 {speed%}。'
+      - '狼形的普攻讓敵人流血，爪印一次紅兩格。'
+    values:
+      range: [10, 11, 12]
+      blood: 2
+      duration: 12
+      speed: [0.15, 0.20, 0.25]
+      bleed: [0.10, 0.12, 0.14]
+  beast_pack:
+    name: 狼群領袖
+    type: PASSIVE
+    icon: LEAD
+    slot: 20
+    max-rank: 3
+    points: 3
+    after: [beast_call]
+    text:
+      - '每次呼喚多來 {wolves} 隻狼，狼群上限也多 {wolves} 隻。'
+      - '狼咬得更重，傷害增加 {bite%}。'
+    values:
+      wolves: 1
+      bite: [0.10, 0.15, 0.20]
+  beast_bees:
+    name: 蜂巢誓盟
+    type: ACTIVE
+    icon: BEE_NEST
+    slot: 22
+    max-rank: 3
+    points: 3
+    after: [beast_hunt]
+    cooldown: 11
+    mana: 12
+    power: [1.20, 1.35, 1.50]
+    text:
+      - '丟出蜂巢，砸中的地方冒出一群氣炸的蜜蜂。'
+      - '牠們叮住獵物 {stings} 下，讓牠變慢，也順便叮旁邊的敵人。'
+      - '每叮兩下，爪印紅一格。獵物換人，蜂群就跟著換。'
+      - '沒有獵物時先叮最近的敵人，但不會留爪印。'
+    values:
+      range: 14
+      stings: [10, 11, 12]
+      slow: [0.15, 0.20, 0.25]
+  beast_bear:
+    name: 熊化身
+    type: ACTIVE
+    icon: POLAR_BEAR_SPAWN_EGG
+    slot: 24
+    max-rank: 3
+    points: 3
+    after: [beast_wolf]
+    cooldown: 15
+    mana: 10
+    power: [0.70, 0.80, 0.90]
+    text:
+      - '巨大的熊掌拍在你前方，震暈 {radius} 格內的敵人。'
+      - '接著化身為熊 {duration} 秒，少受 {guard%} 傷害，很難被擊退。'
+      - '熊形的普攻會橫掃面前的所有敵人。'
+    values:
+      radius: [2.4, 2.6, 2.8]
+      stun: [0.6, 0.8, 1.0]
+      duration: 12
+      guard: [0.10, 0.13, 0.16]
+      swipe: [0.07, 0.08, 0.09]
+  beast_bond:
+    name: 共生活力
+    type: PASSIVE
+    icon: GOLDEN_APPLE
+    slot: 29
+    max-rank: 3
+    points: 8
+    after: [beast_pack]
+    text:
+      - '獸群撲中獵物，或你的號令命中時，你回復 {heal%} 生命。'
+      - '身邊的狼回復兩倍。'
+    values:
+      heal: [0.02, 0.03, 0.04]
+  beast_roar:
+    name: 原始怒吼
+    type: ACTIVE
+    icon: GOAT_HORN
+    slot: 31
+    max-rank: 3
+    points: 8
+    after: [beast_bees]
+    cooldown: 12
+    mana: 10
+    power: [0.40, 0.45, 0.50]
+    text:
+      - '對前方 {range} 格怒吼，打斷敵人，把他們往後推。'
+      - '他們造成的傷害減少 {weaken%}，持續 {time} 秒。'
+      - '你的狼聽了更兇，{frenzy} 秒內咬的次數加倍。'
+    values:
+      range: [7, 8, 9]
+      weaken: [0.15, 0.20, 0.25]
+      time: 4
+      frenzy: [4, 5, 6]
+  beast_fox:
+    name: 靈狐化身
+    type: ACTIVE
+    icon: FOX_SPAWN_EGG
+    slot: 33
+    max-rank: 3
+    points: 8
+    after: [beast_bear]
+    cooldown: 13
+    mana: 9
+    power: [0.50, 0.60, 0.70]
+    text:
+      - '繞著敵人衝出一道弧線，留下 {fires} 團會追獵物的狐火。'
+      - '接著化身為狐 {duration} 秒，下一次挨打會完全閃開。'
+      - '狐形的普攻會往後跳開，留下一團狐火；蹲著就不跳。'
+    values:
+      fires: [4, 5, 6]
+      distance: [6, 7, 8]
+      duration: 12
+      wisp: [0.08, 0.10, 0.12]
+  beast_king:
+    name: 萬獸奔騰
+    type: ULTIMATE
+    icon: BONE_BLOCK
+    slot: 40
+    max-rank: 1
+    points: 15
+    after: [beast_roar]
+    cooldown: 110
+    mana: 60
+    power: 6.0
+    text:
+      - '狼群、野豬和雄鹿、巨熊，分三波從你身後衝向前方。'
+      - '前兩波在 {length} 格長、{width} 格寬的路上把敵人頂向中間。'
+      - '巨熊跳過你，一掌拍在獵物身上，裂痕一路延伸到底。'
+      - '獵物的爪印會直接全紅。'
+    values:
+      length: 22
+      width: 9
+  beast_trail:
+    name: 血跡追蹤
+    type: PASSIVE
+    icon: REDSTONE
+    slot: 42
+    max-rank: 3
+    points: 15
+    after: [beast_fox]
+    text:
+      - '獵物倒下時，{radius} 格內還有敵人，氣味就跳過去：'
+      - '爪印直接紅 {blood} 格，首領號令早 {refund} 秒冷卻好。'
+    values:
+      radius: [6, 8, 10]
+      blood: [1, 2, 3]
+      refund: [1, 2, 3]

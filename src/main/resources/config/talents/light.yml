@@ -1,0 +1,200 @@
+# 聖光系
+# 威力 power：整招全部命中一個目標時，相當於幾秒的普攻傷害（1.0 = 一秒）。
+# 說明 text 可以寫 {數值名稱}；加 % 會顯示成百分比。清單就是每一級各一個數字。
+branch: LIGHT
+version: 1
+focus: SEA_LANTERN
+signature:
+  name: 聖印
+  icon: QUARTZ_PILLAR
+  lines:
+    - '技能在地上留下聖印：最多 3 枚，亮 15 秒，超過就換掉最舊的。'
+    - '三枚相距 20 格內，就連成聖域。大小和形狀由你決定。'
+    - '隊友在裡面每秒回 1% 生命、少受 8% 傷害；敵人持續灼傷，多受 8% 技能傷害。'
+    - '不足三枚時，每 5 下普攻也會補一枚。'
+talents:
+  light_lance:
+    name: 裁決光矛
+    type: ACTIVE
+    icon: SPECTRAL_ARROW
+    slot: 11
+    max-rank: 3
+    cooldown: 3
+    mana: 4
+    power: [0.52, 0.60, 0.68]
+    text:
+      - '擲出光矛，刺穿第一個敵人，釘進他身後的地面。'
+      - '矛頭落地的位置就是一枚聖印。'
+      - '跟別枚靠太近時會自己滑開，把目標圍住。'
+    values:
+      range: [20, 22, 24]
+  light_edge:
+    name: 光稜切線
+    type: ACTIVE
+    icon: END_ROD
+    slot: 13
+    max-rank: 3
+    cooldown: 7
+    mana: 8
+    power: [0.95, 1.08, 1.20]
+    text:
+      - '從你到瞄準處劃出一道光，切開線上的敵人。'
+      - '聖域的每一條邊也會同時切開，威力 {side%}。'
+      - '被兩條線切到的敵人多受四成傷害，並定身 {hold} 秒。'
+      - '沒有聖域時，光的盡頭會留下一枚聖印。'
+    values:
+      range: [12, 14, 16]
+      side: 0.60
+      hold: [0.8, 1.0, 1.2]
+  light_mend:
+    name: 微光療癒
+    type: ACTIVE
+    icon: GLISTERING_MELON_SLICE
+    slot: 15
+    max-rank: 3
+    cooldown: 10
+    mana: 10
+    power: 0
+    text:
+      - '治療瞄準的隊友 {heal%} 生命；沒瞄到人就治療自己。'
+      - '對方站在聖域裡，再多補三成。'
+      - '他身後會留下一枚聖印。'
+    values:
+      heal: [0.07, 0.085, 0.10]
+      range: 18
+  light_fourth:
+    name: 第四印
+    type: PASSIVE
+    icon: QUARTZ
+    slot: 20
+    max-rank: 3
+    points: 3
+    text:
+      - '可以同時點亮 4 枚聖印，圍出四個角的聖域。'
+      - '聖印多亮 {linger} 秒。'
+    values:
+      linger: [1, 3, 5]
+  light_pillar:
+    name: 審判光柱
+    type: ACTIVE
+    icon: CHISELED_QUARTZ_BLOCK
+    slot: 22
+    max-rank: 3
+    points: 3
+    after: [light_lance]
+    cooldown: 8
+    mana: 8
+    power: [0.95, 1.08, 1.20]
+    text:
+      - '日晷走完一圈，光柱落在瞄準處 {radius} 格內。'
+      - '落點在聖域裡時，每個角也會落下一柱。'
+      - '角柱往中間滑去，會合時再補上三成五的威力。'
+    values:
+      range: 18
+      radius: [1.8, 2.0, 2.2]
+  light_step:
+    name: 聖印躍遷
+    type: ACTIVE
+    icon: GOLDEN_BOOTS
+    slot: 24
+    max-rank: 3
+    points: 3
+    after: [light_edge]
+    cooldown: 11
+    mana: 8
+    power: [0.60, 0.70, 0.80]
+    text:
+      - '化成光，跳到瞄準的聖印；沒瞄準就去最遠的那枚。'
+      - '經過的敵人受傷，經過的隊友回復 {heal%} 生命。'
+      - '抵達的聖印重新計時。'
+      - '看不到聖印時往前跳 {distance} 格，原地留下一枚。'
+    values:
+      distance: [5, 6, 7]
+      heal: [0.04, 0.05, 0.06]
+  light_aegis:
+    name: 晨曦聖盾
+    type: ACTIVE
+    icon: GOLDEN_CHESTPLATE
+    slot: 29
+    max-rank: 3
+    points: 8
+    after: [light_step]
+    cooldown: 17
+    mana: 12
+    power: [0.45, 0.52, 0.60]
+    text:
+      - '自己和 {radius} 格內的隊友獲得 {shield%} 生命的護盾，{duration} 秒。'
+      - '打到光盾的敵人會眼花：受傷，造成的傷害少 {dazzle%}。'
+      - '每個人的光盾最多反擊 3 次。'
+      - '所有聖印重新計時。'
+    values:
+      radius: 8
+      shield: [0.08, 0.10, 0.12]
+      duration: 6
+      dazzle: [0.10, 0.13, 0.16]
+  light_purge:
+    name: 淨化之光
+    type: ACTIVE
+    icon: GLOWSTONE_DUST
+    slot: 31
+    max-rank: 3
+    points: 8
+    after: [light_pillar]
+    cooldown: 12
+    mana: 12
+    power: [1.20, 1.36, 1.50]
+    text:
+      - '解除附近和聖域裡隊友身上的負面效果。'
+      - '聖域像網子一樣收攏，把敵人拖到中央炸開。'
+      - '收得越小越痛，最多加兩成。聖印會用掉。'
+      - '連不成聖域時，聖印各自爆開，威力四成五。'
+    values:
+      radius: [2.4, 2.7, 3.0]
+  light_overflow:
+    name: 滿溢
+    type: PASSIVE
+    icon: HONEY_BOTTLE
+    slot: 33
+    max-rank: 3
+    points: 8
+    after: [light_mend]
+    text:
+      - '療癒和躍遷補過頭的血，{share%} 變成護盾，撐 6 秒。'
+    values:
+      share: [0.5, 0.75, 1.0]
+  light_sanctuary:
+    name: 黎明聖域
+    type: ULTIMATE
+    icon: BEACON
+    slot: 40
+    max-rank: 1
+    points: 15
+    after: [light_purge]
+    cooldown: 115
+    mana: 60
+    power: 6.0
+    text:
+      - '聖印化成六芒星，升起 {radius} 格的光之聖堂，{duration} 秒。'
+      - '光柱一輪一輪落在敵人頭上，結束時全部震開。'
+      - '隊友有護盾、每秒回 2% 生命，每人還能撐過一次死亡。'
+      - '散去時，空著的聖印會自己補滿。'
+    values:
+      range: 20
+      radius: 7
+      duration: 8
+      shield: 0.12
+  light_catch:
+    name: 接住了
+    type: PASSIVE
+    icon: FEATHER
+    slot: 42
+    max-rank: 3
+    points: 15
+    after: [light_aegis]
+    text:
+      - '你或隊友在聖域裡受到致命傷時，光會把他接住。'
+      - '燒掉最近的一枚聖印，留下 {health%} 生命。'
+      - '每 {cooldown} 秒最多一次。'
+    values:
+      health: [0.15, 0.20, 0.25]
+      cooldown: [180, 150, 120]

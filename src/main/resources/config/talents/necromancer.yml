@@ -1,0 +1,203 @@
+# 死靈法師系
+# 威力 power：整招全部命中一個目標時，相當於幾秒的普攻傷害（1.0 = 一秒）。大絕上限 8，一般技能上限 2.5。
+# 說明 text 可以寫 {數值名稱}，例如 {range}；加 % 會顯示成百分比。
+# 一個數字代表每一級都相同；寫成清單就是每一級各一個。
+branch: NECROMANCER
+version: 1
+focus: BONE
+signature:
+  name: 魂火
+  icon: SOUL_LANTERN
+  lines:
+    - '死靈技能打中敵人放出 1 朵魂火，擊殺再多 2 朵，最多 6 朵。'
+    - '你殺的敵人和倒下的僕從會留下一座墳，維持 15 秒。'
+    - '魂火和墳都是柴火：拿去喚醒骸骨、護住隊友，或直接炸掉。'
+    - '20 秒沒有新的魂火，就會一朵一朵熄掉。'
+talents:
+  necro_lance:
+    name: 骨脊裂矛
+    type: ACTIVE
+    icon: BONE
+    slot: 11
+    max-rank: 3
+    cooldown: 2.5
+    mana: 4
+    power: [0.50, 0.58, 0.66]
+    text:
+      - '一條脊椎一節節刺出去，貫穿 {range} 格內的敵人。'
+      - '尾端炸成一圈肋骨，掃到 {burst} 格內的敵人。'
+    values:
+      range: [9, 10, 11]
+      burst: [2, 2.3, 2.6]
+  necro_summon:
+    name: 墓土喚骸
+    type: ACTIVE
+    icon: SKELETON_SKULL
+    slot: 13
+    max-rank: 3
+    cooldown: 12
+    mana: 10
+    power: [1.00, 1.15, 1.30]
+    text:
+      - '叫 {count} 具骸骨爬出來打 {life} 秒，同時最多 3 具。'
+      - '每花 1 朵魂火多叫 1 具，最多多 {extra} 具，滿了就不加。'
+      - '先從附近的墳叫：黑骨，更耐打，傷害多 {grave%}。'
+      - '被它們打到的怪會轉頭打它們 3 秒。首領不會上當。'
+    values:
+      count: 2
+      extra: [1, 1, 2]
+      life: [14, 15, 16]
+      grave: 0.20
+  necro_sacrifice:
+    name: 亡骸祭爆
+    type: ACTIVE
+    icon: TNT
+    slot: 15
+    max-rank: 3
+    cooldown: 7
+    mana: 8
+    power: [1.10, 1.25, 1.40]
+    text:
+      - '{range} 格內的僕從撲向敵人，和墳一個接一個炸開。'
+      - '每次炸 {radius} 格。前 3 次最痛，之後只剩四分之一。'
+      - '炸掉的僕從留下新墳，炸掉的墳就沒了。'
+    values:
+      range: 16
+      radius: [2.6, 2.8, 3]
+  necro_return:
+    name: 魂歸
+    type: PASSIVE
+    icon: SOUL_SOIL
+    slot: 20
+    max-rank: 3
+    points: 3
+    text:
+      - '僕從倒下時還你 {flames} 朵魂火和 {mana} 點魔力。'
+    values:
+      flames: [1, 1, 2]
+      mana: [1, 2, 2]
+  necro_command:
+    name: 喪鐘號令
+    type: ACTIVE
+    icon: BELL
+    slot: 22
+    max-rank: 3
+    points: 3
+    after: [necro_summon]
+    cooldown: 8
+    mana: 8
+    power: [1.00, 1.15, 1.30]
+    text:
+      - '一口喪鐘在目標頭上敲 3 下，震傷 {radius} 格內的敵人。'
+      - '每一聲，僕從都會撲過去，並追著目標打。'
+      - '目標旁每有一具僕從，鐘聲重 {echo%}。'
+    values:
+      range: 18
+      radius: [2.5, 2.8, 3.1]
+      echo: [0.06, 0.08, 0.10]
+  necro_prison:
+    name: 骨棺禁錮
+    type: ACTIVE
+    icon: BONE_BLOCK
+    slot: 24
+    max-rank: 3
+    points: 3
+    after: [necro_lance]
+    cooldown: 12
+    mana: 10
+    power: [0.90, 1.05, 1.20]
+    text:
+      - '肋骨從地下長出來，把目標關住 {hold} 秒。首領只會變慢。'
+      - '時間一到骨棺夾碎，沉進土裡，留下一座墳。'
+    values:
+      range: 16
+      hold: [1.4, 1.7, 2]
+  necro_lantern:
+    name: 冥燈庇魂
+    type: ACTIVE
+    icon: SOUL_TORCH
+    slot: 29
+    max-rank: 3
+    points: 8
+    after: [necro_prison]
+    cooldown: 14
+    mana: 12
+    power: 0
+    text:
+      - '掛起一盞冥燈，{radius} 格內的隊友得到 {guard%} 護盾。'
+      - '最多吃 3 朵魂火，每朵讓護盾多 {flame%}。'
+      - '燈亮 {life} 秒，每 2 秒替燈下的人補 {mend%} 生命。'
+    values:
+      radius: [4, 4.5, 5]
+      guard: [0.05, 0.06, 0.07]
+      flame: [0.015, 0.02, 0.025]
+      mend: [0.015, 0.02, 0.025]
+      life: 6
+  necro_colossus:
+    name: 葬骨巨衛
+    type: ACTIVE
+    icon: WITHER_SKELETON_SKULL
+    slot: 31
+    max-rank: 3
+    points: 8
+    after: [necro_command]
+    cooldown: 15
+    mana: 14
+    power: [1.30, 1.50, 1.70]
+    text:
+      - '半身巨骨破土而出，站 8 秒，砸 4 次 {reach} 格內的敵人。'
+      - '站著時再按一次，僕從全部爬上去，變成它的骨頭。'
+      - '每餵一具，巨骨更大，之後每一砸多 {feed%} 威力。'
+    values:
+      range: 12
+      reach: [5, 5.5, 6]
+      feed: [0.10, 0.12, 0.14]
+  necro_legion:
+    name: 亡者軍團
+    type: PASSIVE
+    icon: IRON_SWORD
+    slot: 33
+    max-rank: 3
+    points: 8
+    after: [necro_sacrifice]
+    text:
+      - '同時能有的僕從多 {extra} 具。'
+      - '僕從多撐 {linger} 秒，生命多 {tough%}。'
+    values:
+      extra: 1
+      linger: [2, 3, 4]
+      tough: [0.15, 0.30, 0.45]
+  necro_gate:
+    name: 冥府開門
+    type: ULTIMATE
+    icon: CHISELED_DEEPSLATE
+    slot: 40
+    max-rank: 1
+    points: 15
+    after: [necro_colossus]
+    cooldown: 110
+    mana: 60
+    power: 6.0
+    text:
+      - '目標後方升起冥府大門，5 排亡者踏過敵人向你走來。'
+      - '這時倒下的敵人會加入隊伍，關門那一擊更重。'
+      - '門一關，魂火全滿，僕從補滿。'
+    values:
+      range: 18
+      length: 13
+      width: 3
+      join: 0.10
+  necro_vessel:
+    name: 替死
+    type: PASSIVE
+    icon: TOTEM_OF_UNDYING
+    slot: 42
+    max-rank: 3
+    points: 15
+    after: [necro_lantern]
+    text:
+      - '受到致命傷時，最近的僕從替你死，你留下 {health%} 生命。'
+      - '身邊要有僕從。每 {cooldown} 秒最多一次。'
+    values:
+      health: [0.20, 0.25, 0.30]
+      cooldown: [180, 150, 120]

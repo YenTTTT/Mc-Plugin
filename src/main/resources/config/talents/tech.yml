@@ -1,0 +1,205 @@
+# 科技系
+# 威力 power：整招全部命中一個目標時，相當於幾秒的普攻傷害（1.0 = 一秒）。
+# 機器的威力是「站完整段時間、每次都打中」的總和；連上電網會更快，所以實際可以再高一些。
+# 說明 text 可以寫 {數值名稱}；加 % 會顯示成百分比。清單就是每一級各一個數字。
+branch: TECH
+version: 1
+focus: COPPER_INGOT
+signature:
+  name: 電網
+  icon: REDSTONE_LAMP
+  lines:
+    - '技能會架設機器，同時最多 4 台，8 格內自動牽起電纜。'
+    - '同一張電網每多一台，全部的機器就快 12%。'
+    - '敵人碰到電纜會觸電、變慢。拉著電纜去絆人也行。'
+    - '你剛打過誰，機器就優先打誰。'
+talents:
+  tech_turret:
+    name: 迷你砲塔
+    type: ACTIVE
+    icon: DISPENSER
+    slot: 11
+    max-rank: 3
+    cooldown: 9
+    mana: 8
+    power: [0.95, 1.10, 1.25]
+    text:
+      - '丟出一個箱子，落地展開成砲塔。'
+      - '自動射擊 {reach} 格內的敵人，維持 {life} 秒。'
+    values:
+      range: 12
+      reach: [11, 12, 13]
+      life: 14
+  tech_gun:
+    name: 電擊槍
+    type: ACTIVE
+    icon: LIGHTNING_ROD
+    slot: 13
+    max-rank: 3
+    cooldown: 2.5
+    mana: 4
+    power: [0.48, 0.55, 0.62]
+    text:
+      - '扛起軌道槍，打出一道 {range} 格的直線光束。'
+      - '光束擦過機器，或打在它旁邊，整張電網超頻。'
+      - '超頻 {boost} 秒：每台機器的動作都快 {speed%}。'
+    values:
+      range: 20
+      boost: [4, 5, 6]
+      speed: 0.4
+  tech_overload:
+    name: 超載核心
+    type: ACTIVE
+    icon: TNT
+    slot: 15
+    max-rank: 3
+    cooldown: 12
+    mana: 10
+    power: [1.30, 1.50, 1.70]
+    text:
+      - '壓下引爆器，場上的機器沿著電纜一台接一台爆炸。'
+      - '威力以 3 台計算，每多傳一站再強 {chain%}。'
+      - '同一個敵人最多吃到 1.5 倍，再多台也一樣。'
+      - '旁邊沒有敵人的機器，會把電甩向最近的敵人。'
+      - '無人機不等人，自己撞上去。'
+    values:
+      chain: 0.1
+      radius: [3, 3.3, 3.6]
+  tech_rack:
+    name: 擴充插槽
+    type: PASSIVE
+    icon: CRAFTER
+    slot: 20
+    max-rank: 3
+    points: 3
+    text:
+      - '可以多架 {slots} 台機器。'
+      - '機器的使用時間增加 {life%}。'
+    values:
+      slots: 1
+      life: [0.08, 0.16, 0.24]
+  tech_tesla:
+    name: 電磁塔
+    type: ACTIVE
+    icon: COPPER_BULB
+    slot: 22
+    max-rank: 3
+    points: 3
+    after: [tech_turret]
+    cooldown: 12
+    mana: 12
+    power: [1.00, 1.15, 1.30]
+    text:
+      - '架起銅線圈高塔，約每秒放電一次，維持 {life} 秒。'
+      - '同時電擊 {reach} 格內的 {arcs} 名敵人，並讓他們變慢。'
+    values:
+      range: 12
+      reach: [5.5, 6, 6.5]
+      arcs: [2, 3, 3]
+      life: 12
+  tech_mine:
+    name: 感應地雷
+    type: ACTIVE
+    icon: STONE_PRESSURE_PLATE
+    slot: 24
+    max-rank: 3
+    points: 3
+    after: [tech_gun]
+    cooldown: 8
+    mana: 8
+    power: [0.90, 1.05, 1.20]
+    text:
+      - '拋出地雷。敵人越近閃得越快，踩到就跳起來炸開。'
+      - '炸開 {radius} 格。連在電網上，爆炸也會變強。'
+      - '沒人踩就等 {life} 秒。'
+    values:
+      radius: [2.8, 3, 3.2]
+      life: 20
+  tech_shield:
+    name: 能量護盾
+    type: ACTIVE
+    icon: HEAVY_CORE
+    slot: 29
+    max-rank: 3
+    points: 8
+    after: [tech_mine]
+    cooldown: 16
+    mana: 12
+    power: [0.30, 0.35, 0.40]
+    text:
+      - '在腳邊架起投影機，撐開 {radius} 格的六角護罩。'
+      - '撐開時把敵人推出去，友軍得到 {guard%} 護盾。'
+      - '之後每 3 秒補回 {more%}，罩內少受 {cut%} 傷害。'
+      - '維持 {life} 秒。'
+    values:
+      radius: 4
+      guard: [0.06, 0.07, 0.08]
+      more: [0.02, 0.03, 0.03]
+      cut: [0.08, 0.10, 0.12]
+      life: 8
+  tech_drone:
+    name: 追蹤無人機
+    type: ACTIVE
+    icon: OBSERVER
+    slot: 31
+    max-rank: 3
+    points: 8
+    after: [tech_tesla]
+    cooldown: 15
+    mana: 10
+    power: [0.80, 0.92, 1.05]
+    text:
+      - '放出跟在肩膀旁的無人機，維持 {life} 秒。'
+      - '它鎖定你打中的敵人，向 {reach} 格內開火。'
+      - '它也是電網的一台，電纜會跟著你走。'
+    values:
+      reach: [11, 12, 13]
+      life: 14
+  tech_voltage:
+    name: 高壓電纜
+    type: PASSIVE
+    icon: COPPER_CHAIN
+    slot: 33
+    max-rank: 3
+    points: 8
+    after: [tech_overload]
+    text:
+      - '電纜的觸電傷害增加 {bonus%}，緩速提高到 {slow%}。'
+      - '觸電的敵人 2 秒內受到的技能傷害增加 {expose%}。'
+    values:
+      bonus: [0.4, 0.7, 1.0]
+      slow: [0.3, 0.35, 0.4]
+      expose: [0.04, 0.06, 0.08]
+  tech_orbital:
+    name: 軌道轟炸
+    type: ULTIMATE
+    icon: SPYGLASS
+    slot: 40
+    max-rank: 1
+    points: 15
+    after: [tech_drone]
+    cooldown: 110
+    mana: 60
+    power: 6.0
+    text:
+      - '呼叫高空的砲台。三道導引光束合攏後，光柱落下。'
+      - '光柱會朝敵人移動，燒灼 {radius} 格，持續 {burn} 秒。'
+      - '場上每台機器多引來一道副光束。'
+    values:
+      range: 24
+      radius: 3
+      burn: 4
+  tech_scrap:
+    name: 廢料回收
+    type: PASSIVE
+    icon: HOPPER
+    slot: 42
+    max-rank: 3
+    points: 15
+    after: [tech_shield]
+    text:
+      - '機器到期、被換掉或炸掉時，拆回零件。'
+      - '每台還你 {mana} 點魔力，原技能冷卻減少 {seconds} 秒。'
+    values:
+      mana: [2, 3, 4]
+      seconds: [0.6, 0.8, 1.0]

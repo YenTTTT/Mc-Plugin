@@ -2,8 +2,11 @@ package com.customrpg.balance;
 
 import com.customrpg.CustomRPG;
 import com.customrpg.managers.MobManager;
+import com.customrpg.mobs.MobKind;
 import com.customrpg.utils.SkillDamageGuard;
 import org.bukkit.NamespacedKey;
+import org.bukkit.attribute.Attribute;
+import org.bukkit.attribute.AttributeModifier;
 import org.bukkit.entity.*;
 import org.bukkit.event.*;
 import org.bukkit.event.entity.*;
@@ -26,11 +29,16 @@ public final class BalanceCombatListener implements Listener {
     private final Map<EntityDamageEvent,Double> appliedRaw = new IdentityHashMap<>();
     private final ExtraDamageBudget healing=new ExtraDamageBudget(System::currentTimeMillis,.35,.04);
     private final Map<EntityRegainHealthEvent,ExtraDamageBudget.Reservation> healReservations=new IdentityHashMap<>();
-    private final ExtraDamageBudget monsterSkills=new ExtraDamageBudget(System::currentTimeMillis,2.5,.4);
+    /** Abilities that overlap cannot kill at once. Bosses may ask for more: their big hits are announced and meant to be deadly. */
+    private final ExtraDamageBudget monsterSkills=new ExtraDamageBudget(System::currentTimeMillis,2.5,.4),bossSkills=new ExtraDamageBudget(System::currentTimeMillis,4.5,.7);
     private final Map<EntityDamageEvent,ExtraDamageBudget.Reservation> monsterReservations=new IdentityHashMap<>();
     private final Map<EntityDamageEvent,UUID> mobAttacks=new IdentityHashMap<>();
     private final Map<UUID,Long> nextMobAttack=new HashMap<>();
     private record FireOwner(UUID source,long expires) {}
+    private record Hit(UUID source,UUID target) {}
+    private static final long BASIC_GATE=200,ENVIRONMENT_GATE=500;
+    private final Map<Hit,Long> basicHits=new HashMap<>();
+    private final Map<UUID,Long> environmentHits=new HashMap<>();
     private final Map<UUID,FireOwner> fires=new HashMap<>();
     private BukkitTask cleanup;
 
@@ -43,12 +51,13 @@ public final class BalanceCombatListener implements Listener {
             player.kickPlayer("角色資料遷移失敗；原始檔案保留，請通知管理員。");
         for (var world : plugin.getServer().getWorlds()) for (Entity entity : world.getEntities()) migrateMob(entity);
         cleanup=plugin.getServer().getScheduler().runTaskTimer(plugin,()->{
-            balance.cleanup(); healing.prune(); monsterSkills.prune();
+            balance.cleanup(); healing.prune(); monsterSkills.prune(); bossSkills.prune();
             long now=System.currentTimeMillis(); nextMobAttack.values().removeIf(until->until<now);
+            basicHits.values().removeIf(until->until<now); environmentHits.values().removeIf(until->until<now);
             fires.values().removeIf(fire->fire.expires<fireClock.getAsLong());
         },200L,200L);
     }
-    public void shutdown() { if (cleanup!=null) cleanup.cancel(); reservations.clear(); appliedRaw.clear(); healReservations.clear(); healing.clear(); monsterSkills.clear(); monsterReservations.clear(); mobAttacks.clear(); nextMobAttack.clear(); fires.clear(); balance.shutdown(); }
+    public void shutdown() { if (cleanup!=null) cleanup.cancel(); reservations.clear(); appliedRaw.clear(); healReservations.clear(); healing.clear(); monsterSkills.clear(); bossSkills.clear(); monsterReservations.clear(); mobAttacks.clear(); nextMobAttack.clear(); fires.clear(); basicHits.clear(); environmentHits.clear(); balance.shutdown(); }
 
     public static boolean hostile(Entity entity) { return entity instanceof Enemy && !com.customrpg.utils.ControlledSummons.is(entity); }
     public int level(LivingEntity entity) {
@@ -56,29 +65,43 @@ public final class BalanceCombatListener implements Listener {
         return BalanceMigration.level(entity.getPersistentDataContainer().getOrDefault(VANILLA_LEVEL,PersistentDataType.INTEGER,1));
     }
     public InitialBalanceModel.Role role(LivingEntity entity) {
-        var data=plugin.getMobManager().getMobData(plugin.getMobManager().getCustomMobKey(entity));
-        if (data!=null) return data.balanceRole();
+        var kind=kind(entity);
+        if (kind!=null) return kind.tier().role;
         return entity instanceof Wither || entity instanceof EnderDragon || entity instanceof Warden
                 ? InitialBalanceModel.Role.WILDERNESS_BOSS : InitialBalanceModel.Role.NORMAL;
+    }
+    private MobKind kind(LivingEntity entity) { return plugin.getMobManager().getMobData(plugin.getMobManager().getCustomMobKey(entity)); }
+    double health(LivingEntity mob,int fighters) {
+        var kind=kind(mob);
+        return kind==null?InitialBalanceModel.mobHealth(level(mob),role(mob),fighters):kind.health(level(mob),fighters);
+    }
+    /** One ordinary hit of a monster before the victim's defence: level, tier and kind, and what strengthens or weakens it right now. */
+    public double hit(LivingEntity mob) {
+        var kind=kind(mob);
+        double hit=kind==null?InitialBalanceModel.mobRawDamage(level(mob),role(mob)):kind.hit(level(mob)),sum=1,product=1;
+        var strength=mob.getAttribute(Attribute.ATTACK_DAMAGE);
+        // The weapon it holds is only for show, and so is everything else that comes from vanilla.
+        if (strength!=null) for (var modifier:strength.getModifiers()) if (!NamespacedKey.MINECRAFT.equals(modifier.getKey().getNamespace())) {
+            if (modifier.getOperation()==AttributeModifier.Operation.ADD_SCALAR) sum+=modifier.getAmount();
+            else if (modifier.getOperation()==AttributeModifier.Operation.MULTIPLY_SCALAR_1) product*=1+modifier.getAmount();
+        }
+        return hit*Math.max(0,sum*product);
     }
     public void migrateMob(Entity entity) {
         if (!(entity instanceof LivingEntity mob) || entity instanceof Player || mob.isDead()) return;
         String key=plugin.getMobManager().getCustomMobKey(mob);
         if (key==null&&!hostile(mob)) return;
+        // Hurt frames would make every skill cancel the weapon swings of a whole party.
+        mob.setMaximumNoDamageTicks(0);
         var pdc=mob.getPersistentDataContainer();
         if (Integer.valueOf(BalanceMigration.VERSION).equals(pdc.get(VERSION,PersistentDataType.INTEGER))) return;
         double fraction=MobManager.hasVirtualHP(mob)?MobManager.getVirtualCurrentHP(mob)/MobManager.getVirtualMaxHP(mob)
                 :mob.getHealth()/Math.max(.01,mob.getMaxHealth());
-        if (key!=null) {
-            int level=BalanceMigration.level(plugin.getMobManager().getMobLevel(mob));
-            pdc.set(new NamespacedKey("customrpg","mob_level"),PersistentDataType.INTEGER,level);
-            String name=mob.getCustomName();
-            if (name!=null) mob.setCustomName(name.replaceFirst("Lv\\.[0-9]+","Lv."+level));
-        } else {
+        if (key==null) {
             int zoneLevel=plugin.getWorldZoneManager()==null?1:plugin.getWorldZoneManager().getBaseLevel(mob.getLocation());
             pdc.set(VANILLA_LEVEL,PersistentDataType.INTEGER,BalanceMigration.level(zoneLevel));
         }
-        double hp=InitialBalanceModel.mobHealth(level(mob),role(mob),1);
+        double hp=health(mob,1);
         MobManager.applyMobMaxHealth(mob,hp);
         double remaining=hp*Math.clamp(fraction,0,1);
         if (MobManager.hasVirtualHP(mob)) MobManager.setVirtualCurrentHP(mob,remaining);
@@ -112,6 +135,13 @@ public final class BalanceCombatListener implements Listener {
         if (source==null) return;
         var direct=balance.directBasic(source);
         if (direct!=null && !SkillDamageGuard.isFireTick(source)) { event.setDamage(direct.damage()); balance.record(event,source,direct); return; }
+        if (!SkillDamageGuard.isSkillDamage(source)) {
+            // One volley or one burst of clicks is one basic hit; mobs no longer have hurt frames to enforce that.
+            var key=new Hit(source.getUniqueId(),event.getEntity().getUniqueId());
+            long now=System.currentTimeMillis();
+            if (basicHits.getOrDefault(key,0L)>now) { event.setCancelled(true); return; }
+            if (basicHits.size()<4096) basicHits.put(key,now+BASIC_GATE);
+        }
         if (event.getDamager() instanceof Projectile shot && !SkillDamageGuard.isSkillDamage(source)) {
             Double raw=shot.getPersistentDataContainer().get(CombatBalance.SHOT_DAMAGE,PersistentDataType.DOUBLE);
             Double dps=shot.getPersistentDataContainer().get(CombatBalance.SHOT_DPS,PersistentDataType.DOUBLE);
@@ -122,13 +152,18 @@ public final class BalanceCombatListener implements Listener {
         }
     }
 
+    /** Whoever does a real part of the damage counts, at the start or later. Spectators do not, and nobody who leaves takes his part away. */
     private void lockGroup(LivingEntity mob) {
-        if (role(mob)!=InitialBalanceModel.Role.GROUP_BOSS || mob.getPersistentDataContainer().has(GROUP)) return;
-        int count=(int)mob.getWorld().getNearbyPlayers(mob.getLocation(),48).stream()
-                .filter(p->!p.isDead() && (p.getGameMode()==org.bukkit.GameMode.SURVIVAL || p.getGameMode()==org.bukkit.GameMode.ADVENTURE)).limit(8).count();
-        count=Math.max(1,count);
+        if (role(mob)!=InitialBalanceModel.Role.GROUP_BOSS) return;
+        int locked=mob.getPersistentDataContainer().getOrDefault(GROUP,PersistentDataType.INTEGER,0);
+        if (locked>=8) return;
+        int fighting=plugin.getKillCredit()==null?1:Math.clamp(plugin.getKillCredit().contributors(mob),1,8);
+        if (fighting>locked) scale(mob,fighting);
+    }
+    /** The wounds it already has stay the same part of its health. */
+    private void scale(LivingEntity mob, int count) {
         double fraction=MobManager.getVirtualCurrentHP(mob)/Math.max(.01,MobManager.getVirtualMaxHP(mob));
-        MobManager.applyMobMaxHealth(mob,InitialBalanceModel.mobHealth(level(mob),role(mob),count));
+        MobManager.applyMobMaxHealth(mob,health(mob,count));
         if (MobManager.hasVirtualHP(mob)) MobManager.setVirtualCurrentHP(mob,MobManager.getVirtualMaxHP(mob)*fraction);
         else mob.setHealth(Math.max(.01,mob.getMaxHealth()*fraction));
         mob.getPersistentDataContainer().set(GROUP,PersistentDataType.INTEGER,count);
@@ -150,7 +185,7 @@ public final class BalanceCombatListener implements Listener {
             if (attack.getDamager() instanceof LivingEntity living) mobSource=living;
             else if (attack.getDamager() instanceof Projectile shot && shot.getShooter() instanceof LivingEntity living) mobSource=living;
             if (source!=null) {
-                if (!plugin.getPlayerStatsManager().isDataAvailable(source)) { event.setCancelled(true); return; }
+                if (!plugin.getPlayerStatsManager().isDataAvailable(source)||talents()!=null&&talents().controls().stunned(source)&&!SkillDamageGuard.isPeriodic(source)) { event.setCancelled(true); return; }
                 if (custom) lockGroup(target);
                 var pending=balance.pending(event);
                 if (pending==null && attack.getDamager() instanceof AbstractArrow shot
@@ -176,61 +211,81 @@ public final class BalanceCombatListener implements Listener {
                         reservations.put(event,permit); event.setDamage(Math.min(requested,pending.damage()+permit.damage(pending.baselineDps())));
                     }
                 } else {
-                    double baseline=SkillDamageGuard.isSpiritSkill(source)?balance.spiritSkillDps(source):balance.skillDps(source);
+                    double baseline=balance.skillDps(source);
                     double requested=event.getDamage()*(SkillDamageGuard.isNormalized(source)?1:
                             Math.sqrt(InitialBalanceModel.referenceDps(plugin.getPlayerStatsManager().getStats(source).getLevel())/InitialBalanceModel.referenceDps(1)));
-                    var permit=balance.extras().reserve(source.getUniqueId(),target.getUniqueId(),requested,baseline);
-                    reservations.put(event,permit); event.setDamage(permit.damage(baseline));
+                    requested*=talents()==null?1:talents().controls().incoming(target);
+                    var permit=balance.pool(SkillDamageGuard.pool(source)).reserve(source.getUniqueId(),target.getUniqueId(),requested,baseline);
+                    reservations.put(event,permit);
+                    event.setDamage(Math.max(permit.damage(baseline),Math.min(requested,baseline)*DamagePool.FLOOR));
                 }
             } else if (mobSource!=null && (plugin.getMobManager().getCustomMobKey(mobSource)!=null||hostile(mobSource))) {
                 migrateMob(mobSource);
-                double base=InitialBalanceModel.mobRawDamage(level(mobSource),role(mobSource));
+                double base=hit(mobSource);
                 boolean skill=SkillDamageGuard.isSkillDamage(mobSource);
                 if (skill) {
-                    var permit=monsterSkills.reserve(mobSource.getUniqueId(),target.getUniqueId(),Math.max(0,event.getDamage()),base);
+                    boolean boss=role(mobSource).healthMultiplier>InitialBalanceModel.Role.ELITE.healthMultiplier;
+                    double requested=Math.max(0,SkillDamageGuard.monsterDamage(mobSource,event.getDamage()));
+                    var permit=(boss?bossSkills:monsterSkills).reserve(mobSource.getUniqueId(),target.getUniqueId(),requested,base);
                     monsterReservations.put(event,permit); event.setDamage(permit.damage(base));
                 } else {
                     boolean explosion=event.getCause()==EntityDamageEvent.DamageCause.ENTITY_EXPLOSION;
                     if (!explosion&&nextMobAttack.getOrDefault(mobSource.getUniqueId(),0L)>System.currentTimeMillis()) { event.setCancelled(true); return; }
                     if (!explosion) mobAttacks.put(event,mobSource.getUniqueId());
-                    if (attack.getDamager() instanceof Projectile || plugin.getMobManager().getCustomMobKey(mobSource)==null) {
+                    if (plugin.getMobManager().getCustomMobKey(mobSource)==null) {
                         @SuppressWarnings("deprecation") double original=event.getOriginalDamage(EntityDamageEvent.DamageModifier.BASE);
-                        double ratio=original>0?Math.clamp(event.getDamage()/original,.01,2.5):1;
-                        event.setDamage(base*ratio);
+                        event.setDamage(base*(original>0?Math.clamp(event.getDamage()/original,.01,2.5):1));
                     }
-                else event.setDamage(Math.clamp(event.getDamage(),0,base*2.5));
+                    // Fist, sword, arrow and trident of our monsters are worth the same on every difficulty. An explosion fades with distance.
+                    else event.setDamage(explosion?base*Math.clamp(event.getDamage()/20,.1,2):base);
                 }
             }
         } else if ((target instanceof Player || custom || hostile(target)) && environment(event.getCause())) {
+            if (!(target instanceof Player)) {
+                long now=System.currentTimeMillis();
+                if (environmentHits.getOrDefault(target.getUniqueId(),0L)>now) { event.setCancelled(true); return; }
+                environmentHits.put(target.getUniqueId(),now+ENVIRONMENT_GATE);
+            }
+            // An empty stomach makes slow and weak, but nobody dies of it while reading a sign.
+            if (event.getCause()==EntityDamageEvent.DamageCause.STARVATION&&target.getHealth()<=target.getMaxHealth()*HUNGRY) { event.setCancelled(true); return; }
             double environmentalHp=target instanceof Player?target.getMaxHealth():InitialBalanceModel.mobHealth(level(target),InitialBalanceModel.Role.NORMAL,1);
             event.setDamage(event.getDamage()*environmentalHp/20);
         }
         if (target instanceof Player player && !plugin.getPlayerStatsManager().isDataAvailable(player)) { event.setCancelled(true); return; }
-        double reduction=0;
+        double reduction=0,beyond=1;
         if (target instanceof Player player && (source!=null||event instanceof EntityDamageByEntityEvent)) {
             var stats=plugin.getPlayerStatsManager().getStats(player);
+            beyond=BalancePlayerRules.beyondLimit(stats);
             reduction=InitialBalanceModel.reduction(stats.getLevel(),stats.getTotalDefense()+stats.getBonusDefenseValue());
         } else if (custom||hostile(target)) reduction=role(target).reduction;
+        // A shield stops what comes from the front. What already burns or poisons its bearer it cannot stop.
+        if (custom&&source!=null&&plugin.getMobBrains()!=null&&!SkillDamageGuard.isPeriodic(source)) reduction=1-(1-reduction)*plugin.getMobBrains().guarded(target,source.getLocation());
         double raw=event.getDamage();
         if (!Double.isFinite(raw)||raw<=0) { event.setCancelled(true); return; }
         double minimum=0;
         if (source!=null&&balance.pending(event)!=null) minimum=balance.pending(event).damage()*.25;
         else if (mobSource!=null&&(hostile(mobSource)||plugin.getMobManager().getCustomMobKey(mobSource)!=null))
-            minimum=InitialBalanceModel.mobRawDamage(level(mobSource),role(mobSource))*.25;
-        event.setDamage(Math.max(minimum,raw*(1-reduction)));
+            minimum=Math.min(raw,hit(mobSource)*.25);
+        event.setDamage(Math.max(minimum,raw*(1-reduction))/beyond);
         if (event instanceof EntityDamageByEntityEvent || source!=null || custom || hostile(target)) removeNativeArmor(event);
-        var talentSkills=plugin.getTalentSkillManager();
-        double defenseBaseline=com.customrpg.utils.TalentMitigation.baseline(event,raw);
-        if(talentSkills!=null&&talentSkills.getDark()!=null){double outgoing=talentSkills.getDark().outgoingMultiplier(mobSource);event.setDamage(event.getDamage()*outgoing);defenseBaseline*=outgoing;talentSkills.getDark().mitigate(event);}
-        if(talentSkills!=null&&talentSkills.getEarth()!=null)talentSkills.getEarth().mitigate(event,defenseBaseline);
-        if (target instanceof Player player && event.getFinalDamage()>=player.getHealth() && balance.secondWind(player)) {
-            event.setCancelled(true); return;
+        var talents=talents();
+        if (talents!=null) {
+            double outgoing=mobSource==null?1:talents.controls().outgoing(mobSource);
+            if (outgoing!=1) event.setDamage(event.getDamage()*outgoing);
+            if (target instanceof Player victim) {
+                talents.mitigate(event,victim,mobSource,com.customrpg.utils.TalentMitigation.baseline(event,raw)*outgoing/beyond);
+                // Nothing saves anybody from the command of an admin.
+                if (event.getCause()!=EntityDamageEvent.DamageCause.KILL&&event.getFinalDamage()>=victim.getHealth()&&talents.lastStand(event,victim)) { event.setCancelled(true); return; }
+                talents.share(event,victim,mobSource);
+            }
         }
-        if(talentSkills!=null&&talentSkills.getEarth()!=null)talentSkills.getEarth().share(event);
-        if(talentSkills!=null&&talentSkills.getNecro()!=null)talentSkills.getNecro().mitigate(event);
         appliedRaw.put(event,event.getFinalDamage());
     }
 
+    /** The share of health hunger cannot take. */
+    private static final double HUNGRY=.3;
+    /** Seconds of reference DPS per burn tick, which comes once a second. */
+    public static final double BURN_TICK=.12;
     private static boolean environment(EntityDamageEvent.DamageCause cause) {
         return switch(cause) {
             case FALL,FIRE,FIRE_TICK,LAVA,DROWNING,SUFFOCATION,FREEZE,HOT_FLOOR,CONTACT,POISON,WITHER,STARVATION,FLY_INTO_WALL,VOID,BLOCK_EXPLOSION -> true;
@@ -261,6 +316,15 @@ public final class BalanceCombatListener implements Listener {
             if (event.getEntity() instanceof Player player) balance.mark(player);
             if (event instanceof EntityDamageByEntityEvent attack) {
                 Player source=CombatBalance.playerSource(attack.getDamager()); if (source!=null) balance.mark(source);
+                if (talents()!=null&&event.getEntity() instanceof LivingEntity target) {
+                    double dealt=CombatBalance.rpgFinalDamage(event);
+                    if (source!=null&&balance.pending(event)!=null) talents().basicHit(source,target,dealt);
+                    if (target instanceof Player victim&&!SkillDamageGuard.isTransfer(victim)) {
+                        LivingEntity attacker=attack.getDamager() instanceof LivingEntity living?living
+                                :attack.getDamager() instanceof Projectile shot&&shot.getShooter() instanceof LivingEntity living?living:null;
+                        if (attacker!=null&&!attacker.equals(victim)) talents().hurt(victim,attacker,dealt);
+                    }
+                }
                 var config=plugin.getConfigManager()==null?null:plugin.getConfigManager().getConfig("config/config.yml");
                 if (config!=null&&config.getBoolean("balance.debug-damage",false)) plugin.getLogger().info("[Balance:v2] source="+attack.getDamager().getUniqueId()
                         +" target="+event.getEntity().getUniqueId()+" rpgDamage="+rpg+" nativeDamage="+event.getFinalDamage());
@@ -272,8 +336,8 @@ public final class BalanceCombatListener implements Listener {
 
     @EventHandler(priority=EventPriority.HIGHEST,ignoreCancelled=true)
     public void onHeal(EntityRegainHealthEvent event) {
-        if (!(event.getEntity() instanceof Player player)) { darkHealing(event);return; }
-        if (balance.isPotionHeal(event)) {darkHealing(event);return;} // Fixed consumable amount, separate shared potion cooldown.
+        if (!(event.getEntity() instanceof Player player)) { weakenHealing(event);return; }
+        if (balance.isPotionHeal(event)) {weakenHealing(event);return;} // Fixed consumable amount, separate shared potion cooldown.
         if (event.getRegainReason()==EntityRegainHealthEvent.RegainReason.SATIATED) {
             event.setCancelled(true); // One out-of-combat recovery timer owns passive healing.
         } else if (event.getRegainReason()==EntityRegainHealthEvent.RegainReason.MAGIC
@@ -284,9 +348,17 @@ public final class BalanceCombatListener implements Listener {
             var permit=healing.reserve(player.getUniqueId(),player.getUniqueId(),event.getAmount(),player.getMaxHealth());
             event.setAmount(permit.damage(player.getMaxHealth())); healReservations.put(event,permit);
         }
-        darkHealing(event);
+        weakenHealing(event);
     }
-    private void darkHealing(EntityRegainHealthEvent event){var skills=plugin.getTalentSkillManager();if(skills!=null&&skills.getDark()!=null)skills.getDark().weakenHealing(event);}
+    private com.customrpg.talents.runtime.TalentRuntimes talents() { return plugin.getTalentRuntimes(); }
+    private void weakenHealing(EntityRegainHealthEvent event) {
+        if (talents()!=null&&event.getEntity() instanceof LivingEntity living) event.setAmount(event.getAmount()*talents().controls().healing(living));
+    }
+    /** A skill in the middle of a swing must not reset the swing. */
+    @EventHandler(ignoreCancelled=true)
+    public void onSwingReset(com.destroystokyo.paper.event.player.PlayerAttackEntityCooldownResetEvent event) {
+        if (SkillDamageGuard.isSkillDamage(event.getPlayer())&&balance.directBasic(event.getPlayer())==null) event.setCancelled(true);
+    }
     @EventHandler(priority=EventPriority.MONITOR)
     public void afterHeal(EntityRegainHealthEvent event) {
         var permit=healReservations.remove(event); if (permit!=null) permit.finish(!event.isCancelled()&&event.getAmount()>0);
@@ -299,12 +371,10 @@ public final class BalanceCombatListener implements Listener {
         // RPG HP/damage units must not make armor and shields disintegrate after a handful of ordinary hits.
         event.setDamage(Math.max(1,(int)Math.ceil(event.getDamage()*20.0/Math.max(20,event.getPlayer().getMaxHealth()))));
     }
-    @EventHandler public void onQuit(PlayerQuitEvent event) { balance.detach(event.getPlayer().getUniqueId()); }
-    @EventHandler(priority=EventPriority.MONITOR)
-    public void onJoin(PlayerJoinEvent event) { balance.mark(event.getPlayer()); }
+    @EventHandler public void onQuit(PlayerQuitEvent event) { balance.forgetOldFights(); }
     @EventHandler public void onDeath(EntityDeathEvent event) {
         UUID id=event.getEntity().getUniqueId(); nextMobAttack.remove(id); fires.remove(id);
-        balance.extras().removeTarget(id); monsterSkills.removeTarget(id);
+        balance.forgetTarget(id); monsterSkills.remove(id); bossSkills.remove(id); environmentHits.remove(id);
     }
     @EventHandler(priority=EventPriority.LOWEST,ignoreCancelled=true)
     public void attributeFireTick(EntityDamageEvent event) {
@@ -319,11 +389,8 @@ public final class BalanceCombatListener implements Listener {
         event.setCancelled(true);
         if (source==null || !source.isOnline() || source.isDead() || !source.getWorld().equals(target.getWorld())
                 || target.isDead()) return;
-        double amount=event.getDamage();
-        if (target instanceof Player || hostile(target) || plugin.getMobManager().getCustomMobKey(target)!=null) {
-            double hp=target instanceof Player?target.getMaxHealth():InitialBalanceModel.mobHealth(level(target),InitialBalanceModel.Role.NORMAL,1);
-            amount*=hp/20;
-        }
+        // Burning belongs to the one who lit it: it scales with that player, not with how much health the target has.
+        double amount=target instanceof Player victim?event.getDamage()*victim.getMaxHealth()/20:BURN_TICK*balance.skillDps(source);
         if (Double.isFinite(amount) && amount>0) SkillDamageGuard.damageFireTick(target,amount,source);
     }
 

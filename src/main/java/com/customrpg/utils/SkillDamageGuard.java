@@ -21,6 +21,7 @@ public final class SkillDamageGuard {
     private static final Set<UUID> FIRE_TICK_SOURCES = new HashSet<>();
 
     private static final Set<UUID> TRANSFER_TARGETS = new HashSet<>();
+    private static final java.util.Map<UUID, com.customrpg.balance.DamagePool> POOLS = new java.util.HashMap<>();
 
     private SkillDamageGuard() {
     }
@@ -40,10 +41,54 @@ public final class SkillDamageGuard {
         }
     }
 
-    private static final Set<UUID> SPIRIT_SOURCES=new HashSet<>();
-    public static boolean isSpiritSkill(Entity source){return source!=null&&SPIRIT_SOURCES.contains(source.getUniqueId());}
-    /** Chicken skills keep the shared damage pool, using spirit for its baseline instead of weapon attributes. */
-    public static void damageSpirit(LivingEntity target,double amount,Entity source,boolean follow){boolean added=SPIRIT_SOURCES.add(source.getUniqueId());try{if(follow)damageFollowUp(target,amount,source,false);else damage(target,amount,source);}finally{if(added)SPIRIT_SOURCES.remove(source.getUniqueId());}}
+    /** The allowance a guarded hit spends. Hits that never declared one ride on basic attacks. */
+    public static com.customrpg.balance.DamagePool pool(Entity source) {
+        if (source == null) return com.customrpg.balance.DamagePool.PROC;
+        if (isFireTick(source)) return com.customrpg.balance.DamagePool.DOT;
+        return POOLS.getOrDefault(source.getUniqueId(),
+                isPeriodic(source) ? com.customrpg.balance.DamagePool.DOT : com.customrpg.balance.DamagePool.PROC);
+    }
+    /**
+     * One talent hit in final RPG damage. It ignores hurt frames, causes no knockback of its own, credits the
+     * player with the kill and spends the given allowance.
+     */
+    public static void strike(LivingEntity target, double amount, org.bukkit.entity.Player source, com.customrpg.balance.DamagePool pool) {
+        UUID id = source.getUniqueId();
+        boolean active = ACTIVE_SOURCES.add(id), normalized = NORMALIZED_SOURCES.add(id);
+        boolean periodic = pool == com.customrpg.balance.DamagePool.DOT && PERIODIC_SOURCES.add(id);
+        var outer = POOLS.put(id, pool);
+        int frames = target.getNoDamageTicks();
+        target.setNoDamageTicks(0);
+        try {
+            if (org.bukkit.Bukkit.getServer() == null) target.damage(amount, source);
+            else target.damage(amount, org.bukkit.damage.DamageSource.builder(org.bukkit.damage.DamageType.MAGIC)
+                    .withCausingEntity(source).withDirectEntity(source).build());
+        } finally {
+            target.setNoDamageTicks(frames);
+            if (outer == null) POOLS.remove(id); else POOLS.put(id, outer);
+            if (periodic) PERIODIC_SOURCES.remove(id);
+            if (normalized) NORMALIZED_SOURCES.remove(id);
+            if (active) ACTIVE_SOURCES.remove(id);
+        }
+    }
+
+    private static final java.util.Map<UUID, Double> MONSTER_HITS = new java.util.HashMap<>();
+    /** One hit of a monster's ability, in raw RPG damage. It ignores hurt frames and the difficulty setting. */
+    public static void monster(LivingEntity victim, double amount, LivingEntity source) {
+        UUID id = source.getUniqueId();
+        Double outer = MONSTER_HITS.put(id, amount);
+        int frames = victim.getNoDamageTicks();
+        victim.setNoDamageTicks(0);
+        try { damage(victim, amount, source); }
+        finally {
+            victim.setNoDamageTicks(frames);
+            if (outer == null) MONSTER_HITS.remove(id); else MONSTER_HITS.put(id, outer);
+        }
+    }
+    /** What an ability asked for, before the server scaled it with its difficulty. */
+    public static double monsterDamage(Entity source, double fallback) {
+        return source == null ? fallback : MONSTER_HITS.getOrDefault(source.getUniqueId(), fallback);
+    }
 
     public static boolean isSkillDamage(Entity damager) {
         return damager != null && ACTIVE_SOURCES.contains(damager.getUniqueId());

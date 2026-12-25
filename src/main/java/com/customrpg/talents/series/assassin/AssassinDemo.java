@@ -1,0 +1,111 @@
+package com.customrpg.talents.series.assassin;
+
+import com.customrpg.talents.runtime.TalentRuntime.*;
+import com.customrpg.vfx.*;
+import com.customrpg.vfx.VfxMath.V;
+
+import java.util.*;
+
+/** The demonstrations in the talent menu: the same effects as in combat, acted out around an enemy nobody sees. */
+final class AssassinDemo {
+    private AssassinDemo() {}
+    private static final V FOE = new V(0, 0, 5);
+
+    /** Doubles and wounds on the small stage of a demonstration. */
+    private static final class Set {
+        final List<Shade> shades = new ArrayList<>(); final List<Troupe.Cut> cuts = new ArrayList<>();
+        final Anchor anchor = new Anchor(V.ZERO);
+        final Timeline line;
+        Set(int ticks) { line = Timeline.of(ticks).add(0, new Troupe(anchor, shades, cuts)); at(ticks - 10, () -> shades.forEach(s -> s.gone = true)); }
+        Set at(int tick, Runnable action) { line.each(t -> { if (t == tick) action.run(); }); return this; }
+        Shade stand(double x, double z) { V at = new V(x, 0, z); return new Shade(at, FOE.sub(at).length() < .1 ? V.FORWARD : FOE.sub(at).unit(), (long) (x * 7 + z)); }
+        Set add(int tick, Shade... more) { return at(tick, () -> shades.addAll(List.of(more))); }
+        Set cut(int tick, V from, int kind) { return at(tick, () -> cuts.add(new Troupe.Cut(FOE.add(new V(0, 1, 0)), FOE.sub(from), kind))); }
+        Set show(int tick, VfxRuntime.Effect effect, V at) { line.add(tick, effect, at, V.FORWARD); return this; }
+        Preview done() { return new Preview(line, Stand.FEET); }
+    }
+
+    static Preview of(String skill) {
+        return switch (skill) {
+            case "assassin_step" -> step();
+            case "assassin_cross" -> cross();
+            case "assassin_flurry" -> {
+                Anchor body = new Anchor(V.ZERO).turn(V.FORWARD);
+                Set s = new Set(48);
+                Shade left = s.stand(3.4, 5.5);
+                s.add(0, left).at(AssassinVfx.Flurry.FINISH + 2, () -> left.lunge(new V(0, 0, 2.6)));
+                yield s.show(6, new AssassinVfx.Flurry(body, 4), V.ZERO).done();
+            }
+            case "assassin_stealth" -> {
+                Set s = new Set(64);
+                s.line.each(t -> s.anchor.move(new V(0, 0, 6.2 * VfxShapes.smooth(VfxShapes.span(t, 10, 42)))));
+                s.add(0, s.stand(0, 0)).show(0, new AssassinVfx.Fold(), V.ZERO);
+                yield s.at(44, () -> s.cuts.add(new Troupe.Cut(FOE.add(new V(0, 1, 0)), new V(0, 0, -1), Troupe.AMBUSH))).done();
+            }
+            case "assassin_smoke" -> {
+                AssassinVfx.Smoke smoke = new AssassinVfx.Smoke(new V(0, 1.3, -5), 3.4, 90);
+                yield new Set(112).at(26, () -> smoke.stab(new V(.4, 0, .3), new V(1.3, 0, 1.2))).at(48, () -> smoke.stab(new V(-.5, 0, -.4), new V(-1.4, 0, 1)))
+                        .at(70, () -> smoke.stab(new V(.2, 0, 0), new V(.6, 0, -1.6))).show(0, smoke, FOE).done();
+            }
+            case "assassin_mark" -> mark();
+            case "assassin_rush" -> rush();
+            case "assassin_massacre" -> new Preview(Timeline.of(AssassinVfx.Massacre.LAST + 26).add(0, new AssassinVfx.Massacre(new Anchor(V.ZERO), 6)), Stand.AHEAD);
+            case "assassin_vigil" -> {
+                Set s = new Set(80);
+                yield s.add(0, s.stand(2.6, 2.2)).add(6, s.stand(-2.6, 2.6)).add(12, s.stand(2.4, 7.4)).add(18, s.stand(-2.2, 7.8)).done();
+            }
+            case "assassin_edge" -> new Set(40).cut(4, new V(0, 0, 8), Troupe.BACK).cut(16, new V(2, 0, 8), Troupe.BACK).done();
+            case "assassin_feint" -> new Preview(new AssassinVfx.Blur(), Stand.FEET);
+            default -> null;
+        };
+    }
+    private static Preview step() {
+        Set s = new Set(76);
+        V behind = new V(0, 0, 6.6);
+        Shade left = s.stand(0, 0);
+        return s.add(1, left).show(0, new AssassinVfx.Slip(V.ZERO, behind, false), V.ZERO).at(1, () -> s.anchor.move(behind)).at(34, () -> s.anchor.move(V.ZERO)).cut(AssassinVfx.Slip.STAB, behind, Troupe.BACK)
+                .at(34, () -> left.move(behind, new V(0, 0, -1))).show(34, new AssassinVfx.Slip(V.ZERO, behind.mul(-1), true), behind)
+                .at(42, () -> left.lunge(FOE)).cut(42 + Shade.LUNGE, behind, Troupe.BACK).done();
+    }
+    private static Preview cross() {
+        Set s = new Set(52);
+        V goal = new V(0, 1, 7);
+        List<Shade> all = List.of(s.stand(4.4, 4.5), s.stand(-3.4, 10.5));
+        s.at(0, () -> s.shades.addAll(all)).at(14, () -> all.forEach(d -> d.toss(goal)));
+        List<V> from = new ArrayList<>(List.of(new V(0, 1.2, 0)));
+        all.forEach(d -> from.add(d.at.add(new V(0, 1.2, 0))));
+        List<AssassinVfx.Blade> blades = from.stream().map(f -> new AssassinVfx.Blade(f, goal)).toList();
+        int begin = 14, wind = AssassinVfx.Cross.WIND, flight = AssassinVfx.Cross.FLIGHT;
+        s.line.each(t -> {
+            int i = t - begin - wind;
+            if (i >= 0 && i < flight + AssassinVfx.Cross.BEYOND) for (int b = 0; b < blades.size(); b++) {
+                V way = goal.sub(from.get(b));
+                blades.get(b).at = i < flight ? from.get(b).lerp(goal, (i + 1.0) / flight) : goal.add(way.unit().mul((i - flight + 1) * 1.1));
+            }
+        });
+        return s.show(begin, new AssassinVfx.Cross(blades), V.ZERO).done();
+    }
+    private static Preview mark() {
+        Set s = new Set(96);
+        Shade back = s.stand(0, 7.6);
+        var daggers = new AssassinVfx.Daggers(new V(0, 0, -1));
+        Anchor on = new Anchor(FOE);
+        s.add(2, back).at(10, () -> back.lunge(FOE)).show(0, new AssassinVfx.Seal(on, daggers, 1.8, .6, 120), FOE);
+        V[] sides = {new V(0, 0, 1), new V(1, 0, 0), new V(0, 0, -1), new V(-1, 0, 0)};
+        for (int i = 0; i < 4; i++) { int n = i; s.at(14 + i * 12, () -> daggers.drive(sides[n])).cut(14 + i * 12, FOE.add(sides[i]), i == 0 ? Troupe.BACK : Troupe.PLAIN); }
+        return s.at(50, () -> daggers.burst = true).at(50 + AssassinVfx.Seal.CLOSE + 14, on::end).done();
+    }
+    private static Preview rush() {
+        Set s = new Set(64);
+        List<Shade> all = List.of(s.stand(-2, 10), s.stand(4, 6.5), s.stand(-4, 3.5));
+        s.at(0, () -> s.shades.addAll(all));
+        int begin = 14, lead = AssassinVfx.Hanging.LEAD, gap = AssassinVfx.Hanging.GAP, last = lead + all.size() * gap + Shade.THROUGH;
+        List<V> lines = new ArrayList<>();
+        for (int i = 0; i < all.size(); i++) {
+            Shade one = all.get(i);
+            s.at(begin + lead + i * gap, () -> one.through(FOE)).at(begin + lead + i * gap + Shade.THROUGH, () -> lines.add(FOE.sub(one.at))).cut(begin + lead + i * gap + Shade.THROUGH, one.at, Troupe.BACK);
+        }
+        s.at(begin + last, () -> lines.add(V.FORWARD)).show(begin, new AssassinVfx.Hanging(new Anchor(FOE), lines, all.stream().map(one -> one.at).toList(), last, 1.8), FOE);
+        return s.show(begin + last, new AssassinVfx.Slip(V.ZERO, new V(0, 0, 6.6), false), V.ZERO).done();
+    }
+}

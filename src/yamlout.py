@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-import pickle, yaml, math, sys
+import os, pickle, yaml, math, sys
 import story as S, s1, terrain as T
 from mc import WORK, OUT
 class Flow(dict): pass
@@ -8,7 +8,7 @@ class D(yaml.SafeDumper): pass
 D.add_representer(Flow,lambda d,x:d.represent_mapping('tag:yaml.org,2002:map',x.items(),flow_style=True)); D.add_representer(FL,lambda d,x:d.represent_sequence('tag:yaml.org,2002:seq',x,flow_style=True))
 d=pickle.load(open(WORK+'/final.pkl','rb')); P,M=d['pts'],d['mob']
 def pos(k,yaw=True): p=P[k]; o=dict(x=int(p['x']),y=int(p['y']),z=int(p['z'])); o.update(yaw=int(p['yaw'])) if yaw else None; return o
-RID=['human','elf','orc','dwarf','undead','demon','angel','dragonborn','beastkin','dark_elf','halfling','golem']
+RID=['human','elf','orc','dwarf','undead','demon','angel','dragonkin','beastkin','dark_elf','halfling','golem']
 AL={'start':'中立','half':'曙光','human':'曙光','inn':'曙光','elf':'曙光','angel':'曙光','dwarf':'深岩','golem':'深岩','delf':'深岩','undead':'深岩','beast':'赤焰','orc':'赤焰','dragon':'赤焰','demon':'赤焰','crown':'中立'}
 LOC=[('start','拾星村','village','npc.elder','start',0,'全種族共用'),('mill','老磨坊','dungeon','dungeon.mill','mill',1,None),('half','暖爐丘','village','way.half','half',1,'半身人'),('human','王盾城','castle','way.human','human',1,'人類'),('inn','旅人驛站','rest','npc.innkeep','inn',1,None),('elf','銀葉林','village','way.elf','elf',2,'精靈'),('tree','枯王樹','dungeon','dungeon.tree','tree',2,None),('angel','曦光天庭','castle','way.angel','angel',2,'天使族'),('north','霜鏡橋','battlefield','field.north','bne',3,None),('dwarf','鐵砧堡','castle','way.dwarf','dwarf',3,'矮人'),('mine','沉鐘礦坑','dungeon','dungeon.mine','mine',3,None),('golem','靜石原','village','way.golem','golem',3,'魔像族'),('delf','月蝕幽林','village','way.delf','delf',3,'暗精靈'),('undead','長眠沼','village','way.undead','undead',4,'不死族'),('crypt','長眠王陵','dungeon','dungeon.crypt','crypt',4,None),('west','灰燼渡口','battlefield','field.west','bws',4,None),('beast','群嘯叢林','village','way.beast','beast',4,'獸裔'),('orc','血岩寨','castle','way.orc','orc',4,'獸人'),('arena','血岩鬥技場','dungeon','dungeon.arena',None,4,None),('dragon','燼鱗火山','village','way.dragon','dragon',5,'龍裔'),('forge','龍骨鍛場','dungeon','dungeon.forge','forge',5,None),('demon','焦獄裂谷','castle','way.demon','demon',5,'惡魔族'),('treaty','斷盟平原','battlefield','arena.marshal','tsw',5,None),('crown','冠都','ruined_city','way.crown',None,5,None),('nameless','無名城','final_dungeon','dungeon.nameless',None,6,None),('hen','金雞聖殿','hidden','hidden.hen',None,0,None)]
 o={}
@@ -51,6 +51,9 @@ NOTE={'races':'命運殿的種族基座。座標是玩家站的位置；spare_1 
 out='# 《碎冠紀元》地圖資料　Minecraft Java 1.21\n# 所有座標都是方塊座標，傳送玩家時建議用 x+0.5, y, z+0.5。\n# yaw: 0 南 / 90 西 / 180 北 / -90 東\n'
 for k,v in o.items(): out+='\n'+(f'# {NOTE[k]}\n' if k in NOTE else '')+yaml.dump({k:v},Dumper=D,allow_unicode=True,sort_keys=False,width=4000)
 open(OUT+'/crown-era-data.yml','w',encoding='utf-8',newline='\n').write(out)
+# 插件打包時直接帶著同一份資料，改完地圖重新編譯插件就會一致
+plug=os.path.join(os.path.dirname(os.path.abspath(__file__)),'main','resources','crown')
+if os.path.isdir(plug): open(os.path.join(plug,'crown-era-data.yml'),'w',encoding='utf-8',newline='\n').write(out)
 chk=yaml.safe_load(open(OUT+'/crown-era-data.yml',encoding='utf-8')); print({k:(len(v) if isinstance(v,list) else '') for k,v in chk.items()}, len(out)); assert [q['step'] for q in chk['quests']]==list(range(1,41))
 ids={n['id'] for n in chk['npcs']}; ma={m['id'] for m in chk['mob_areas']}; bs={b['id'] for b in chk['bosses']}
 for q in chk['quests']: assert q.get('npc') in ids|{None} and q.get('mob_area') in ma|{None} and q.get('boss') in bs|{None}

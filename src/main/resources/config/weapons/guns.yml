@@ -1,0 +1,127 @@
+# 矮人的火槍。左鍵開槍，右鍵放絕招。不用彈藥。
+# 格式、效果種類和絕招種類都寫在 docs/WEAPONS.md。傷害只看類別和等級，不寫在這裡。
+
+gun_scout:
+  name: 斥候短銃
+  about: 矮人說後座力很小。矮人的標準。
+  category: firearm
+  level: 8
+  rarity: uncommon
+  material: crossbow
+  theme: {color: '#8A6B3E', accent: '#FFE0A0', block: spruce_planks}
+  art:
+    type: powder_jump
+    name: 開完就跑
+    text:
+      - '近距離轟一槍，{range} 格內 {power%} 傷害，後座力把你往後送'
+      - '煙散開以前，你少受三成傷害'
+    cooldown: 10
+    mana: 10
+    power: 1.0
+    values: {range: 6, back: 0.9}
+  source: 商店
+
+gun_dwarf:
+  name: 矮人雙管
+  about: 兩根管子，因為一根不夠表達意見。
+  category: firearm
+  level: 18
+  rarity: uncommon
+  material: crossbow
+  theme: {color: '#B87333', accent: '#FFD98A', block: copper_block}
+  effect: {type: cleave, radius: 3, targets: 1, power: 0.12}
+  art:
+    type: both_barrels
+    name: 兩根一起
+    text:
+      - '兩根管子一起開，前面 {range} 格 {power%} 傷害'
+      - '所有人往後飛。你也會，一點點'
+    cooldown: 11
+    mana: 11
+    power: 1.2
+    values: {range: 5.5}
+  source: 鐵砧堡軍械
+
+gun_bell:
+  name: 銅鐘銃
+  about: 用報廢的鐘融的。開槍的時候礦工會脫帽。
+  category: firearm
+  level: 28
+  rarity: rare
+  material: crossbow
+  theme: {color: '#E0B64A', accent: '#FFF3C2', block: gold_block}
+  effect: {type: toll, every: 6, radius: 4, power: 0.5}
+  art:
+    type: bell_bullet
+    name: 會響的子彈
+    text:
+      - '瞄準 26 格內的敵人。子彈在最多 {targets} 個人之間彈，一次比一次大聲'
+      - '第一個人吃 {power%} 傷害，後面的少一點'
+    cooldown: 12
+    mana: 12
+    power: 1.1
+    values: {targets: 5, range: 7}
+  source: 鐵砧堡軍械
+
+gun_ember:
+  name: 餘燼連珠
+  about: 龍裔出火，矮人出管子。兩邊都說是自己發明的。
+  category: firearm
+  level: 38
+  rarity: rare
+  material: crossbow
+  theme: {color: '#E0521A', accent: '#FFD27A', block: magma_block}
+  effect: {type: burn, power: 0.3, seconds: 3}
+  art:
+    type: eight_embers
+    name: 一次打完
+    text:
+      - '連開八槍，邊打邊瞄，一共 {power%} 傷害，還會點火'
+      - '打完管子會冒煙。正常的'
+    cooldown: 12
+    mana: 13
+    power: 1.2
+    values: {range: 26}
+  source: 燼鱗火山的鐵匠
+
+gun_siege:
+  name: 攻城手砲
+  about: 本來是裝在牆上的。有人把牆拆了。
+  category: firearm
+  level: 48
+  rarity: epic
+  material: crossbow
+  theme: {color: '#5A5A62', accent: '#FFB35C', block: iron_block}
+  effect: {type: stagger, every: 3, push: 0.8, power: 0.25}
+  art:
+    type: mortar
+    name: 對空鳴槍
+    text:
+      - '一顆鐵球往上打。過一會兒它會下來'
+      - '{range} 格內瞄準的地方，半徑 {radius} 格 {power%} 傷害'
+    cooldown: 14
+    mana: 15
+    power: 1.3
+    values: {range: 24, radius: 4}
+  source: 焦獄裂谷的黑市
+
+gun_silent:
+  name: 無聲
+  about: 開槍的時候沒有聲音。倒下的時候也沒有。
+  category: firearm
+  level: 58
+  rarity: legendary
+  material: crossbow
+  theme: {color: '#3E4650', accent: '#5FD3D3', block: polished_deepslate}
+  effect: {type: backstab, power: 0.12, silent: 1}
+  art:
+    type: hole_in_the_world
+    name: 沒有聲音
+    text:
+      - '先安靜。再一槍，{range} 格，{power%} 傷害，路上的人都會中'
+      - '打到的地方少一塊世界，等一下會補回來'
+    cooldown: 14
+    mana: 15
+    power: 1.3
+    values: {range: 32}
+  source: 冠都地下的商人

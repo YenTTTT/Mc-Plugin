@@ -1,116 +1,38 @@
 package com.customrpg.listeners;
 
-import com.customrpg.CustomRPG;
 import com.customrpg.commands.ProtectAreaCommand;
 import com.customrpg.managers.ProtectionAreaManager;
-import org.bukkit.ChatColor;
-import org.bukkit.Location;
-import org.bukkit.Material;
-import org.bukkit.NamespacedKey;
-import org.bukkit.block.Block;
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.format.NamedTextColor;
 import org.bukkit.entity.Player;
-import org.bukkit.event.EventHandler;
-import org.bukkit.event.EventPriority;
-import org.bukkit.event.Listener;
-import org.bukkit.event.block.Action;
+import org.bukkit.event.*;
 import org.bukkit.event.entity.CreatureSpawnEvent;
-import org.bukkit.event.player.PlayerInteractEvent;
-import org.bukkit.inventory.ItemStack;
-import org.bukkit.inventory.meta.ItemMeta;
-import org.bukkit.persistence.PersistentDataType;
+import org.bukkit.event.entity.CreatureSpawnEvent.SpawnReason;
+import org.bukkit.event.player.*;
+import org.bukkit.inventory.EquipmentSlot;
 
-/**
- * 保護區域 Listener
- * 1. 處理選區工具的左鍵/右鍵點擊
- * 2. 阻止保護區域內的原版怪物生成
- */
-public class ProtectAreaListener implements Listener {
+import java.util.Set;
 
-    private final CustomRPG plugin;
-    private final ProtectionAreaManager areaManager;
-    private final NamespacedKey wandKey;
+/** Keeps wild monsters out of protected areas, and the tool that draws them out of everybody's bag. */
+public final class ProtectAreaListener implements Listener {
+    private static final Set<SpawnReason> WILD = Set.of(SpawnReason.NATURAL, SpawnReason.SPAWNER, SpawnReason.REINFORCEMENTS, SpawnReason.RAID, SpawnReason.PATROL);
+    private final ProtectionAreaManager areas;
+    public ProtectAreaListener(ProtectionAreaManager areas) { this.areas = areas; }
 
-    public ProtectAreaListener(CustomRPG plugin, ProtectionAreaManager areaManager) {
-        this.plugin = plugin;
-        this.areaManager = areaManager;
-        this.wandKey = new NamespacedKey(plugin, ProtectAreaCommand.WAND_KEY);
-    }
-
-    /**
-     * 處理選區工具點擊
-     */
-    @EventHandler(priority = EventPriority.HIGHEST)
-    public void onPlayerInteract(PlayerInteractEvent event) {
+    @EventHandler(priority = EventPriority.HIGHEST) public void onInteract(PlayerInteractEvent event) {
         Player player = event.getPlayer();
-        ItemStack item = player.getInventory().getItemInMainHand();
-
-        // 檢查是否手持選區工具
-        if (!isWand(item)) return;
-
-        Block block = event.getClickedBlock();
+        if (event.getHand() != EquipmentSlot.HAND || !ProtectAreaCommand.tool(event.getItem())) return;
+        event.setCancelled(true);
+        if (!player.hasPermission("customrpg.admin")) { ProtectAreaCommand.takeBack(player); return; }
+        var block = event.getClickedBlock();
         if (block == null) return;
-
-        Action action = event.getAction();
-        Location loc = block.getLocation();
-
-        if (action == Action.LEFT_CLICK_BLOCK) {
-            // 左鍵 → 座標 1
-            areaManager.setPos1(player.getUniqueId(), loc);
-            player.sendMessage(ChatColor.GREEN + "✓ 座標 1 已設定: " + ChatColor.AQUA
-                    + "(" + loc.getBlockX() + ", " + loc.getBlockY() + ", " + loc.getBlockZ() + ")");
-            event.setCancelled(true);
-
-            // 檢查是否兩點都設好了
-            ProtectionAreaManager.Selection sel = areaManager.getSelection(player.getUniqueId());
-            if (sel != null && sel.isComplete()) {
-                player.sendMessage(ChatColor.YELLOW + "兩個座標已就緒！輸入 " + ChatColor.GREEN + "/protectarea <名稱>" + ChatColor.YELLOW + " 來建立區域。");
-            }
-
-        } else if (action == Action.RIGHT_CLICK_BLOCK) {
-            // 右鍵 → 座標 2
-            areaManager.setPos2(player.getUniqueId(), loc);
-            player.sendMessage(ChatColor.GREEN + "✓ 座標 2 已設定: " + ChatColor.AQUA
-                    + "(" + loc.getBlockX() + ", " + loc.getBlockY() + ", " + loc.getBlockZ() + ")");
-            event.setCancelled(true);
-
-            // 檢查是否兩點都設好了
-            ProtectionAreaManager.Selection sel = areaManager.getSelection(player.getUniqueId());
-            if (sel != null && sel.isComplete()) {
-                player.sendMessage(ChatColor.YELLOW + "兩個座標已就緒！輸入 " + ChatColor.GREEN + "/protectarea <名稱>" + ChatColor.YELLOW + " 來建立區域。");
-            }
-        }
+        boolean first = event.getAction().isLeftClick(), both = areas.corner(player, first, block.getLocation());
+        player.sendMessage(Component.text((first ? "第一個角：" : "第二個角：") + block.getX() + "," + block.getZ() + (both ? "。接著 /protectarea create <名稱>" : ""), NamedTextColor.GREEN));
     }
-
-    /**
-     * 阻止保護區域內的原版怪物自然生成
-     */
-    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
-    public void onCreatureSpawn(CreatureSpawnEvent event) {
-        // 只阻止自然生成和刷怪籠
-        CreatureSpawnEvent.SpawnReason reason = event.getSpawnReason();
-        if (reason != CreatureSpawnEvent.SpawnReason.NATURAL
-                && reason != CreatureSpawnEvent.SpawnReason.SPAWNER
-                && reason != CreatureSpawnEvent.SpawnReason.REINFORCEMENTS
-                && reason != CreatureSpawnEvent.SpawnReason.RAID
-                && reason != CreatureSpawnEvent.SpawnReason.PATROL) {
-            return; // 指令生成、蛋生成等不阻擋
-        }
-
-        Location loc = event.getLocation();
-        if (areaManager.isInProtectedArea2D(loc)) {
-            event.setCancelled(true);
-        }
-    }
-
-    /**
-     * 檢查物品是否為選區工具
-     */
-    private boolean isWand(ItemStack item) {
-        if (item == null || item.getType() != Material.WOODEN_HOE) return false;
-        ItemMeta meta = item.getItemMeta();
-        if (meta == null) return false;
-        return meta.getPersistentDataContainer().has(wandKey, PersistentDataType.BOOLEAN);
+    @EventHandler public void onDrop(PlayerDropItemEvent event) { if (ProtectAreaCommand.tool(event.getItemDrop().getItemStack())) event.getItemDrop().remove(); }
+    @EventHandler public void onJoin(PlayerJoinEvent event) { ProtectAreaCommand.takeBack(event.getPlayer()); }
+    @EventHandler public void onQuit(PlayerQuitEvent event) { ProtectAreaCommand.takeBack(event.getPlayer()); areas.forget(event.getPlayer()); }
+    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true) public void onSpawn(CreatureSpawnEvent event) {
+        if (WILD.contains(event.getSpawnReason()) && areas.isInProtectedArea2D(event.getLocation())) event.setCancelled(true);
     }
 }
-
-

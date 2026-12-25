@@ -1,308 +1,131 @@
 package com.customrpg.managers;
 
 import com.customrpg.CustomRPG;
-import org.bukkit.Bukkit;
-import org.bukkit.ChatColor;
-import org.bukkit.boss.BarColor;
-import org.bukkit.boss.BarFlag;
-import org.bukkit.boss.BarStyle;
-import org.bukkit.boss.BossBar;
-import org.bukkit.entity.Entity;
+import com.customrpg.balance.BalanceCombatListener;
+import com.customrpg.balance.CombatBalance;
+import com.customrpg.crown.CrownTags;
+import com.customrpg.mobs.MobBody;
+import net.kyori.adventure.bossbar.BossBar;
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.format.NamedTextColor;
 import org.bukkit.entity.LivingEntity;
 import org.bukkit.entity.Player;
-import org.bukkit.scheduler.BukkitRunnable;
+import org.bukkit.event.*;
+import org.bukkit.event.entity.EntityDamageByEntityEvent;
 import org.bukkit.scheduler.BukkitTask;
 
-import java.util.Map;
-import java.util.UUID;
-import java.util.concurrent.ConcurrentHashMap;
+import java.util.*;
+import java.util.function.Predicate;
 
-/**
- * BossBarManager - 管理自訂怪物的 BossBar 顯示
- *
- * 功能：
- * - Boss 怪物顯示紅色 BossBar（大標題）
- * - 精英怪物顯示黃色 BossBar
- * - 普通怪物被攻擊時顯示紫色 BossBar（5 秒後消失）
- * - 定期更新血量條
- * - 怪物死亡或離開範圍時自動移除
- */
-public class BossBarManager {
+/** One bar per player for the monster they are fighting, and a lasting one for every boss that was pinned. */
+public final class BossBarManager implements Listener {
+    private static final int BEAT = 5;
+    /** Ticks an empty bar stays to be seen. */
+    private static final int FAREWELL = 10;
+    private enum Rank {
+        NORMAL(80, BossBar.Color.WHITE, BossBar.Overlay.PROGRESS), ELITE(240, BossBar.Color.YELLOW, BossBar.Overlay.NOTCHED_10), BOSS(400, BossBar.Color.RED, BossBar.Overlay.NOTCHED_20);
+        /** Ticks after the last hit. */
+        final int lasts;
+        final BossBar.Color color;
+        final BossBar.Overlay overlay;
+        Rank(int lasts, BossBar.Color color, BossBar.Overlay overlay) { this.lasts = lasts; this.color = color; this.overlay = overlay; }
+    }
+    private static final class View {
+        final LivingEntity mob;
+        final Rank rank;
+        final BossBar bar;
+        int left;
+        View(LivingEntity mob, Rank rank, BossBar bar) { this.mob = mob; this.rank = rank; this.bar = bar; this.left = rank.lasts; }
+    }
+    private record Pinned(LivingEntity mob, BossBar bar, Predicate<Player> viewers, Set<Player> shown) {}
 
     private final CustomRPG plugin;
-    private final MobManager mobManager;
+    private final MobManager mobs;
+    private final Map<UUID, View> views = new HashMap<>();
+    private final Map<UUID, Pinned> pinned = new LinkedHashMap<>();
+    private BukkitTask task;
 
-    // mobUUID -> BossBar 實例
-    private final Map<UUID, BossBar> activeBossBars = new ConcurrentHashMap<>();
-    // mobUUID -> 過期時間（僅限普通/精英怪的臨時 BossBar）
-    private final Map<UUID, Long> barExpiry = new ConcurrentHashMap<>();
-
-    // BossBar 可見距離
-    private static final double BOSS_BAR_RANGE = 80.0;
-    private static final double ELITE_BAR_RANGE = 40.0;
-    private static final double NORMAL_BAR_RANGE = 25.0;
-
-    // 普通怪物被攻擊後的 BossBar 顯示時間（毫秒）
-    private static final long NORMAL_BAR_DURATION_MS = 5000L;
-    // 精英怪物 BossBar 顯示時間
-    private static final long ELITE_BAR_DURATION_MS = 15000L;
-
-    private BukkitTask updateTask;
-
-    public BossBarManager(CustomRPG plugin, MobManager mobManager) {
-        this.plugin = plugin;
-        this.mobManager = mobManager;
-        startUpdateTask();
-    }
-
-    /**
-     * 為 Boss 怪物創建永久 BossBar（在生成時調用）
-     */
-    public void createBossBossBar(LivingEntity mob, int level) {
-        if (activeBossBars.containsKey(mob.getUniqueId())) return;
-
-        String name = mob.getCustomName() != null
-                ? ChatColor.stripColor(mob.getCustomName()) : "Boss";
-
-        // 若有虛擬 HP，在標題顯示實際血量
-        String hpText = "";
-        if (MobManager.hasVirtualHP(mob)) {
-            double vMax = MobManager.getVirtualMaxHP(mob);
-            hpText = ChatColor.GRAY + " [" + ChatColor.RED + formatHP(vMax)
-                    + ChatColor.GRAY + " / " + ChatColor.WHITE + formatHP(vMax) + ChatColor.GRAY + "]";
-        }
-        String title = ChatColor.DARK_RED + "💀 " + name + ChatColor.GRAY + " Lv." + level + hpText;
-
-        BossBar bar = Bukkit.createBossBar(title, BarColor.RED, BarStyle.SEGMENTED_10, BarFlag.CREATE_FOG);
-        bar.setProgress(1.0);
-        bar.setVisible(true);
-
-        activeBossBars.put(mob.getUniqueId(), bar);
-        // Boss BossBar 永不過期（-1 表示永久）
-        barExpiry.put(mob.getUniqueId(), -1L);
-
-        // 立即加入附近玩家
-        addNearbyPlayers(mob, bar, BOSS_BAR_RANGE);
-    }
-
-    /**
-     * 當怪物被攻擊時顯示 BossBar（精英/普通怪）
-     */
-    public void onMobDamaged(LivingEntity mob) {
-        UUID mobId = mob.getUniqueId();
-
-        // 如果已有 BossBar，只刷新過期時間和血量
-        if (activeBossBars.containsKey(mobId)) {
-            updateBarHealth(mob);
-            // 刷新非永久 bar 的過期時間
-            Long expiry = barExpiry.get(mobId);
-            if (expiry != null && expiry != -1L) {
-                String tier = mobManager.getMobTier(mob);
-                long duration = "ELITE".equals(tier) ? ELITE_BAR_DURATION_MS : NORMAL_BAR_DURATION_MS;
-                barExpiry.put(mobId, System.currentTimeMillis() + duration);
-            }
-            return;
-        }
-
-        String tier = mobManager.getMobTier(mob);
-        String mobKey = mobManager.getCustomMobKey(mob);
-        if (mobKey == null) return; // 非自訂怪物不顯示
-
-        int level = mobManager.getMobLevel(mob);
-        String name = mob.getCustomName() != null ? mob.getCustomName() : mobKey;
-
-        switch (tier) {
-            case "BOSS" -> {
-                // Boss 應該在生成時就有 BossBar，但以防萬一
-                createBossBossBar(mob, level);
-            }
-            case "ELITE" -> {
-                String title = ChatColor.GOLD + "⚔ " + name + ChatColor.GRAY + " Lv." + level;
-                BossBar bar = Bukkit.createBossBar(title, BarColor.YELLOW, BarStyle.SEGMENTED_6);
-                double prog = MobManager.hasVirtualHP(mob)
-                        ? MobManager.getVirtualCurrentHP(mob) / MobManager.getVirtualMaxHP(mob)
-                        : mob.getHealth() / mob.getMaxHealth();
-                bar.setProgress(Math.max(0.0, Math.min(1.0, prog)));
-                bar.setVisible(true);
-                activeBossBars.put(mobId, bar);
-                barExpiry.put(mobId, System.currentTimeMillis() + ELITE_BAR_DURATION_MS);
-                addNearbyPlayers(mob, bar, ELITE_BAR_RANGE);
-            }
-            default -> {
-                // 普通怪物 - 短暫顯示
-                String title = ChatColor.LIGHT_PURPLE + name + ChatColor.GRAY + " Lv." + level;
-                BossBar bar = Bukkit.createBossBar(title, BarColor.PURPLE, BarStyle.SOLID);
-                double prog = MobManager.hasVirtualHP(mob)
-                        ? MobManager.getVirtualCurrentHP(mob) / MobManager.getVirtualMaxHP(mob)
-                        : mob.getHealth() / mob.getMaxHealth();
-                bar.setProgress(Math.max(0.0, Math.min(1.0, prog)));
-                bar.setVisible(true);
-                activeBossBars.put(mobId, bar);
-                barExpiry.put(mobId, System.currentTimeMillis() + NORMAL_BAR_DURATION_MS);
-                addNearbyPlayers(mob, bar, NORMAL_BAR_RANGE);
-            }
-        }
-    }
-
-    /**
-     * 怪物死亡時移除 BossBar
-     */
-    public void onMobDeath(UUID mobId) {
-        BossBar bar = activeBossBars.remove(mobId);
-        barExpiry.remove(mobId);
-        if (bar != null) {
-            bar.removeAll();
-        }
-    }
-
-    /**
-     * 更新指定怪物的血量條（支援虛擬 HP）
-     */
-    private void updateBarHealth(LivingEntity mob) {
-        BossBar bar = activeBossBars.get(mob.getUniqueId());
-        if (bar == null) return;
-
-        double progress;
-        if (MobManager.hasVirtualHP(mob)) {
-            double vCurrent = MobManager.getVirtualCurrentHP(mob);
-            double vMax = MobManager.getVirtualMaxHP(mob);
-            progress = vMax > 0 ? vCurrent / vMax : 0;
-        } else {
-            progress = mob.getMaxHealth() > 0 ? mob.getHealth() / mob.getMaxHealth() : 0;
-        }
-        bar.setProgress(Math.max(0.0, Math.min(1.0, progress)));
-    }
-
-    /**
-     * 加入附近玩家到 BossBar
-     */
-    private void addNearbyPlayers(LivingEntity mob, BossBar bar, double range) {
-        for (Player player : mob.getWorld().getPlayers()) {
-            if (player.getLocation().distanceSquared(mob.getLocation()) <= range * range) {
-                bar.addPlayer(player);
-            }
-        }
-    }
-
-    /**
-     * 定期更新所有 BossBar
-     */
-    private void startUpdateTask() {
-        updateTask = new BukkitRunnable() {
-            @Override
-            public void run() {
-                long now = System.currentTimeMillis();
-
-                for (Map.Entry<UUID, BossBar> entry : activeBossBars.entrySet()) {
-                    UUID mobId = entry.getKey();
-                    BossBar bar = entry.getValue();
-
-                    // 檢查過期
-                    Long expiry = barExpiry.get(mobId);
-                    if (expiry != null && expiry != -1L && now > expiry) {
-                        bar.removeAll();
-                        activeBossBars.remove(mobId);
-                        barExpiry.remove(mobId);
-                        continue;
-                    }
-
-                    // 尋找怪物實體
-                    LivingEntity mob = findMob(mobId);
-                    if (mob == null || mob.isDead()) {
-                        bar.removeAll();
-                        activeBossBars.remove(mobId);
-                        barExpiry.remove(mobId);
-                        continue;
-                    }
-
-                    // 更新血量（使用虛擬 HP 或 MC HP）
-                    double progress;
-                    if (MobManager.hasVirtualHP(mob)) {
-                        double vCurrent = MobManager.getVirtualCurrentHP(mob);
-                        double vMax = MobManager.getVirtualMaxHP(mob);
-                        progress = vMax > 0 ? vCurrent / vMax : 0;
-
-                        // 更新 BossBar 標題顯示實際血量數字
-                        String mobKey = mobManager.getCustomMobKey(mob);
-                        int level = mobManager.getMobLevel(mob);
-                        String mobName = mob.getCustomName() != null
-                                ? ChatColor.stripColor(mob.getCustomName()) : (mobKey != null ? mobKey : "Boss");
-                        String tier = mobManager.getMobTier(mob);
-                        String tierTag = switch (tier) {
-                            case "ELITE" -> ChatColor.GOLD + "⚔ ";
-                            case "BOSS" -> ChatColor.DARK_RED + "💀 ";
-                            default -> ChatColor.LIGHT_PURPLE + "";
-                        };
-                        String hpText = ChatColor.GRAY + " [" + ChatColor.RED
-                                + formatHP(vCurrent) + ChatColor.GRAY + " / "
-                                + ChatColor.WHITE + formatHP(vMax) + ChatColor.GRAY + "]";
-                        String newTitle = tierTag + ChatColor.translateAlternateColorCodes('&', mobName)
-                                + ChatColor.GRAY + " Lv." + level + hpText;
-                        bar.setTitle(newTitle);
-                    } else {
-                        progress = mob.getMaxHealth() > 0 ? mob.getHealth() / mob.getMaxHealth() : 0;
-                    }
-                    bar.setProgress(Math.max(0.0, Math.min(1.0, progress)));
-
-                    // 更新玩家列表（根據距離）
-                    String tier = mobManager.getMobTier(mob);
-                    double range = switch (tier) {
-                        case "BOSS" -> BOSS_BAR_RANGE;
-                        case "ELITE" -> ELITE_BAR_RANGE;
-                        default -> NORMAL_BAR_RANGE;
-                    };
-
-                    for (Player player : mob.getWorld().getPlayers()) {
-                        double distSq = player.getLocation().distanceSquared(mob.getLocation());
-                        if (distSq <= range * range) {
-                            if (!bar.getPlayers().contains(player)) {
-                                bar.addPlayer(player);
-                            }
-                        } else {
-                            bar.removePlayer(player);
-                        }
-                    }
-                }
-            }
-        }.runTaskTimer(plugin, 0L, 10L); // 每 0.5 秒更新
-    }
-
-    /**
-     * 格式化 HP 數字（≥1000 時顯示 k，如 5.4k）
-     */
-    private static String formatHP(double hp) {
-        int rounded = (int) Math.ceil(hp);
-        if (rounded >= 10000) {
-            return String.format("%.1fk", rounded / 1000.0);
-        } else if (rounded >= 1000) {
-            return String.format("%.1fk", rounded / 1000.0);
-        }
-        return String.valueOf(rounded);
-    }
-
-    /**
-     * 在所有世界中尋找指定 UUID 的生物
-     */
-    private LivingEntity findMob(UUID uuid) {
-        Entity entity = Bukkit.getEntity(uuid);
-        if (entity instanceof LivingEntity le && !le.isDead()) {
-            return le;
-        }
-        return null;
-    }
-
-    /**
-     * 關閉管理器，清理所有 BossBar
-     */
+    public BossBarManager(CustomRPG plugin, MobManager mobs) { this.plugin = plugin; this.mobs = mobs; }
+    public void start() { task = plugin.getServer().getScheduler().runTaskTimer(plugin, this::update, BEAT, BEAT); }
     public void shutdown() {
-        if (updateTask != null) {
-            updateTask.cancel();
-        }
-        for (BossBar bar : activeBossBars.values()) {
-            bar.removeAll();
-        }
-        activeBossBars.clear();
-        barExpiry.clear();
+        if (task != null) task.cancel();
+        views.forEach((id, view) -> hide(plugin.getServer().getPlayer(id), view.bar));
+        views.clear();
+        List.copyOf(pinned.values()).forEach(pin -> unpin(pin.mob));
     }
-}
 
+    /**
+     * A bar that stays until {@link #unpin} or until the creature is gone. Only its progress is kept up to date, so the
+     * caller may change name, colour and notches of the returned bar whenever a fight calls for it.
+     */
+    public BossBar pin(LivingEntity mob, Predicate<Player> viewers) {
+        unpin(mob);
+        var bar = BossBar.bossBar(name(mob), progress(mob), Rank.BOSS.color, BossBar.Overlay.PROGRESS);
+        pinned.put(mob.getUniqueId(), new Pinned(mob, bar, viewers, new HashSet<>()));
+        return bar;
+    }
+    public void unpin(LivingEntity mob) {
+        Pinned pin = pinned.remove(mob.getUniqueId());
+        if (pin != null) pin.shown.forEach(player -> hide(player, pin.bar));
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onHit(EntityDamageByEntityEvent event) {
+        if (!(event.getEntity() instanceof LivingEntity mob) || mob instanceof Player || pinned.containsKey(mob.getUniqueId()) || !listed(mob)) return;
+        Player player = CombatBalance.playerSource(event.getDamager());
+        if (player == null && event.getDamageSource() != null) player = CombatBalance.playerSource(event.getDamageSource().getCausingEntity());
+        if (player != null) show(player, mob);
+    }
+    /** Bosses of the story have a bar of their own, and their targets and props are no monsters at all. */
+    private boolean listed(LivingEntity mob) {
+        var kind = mobs.getMobData(mobs.getCustomMobKey(mob));
+        return kind != null ? !kind.is("fight") : BalanceCombatListener.hostile(mob) && CrownTags.owner(mob).isEmpty();
+    }
+    private void show(Player player, LivingEntity mob) {
+        Rank rank = switch (mobs.getMobTier(mob)) { case "ELITE" -> Rank.ELITE; case "BOSS" -> Rank.BOSS; default -> Rank.NORMAL; };
+        View before = views.get(player.getUniqueId());
+        if (before != null && before.mob.equals(mob)) { before.left = rank.lasts; return; }
+        // A rat that gets in the way must not push the elite off the screen.
+        if (before != null && before.rank.compareTo(rank) > 0) return;
+        if (before != null) hide(player, before.bar);
+        View view = new View(mob, rank, BossBar.bossBar(title(mob), progress(mob), rank.color, rank.overlay));
+        views.put(player.getUniqueId(), view);
+        player.showBossBar(view.bar);
+    }
+
+    private void update() {
+        views.entrySet().removeIf(entry -> {
+            Player player = plugin.getServer().getPlayer(entry.getKey());
+            View view = entry.getValue();
+            view.left = view.mob.isValid() ? view.left - BEAT : Math.min(view.left, FAREWELL) - BEAT;
+            if (player == null || view.left <= 0 || pinned.containsKey(view.mob.getUniqueId()) || !player.getWorld().equals(view.mob.getWorld())) {
+                hide(player, view.bar);
+                return true;
+            }
+            view.bar.name(title(view.mob)).progress(progress(view.mob));
+            return false;
+        });
+        for (Pinned pin : List.copyOf(pinned.values())) {
+            if (!pin.mob.isValid()) { unpin(pin.mob); continue; }
+            pin.bar.progress(progress(pin.mob));
+            pin.shown.removeIf(player -> !player.isOnline());
+            for (Player player : plugin.getServer().getOnlinePlayers()) {
+                boolean watching = player.getWorld().equals(pin.mob.getWorld()) && pin.viewers.test(player);
+                if (watching && pin.shown.add(player)) player.showBossBar(pin.bar);
+                else if (!watching && pin.shown.remove(player)) hide(player, pin.bar);
+            }
+        }
+    }
+    private static void hide(Player player, BossBar bar) { if (player != null) player.hideBossBar(bar); }
+
+    private Component name(LivingEntity mob) {
+        var kind = mobs.getMobData(mobs.getCustomMobKey(mob));
+        return kind != null ? MobBody.name(kind, mobs.getMobLevel(mob))
+                : Component.text("[Lv." + plugin.getBalanceCombatListener().level(mob) + "] ", NamedTextColor.GRAY).append(mob.name().colorIfAbsent(NamedTextColor.WHITE));
+    }
+    private Component title(LivingEntity mob) {
+        return name(mob).append(Component.text("　" + Math.round(health(mob)) + " / " + Math.round(MobManager.getVirtualMaxHP(mob)), NamedTextColor.GRAY));
+    }
+    private static double health(LivingEntity mob) { return mob.isValid() ? MobManager.getVirtualCurrentHP(mob) : 0; }
+    private static float progress(LivingEntity mob) { return (float) Math.clamp(health(mob) / Math.max(.01, MobManager.getVirtualMaxHP(mob)), 0, 1); }
+}

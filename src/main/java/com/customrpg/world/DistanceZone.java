@@ -5,7 +5,7 @@ public record DistanceZone(String id, String name, double minDistance, double ma
     public DistanceZone {
         if (!Double.isFinite(minDistance) || !Double.isFinite(maxDistance)
                 || minDistance < 0 || maxDistance <= minDistance || minLevel < 1 || maxLevel < minLevel) {
-            throw new IllegalArgumentException("Invalid distance zone: " + id);
+            throw new IllegalArgumentException("config/world_zones.yml 的 zones." + id + "：min-distance 要從 0 起、比 max-distance 小，level-min 要從 1 起、不超過 level-max");
         }
     }
 
