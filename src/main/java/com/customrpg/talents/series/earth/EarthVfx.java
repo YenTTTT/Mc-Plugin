@@ -133,7 +133,7 @@ final class EarthVfx {
 
     // ---- standing stones
 
-    enum Kind { PILLAR, STUMP, HAND, OATH, PEAK }
+    enum Kind { PILLAR, STUMP, HAND, OATH, SHELL }
     /** One standing stone. Its frame turns places in the world into places on it. */
     static final class Stone {
         final Kind kind; final Frame frame; private List<V> throwAt;
@@ -152,11 +152,11 @@ final class EarthVfx {
             double tall = height(stone.kind);
             if (closing > 0 && stone.throwAt != null) { apart(closing * TAIL - 1, tall, c); return; }
             double hit = Math.max(0, 1 - (age - jolt) / 8.0), shake = .07 * hit * Math.sin(age * 2.6);
-            double rise = stone.kind == Kind.HAND ? 1 : pop(span(age, -1, 4)), sink = in(closing);
+            double rise = above(stone.kind) ? 1 : pop(span(age, -1, 4)), sink = in(closing);
             // Crumbling: it tilts, grinds and goes back where it came from.
             V axis = lean(new V(.6, 0, .8), shake + .22 * sink);
             solid(c, stone.kind, c.seed(), new V(0, -(1 - rise) * tall - sink * (tall + .2), 0), axis, 1, hit);
-            if (age == 0 && stone.kind != Kind.HAND) { dust(c, V.ZERO, "tuff", 10, .8); c.sound(Layer.BODY, "block.deepslate.place", .8f, .5f); }
+            if (age == 0 && !above(stone.kind)) { dust(c, V.ZERO, "tuff", 10, .8); c.sound(Layer.BODY, "block.deepslate.place", .8f, .5f); }
             if (closing > 0 && sink < .9) { dust(c, V.ZERO, "tuff", 2, .7); if (closing * TAIL <= 1.01) c.sound(Layer.BODY, "block.tuff.break", .5f, .5f); }
         }
         private void apart(double t, double tall, Canvas c) {
@@ -178,7 +178,9 @@ final class EarthVfx {
             if (t < 4) c.model(20, SEAM, heart, .7 * (1 - t / 4), Quat.axis(new V(1, 1, 0), t));
             if (t <= 0) { dust(c, heart, "tuff", 18, 1); burst(c, Layer.IMPACT, ParticleKind.DUST_PLUME, heart, 8, .1); c.sound(Layer.IMPACT, "block.deepslate.break", 1f, .5f); c.sound(Layer.IMPACT, "item.mace.smash_ground", .5f, .8f); }
         }
-        static double height(Kind kind) { return switch (kind) { case PILLAR -> 2.1; case STUMP -> 1.2; case HAND -> 1.7; case OATH -> 2.0; case PEAK -> 5; }; }
+        /** The hand and the shell stand already when they become a stone. */
+        private static boolean above(Kind kind) { return kind == Kind.HAND || kind == Kind.SHELL; }
+        static double height(Kind kind) { return switch (kind) { case PILLAR -> 2.1; case STUMP -> 1.2; case HAND -> 1.7; case OATH -> 2.0; case SHELL -> 1.9; }; }
     }
     /** Draws one whole stone: at most 11 slots from 0. */
     private static void solid(Canvas c, Kind kind, long seed, V base, V axis, double size, double hot) {
@@ -211,18 +213,16 @@ final class EarthVfx {
                 stand(c, 4, SEAM, base.add(axis.mul(.36 * size)), axis, z, (.1 + .1 * hot) * size, 1.12 * size, .42 * size);
                 stand(c, 5, TUFF, base.add(axis.mul(1.8 * size)), axis, z, .5 * size, .2 * size, .4 * size);
             }
-            case PEAK -> mountain(c, 0, seed, base, axis, 1.35 * size, hot > .4 ? SEAM : DRIP);
+            // A plate of the titan, set upright with the hollow side inward.
+            case SHELL -> {
+                V in = z.mul(-1);
+                stand(c, 0, TUFF, base, axis, z, 1.0 * size, 1.7 * size, .34 * size);
+                for (int side = -1; side <= 1; side += 2) stand(c, side < 0 ? 1 : 2, RAW, base.add(new V(side * .56, 0, -.16).mul(size)), axis.add(new V(side * .1, 0, 0)), new V(side * .8, 0, 1), .5 * size, 1.25 * size, .32 * size);
+                stand(c, 3, CARVED, base.add(axis.mul(1.62 * size)), axis, z, 1.12 * size, .26 * size, .5 * size);
+                stand(c, 4, SEAM, base.add(axis.mul(.3 * size)).add(in.mul(.15 * size)), axis.add(new V(.16, 0, 0)), z, (.1 + .08 * hot) * size, 1.1 * size, .12 * size);
+                stand(c, 5, DRIP, base.add(axis.mul(1.7 * size)), axis.add(new V(.25, 0, .3)), z, .26 * size, .5 * size, .26 * size);
+            }
         }
-    }
-    /** 5 slots. A crooked mountain about three and a half blocks high. */
-    private static void mountain(Canvas c, int slot, long seed, V base, V axis, double size, Look vein) {
-        double turn = noise(seed, 3) * 3;
-        V side = VfxMath.polar(1, turn, 0), other = VfxMath.polar(1, turn + 2.2, 0);
-        stand(c, slot, RAW, base, axis, side, 2.2 * size, .95 * size, 2.0 * size);
-        stand(c, slot + 1, TUFF, base, axis.add(side.mul(.05)), other, 1.65 * size, 1.9 * size, 1.55 * size);
-        stand(c, slot + 2, vein, base, axis.add(side.mul(.09)), side, 1.05 * size, 2.8 * size, 1.1 * size);
-        stand(c, slot + 3, BRICK, base, axis.add(side.mul(.12)), other, .6 * size, 3.6 * size, .58 * size);
-        stand(c, slot + 4, RAW, base.add(other.mul(.8 * size)), axis.add(other.mul(.4)), other, .7 * size, 1.6 * size, .66 * size);
     }
 
     // ---- skills
@@ -383,51 +383,6 @@ final class EarthVfx {
         }
     }
 
-    /** Ground turned to slowly sinking mud inside a ring of teeth that rise, wait and snap shut. */
-    static final class Jaw implements Effect {
-        static final int OPEN = 8;
-        private static final int TEETH = 9, FLOW = 7, HOLD = 20;
-        private final double radius; private final int bite;
-        Jaw(double radius, int bite) { this.radius = radius; this.bite = bite; }
-        @Override public int duration() { return bite + HOLD + 14; }
-        @Override public int sampleBudget() { return 120; }
-        @Override public void frame(int age, Canvas c) {
-            double open = out(span(age, 0, OPEN)), gone = in(span(age, bite + HOLD, duration() - 1)), wide = radius * 1.46 * open * (1 - gone * .6);
-            if (gone < 1) { c.model(0, MUD, new V(0, .015 - gone * .05, 0), new V(wide, .05, wide), Quat.axis(V.UP, age * .006)); c.model(1, MUD, new V(0, .02 - gone * .05, 0), new V(wide, .05, wide), Quat.axis(V.UP, Math.PI / 4 + age * .006)); }
-            // Crusts drift inward and go under.
-            for (int i = 0; i < FLOW; i++) {
-                double p = (age * .011 + i / (double) FLOW) % 1, size = radius * (.5 - .3 * p) * Math.min(1, p * 8) * Math.min(1, (1 - p) * 5) * open * (1 - gone);
-                if (size < .06) continue;
-                double a = i * 2.4 + p * 1.1;
-                V outward = VfxMath.polar(1, a, 0);
-                c.model(2 + i, i % 3 == 0 ? PACKED : i % 3 == 1 ? BRICK : PACKED, outward.mul(radius * (.86 - .72 * p)).add(new V(0, .1 - .08 * p, 0)), new V(size, .12, size * .8), Quat.axis(V.UP, a).mul(Quat.axis(LEFT, -.16 - .2 * p)));
-            }
-            double shiver = age > bite - 12 && age < bite ? .035 * Math.sin(age * 2.8) : 0, snap = in(span(age, bite - 3, bite)), rise = out(span(age, 2, bite * .8));
-            for (int i = 0; i < TEETH; i++) {
-                boolean big = i % 2 == 0;
-                double a = i * Math.PI * 2 / TEETH, length = radius * (big ? .98 : .74), pushed = Math.clamp(rise * 1.15 - .15 * noise(c.seed(), i), 0, 1);
-                V outward = VfxMath.polar(1, a, 0);
-                // First they lie open like a trap, at the bite they swing in, and spring back a little.
-                double angle = .75 - .25 * rise + shiver * (i % 3) - 1.42 * snap + (age > bite ? .16 * swell(span(age, bite, bite + 5)) : 0);
-                V base = outward.mul(radius + .12).add(new V(0, -length * (1 - Math.max(.22 * open, pushed * .72)) * (1 - snap) - .05 - gone * length * 1.1, 0)), axis = lean(outward, angle);
-                stand(c, 12 + i * 2, big ? TUFF : DEEP, base, axis, outward, radius * .3, length * .62, radius * .24);
-                stand(c, 13 + i * 2, big ? DRIP : RAW, base, axis.add(outward.mul(-.07)), outward, radius * .16, length * 1.04, radius * .14);
-            }
-            if (age == 0) { c.sound(Layer.WARNING, "block.mud.fall", 1f, .5f); c.sound(Layer.WARNING, "entity.warden.dig", .4f, .6f); }
-            if (age < bite) {
-                if (age % 14 == 5) c.sound(Layer.DECORATION, "block.mud.step", .9f, .5f);
-                if (age % 4 == 0) c.point(Layer.DECORATION, Paint.textured(ParticleKind.BLOCK, "mud"), VfxMath.polar(radius * noise(c.seed(), age), age, .1));
-                if (age == bite - 12) c.sound(Layer.WARNING, "block.grindstone.use", .7f, .5f);
-            }
-            if (age == bite) {
-                for (int i = 0; i < 24; i++) c.point(Layer.IMPACT, Paint.textured(ParticleKind.BLOCK, i % 2 == 0 ? "dripstone_block" : "mud"), VfxMath.polar(radius * (.2 + .6 * noise(c.seed(), i)), i, .5));
-                burst(c, Layer.IMPACT, ParticleKind.DUST_PLUME, new V(0, .4, 0), 12, .16);
-                c.sound(Layer.IMPACT, "block.anvil.land", .6f, .5f); c.sound(Layer.IMPACT, "entity.ravager.attack", .8f, .5f); c.sound(Layer.IMPACT, "block.dripstone_block.break", 1f, .5f);
-            }
-            if (age == bite + HOLD) c.sound(Layer.BODY, "block.tuff.break", .7f, .5f);
-        }
-    }
-
     /** Two halves of one tablet, one beside each of the two, and a row of stones between them that passes every blow on. */
     static final class Bond extends TrackedEffect {
         private static final int LINKS = 6;
@@ -571,134 +526,230 @@ final class EarthVfx {
         }
     }
 
-    /**
-     * A giant without a face climbs out of the ground behind the caster. The origin is the place it strikes, the
-     * caster stands the given distance behind it. Right fist, left fist, both.
-     */
-    static final class Titan implements Effect {
-        static final double AHEAD = 4.5;
-        static final int[] BLOWS = {46, 70, 98};
-        private static final int FALL = 112, END = 182;
-        private static final double UPPER = 4.1, LOWER = 4.7;
-        private final double radius, last, ahead;
-        Titan(double radius, double last, double ahead) { this.radius = radius; this.last = last; this.ahead = ahead; }
-        /** Where the mountains of the last blow stand; the odd ones stay. */
-        static V peak(int i, double radius) { return VfxMath.polar(radius * .94, Math.PI / 8 + i * Math.PI / 4, 0); }
-        @Override public int duration() { return END; }
-        @Override public double extent() { return 26; }
-        @Override public int modelBudget() { return 64; }
+    /** What the stomp made a monster feel: two heavy brows of stone over its head for as long as it is angry with the caster. */
+    static void called(Canvas c, MarkField.Spot spot, int age) {
+        double grow = pop(span(spot.since, 0, 6)) * out(Math.min(1, spot.left * 6)), turn = age * .05, beat = .04 * Math.sin(age * .5 + spot.seed % 7);
+        for (int side = -1; side <= 1; side += 2) {
+            V along = VfxMath.polar(1, turn, 0).mul(side), at = new V(0, spot.height + .42 + beat, 0).add(along.mul(.25 * grow));
+            stand(c, side < 0 ? 0 : 1, SEAM, at, along.add(new V(0, .75, 0)), along.cross(V.UP), .2 * grow, .5 * grow, .2 * grow);
+        }
+    }
+
+    /** A stone foot comes down beside the caster, and the ground passes the blow on in three rings of teeth. */
+    static final class Stomp implements Effect {
+        static final int HIT = 6, SPREAD = 9;
+        private final double range, body;
+        /** The foot is as large as the body it belongs to. */
+        Stomp(double range, double body) { this.range = range; this.body = body; }
+        /** When the rings reach something so far away, counted from the blow. */
+        static int delay(double distance, double range) { return 1 + (int) Math.round(SPREAD * Math.clamp(distance / range, 0, 1)); }
+        @Override public int duration() { return HIT + SPREAD + 20; }
+        @Override public int sampleBudget() { return 160; }
         @Override public void frame(int age, Canvas c) {
-            ground(age, c);
-            if (age < FALL + 24) body(age, c);
-        }
-        private static double beat(double age, double from, double to) { return smooth(span(age, from, to)); }
-        private void body(int age, Canvas c) {
-            double rise = smooth(span(age, 2, 26)), sink = in(span(age, FALL, FALL + 23));
-            // Leans back while it lifts a fist and throws its weight behind every blow.
-            double tilt = .12;
-            for (int i = 0; i < 3; i++) {
-                int at = BLOWS[i]; double weight = i == 2 ? 1.25 : 1;
-                tilt += weight * (-.2 * beat(age, at - 18, at - 6) + .62 * in(span(age, at - 5, at)) - .42 * beat(age, at + (i == 2 ? 10 : 5), at + (i == 2 ? 26 : 13)));
+            foot(age, c);
+            for (int ring = 0; ring < 3; ring++) {
+                int teeth = 7 + ring * 4; double far = (ring + .75) / 2.75, reach = range * far, t = age - HIT - delay(reach, range);
+                if (t < 0 || t >= 15) continue;
+                double up = out(span(t, -1, 3)), down = in(span(t, 6, 15));
+                for (int i = 0; i < teeth; i++) {
+                    double a = ring * .4 + i * Math.PI * 2 / teeth, tall = (1.25 - .2 * ring) * (.75 + .5 * noise(c.seed(), ring * 20 + i));
+                    V outward = VfxMath.polar(1, a, 0), base = outward.mul(reach).sub(new V(0, (tall + .2) * (1 - up + down), 0));
+                    // All of them bend toward the caster: come here.
+                    stand(c, 10 + ring * 20 + i, ROCKS[(i + ring) % 5], base, lean(outward, -.5), outward, 1.05, tall, .42);
+                }
+                if (t == 0) { dust(c, V.ZERO, "tuff", 14, reach); c.sound(Layer.BODY, "block.deepslate.break", .8f, .5f + .12f * ring); }
             }
-            double twist = .16 * (swell(span(age, 30, 60)) - swell(span(age, 56, 84)));
-            V waist = new V(0, -8.5 * (1 - rise) - 8.5 * sink, -ahead - 2.9);
-            Quat turn = Quat.axis(V.UP, twist).mul(Quat.axis(LEFT, tilt)), tremble = Quat.axis(V.FORWARD, rise < 1 ? .02 * Math.sin(age * 1.7) : .06 * sink * Math.sin(age * .9));
-            turn = turn.mul(tremble);
-            // Waist, chest and shoulders, with one crooked crack of light across the chest.
-            part(c, 0, DEEP, waist, turn, new V(0, 1.0, 0), new V(3.0, 2.4, 2.0), 0);
-            part(c, 1, RAW, waist, turn, new V(0, .2, 0), new V(4.2, 1.2, 2.8), .1);
-            part(c, 2, TUFF, waist, turn, new V(0, 3.5, 0), new V(4.6, 2.9, 2.4), 0);
-            part(c, 3, BRICK, waist, turn, new V(1.2, 3.9, 1.0), new V(2.0, 1.7, .9), -.06);
-            part(c, 4, BRICK, waist, turn, new V(-1.2, 3.9, 1.0), new V(2.0, 1.7, .9), .06);
-            double hot = .5 + .5 * span(age, 24, BLOWS[2]);
-            part(c, 5, SEAM, waist, turn, new V(.22, 4.0, 1.12), new V(.3 * hot, 1.7, .9), -.5);
-            part(c, 6, SEAM, waist, turn, new V(.1, 2.75, 1.1), new V(.26 * hot, 1.5, .86), .55);
-            // The head has no face: a blank carved slab between two heavy cheeks.
-            part(c, 7, TUFF, waist, turn, new V(0, 6.5, .75), new V(1.75, 1.9, 1.7), 0);
-            part(c, 8, CARVED, waist, turn, new V(0, 6.4, 1.45), new V(1.3, 1.5, .6), 0);
-            part(c, 9, RAW, waist, turn, new V(0, 7.5, .85), new V(2.2, .5, 2.1), 0);
-            part(c, 10, DEEP, waist, turn, new V(0, 5.3, .3), new V(1.3, 1.1, 1.2), 0);
-            // A ridge of rock on its back.
-            for (int i = 0; i < 4; i++) {
-                V root = waist.add(turn.rotate(new V((i - 1.5) * 1.15, 4.4, -.8)));
-                stand(c, 11 + i, i % 2 == 0 ? DRIP : RAW, root, turn.rotate(new V((i - 1.5) * .22, 1, -.55)), turn.rotate(V.FORWARD), .7, i == 1 || i == 2 ? 2.3 : 1.6, .65);
+            if (age == 0) c.sound(Layer.WARNING, "block.grindstone.use", .5f, .5f);
+            if (age == HIT) {
+                burst(c, Layer.IMPACT, ParticleKind.DUST_PLUME, new V(0, .2, 0), 16, .2);
+                wave(c, Layer.IMPACT, ParticleKind.CLOUD, new V(0, .15, 0), 26, .6);
+                c.sound(Layer.IMPACT, "item.mace.smash_ground_heavy", .9f, .6f); c.sound(Layer.IMPACT, "entity.ravager.roar", .9f, .6f); c.sound(Layer.IMPACT, "block.bell.resonate", .4f, .5f);
             }
-            for (int side = -1; side <= 1; side += 2) arm(age, c, side, waist, turn, sink);
-            if (age == 0) { c.sound(Layer.WARNING, "entity.warden.emerge", .9f, .5f); c.sound(Layer.WARNING, "block.bell.resonate", .5f, .5f); }
-            if (age < 26 && age % 3 == 0) { dust(c, new V(0, 0, waist.z()), age % 2 == 0 ? "tuff" : "packed_mud", 12, 2.6); if (age % 6 == 0) c.sound(Layer.BODY, "entity.ravager.step", 1f, .5f); }
-            if (age == 28) c.sound(Layer.WARNING, "entity.ravager.roar", .7f, .5f);
-            if (age == FALL) c.sound(Layer.BODY, "entity.warden.dig", .9f, .5f);
-            if (age > FALL && age % 3 == 0) dust(c, new V(0, 1, waist.z()), "tuff", 10, 3);
         }
-        private static void part(Canvas c, int slot, Look look, V waist, Quat turn, V at, V size, double roll) { c.model(slot, look, waist.add(turn.rotate(at)), size, turn.mul(Quat.axis(V.FORWARD, roll))); }
+        private void foot(int age, Canvas c) {
+            double size = 1.25 * body * pop(span(age, -1, 3)) * (1 - in(span(age, HIT + 8, HIT + 15)));
+            if (size < .04) return;
+            double high = age < HIT ? 1.5 * smooth(span(age, -1, HIT - 2)) * (1 - in(span(age, HIT - 2, HIT))) : -.06, tip = .35 * span(high, 0, 1.5);
+            V sole = new V(-1.45 * body, high * body, .5), up = lean(V.FORWARD, tip), front = up.cross(LEFT).mul(-1).unit();
+            stand(c, 0, DEEP, sole.add(up.mul(.3 * size)).sub(front.mul(.3 * size)), up, front, .72 * size, 1.45 * size, .74 * size);
+            stand(c, 1, BRICK, sole.add(up.mul(.62 * size)).sub(front.mul(.3 * size)), up, front, .95 * size, .75 * size, .95 * size);
+            stand(c, 2, CARVED, sole.add(up.mul(1.45 * size)).sub(front.mul(.3 * size)), up, front, 1.05 * size, .26 * size, 1.05 * size);
+            stand(c, 3, TUFF, sole, up, front, .98 * size, .55 * size, 1.45 * size);
+            for (int i = 0; i < 3; i++) stand(c, 4 + i, i == 1 ? RAW : BRICK, sole.add(front.mul(.82 * size)).add(new V((i - 1) * .33 * size, 0, 0)), up, front, .3 * size, .38 * size, .44 * size);
+            if (age == HIT) dust(c, new V(sole.x(), 0, sole.z()), "tuff", 16, 1.2 * body);
+        }
+    }
 
-        /** 10 slots an arm: shoulder, two bones with their stones, and a fist with knuckles. */
-        private void arm(int age, Canvas c, int side, V waist, Quat turn, double sink) {
-            int slot = side < 0 ? 20 : 32;
-            V shoulder = waist.add(turn.rotate(new V(side * 2.95, 4.75, .1))), fist = fist(age, side, waist);
-            V line = fist.sub(shoulder); double far = Math.clamp(line.length(), 1.5, UPPER + LOWER - .05);
-            fist = shoulder.add(line.unit().mul(far));
-            double along = (UPPER * UPPER - LOWER * LOWER + far * far) / (2 * far), off = Math.sqrt(Math.max(0, UPPER * UPPER - along * along));
-            V pole = new V(side * .9, .55, -.3), axis = line.unit(), bend = pole.sub(axis.mul(pole.dot(axis))).unit(), elbow = shoulder.add(axis.mul(along)).add(bend.mul(off));
-            V one = elbow.sub(shoulder), two = fist.sub(elbow), face = bend.mul(-1);
-            c.model(slot, RAW, shoulder, new V(2.0, 1.9, 2.1), turn.mul(Quat.axis(V.FORWARD, side * -.25)));
-            c.model(slot + 1, CARVED, shoulder.add(turn.rotate(new V(side * .35, .75, 0))), new V(1.7, .7, 1.8), turn.mul(Quat.axis(V.FORWARD, side * -.25)));
-            stand(c, slot + 2, DEEP, shoulder, one, face, 1.15, one.length(), 1.15);
-            stand(c, slot + 3, BRICK, shoulder.add(one.mul(.28)), one, face, 1.4, one.length() * .48, 1.35);
-            stand(c, slot + 4, TUFF, elbow.sub(two.unit().mul(.5)), two, face, 1.35, two.length() * .62, 1.35);
-            stand(c, slot + 5, RAW, elbow, two, face, 1.05, two.length(), 1.05);
-            V down = two.unit(), across = down.cross(face).unit();
-            stand(c, slot + 6, TUFF, fist.sub(down.mul(.7)), down, face, 1.85, 1.65, 1.8);
-            for (int i = 0; i < 3; i++) stand(c, slot + 7 + i, i == 1 ? BRICK : CARVED, fist.add(across.mul((i - 1) * .62)).add(down.mul(.35)), down, face, .56, .85, 2.0);
-            if (sink == 0) for (int at = side < 0 ? 0 : 1; at < 3; at += 2) if (age == BLOWS[at] - 5 || at == 0 && age == BLOWS[2] - 5 && side < 0) c.sound(Layer.WARNING, "item.mace.smash_air", .8f, .5f);
-        }
-        /** The way of one fist: planted to push the body up, raised, thrown down, and again for the last blow. */
-        private V fist(int age, int side, V waist) {
-            int mine = BLOWS[side < 0 ? 0 : 1], both = BLOWS[2];
-            V rest = new V(side * 4.4, .75 - 7 * (1 - out(span(age, 6, 16))), -ahead + .9), high = new V(side * 2.2, 10.4, -ahead - 3.4), hit = new V(side * 1.1, .8, 0);
-            V joined = new V(side * .95, 11, -ahead - 3.2), end = new V(side * .95, .85, 0);
-            if (age < mine - 5) return rest.lerp(high, beat(age, mine - 20, mine - 6)).add(new V(side * 1.2 * swell(span(age, mine - 20, mine - 6)), 0, 0));
-            if (age <= mine) return strike(high, hit, in(span(age, mine - 5, mine)));
-            if (age < both - 5) return hit.lerp(joined, beat(age, side < 0 ? mine + 18 : mine + 6, both - 7)).add(new V(side * 1.6 * swell(span(age, mine + 6, both - 7)), 0, 0));
-            if (age <= both) return strike(joined, end, in(span(age, both - 5, both)));
-            V limp = new V(side * 3.4, .6, -ahead + .4);
-            return end.lerp(limp, beat(age, both + 14, FALL + 10)).add(new V(0, waist.y() * span(age, FALL, FALL + 8), 0));
-        }
-        private static V strike(V from, V to, double t) { V top = new V(to.x(), from.y() + .6, to.z() - 1.5); return from.lerp(top, t).lerp(top.lerp(to, t), t); }
-
-        private void ground(int age, Canvas c) {
-            // Where the fists will land, from the moment the giant stands.
-            double sign = out(span(age, 10, 24)) * (1 - span(age, BLOWS[2], BLOWS[2] + 4));
-            for (int i = 0; i < 10 && sign > .02; i++) {
-                double a = i * Math.PI / 5, reach = age > BLOWS[1] + 8 ? last + (radius - last) * (1 - smooth(span(age, BLOWS[1] + 8, BLOWS[1] + 18))) : radius;
-                V outward = VfxMath.polar(1, a, 0);
-                stand(c, 54 + i, i % 2 == 0 ? PACKED : SEAM, outward.mul(reach).sub(new V(0, .1, 0)), lean(outward, .9), outward, 1.1 * sign, .34 * sign, .16);
+    /**
+     * The shell of the titan: heavy plates on shoulders, arms, back and chest of a body that really grows. They tear out of the
+     * ground one after the other when it begins. The anchor's value is the size of the body, its phase counts the blows.
+     */
+    static final class Titan extends TrackedEffect {
+        private static final int WAY = 9, APART = 2, PRINTS = 3;
+        /** Where a plate sits on a body of ordinary size, how large it is and how far it tilts. The side is 0 for the middle. */
+        private record Plate(Look look, V at, V size, double roll, double pitch, boolean arm) {}
+        private static final List<Plate> PLATES = new ArrayList<>();
+        static {
+            for (int side = 1; side >= -1; side -= 2) {
+                PLATES.add(new Plate(RAW, new V(side * .49, .92, .02), new V(.32, .46, .36), side * .1, 0, true));
+                PLATES.add(new Plate(CARVED, new V(side * .5, .72, .02), new V(.38, .13, .42), side * .1, 0, true));
             }
-            for (int blow = 0; blow < 3; blow++) {
-                int t = age - BLOWS[blow];
-                if (t < 0 || t > 40) continue;
-                boolean end = blow == 2; double reach = end ? last : radius;
-                V at = new V(end ? 0 : blow == 0 ? -1.1 : 1.1, 0, 0);
-                upheaval(c, 44, end ? 10 : 9, reach * .62, end ? 2.1 : 1.45, blow, t - 1);
-                if (t == 0) {
-                    if (end) c.shake(16);
-                    burst(c, Layer.IMPACT, ParticleKind.DUST_PLUME, at.add(new V(0, .3, 0)), end ? 34 : 18, end ? .34 : .22);
-                    wave(c, Layer.IMPACT, ParticleKind.CLOUD, new V(0, .1, 0), end ? 34 : 18, end ? .5 : .32);
-                    for (int i = 0; i < (end ? 48 : 26); i++) c.point(Layer.IMPACT, Paint.textured(ParticleKind.BLOCK, i % 2 == 0 ? "tuff" : "mud_bricks"), VfxMath.polar(reach * noise(c.seed(), i + blow * 50), i * 2.4, .3));
-                    c.sound(Layer.IMPACT, "item.mace.smash_ground_heavy", 1f, end ? .5f : .65f); c.sound(Layer.IMPACT, "block.anvil.land", end ? .6f : .35f, .5f);
-                    if (end) { c.sound(Layer.IMPACT, "entity.generic.explode", .9f, .5f); c.sound(Layer.IMPACT, "entity.warden.sonic_boom", .35f, .5f); }
+            PLATES.add(new Plate(BRICK, new V(0, 1.14, -.27), new V(.72, .74, .2), 0, .06, false));
+            PLATES.add(new Plate(TUFF, new V(0, 1.1, .2), new V(.6, .5, .13), 0, .05, false));
+            for (int side = 1; side >= -1; side -= 2) {
+                PLATES.add(new Plate(TUFF, new V(side * .46, 1.4, -.04), new V(.46, .3, .52), side * -.3, 0, false));
+                PLATES.add(new Plate(CARVED, new V(side * .52, 1.55, -.04), new V(.36, .12, .58), side * -.3, 0, false));
+                PLATES.add(new Plate(DRIP, new V(side * .68, 1.58, -.12), new V(.16, .42, .18), side * -.75, 0, false));
+            }
+            for (int i = -1; i <= 1; i++) PLATES.add(new Plate(i == 0 ? DRIP : RAW, new V(i * .22, 1.46 - Math.abs(i) * .1, -.46), new V(.19, i == 0 ? .66 : .48, .2), i * -.25, -.75, false));
+            PLATES.add(new Plate(SEAM, new V(.05, 1.1, .235), new V(.07, .38, .08), -.4, .05, false));
+        }
+        /** A piece of ground a step has broken. */
+        private record Print(V at, double turn, int born) {}
+        private final Deque<Print> prints = new ArrayDeque<>();
+        private double size = 1; private int blows, blown = -100, steps; private V step;
+        Titan(Anchor anchor, int ticks) { super(anchor, ticks + 1, 1); }
+        @Override public int sampleBudget() { return 90; }
+        @Override protected void draw(int age, double closing, Canvas c) {
+            // The pieces that fly off belong to another effect.
+            if (closing > 0) return;
+            size += (anchor.value - size) * .55;
+            if (anchor.phase != blows) { blows = anchor.phase; blown = age; }
+            double t = age - blown, lift = t > Slam.HIT + 7 ? 0 : -2.3 * smooth(span(t, 0, Slam.HIT - 2)) * (1 - in(span(t, Slam.HIT - 2, Slam.HIT))) - .7 * span(t, Slam.HIT - 1, Slam.HIT) * (1 - smooth(span(t, Slam.HIT, Slam.HIT + 7)));
+            for (int i = 0; i < PLATES.size(); i++) {
+                Plate plate = PLATES.get(i); int left = i * APART; double go = span(age, left, left + WAY);
+                if (go <= 0) continue;
+                V at = plate.at; Quat turn = Quat.axis(V.FORWARD, plate.roll).mul(Quat.axis(LEFT, plate.pitch));
+                // The arms take turns in striking.
+                if (plate.arm && lift != 0 && plate.at.x() > 0 == (blows % 2 == 0)) {
+                    Quat swing = Quat.axis(LEFT, lift); V joint = new V(plate.at.x(), 1.36, 0);
+                    at = joint.add(swing.rotate(at.sub(joint))); turn = swing.mul(turn);
+                }
+                at = at.mul(size);
+                double grow = size;
+                if (go < 1) {
+                    V from = VfxMath.polar(2.1, i * 2.4, -.2); double way = in(go);
+                    at = from.lerp(at, way).add(new V(0, .5 * swell(go), 0));
+                    turn = turn.mul(Quat.axis(scatter(c.seed(), i), 3 * (1 - way))); grow *= .5 + .5 * out(go);
+                }
+                c.model(i, plate.look, at, plate.size.mul(grow * (age - left - WAY < 3 && go >= 1 ? 1.14 : 1)), turn);
+                if (age == left + WAY) { c.soundAt(Layer.BODY, at, i % 2 == 0 ? "block.heavy_core.place" : "block.tuff_bricks.place", .6f, .5f + .02f * i); dust(c, at, "tuff", 3, .3); }
+            }
+            tread(age, c);
+        }
+        private void tread(int age, Canvas c) {
+            Frame frame = Frame.facing(anchor.at(), anchor.direction() == null ? V.FORWARD : anchor.direction(), 0);
+            V gone = step == null ? null : anchor.at().sub(step);
+            if (gone == null || Math.hypot(gone.x(), gone.z()) > 1.5 && size > 1.1) {
+                step = anchor.at();
+                if (gone != null && Math.abs(gone.y()) < .3) {
+                    prints.addFirst(new Print(step.add(frame.vector(new V(++steps % 2 == 0 ? .35 : -.35, 0, 0))), steps * 2.1, age));
+                    if (prints.size() > PRINTS) prints.removeLast();
+                    c.sound(Layer.DECORATION, "entity.ravager.step", .7f, .5f); dust(c, V.ZERO, "packed_mud", 4, .5);
                 }
             }
-            // The range: half of it is drawn here and goes with the spell, the other half stays as stones.
-            int t = age - BLOWS[2];
-            if (t < 0) return;
-            double up = pop(span(t, -1, 6)), down = in(span(t, 66, END - BLOWS[2] - 1));
-            for (int i = 0; i < 8; i += 2) {
-                V at = peak(i, last), outward = at.unit();
-                mountain(c, 64 + i * 3, c.seed() + i, at.sub(new V(0, 4.9 * (1 - up) + 5.1 * down, 0)), lean(outward, .12), 1.35, DRIP);
-                if (t == 2) c.soundAt(Layer.BODY, at, "block.deepslate.break", 1f, .5f);
+            prints.removeIf(print -> age - print.born > 24);
+            for (Print print : prints) {
+                double t = age - print.born, wide = out(span(t, 0, 3)) * (1 - in(span(t, 12, 24))) * size;
+                if (wide > .05) c.model(40 + (int) Math.round(print.turn / 2.1) % 6, PACKED, frame.local(print.at).add(new V(0, .02, 0)), new V(.5, .1, .7).mul(wide), Quat.axis(V.UP, print.turn).mul(Quat.axis(LEFT, .12)));
             }
-            if (t == 66) c.sound(Layer.BODY, "block.tuff.break", .8f, .5f);
+        }
+    }
+
+    /** The ground breaks open around whoever becomes the titan: a first ring close by, then a larger one. */
+    static final class Rise implements Effect {
+        private static final int SECOND = 13;
+        @Override public int duration() { return SECOND + 26; }
+        @Override public int sampleBudget() { return 160; }
+        @Override public void frame(int age, Canvas c) {
+            upheaval(c, 0, 8, 1.9, 1.25, .3, age);
+            upheaval(c, 10, 11, 3.4, 1.7, 1, age - SECOND);
+            for (int i = 0; i < 5; i++) {
+                double a = .5 + i * Math.PI * 2 / 5, far = out(span(age, 1 + i, 9 + i)) * (1 - in(span(age, SECOND + 10, SECOND + 24)));
+                if (far < .05) continue;
+                V knee = VfxMath.polar(1.6 * far, a + .2, .03), end = VfxMath.polar(3.6 * far, a, .03);
+                c.beam(30 + i * 2, SEAM, VfxMath.polar(.7, a, .03), knee, .16 * far); c.beam(31 + i * 2, SEAM, knee, end, .1 * far);
+            }
+            if (age == 0) { dust(c, V.ZERO, "tuff", 20, 2); c.sound(Layer.WARNING, "entity.warden.emerge", .8f, .6f); c.sound(Layer.IMPACT, "item.mace.smash_ground", .9f, .5f); }
+            if (age == SECOND) {
+                burst(c, Layer.IMPACT, ParticleKind.DUST_PLUME, new V(0, .2, 0), 24, .26); dust(c, V.ZERO, "mud_bricks", 30, 3.4);
+                c.sound(Layer.IMPACT, "entity.ravager.roar", 1f, .5f); c.sound(Layer.IMPACT, "item.mace.smash_ground_heavy", .8f, .6f);
+            }
+        }
+    }
+
+    /** A blow of the titan: a stone fist drops from above its shoulder, and a ring of ground jumps up around the spot. Forward is away from the titan. */
+    static final class Slam implements Effect {
+        static final int HIT = 4;
+        private final double radius, hot, size; private final int side;
+        Slam(double radius, double hot, double size, int side) { this.radius = radius; this.hot = hot; this.size = size; this.side = side; }
+        /** One comes every half second, so each is quickly over: the caster has to see the enemy and what it is up to. */
+        @Override public int duration() { return HIT + 11; }
+        @Override public int sampleBudget() { return 60; }
+        @Override public void frame(int age, Canvas c) {
+            double fall = in(span(age, 0, HIT)), gone = in(span(age, HIT + 1, HIT + 5)), big = .56 * size * out(span(age, -1, 2)) * (1 - gone);
+            V top = new V(side * 1.1, 2 + 1.5 * size, -1.6), rest = new V(0, .3 - gone * .8, 0), fist = top.lerp(rest, fall);
+            V back = top.sub(rest).add(new V(0, .8, 0)).unit(), face = back.cross(LEFT).unit();
+            if (big > .04) {
+                stand(c, 0, DEEP, fist, back, face, .72 * big, 1.9 * big, .72 * big);
+                stand(c, 1, BRICK, fist.add(back.mul(.75 * big)), back, face, .95 * big, .8 * big, .95 * big);
+                stand(c, 2, TUFF, fist.sub(back.mul(.45 * big)), back, face, 1.25 * big, .95 * big, 1.2 * big);
+                for (int i = 0; i < 3; i++) stand(c, 3 + i, hot > .5 ? SEAM : i == 1 ? RAW : CARVED, fist.sub(back.mul(.62 * big)).add(LEFT.mul((i - 1) * .42 * big)), back, face, .36 * big, .5 * big, 1.4 * big);
+            }
+            upheaval(c, 10, 8, radius * .85, .42 + .25 * hot, .4 * side, (age - HIT) * 1.8);
+            double open = out(span(age, HIT - 1, HIT + 2)) * (1 - in(span(age, HIT + 5, HIT + 11)));
+            for (int i = 0; i < 4 && open > .05 && hot > .2; i++) c.beam(20 + i, SEAM, VfxMath.polar(.4, .5 + i * 1.6, .04), VfxMath.polar(radius * (.6 + .35 * noise(c.seed(), i)) * open, .7 + i * 1.6, .04), .13 * open);
+            if (age == HIT) {
+                dust(c, V.ZERO, "tuff", 14, radius * .8); burst(c, Layer.IMPACT, ParticleKind.DUST_PLUME, new V(0, .1, 0), 7, .13);
+                c.sound(Layer.IMPACT, hot > .5 ? "item.mace.smash_ground_heavy" : "item.mace.smash_ground", .7f, .6f); c.sound(Layer.IMPACT, "block.deepslate.break", .8f, .5f);
+            }
+        }
+    }
+
+    /** The titan lands: two rings of ground run away from its feet. */
+    static final class Quake implements Effect {
+        private final double radius;
+        Quake(double radius) { this.radius = radius; }
+        @Override public int duration() { return 24; }
+        @Override public int sampleBudget() { return 120; }
+        @Override public void frame(int age, Canvas c) {
+            upheaval(c, 0, 7, radius * .42, .7, 0, age + 1);
+            upheaval(c, 10, 11, radius * .92, 1.05, .5, age - 3);
+            if (age != 0) return;
+            dust(c, V.ZERO, "packed_mud", 24, radius); burst(c, Layer.IMPACT, ParticleKind.DUST_PLUME, new V(0, .15, 0), 14, .2); wave(c, Layer.IMPACT, ParticleKind.CLOUD, new V(0, .1, 0), 18, .4);
+            c.sound(Layer.IMPACT, "item.mace.smash_ground_heavy", 1f, .5f); c.sound(Layer.IMPACT, "block.anvil.land", .3f, .5f);
+        }
+    }
+
+    /** The shell bursts off the body. Its four largest pieces fly out, turn over and stand; there the combat raises the stones that stay. */
+    static final class Shed implements Effect {
+        static final int LAND = 8;
+        static final double AWAY = 2.9;
+        private final List<V> spots; private final double radius, size, share;
+        /** The spots are places on this effect's own ground. */
+        Shed(List<V> spots, double radius, double size, double share) { this.spots = List.copyOf(spots); this.radius = radius; this.size = size; this.share = share; }
+        static V spot(int i) { return VfxMath.polar(AWAY, Math.PI / 4 + i * Math.PI / 2, 0); }
+        @Override public int duration() { return LAND + 24; }
+        @Override public int sampleBudget() { return 220; }
+        @Override public int modelBudget() { return 60; }
+        @Override public void frame(int age, Canvas c) {
+            for (int i = 0; i < spots.size() && age < LAND; i++) {
+                V to = spots.get(i), out = new V(to.x(), 0, to.z()).unit(); double go = age / (double) LAND;
+                V at = out.mul(.55 * size).add(new V(0, .55 * size, 0)).lerp(to, go).add(new V(0, 1.1 * swell(go), 0));
+                solid(c.child(i, at, out), Kind.SHELL, c.seed() + i, V.ZERO, lean(V.FORWARD, -Math.PI * 2 * (1 - out(go))), .45 + .55 * go, 1);
+            }
+            for (int i = 0; i < 8; i++) {
+                V way = VfxMath.polar(.16 + .1 * noise(c.seed(), i), i * 2.4, .2 + .1 * noise(c.seed(), i + 20)), at = VfxMath.polar(.6 * size, i * 2.4, size * (.5 + .9 * noise(c.seed(), i + 40))).add(way.mul(age)).sub(new V(0, .017 * age * age, 0));
+                double lump = (.22 + .2 * noise(c.seed(), i + 60)) * (1 - in(span(age, 8, 20)));
+                if (lump > .04 && at.y() > -.3) c.model(10 + i, ROCKS[i % 5], at, new V(lump, lump * .7, lump * 1.2), Quat.axis(scatter(c.seed(), i + 80), age * .35));
+            }
+            upheaval(c, 24, 9, radius * .5, 1.1 + .5 * share, .2, age - LAND + 1);
+            upheaval(c, 34, 13, radius * .95, 1.5 + .9 * share, .6, age - LAND - 1);
+            if (age == 0) { dust(c, new V(0, size, 0), "tuff", 30, size); burst(c, Layer.WARNING, ParticleKind.DUST_PLUME, new V(0, size, 0), 14, .18); c.sound(Layer.WARNING, "block.deepslate.break", 1f, .5f); c.sound(Layer.WARNING, "entity.iron_golem.damage", .9f, .5f); }
+            if (age != LAND) return;
+            c.shake(12);
+            burst(c, Layer.IMPACT, ParticleKind.DUST_PLUME, new V(0, .2, 0), 26, .32); wave(c, Layer.IMPACT, ParticleKind.CLOUD, new V(0, .1, 0), 28, .5); dust(c, V.ZERO, "mud_bricks", 36, radius);
+            c.sound(Layer.IMPACT, "item.mace.smash_ground_heavy", 1f, .5f); c.sound(Layer.IMPACT, "block.anvil.land", .5f, .5f); c.sound(Layer.IMPACT, "entity.generic.explode", (float) (.4 + .5 * share), .5f);
         }
     }
 }

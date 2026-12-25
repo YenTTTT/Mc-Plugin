@@ -7,8 +7,9 @@ import java.util.*;
  *
  * Power is what one cast deals to a single target when everything connects, in seconds of the caster's own
  * reference DPS. The runtime decides how the cast splits it. Values are named numbers the runtime asked for.
+ * Kind says in one word how it is played; empty for passives and for skills that belong to no tree.
  */
-public record Talent(String id, String name, List<String> text, TalentType type, TalentBranch branch, int maxRank,
+public record Talent(String id, String name, List<String> text, TalentType type, String kind, TalentBranch branch, int maxRank,
                      int slot, String icon, int needPoints, List<Prerequisite> after, double cooldown, double mana,
                      double[] power, Map<String, double[]> values) {
     public record Prerequisite(String talent, int rank) {}

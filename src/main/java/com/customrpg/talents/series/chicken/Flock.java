@@ -19,6 +19,8 @@ final class Flock {
     static final Summons.Nature NATURE = new Summons.Nature("chicken", .1, 0, 10, 2.3, 1.5, 2400);
     /** Distance between two points of a road, in blocks. */
     static final double ROAD = .5;
+    /** How far from their owner they look for trouble. */
+    static final double SIGHT = 14;
     private static final double STEP = .6;
     private static final int TRAIL = 26, PATIENCE = 50;
 
@@ -44,30 +46,50 @@ final class Flock {
     /** Until when everybody pecks twice as fast. */
     long frenzy;
     LivingEntity struck;
+    /** While this is set the flock has gone mad, and the ultimate pays for its pecks. */
+    Cast rampage;
+    /** Whom the owner looks at during a rampage. Everybody wants a piece of that one. */
+    private LivingEntity chosen;
     private List<LivingEntity> prey = List.of();
     private final List<Location> trail = new ArrayList<>();
     private Drill drill;
     private long now, moved, drillEnds;
 
-    Flock(Player owner) { this.owner = owner; }
+    private final Targeting targeting;
+    private final Marks yolks;
+
+    Flock(Player owner, Targeting targeting, Marks yolks) { this.owner = owner; this.targeting = targeting; this.yolks = yolks; }
     int hens() { int hens = 0; for (Bird bird : birds) if (bird.hen) hens++; return hens; }
     int weight() { return birds.size() + hens(); }
     /** How much of a full audience there is, from 0 to 1. */
     double crowd() { return Math.min(1, weight() / (double) FULL); }
     Bird chick() { return birds.stream().filter(bird -> !bird.hen).findFirst().orElse(null); }
     boolean busy() { return drill != null; }
+    void rampage(Cast cast) { rampage = cast; chosen = null; dismissDrill(); }
+    void choose(LivingEntity target) {
+        if (target.equals(chosen)) return;
+        chosen = target; seek();
+    }
+    boolean first(LivingEntity target) { return !prey.isEmpty() && prey.getFirst().equals(target); }
+    /** The one most of them are after, as soon as three of them have arrived there. Null otherwise. */
+    LivingEntity mobbed() {
+        LivingEntity first = prey.isEmpty() || busy() ? null : prey.getFirst();
+        if (first == null || first.isDead() || !first.isValid()) return null;
+        double reach = first.getWidth() / 2 + 2.2;
+        return birds.stream().filter(bird -> flatGap(bird, first.getLocation()) < reach).limit(3).count() == 3 ? first : null;
+    }
     void forget(LivingEntity target) {
         pecks.remove(target);
+        if (target.equals(chosen)) chosen = null;
         if (target.equals(struck)) struck = null;
         if (prey.contains(target)) prey = prey.stream().filter(other -> !other.equals(target)).toList();
     }
 
-    void tick(long tick, Targeting targeting, Marks yolks) {
+    void tick(long tick) {
         now = tick;
         track();
         if (drill != null && now >= drillEnds) drill = null;
-        if (now % 10 == 0) prey = birds.isEmpty() ? List.of() : targeting.around(owner, owner.getLocation(), 14, 6).stream()
-                .sorted(Comparator.comparingInt(t -> yolks.count(owner, t) > 0 ? 0 : t.equals(struck) ? 1 : 2)).limit(3).toList();
+        if (now % 10 == 0) seek();
         int[] attackers = new int[3];
         for (int i = 0; i < birds.size(); i++) {
             Bird bird = birds.get(i);
@@ -79,6 +101,11 @@ final class Flock {
             bird.summon.target = target;
             if (target == null) rest(bird, i); else surround(bird, target, attackers[choice]++);
         }
+    }
+
+    private void seek() {
+        prey = birds.isEmpty() ? List.of() : targeting.around(owner, owner.getLocation(), SIGHT, 6).stream()
+                .sorted(Comparator.comparingInt(t -> rampage != null && t.equals(chosen) ? 0 : yolks.count(owner, t) > 0 ? 1 : t.equals(struck) ? 2 : 3)).limit(3).toList();
     }
 
     // ---- by themselves
@@ -123,7 +150,9 @@ final class Flock {
         double side = (place % 2 == 0 ? 1 : -1) * ((place + 1) / 2 * .42 + .2);
         double far = target.getWidth() / 2 + .5 + (place % 3) * .3;
         Location at = target.getLocation().add(away.rotateAroundY(Math.clamp(side, -2.2, 2.2)).multiply(far));
-        if (flatGap(bird, at) > .7) walk(bird, at, 1.6);
+        // In a rampage nobody has the patience to walk.
+        if (rampage != null && flatGap(bird, at) > 1.6) leap(bird, at, .3, 9);
+        else if (flatGap(bird, at) > .7) walk(bird, at, rampage != null ? 2.1 : 1.6);
     }
 
     // ---- when a skill needs them

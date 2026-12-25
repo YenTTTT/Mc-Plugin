@@ -49,7 +49,9 @@ public final class Arena {
         public Location at; public Vector velocity = new Vector();
         /** A dummy stays where it is unless something throws it. */
         public Vector walk = new Vector();
-        public boolean removed, boss; public double healed; public int rgb = 0x9A5B4F;
+        public boolean removed;
+        /** Belongs to the tier of bosses: hardly pushed, never stunned for long. */
+        public boolean boss; public double healed; public int rgb = 0x9A5B4F;
         final Class<? extends LivingEntity> type; final EntityType kind;
         private final org.bukkit.persistence.PersistentDataContainer data = TestItems.container();
         private final org.bukkit.inventory.EntityEquipment equipment = mock(org.bukkit.inventory.EntityEquipment.class, withSettings().stubOnly());
@@ -82,24 +84,26 @@ public final class Arena {
             memory.put("killer", killer);
             EntityDeathEvent event = mock(EntityDeathEvent.class);
             when(event.getEntity()).thenReturn(body);
-            if (body instanceof Player) return;
-            hub.onDeath(event); hub.summons().onDeath(event);
+            hub.onDeath(event);
+            if (!(body instanceof Player)) hub.summons().onDeath(event);
         }
-        private Location eye() { return at.clone().add(0, height * .9, 0); }
+        /** How large the body is now: everything about it grows with the attribute, as in the game. */
+        private double grown() { var scale = attributes.get("minecraft:scale"); return scale == null ? 1 : scale.getValue(); }
+        private Location eye() { return at.clone().add(0, height * grown() * .9, 0); }
         @Override public Object answer(InvocationOnMock call) throws Throwable {
             Object[] a = call.getArguments();
             String name = call.getMethod().getName();
             switch (name) {
                 case "getLocation": if (a.length == 1) { Location out = (Location) a[0]; out.setWorld(world); out.set(at.getX(), at.getY(), at.getZ()); out.setYaw(at.getYaw()); out.setPitch(at.getPitch()); return out; } return at.clone();
                 case "getEyeLocation": return eye();
-                case "getEyeHeight": return height * .9;
+                case "getEyeHeight": return height * grown() * .9;
                 case "getX": return at.getX(); case "getY": return at.getY(); case "getZ": return at.getZ();
                 case "getYaw": return at.getYaw(); case "getPitch": return at.getPitch(); case "getBodyYaw": return at.getYaw();
                 case "getWorld": return world; case "getServer": return server; case "getUniqueId": return id; case "getEntityId": return id.hashCode();
                 case "getType": return kind; case "getName": return body instanceof Player ? "P" + id.toString().substring(0, 6) : kind.name();
                 case "isDead": return dead(); case "isValid": return !dead(); case "isOnline", "isConnected": return !removed; case "isOnGround": return at.getY() <= FLOOR + .03;
                 case "isSneaking": return Boolean.TRUE.equals(memory.get("sneaking"));
-                case "getGameMode": return GameMode.SURVIVAL; case "isInvulnerable": return false; case "getHeight": return height; case "getWidth": return width;
+                case "getGameMode": return GameMode.SURVIVAL; case "isInvulnerable": return false; case "getHeight": return height * grown(); case "getWidth": return width * grown();
                 case "getBoundingBox": return box();
                 case "getVelocity": return velocity.clone();
                 case "setVelocity": velocity = ((Vector) a[0]).clone(); return null;
@@ -113,7 +117,7 @@ public final class Arena {
                 case "getNoDamageTicks": return frames; case "setNoDamageTicks": frames = (int) a[0]; return null;
                 case "getFireTicks": return fire; case "setFireTicks": fire = (int) a[0]; return null;
                 case "getPersistentDataContainer": return data; case "getEquipment": return equipment;
-                case "getAttribute": return attributes.computeIfAbsent(String.valueOf(((Keyed) a[0]).getKey()), key -> attribute(key.endsWith("max_health") ? maxHealth : key.endsWith("knockback_resistance") ? 0 : .25));
+                case "getAttribute": return attributes.computeIfAbsent(String.valueOf(((Keyed) a[0]).getKey()), key -> attribute(key.endsWith("max_health") ? maxHealth : key.endsWith("knockback_resistance") ? 0 : key.endsWith("scale") ? 1 : .25));
                 case "getPathfinder": return pathfinder();
                 case "isAware": return aware; case "setAware": aware = (boolean) a[0]; return null;
                 case "hasGravity": return gravity; case "setGravity": gravity = (boolean) a[0]; return null;
@@ -126,6 +130,8 @@ public final class Arena {
                 case "hasLineOfSight": return true; case "canSee": return true;
                 case "sendMessage", "sendActionBar": if (a.length > 0 && body instanceof Player) messages.add(String.valueOf(a[0])); return null;
                 case "lookAt": return null;
+                case "setPlayerTime": memory.put("PlayerTimeOffset", a[0]); memory.put("PlayerTimeRelative", a[1]); return null;
+                case "spigot": return respawning();
                 case "isTamed": return false;
                 default: break;
             }
@@ -133,6 +139,18 @@ public final class Arena {
             if (name.startsWith("set") && a.length == 1) { memory.put(name.substring(3), a[0]); return RETURNS_DEFAULTS.answer(call); }
             if (a.length == 0 && (name.startsWith("get") || name.startsWith("is")) && memory.containsKey(name.substring(name.startsWith("is") ? 2 : 3))) return memory.get(name.substring(name.startsWith("is") ? 2 : 3));
             return RETURNS_DEFAULTS.answer(call);
+        }
+        /** Leaves the death screen: back at a waystone far away, unless somebody has another place in mind. */
+        private Player.Spigot respawning() {
+            return mock(Player.Spigot.class, withSettings().stubOnly().defaultAnswer(call -> {
+                if (!call.getMethod().getName().equals("respawn") || health > 0) return RETURNS_DEFAULTS.answer(call);
+                var event = mock(org.bukkit.event.player.PlayerRespawnEvent.class);
+                when(event.getPlayer()).thenReturn((Player) body);
+                at = new Location(world, 200, FLOOR, 200); velocity = new Vector(); health = maxHealth;
+                doAnswer(place -> { at = place.<Location>getArgument(0).clone(); return null; }).when(event).setRespawnLocation(any(Location.class));
+                hub.fallen().onRespawn(event);
+                return null;
+            }));
         }
         private com.destroystokyo.paper.entity.Pathfinder pathfinder() {
             return mock(com.destroystokyo.paper.entity.Pathfinder.class, withSettings().stubOnly().defaultAnswer(call -> switch (call.getMethod().getName()) {
@@ -147,7 +165,7 @@ public final class Arena {
                 default -> RETURNS_DEFAULTS.answer(call);
             }));
         }
-        public BoundingBox box() { return BoundingBox.of(at.toVector().add(new Vector(0, height / 2, 0)), width / 2, height / 2, width / 2); }
+        public BoundingBox box() { double tall = height * grown(), wide = width * grown(); return BoundingBox.of(at.toVector().add(new Vector(0, tall / 2, 0)), wide / 2, tall / 2, wide / 2); }
         private void move() {
             if (dead()) return;
             boolean held = !(body instanceof Player) && (hub.controls().held(body) || !aware);
@@ -160,7 +178,7 @@ public final class Arena {
             at.setY(Math.max(FLOOR, at.getY() + step.getY()));
             boolean ground = at.getY() <= FLOOR + 1e-6;
             velocity.multiply(ground ? .55 : .91);
-            if (gravity && !ground) velocity.setY(velocity.getY() - .08); else if (ground && velocity.getY() < 0) velocity.setY(0);
+            if (gravity && !ground && !Boolean.TRUE.equals(memory.get("Flying"))) velocity.setY(velocity.getY() - .08); else if (ground && velocity.getY() < 0) velocity.setY(0);
         }
         private boolean shown() { return !dead(); }
     }
@@ -267,6 +285,11 @@ public final class Arena {
         PlayerStatsManager statsManager = mock(PlayerStatsManager.class, withSettings().stubOnly());
         when(statsManager.getStats(any(Player.class))).thenReturn(stats);
         when(plugin.getPlayerStatsManager()).thenReturn(statsManager);
+        // Whoever has the flag is a boss of the story to everybody who asks.
+        var kind = mock(com.customrpg.mobs.MobKind.class, withSettings().stubOnly()); when(kind.tier()).thenReturn(com.customrpg.mobs.MobKind.Tier.BOSS);
+        var mobs = mock(com.customrpg.managers.MobManager.class, withSettings().stubOnly()); when(mobs.getMobData("boss")).thenReturn(kind);
+        when(mobs.getCustomMobKey(any())).thenAnswer(call -> fighters.stream().anyMatch(f -> f.boss && f.body == call.getArgument(0)) ? "boss" : null);
+        when(plugin.getMobManager()).thenReturn(mobs);
         when(statsManager.files()).thenReturn(new com.customrpg.players.PlayerFiles(java.util.logging.Logger.getAnonymousLogger()));
         when(talents.getPlayerTalents(any(Player.class))).thenAnswer(call -> learned.computeIfAbsent(call.<Player>getArgument(0).getUniqueId(), id -> new PlayerTalents()));
         when(talents.findTalent(any())).thenAnswer(call -> trees.values().stream().map(t -> t.talent(call.getArgument(0))).filter(Objects::nonNull).findFirst().orElse(null));
@@ -351,9 +374,18 @@ public final class Arena {
     public void crouch(boolean down) { hero.memory.put("sneaking", down); for (TalentRuntime runtime : hub.all()) runtime.crouched(player, down); }
     /** An ordinary weapon hit that landed. */
     public void basic(Fighter target) { hub.basicHit(player, target.body, 20); }
+    /** A whole ordinary attack: the arm, the weapon's own damage worth half a second, and the hit. */
+    public void strike(Fighter target) { swing(); if (target.dead()) return; target.health = Math.max(1, target.health - DPS / 2); basic(target); }
+    /** Presses one of the keys 1 to 4 (here 0 to 3) while a skill has taken them over. */
+    public boolean press(int key) { return hub.press(player, key); }
+    public boolean flying() { return Boolean.TRUE.equals(hero.memory.get("AllowFlight")); }
+    /** How many times as large as usual the hero is. */
+    public double scale() { return player.getAttribute(org.bukkit.attribute.Attribute.SCALE).getValue(); }
     public void basics(Fighter target, int times) { for (int i = 0; i < times; i++) { basic(target); tick(10); } }
     /** The hero lost health to this attacker. */
     public void hurt(Fighter attacker, double amount) { hero.health = Math.max(1, hero.health - amount); hub.hurt(player, attacker.body, amount); }
+    /** A friend dies and looks at the death screen. */
+    public void fall(Fighter friend) { friend.health = 0; friend.die(null); }
     public void kill(Fighter target) { target.health = 0; target.die(player); }
     public long now() { return now; }
     public void tick(int times) { for (int i = 0; i < times; i++) tick(); }
@@ -367,7 +399,7 @@ public final class Arena {
         if (!recorder.failures.isEmpty()) throw new AssertionError("an effect broke: " + recorder.failures);
         var stats = vfx.stats();
         worstModels = Math.max(worstModels, stats.models()); rejectedModels += stats.rejectedModels(); rejectedSamples += stats.rejectedSamples();
-        var frame = recorder.capture(fighters.stream().filter(Fighter::shown).map(f -> new VfxSheet.Figure(VisualStage.v(f.at), f.width, f.height, Math.toRadians(-f.at.getYaw()), f.rgb)).toList());
+        var frame = recorder.capture(fighters.stream().filter(Fighter::shown).map(f -> new VfxSheet.Figure(VisualStage.v(f.at), f.width * f.grown(), f.height * f.grown(), Math.toRadians(-f.at.getYaw()), Math.toRadians(f.at.getPitch()), f.rgb)).toList());
         if (keepFrames) frames.add(frame);
     }
     /** Runs until no effect is left, or for the given number of ticks. */
@@ -402,6 +434,7 @@ public final class Arena {
                 for (Fighter f : fighters) if (!f.dead() && f.body instanceof Player p && f.at.distance(at) <= radius) found.add(p);
                 return found;
             }
+            case "hasCollisionsIn": return blocked((BoundingBox) a[0]);
             case "getPlayers": return fighters.stream().filter(f -> !f.removed && f.body instanceof Player).map(f -> f.body).toList();
             case "getEntities", "getLivingEntities": return fighters.stream().filter(f -> !f.removed).map(f -> f.body).toList();
             default: return RETURNS_DEFAULTS.answer(call);

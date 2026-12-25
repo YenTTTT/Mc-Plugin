@@ -4,6 +4,8 @@ import com.customrpg.talents.*;
 import org.bukkit.entity.*;
 import org.bukkit.event.entity.EntityDamageEvent;
 
+import java.util.List;
+
 /**
  * Executes one talent branch. Everything runs on the main thread. Mana, cooldown and "is it carried" are settled
  * before cast() is called; returning false means nothing happened and nothing is charged.
@@ -56,6 +58,15 @@ public interface TalentRuntime {
     default double shielding(Player target) { return 1; }
     default double lasting(Player target) { return 1; }
     default double haste(Player player) { return 1; }
+    /** How long a skill just used cools down and what it costs, as a share of what its file says. Asked for skills of every branch. */
+    default double cooling(Player player, Talent talent) { return 1; }
+    default double price(Player player, Talent talent) { return 1; }
+    /** What the keys 1 to 4 do while this branch has taken them over. Null leaves them to the player's own skills. */
+    default List<Key> keys(Player player) { return null; }
+    /** One of these keys was pressed, 0 to 3. */
+    default boolean press(Player player, int key) { return false; }
+    /** @param left ticks until it can be pressed again */
+    record Key(String name, long left) {}
     /** Whether a monster that looks for prey misses this player. */
     default boolean overlooked(LivingEntity monster, Player prey) { return false; }
     /** This entity died, left or was unloaded. */

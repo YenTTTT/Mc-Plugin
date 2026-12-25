@@ -4,7 +4,7 @@
 # 植物每 2 秒長大一階：新芽 → 花苞 → 滿開。新芽綻放只有滿開的四成威力，花苞七成。
 # 說明 text 可以寫 {數值名稱}，例如 {range}；加 % 會顯示成百分比，例如 {slow%}。
 branch: NATURE
-version: 1
+version: 2
 focus: FLOWERING_AZALEA
 signature:
   name: 花期
@@ -18,6 +18,7 @@ talents:
   nature_seed:
     name: 撒種
     type: ACTIVE
+    kind: 佈置
     icon: WHEAT_SEEDS
     slot: 11
     max-rank: 3
@@ -32,6 +33,7 @@ talents:
   nature_petal:
     name: 飛花
     type: ACTIVE
+    kind: 掃蕩
     icon: CHERRY_LEAVES
     slot: 13
     max-rank: 3
@@ -47,6 +49,7 @@ talents:
   nature_bloom:
     name: 百花齊放
     type: ACTIVE
+    kind: 引爆
     icon: SPORE_BLOSSOM
     slot: 15
     max-rank: 3
@@ -75,6 +78,7 @@ talents:
   nature_vine:
     name: 荊棘奔行
     type: ACTIVE
+    kind: 貫穿
     icon: VINE
     slot: 22
     max-rank: 3
@@ -94,6 +98,7 @@ talents:
   nature_rain:
     name: 甘霖
     type: ACTIVE
+    kind: 治療
     icon: WATER_BUCKET
     slot: 24
     max-rank: 3
@@ -116,6 +121,7 @@ talents:
   nature_mushroom:
     name: 彈跳菇
     type: ACTIVE
+    kind: 環身
     icon: RED_MUSHROOM
     slot: 29
     max-rank: 3
@@ -134,6 +140,7 @@ talents:
   nature_wind:
     name: 木葉旋風
     type: ACTIVE
+    kind: 追獵
     icon: OAK_LEAVES
     slot: 31
     max-rank: 3
@@ -162,26 +169,34 @@ talents:
       - '再長出來的不會再留種。地上滿了就不長。'
     values:
       share: [0.25, 0.30, 0.35]
-  nature_tree:
-    name: 世界樹
+  nature_worldseed:
+    name: 世界樹之種
     type: ULTIMATE
+    kind: 寄生
     icon: CHERRY_SAPLING
     slot: 40
     max-rank: 1
     points: 15
     after: [nature_wind]
-    cooldown: 110
-    mana: 60
+    cooldown: 80
+    mana: 45
+    # 收成給滿階的威力。least：剛種下就收成只有幾成。
     power: 6.0
     text:
-      - '大樹破土而出，樹根纏住 {radius} 格內的敵人再抽打。'
-      - '樹冠張開時，範圍內的植物全部滿開並綻放。'
-      - '抽打會讓敵人身上的種子長大，落花治療隊友。'
-      - '最後入秋，整樹落葉砸下。'
+      - '種進一個敵人，他受的傷都是養分，誰打都算。共五階。'
+      - '再按就收成，滿階或 {duration} 秒會自己收。第一階只值 {least%}。'
+      - '收成治療隊友，{reach} 格內你種的植物全部滿開綻放。'
+      - '宿主先死：掉兩顆補血果實，種子跳到下一個敵人身上。'
     values:
-      range: 22
-      radius: 7
-      heal: 0.015
+      range: 18
+      duration: 12
+      least: 0.25
+      # 收成的治療：第一階 heal，第五階 bounty。
+      heal: 0.04
+      bounty: 0.10
+      reach: 8
+      leap: 10
+      fruit: 0.05
   nature_shelter:
     name: 花蔭
     type: PASSIVE

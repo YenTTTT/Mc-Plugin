@@ -30,15 +30,15 @@ final class BloodDemo {
     static Preview of(String skill) {
         return switch (skill) {
             case "blood_pierce" -> pierce();
-            case "blood_wave" -> {
+            case "blood_dive" -> {
                 Puddles pools = new Puddles();
-                pools.add(new V(1.2, 0, 2)); pools.add(new V(-1.4, 0, 2.6)); pools.add(new V(.1, 0, 3.6));
-                pools.all.forEach(spot -> spot.since = 20);
-                yield new Preview(Timeline.of(58).each(t -> {
-                    pools.age();
-                    double front = BloodVfx.Tide.front(t - 8, 7);
-                    if (t > 8) for (MarkField.Spot spot : pools.all) { double far = Math.hypot(spot.at.x(), spot.at.z()); if (far < front) spot.at = new V(spot.at.x() / far * front, 0, spot.at.z() / far * front); }
-                }).add(0, pools.effect).add(8, new BloodVfx.Tide(7)), Stand.FEET);
+                pools.add(new V(.9, 0, -.6)).since = 20;
+                V out = new V(0, 0, 8.6);
+                MarkField.Spot door = pools.add(out); door.since = 20; door.count = 2;
+                List<V> way = new ArrayList<>();
+                for (int i = 0; i <= 6; i++) way.add(V.ZERO.lerp(out, i / 6.0));
+                yield new Preview(Timeline.of(54).each(t -> { pools.age(); if (t == 14) door.count = 1; }).add(0, pools.effect)
+                        .add(14, new BloodVfx.Sink(way, pools.all.getFirst().at, V.FORWARD)).add(14 + BloodVfx.Sink.UNDER, new BloodVfx.Spikes(2.5), out), Stand.FEET);
             }
             case "blood_orbs" -> {
                 Anchor body = body(); body.value = 5;
@@ -88,13 +88,19 @@ final class BloodDemo {
                 all.forEach(pools::add); pools.all.forEach(spot -> spot.since = 20);
                 yield new Preview(Timeline.of(50).each(t -> { pools.age(); if (t == 10) pools.spots.clear(); }).add(0, pools.effect).add(10, new BloodVfx.Homeward(body(), all, false)), Stand.FEET);
             }
-            case "blood_moon" -> {
-                BloodVfx.Sea sea = new BloodVfx.Sea();
-                Anchor middle = new Anchor(new V(0, 0, 9)).turn(V.FORWARD), body = body();
-                List<V> prey = List.of(new V(0, 0, 8.4), new V(3.2, 0, 10.5), new V(-3, 0, 10.2));
-                yield new Preview(Timeline.of(BloodVfx.Moon.LENGTH).each(t -> {
-                    for (int i = 0; i < BloodVfx.Moon.SURGES; i++) { int n = i; if (t == BloodVfx.Moon.surge(i) - BloodVfx.Moon.WARN) sea.rise(prey.stream().map(at -> at.add(new V(Math.sin(n * 2.1), 0, Math.cos(n * 1.7)))).toList(), BloodVfx.Moon.surge(i)); }
-                }).add(0, new BloodVfx.Moon(middle, body, sea, 7), middle.start()), Stand.FEET);
+            case "blood_debt" -> {
+                Anchor body = body();
+                BloodVfx.Bond bond = new BloodVfx.Bond();
+                bond.foe = new V(0, 0, 6); bond.left = .35;
+                Puddles pools = new Puddles();
+                int rope = 30, last = rope + BloodVfx.Rope.throb(3);
+                yield new Preview(Timeline.of(last + 24).each(t -> {
+                    pools.age();
+                    if (t == 14) { bond.pours++; bond.left = .2; }
+                    if (t == rope) bond.turned = true;
+                    if (t == rope + BloodVfx.Rope.FILL) bond.left = .45;
+                    if (t == last) for (int i = 0; i < 4; i++) pools.add(VfxMath.polar(1.6, .5 + i * 1.55, 0).add(bond.foe));
+                }).add(0, pools.effect).add(0, new BloodVfx.Rope(body, bond, rope)), Stand.FEET);
             }
             case "blood_share" -> {
                 Puddles pools = new Puddles();

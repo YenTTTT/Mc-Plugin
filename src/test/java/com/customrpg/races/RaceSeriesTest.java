@@ -87,8 +87,8 @@ class RaceSeriesTest {
         assertEquals(12, SKILLS.size());
         SKILLS.values().forEach(skills::check);
         Talent human = SKILLS.get("human");
-        assertThrows(IllegalArgumentException.class, () -> skills.check(new Talent("pirate", "海盜", List.of("海盜"), TalentType.ACTIVE, null, 1, 0, "STONE", 0, List.of(), 5, 5, new double[]{0}, Map.of())));
-        assertThrows(IllegalArgumentException.class, () -> skills.check(new Talent("human", human.name(), human.text(), TalentType.ACTIVE, null, 1, 0, "STONE", 0, List.of(), 5, 5, new double[]{0}, Map.of("seconds", new double[]{900}))));
+        assertThrows(IllegalArgumentException.class, () -> skills.check(new Talent("pirate", "海盜", List.of("海盜"), TalentType.ACTIVE, "", null, 1, 0, "STONE", 0, List.of(), 5, 5, new double[]{0}, Map.of())));
+        assertThrows(IllegalArgumentException.class, () -> skills.check(new Talent("human", human.name(), human.text(), TalentType.ACTIVE, "", null, 1, 0, "STONE", 0, List.of(), 5, 5, new double[]{0}, Map.of("seconds", new double[]{900}))));
     }
     @ParameterizedTest @MethodSource("races") void textsAreFilledIn(String id) {
         List<String> lines = TalentLore.describe(SKILLS.get(id), 1, "§8按數字鍵 5 施放");

@@ -2,7 +2,7 @@
 # 威力 power：整招全部命中一個目標時，相當於幾秒的普攻傷害（1.0 = 一秒）。
 # 說明 text 可以寫 {數值名稱}；加 % 會顯示成百分比。清單就是每一級各一個數字。
 branch: LIGHT
-version: 1
+version: 2
 focus: SEA_LANTERN
 signature:
   name: 聖印
@@ -16,6 +16,7 @@ talents:
   light_lance:
     name: 裁決光矛
     type: ACTIVE
+    kind: 投射
     icon: SPECTRAL_ARROW
     slot: 11
     max-rank: 3
@@ -31,6 +32,7 @@ talents:
   light_edge:
     name: 光稜切線
     type: ACTIVE
+    kind: 貫穿
     icon: END_ROD
     slot: 13
     max-rank: 3
@@ -49,6 +51,7 @@ talents:
   light_mend:
     name: 微光療癒
     type: ACTIVE
+    kind: 治療
     icon: GLISTERING_MELON_SLICE
     slot: 15
     max-rank: 3
@@ -77,6 +80,7 @@ talents:
   light_pillar:
     name: 審判光柱
     type: ACTIVE
+    kind: 定點
     icon: CHISELED_QUARTZ_BLOCK
     slot: 22
     max-rank: 3
@@ -95,6 +99,7 @@ talents:
   light_step:
     name: 聖印躍遷
     type: ACTIVE
+    kind: 位移
     icon: GOLDEN_BOOTS
     slot: 24
     max-rank: 3
@@ -114,6 +119,7 @@ talents:
   light_aegis:
     name: 晨曦聖盾
     type: ACTIVE
+    kind: 防護
     icon: GOLDEN_CHESTPLATE
     slot: 29
     max-rank: 3
@@ -135,6 +141,7 @@ talents:
   light_purge:
     name: 淨化之光
     type: ACTIVE
+    kind: 引爆
     icon: GLOWSTONE_DUST
     slot: 31
     max-rank: 3
@@ -159,30 +166,32 @@ talents:
     points: 8
     after: [light_mend]
     text:
-      - '療癒和躍遷補過頭的血，{share%} 變成護盾，撐 6 秒。'
+      - '療癒、躍遷和拂曉補過頭的血，{share%} 變成護盾，撐 6 秒。'
     values:
       share: [0.5, 0.75, 1.0]
-  light_sanctuary:
-    name: 黎明聖域
+  light_daybreak:
+    name: 拂曉
     type: ULTIMATE
-    icon: BEACON
+    kind: 救援
+    icon: SUNFLOWER
     slot: 40
     max-rank: 1
     points: 15
     after: [light_purge]
-    cooldown: 115
-    mana: 60
-    power: 6.0
+    cooldown: 150
+    mana: 70
+    power: 3.0
     text:
-      - '聖印化成六芒星，升起 {radius} 格的光之聖堂，{duration} 秒。'
-      - '光柱一輪一輪落在敵人頭上，結束時全部震開。'
-      - '隊友有護盾、每秒回 2% 生命，每人還能撐過一次死亡。'
-      - '散去時，空著的聖印會自己補滿。'
+      - '有人倒下就按：30 秒內倒下的隊友在你身邊站起來。'
+      - '你和隊友補 {heal%} 生命、解除負面，{safe} 秒內打不傷。'
+      - '接著 {duration} 秒，普攻多劈一道光刃，獨自一人也有。'
+      - '再按提早收光，又倒的再站起來。收光時補滿聖印。'
     values:
-      range: 20
-      radius: 7
+      radius: 24
+      heal: 0.40
+      safe: 2.5
       duration: 8
-      shield: 0.12
+      blade: 0.22
   light_catch:
     name: 接住了
     type: PASSIVE

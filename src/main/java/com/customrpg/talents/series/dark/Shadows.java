@@ -36,9 +36,10 @@ final class Shadows {
         }
 
         @Override public void frame(int age, Canvas c) {
+            if (web.night) return;
             // Between 18 models for one enemy, 34 for six and 59 for twelve: this picture is always there, and the skills need room too.
-            int count = web.knots.size(); boolean plain = web.plain || web.busy > web.now;
-            int detail = plain ? count > 1 ? 0 : 2 : count > 3 ? 1 : count > 2 ? 2 : 3;
+            int count = web.knots.size();
+            int detail = web.plain ? count > 1 ? 0 : 2 : count > 3 ? 1 : count > 2 ? 2 : 3;
             for (Web.Knot knot : web.knots) shadow(c.child(knot.place, knot.at.sub(anchor.at()), V.FORWARD), knot, detail, age);
             List<Web.Knot> held = web.held(); Web.Knot single = web.single();
             for (int i = 1; i < held.size(); i++) seam(c, held.get(i).place * 8, knot(held.get(i - 1)), knot(held.get(i)), detail, held, i, Math.min(held.get(i - 1).since, held.get(i).since));

@@ -208,8 +208,6 @@ public class CustomRPG extends JavaPlugin {
         gearEffects = talentRuntimes.add(new GearEffects(talentRuntimes));
         equipmentManager.effects(gearEffects);
         racialSkillManager = new RacialSkillManager(this);
-        racialSkillManager.start();
-        onStop(racialSkillManager::shutdown);
         // races.yml is checked against the skills above, so it is read after them.
         raceManager = new RaceManager(this);
         raceManager.start();

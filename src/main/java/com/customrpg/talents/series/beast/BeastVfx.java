@@ -142,7 +142,7 @@ final class BeastVfx {
 
     /** Claw marks torn through a body: one swipe, or a second one across it. They flash, fill with blood and close before they hide the body. */
     static final class Rend implements Effect {
-        private static final int AGAIN = 4;
+        static final int AGAIN = 4;
         private final int cuts, sets, blood, segments; private final double size, tilt, skin;
         /** Skin is how far the cuts lie in front of the point, half the width of the body they tear. An ordinary blow has one swipe of few parts, because it comes again and again. */
         Rend(int cuts, int sets, double size, double tilt, int blood, double skin) {

@@ -25,6 +25,28 @@ final class EarthStage {
         show.add(from, new EarthVfx.Standing(anchor, stone, 400), place);
     }
 
+    /** An angry monster that is not there: only the sign over its head. */
+    private static final class Called implements VfxRuntime.Effect {
+        private final MarkField.Spot spot = new MarkField.Spot(V.ZERO, 5);
+        @Override public int duration() { return 76; }
+        @Override public void frame(int age, VfxRuntime.Canvas c) { spot.since = age; spot.left = 1 - age / 76.0; EarthVfx.called(c, spot, age); }
+    }
+    /** Somebody made of clay, as large as the anchor says, so that a demonstration can show how a body grows. */
+    private static final class Statue extends TrackedEffect {
+        private static final VfxRuntime.Look SKIN = VfxRuntime.Look.block("terracotta"), CLOTH = VfxRuntime.Look.block("brown_terracotta");
+        private double size = 1;
+        Statue(Anchor anchor) { super(anchor, 400, 60); }
+        @Override protected void draw(int age, double closing, VfxRuntime.Canvas c) {
+            size += ((closing > 0 ? 1 : anchor.value) - size) * .55;
+            for (int side = -1; side <= 1; side += 2) {
+                c.model(side < 0 ? 0 : 1, CLOTH, new V(side * .12, .36, 0).mul(size), new V(.23, .72, .24).mul(size), VfxMath.Quat.IDENTITY);
+                c.model(side < 0 ? 2 : 3, SKIN, new V(side * .36, 1.06, 0).mul(size), new V(.2, .7, .22).mul(size), VfxMath.Quat.IDENTITY);
+            }
+            c.model(4, CLOTH, new V(0, 1.06, 0).mul(size), new V(.5, .7, .25).mul(size), VfxMath.Quat.IDENTITY);
+            c.model(5, SKIN, new V(0, 1.64, 0).mul(size), .46 * size, VfxMath.Quat.IDENTITY);
+        }
+    }
+
     static Preview preview(String skill) {
         Anchor a = new Anchor(V.ZERO);
         switch (skill) {
@@ -54,11 +76,16 @@ final class EarthStage {
                 show.add(end, new EarthVfx.Standing(rest, new EarthVfx.Stone(EarthVfx.Kind.HAND, at(behind)), 400), behind);
                 return new Preview(show, Stand.FEET);
             }
-            case "earth_bastion": {
-                int bite = EarthVfx.Jaw.OPEN + 60;
-                Timeline show = Timeline.of(bite + 36).add(0, new EarthVfx.Jaw(3, bite));
-                stone(show, EarthVfx.Kind.PILLAR, new V(2.6, 0, 1.2), 0, bite, new V(-2.6, .9, -1.1));
-                return new Preview(show, Stand.AHEAD);
+            case "earth_taunt": {
+                V[] places = {new V(-3, 0, 5), new V(2.4, 0, 6.2), new V(5.2, 0, 2.6)};
+                EarthVfx.Body body = new EarthVfx.Body();
+                Timeline show = Timeline.of(100).each(t -> {
+                    a.value = .4 * span(t, EarthVfx.Stomp.HIT, EarthVfx.Stomp.HIT + 8);
+                    if (t == EarthVfx.Stomp.HIT) body.shells.add(new EarthVfx.Shell(anchor(0, 0), true));
+                    if (t == 86) { body.shells.forEach(shell -> shell.anchor.end()); a.end(); }
+                }).add(0, new EarthVfx.Stomp(8, 1)).add(0, new EarthVfx.Pressure(a, body));
+                for (V place : places) show.add(EarthVfx.Stomp.HIT + 2, new Called(), place);
+                return new Preview(show, Stand.FEET);
             }
             case "earth_oath": {
                 Anchor friend = new Anchor(new V(3.2, 0, 4));
@@ -81,9 +108,30 @@ final class EarthStage {
                 stone(show, EarthVfx.Kind.STUMP, new V(-3.8, 0, 2.2), 0, 22 + EarthVfx.Reprisal.BURST + 4, new V(3.6, 1, 1.8));
                 return new Preview(show, Stand.FEET);
             }
-            case "earth_titan": {
-                // The four stones that stay are left out: a demonstration has only one budget of models.
-                return new Preview(Timeline.of(184).add(0, new EarthVfx.Titan(5, 7, EarthVfx.Titan.AHEAD), new V(0, 0, EarthVfx.Titan.AHEAD)), Stand.FEET);
+            case "earth_avatar": {
+                // The one who grows stands ahead: nobody sees himself in the first person.
+                V place = new V(0, 0, 6), spot = place.add(new V(0, 0, 2.9));
+                Anchor body = new Anchor(place).turn(V.FORWARD);
+                int[] blows = {40, 58, 76}; int leap = 92, end = 120;
+                Timeline show = Timeline.of(end + 80).each(t -> {
+                    body.value = 1 + .25 * Math.min(3, t / 6);
+                    for (int blow : blows) if (t == blow) body.phase++;
+                    double up = span(t, leap, leap + 14);
+                    body.move(place.add(new V(0, up < 1 ? 6 * up * (1 - up) : 0, 0)));
+                    if (t == end) body.end();
+                }).add(0, new Statue(body), place).add(0, new EarthVfx.Rise(), place).add(0, new EarthVfx.Titan(body, 400), place);
+                for (int i = 0; i < blows.length; i++) show.add(blows[i], new EarthVfx.Slam(2.5, i * .5, 1.75, i % 2 == 0 ? -1 : 1), spot);
+                show.add(leap + 14, new EarthVfx.Quake(4), place);
+                List<V> pieces = new ArrayList<>();
+                for (int i = 0; i < 4; i++) {
+                    V piece = EarthVfx.Shed.spot(i), at = place.add(piece);
+                    pieces.add(piece);
+                    Anchor stone = new Anchor(at).turn(piece);
+                    show.each(t -> { if (t == end + 56) stone.end(); });
+                    show.add(end + EarthVfx.Shed.LAND, new EarthVfx.Standing(stone, new EarthVfx.Stone(EarthVfx.Kind.SHELL, Frame.facing(at, piece, 0)), 400), at);
+                }
+                show.add(end, new EarthVfx.Shed(pieces, 5, 1.75, 1), place);
+                return new Preview(show, Stand.FEET);
             }
             case "earth_vein":
                 return new Preview(Timeline.of(120).each(t -> { a.value = Math.min(1, t / 70.0); a.move(new V(0, 0, t > 74 ? (t - 74) * .12 : 0)); if (t == 110) a.end(); }).add(0, new EarthVfx.Pressure(a, new EarthVfx.Body())), Stand.FEET);

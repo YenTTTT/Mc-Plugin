@@ -7,6 +7,7 @@ import com.customrpg.utils.TalentMitigation;
 import com.customrpg.vfx.*;
 import com.customrpg.vfx.VfxMath.*;
 import org.bukkit.Location;
+import org.bukkit.attribute.*;
 import org.bukkit.entity.*;
 import org.bukkit.event.entity.EntityDamageEvent;
 import org.bukkit.util.Vector;
@@ -15,13 +16,19 @@ import java.util.*;
 
 /**
  * A field engineer. Skills put up machines, machines close to each other are wired together, and a wired machine
- * works faster. The rifle overclocks the grid, the drone drags its cable through the enemy, and the overload
- * spends everything that was built.
+ * works faster. The rifle overclocks the grid, the drone drags its cable through the enemy, the hook throws one
+ * across the field, and the overload spends everything that was built. At last the engineer becomes a machine.
  */
 public final class TechSeries extends SeriesRuntime {
     static final double CABLE = 8;
     private static final double LINK = .12, SHOCK = .06, TRIGGER = 2.2, SENSE = 6, GUN_WIDTH = 1.3, GUN_SPLASH = 3;
-    private static final int BASE = 4, TURRET_EVERY = 14, TESLA_EVERY = 22, DRONE_EVERY = 20, SHIELD_EVERY = 60;
+    private static final int BASE = 4, SNAP = 26, TURRET_EVERY = 14, DRONE_EVERY = 20, SHIELD_EVERY = 60;
+    /** What the walker is worth, in shares of the ultimate's power: the gun over the whole time, the others for each use against one enemy. */
+    private static final double MOW = .38, STAMP = .05, SALVO = .06, DRILL = .06, SPARK = .04, FLAME = .08, BLAST = .25, LIMIT = 1.5;
+    private static final int MOW_EVERY = 5, ROCKETS = 6;
+    private static final String MECH = "tech_mech";
+    /** The hook: how fast it flies, how fast it pulls, and the shares of its power for the catch and the arrival. */
+    private static final double HOOK_SPEED = 2.4, PULL_SPEED = 1.5, CATCH = .35, CRASH = .45, HEAVY = 3;
 
     /** The cables of one player, and who was shocked when. */
     private static final class Grid {
@@ -32,17 +39,19 @@ public final class TechSeries extends SeriesRuntime {
     private final Placed<Rig> machines = this.<Rig>placed().onTick(this::run).onExpire(this::scrap);
     private final Map<UUID, Grid> grids = new HashMap<>();
     private final Map<UUID, Focus> focus = new HashMap<>();
+    /** Who sits in a walker. */
+    private final Map<UUID, Placed.Item<Rig>> pilots = new HashMap<>();
 
     public TechSeries(TalentRuntimes hub) {
         super(hub, TalentBranch.TECH);
         active("tech_turret", this::turret).value("range", 4, 20).value("reach", 4, 20).value("life", 4, 30);
         active("tech_gun", this::gun).value("range", 8, 30).value("boost", 1, 10).value("speed", 0, 1);
         active("tech_overload", this::overload).value("chain", 0, .3).value("radius", 1, 6);
-        active("tech_tesla", this::tesla).value("range", 4, 20).value("reach", 3, 10).value("arcs", 1, 3).value("life", 4, 30);
+        active("tech_hook", this::hook).value("range", 8, 24).value("life", 2, 10);
         active("tech_mine", this::mine).value("radius", 2.4, 5).value("life", 4, 40);
         active("tech_shield", this::dome).value("radius", 2, 6).value("guard", 0, .15).value("more", 0, .06).value("cut", 0, .2).value("life", 3, 14);
         active("tech_drone", this::drone).value("reach", 4, 20).value("life", 4, 30);
-        ultimate("tech_orbital", this::orbital).value("range", 8, 26).value("radius", 2, 5).value("burn", 1, 6);
+        ultimate(MECH, this::mech).value("life", 6, 16).value("reach", 8, 24).value("cut", 0, .4).value("guard", 0, .3);
         passive("tech_rack").value("slots", 0, 2).value("life", 0, .3);
         passive("tech_voltage").value("bonus", 0, 1.5).value("slow", 0, .5).value("expose", 0, .15);
         passive("tech_scrap").value("mana", 0, 8).value("seconds", 0, 2);
@@ -51,6 +60,8 @@ public final class TechSeries extends SeriesRuntime {
     // ---- building
 
     private int most(Player source) { return BASE + (int) passive(source, "tech_rack", "slots", 0); }
+    /** The machines a player has put up. The walker they sit in is no such thing: it neither takes a place nor explodes with the others. */
+    private List<Placed.Item<Rig>> built(Player owner) { return machines.of(owner).stream().filter(item -> item.data.kind != Kind.WALKER).toList(); }
     private static V hand(Player source) { return v(source.getLocation().add(Targeting.flat(source).multiply(.5)).add(0, 1.1, 0)); }
     /** Where the crosshair points, or a few steps ahead when that is the sky or too far. */
     private Location site(Cast cast, double range) {
@@ -70,11 +81,11 @@ public final class TechSeries extends SeriesRuntime {
     }
     private void build(Cast cast, Location at, Kind kind, double radius, V from) {
         Player owner = cast.source;
-        List<Placed.Item<Rig>> own = new ArrayList<>(machines.of(owner));
+        List<Placed.Item<Rig>> own = new ArrayList<>(built(owner));
         if (kind == Kind.DRONE) own.removeIf(old -> { if (old.data.kind != Kind.DRONE) return false; machines.remove(old); scrap(old); return true; });
         while (own.size() >= most(owner)) { Placed.Item<Rig> old = own.removeFirst(); machines.remove(old); scrap(old); }
         int life = (int) (cast.ticks("life") * (1 + passive(owner, "tech_rack", "life", 0))) + kind.ready;
-        Placed.Item<Rig> made = machines.add(cast, at, new Rig(kind, from, radius, null), most(owner), life);
+        Placed.Item<Rig> made = machines.add(cast, at, new Rig(kind, from, radius, null), Integer.MAX_VALUE, life);
         made.data.anchor = made.anchor.turn(v(Targeting.flat(owner)));
         Grid grid = grids.computeIfAbsent(owner.getUniqueId(), id -> new Grid(owner));
         grid.owner = owner; grid.stale = true;
@@ -85,12 +96,6 @@ public final class TechSeries extends SeriesRuntime {
         Location at = site(cast, cast.value("range"));
         if (at == null) return noGround(cast.source);
         build(cast, at, Kind.TURRET, 0, hand(cast.source));
-        return true;
-    }
-    private boolean tesla(Cast cast) {
-        Location at = site(cast, cast.value("range"));
-        if (at == null) return noGround(cast.source);
-        build(cast, at, Kind.TESLA, cast.value("reach"), hand(cast.source));
         return true;
     }
     private boolean dome(Cast cast) {
@@ -141,17 +146,10 @@ public final class TechSeries extends SeriesRuntime {
         switch (rig.kind) {
             case TURRET -> { if (aimed(item, cast.value("reach"), rate / TURRET_EVERY)) shootAt(item, cast.power() / (cast.ticks("life") / (double) TURRET_EVERY)); }
             case DRONE -> { if (aimed(item, cast.value("reach"), rate / DRONE_EVERY)) shootAt(item, cast.power() / (cast.ticks("life") / (double) DRONE_EVERY)); }
-            case TESLA -> {
-                rig.charge = Math.min(1.5, rig.charge + rate / TESLA_EVERY);
-                if (rig.charge < 1 || rig.age % 2 != 0) return;
-                List<LivingEntity> near = preferred(owner, targeting.around(owner, item.at, cast.value("reach"), 5)).stream().limit(cast.count("arcs")).toList();
-                if (near.isEmpty()) return;
-                rig.charge -= 1;
-                rig.fire(near.stream().map(t -> v(Targeting.chest(t))).toList());
-                for (LivingEntity target : hitAll(cast, near, cast.power() / (cast.ticks("life") / (double) TESLA_EVERY))) controls.slow(owner, target, .2, 20);
-            }
             case MINE -> lurk(item, cast, owner);
             case SHIELD -> project(item, cast, owner, rate);
+            // Its pilot moves it and pulls the trigger.
+            case WALKER, PEG -> {}
         }
     }
     /** Follows the shoulder of its owner, a little ahead so that they see it at the edge of their view. */
@@ -261,7 +259,7 @@ public final class TechSeries extends SeriesRuntime {
             Wire wire = pair.old != null ? pair.old : grid.wires.join(pair.a.data, pair.b.data);
             if (wire != null) kept.add(wire);
         }
-        for (Wire wire : grid.wires.list) if (wire.live() && !kept.contains(wire)) wire.cut = wire.age;
+        for (Wire wire : grid.wires.list) if (wire.until == 0 && wire.live() && !kept.contains(wire)) wire.cut = wire.age;
         Map<Rig, Integer> sizes = new IdentityHashMap<>();
         for (var item : standing) sizes.merge(root(root, item.data), 1, Integer::sum);
         grid.largest = 1;
@@ -276,9 +274,10 @@ public final class TechSeries extends SeriesRuntime {
             List<Placed.Item<Rig>> standing = machines.of(grid.owner);
             if (standing.isEmpty() && grid.wires.list.isEmpty()) { drop(grids.remove(grid.owner.getUniqueId())); continue; }
             if (!standing.isEmpty() && (grid.stale || now % 5 == 0)) { grid.stale = false; rewire(grid, standing); }
+            for (Wire wire : grid.wires.list) if (wire.until > 0 && wire.live() && (now >= wire.until || wire.a.plug().sub(wire.b.plug()).length() > SNAP)) wire.cut = wire.age;
             grid.wires.tick();
-            if (standing.isEmpty() || grid.wires.list.isEmpty()) continue;
-            Location here = standing.getFirst().at;
+            if (grid.wires.list.isEmpty()) continue;
+            Location here = grid.owner.getLocation();
             Cast cast = proc(grid.owner, null);
             if (!grid.shown) {
                 // One effect for all cables; it is started again when a long fight has outlived it.
@@ -299,7 +298,10 @@ public final class TechSeries extends SeriesRuntime {
             V from = wire.a.plug(), way = wire.b.plug().sub(from);
             if (way.length() < .3) continue;
             // Cables hang lower than where they are plugged in, and nobody should walk under the one of a drone.
-            for (LivingEntity target : targeting.along(grid.owner, place(here, from.add(new V(0, -.25, 0))), new Vector(way.x(), way.y(), way.z()), way.length(), .45)) {
+            Location start = place(here, from.add(new V(0, wire.until > 0 ? 0 : -.25, 0))); Vector along = new Vector(way.x(), way.y(), way.z());
+            // The grid never runs through walls, but nobody looked where the hook was thrown over.
+            double free = wire.until > 0 ? targeting.reach(start, along, way.length()) : way.length();
+            for (LivingEntity target : targeting.along(grid.owner, start, along, free, .45)) {
                 if (grid.shocked.putIfAbsent(target.getUniqueId(), now + 20) != null) continue;
                 wire.spark = v(Targeting.chest(target)); wire.sparkedAt = wire.age;
                 hit(cast, target, SHOCK * (1 + passive(grid.owner, "tech_voltage", "bonus", 0)));
@@ -354,7 +356,7 @@ public final class TechSeries extends SeriesRuntime {
     }
     private boolean overload(Cast cast) {
         Player source = cast.source;
-        List<Placed.Item<Rig>> waiting = new ArrayList<>(machines.of(source));
+        List<Placed.Item<Rig>> waiting = new ArrayList<>(built(source));
         waiting.removeIf(item -> !item.data.ready() || item.data.critical);
         if (waiting.isEmpty()) return refuse(source, "場上沒有架好的機器可以超載。");
         waiting.sort(Comparator.comparingDouble(item -> item.at.distanceSquared(cast.origin)));
@@ -364,6 +366,8 @@ public final class TechSeries extends SeriesRuntime {
         while (!waiting.isEmpty()) {
             for (var step : connected(source, waiting.getFirst()).entrySet()) {
                 var item = step.getKey(); int hop = step.getValue();
+                // The walker takes what runs through its cable as a present.
+                if (item.data.kind == Kind.WALKER) item.data.hotUntil = now() + 80;
                 if (!waiting.remove(item)) continue;
                 int fuse = TechVfx.FUSE + hop * TechVfx.HOP;
                 item.data.critical = true;
@@ -393,49 +397,281 @@ public final class TechSeries extends SeriesRuntime {
             if (!thrown) shove(cast, target, at, .3, .25);
         }
     }
-    private boolean orbital(Cast cast) {
+    // ---- the hook
+
+    /** A place to end up at, and for an edge the point above it that the way leads over. */
+    private record Perch(Location goal, Location over) {}
+    private static double bulk(LivingEntity body) { return body.getWidth() * body.getWidth() * body.getHeight(); }
+    /** The heavier end stays where it is. A pilot in a walker counts with the size it gives. */
+    private boolean heavy(Player source, LivingEntity target) { return controls.boss(target) || bulk(target) > HEAVY * bulk(source); }
+    private boolean hook(Cast cast) {
         Player source = cast.source;
-        Location at = targeting.aimGround(source, cast.value("range"));
-        if (at == null) return noGround(source);
-        double radius = cast.value("radius");
-        int burn = cast.ticks("burn"), pulses = burn / 8;
-        Anchor beam = new Anchor(v(at)).turn(v(Targeting.flat(source)));
-        TechVfx.Orbital sky = new TechVfx.Orbital(beam, radius, burn);
-        show(cast, at, Targeting.flat(source), sky, VisualStage.ULTIMATE);
-        later(cast, TechVfx.Orbital.STRIKE, () -> {
-            for (LivingEntity target : hitAll(cast, targeting.around(source, at, radius + .5, 8), cast.power() * .4)) { controls.stun(source, target, 20); shove(cast, target, at, .25, .4); }
-            Location walking = at.clone();
-            every(cast, 1, 1, burn, i -> {
-                LivingEntity prey = preferred(source, targeting.around(source, walking, 9, 5)).stream().filter(t -> t.getLocation().distance(at) <= 10).findFirst().orElse(null);
-                if (prey != null) {
-                    Vector way = prey.getLocation().toVector().subtract(walking.toVector()).setY(0);
-                    if (way.length() > .2) {
-                        Location next = targeting.ground(walking.clone().add(way.normalize().multiply(Math.min(.17, way.length()))));
-                        if (next != null && Math.abs(next.getY() - walking.getY()) <= 1.6) { walking.setX(next.getX()); walking.setY(next.getY()); walking.setZ(next.getZ()); beam.move(v(walking)); }
-                    }
-                }
-                if (i % 8 == 7) hitAll(cast, targeting.around(source, walking, radius, 8), cast.power() * .6 / pulses);
-            });
-            // Every machine on the field guides one more beam down.
-            int guides = Math.min(5, (int) machines.of(source).stream().filter(item -> item.data.ready()).count());
-            for (int i = 0; i < guides; i++) {
-                int number = i;
-                later(cast, 10 + i * 12, () -> {
-                    List<LivingEntity> near = targeting.around(source, walking, 9, 5);
-                    if (near.isEmpty()) return;
-                    LivingEntity target = near.get(number % near.size());
-                    sky.side(number, v(target.getLocation()));
-                    hit(cast, target, cast.power() * .06);
-                });
+        Location eye = source.getEyeLocation();
+        Vector aim = eye.getDirection().normalize(), flat = Targeting.flat(source);
+        double range = cast.value("range");
+        LivingEntity aimed = targeting.aim(source, range);
+        double free = targeting.reach(eye, aim, range), far = aimed == null ? free : Targeting.chest(aimed).distance(eye);
+        Placed.Item<Rig> machine = built(source).stream().filter(item -> item.data.kind != Kind.DRONE && item.data.ready() && !item.data.critical)
+                .filter(item -> item.at.distance(eye) < far + (aimed == null ? .8 : -.6) && distance(v(eye), v(eye.clone().add(aim.clone().multiply(far))), item.data.anchor.at().add(new V(0, .5, 0))) < .8)
+                .min(Comparator.comparingDouble(item -> item.at.distanceSquared(eye))).orElse(null);
+        LivingEntity enemy = machine == null ? aimed : null;
+        if (machine == null && enemy == null && free >= range - .01) return refuse(source, "射程內沒有東西可以勾。");
+        Location end = machine != null ? place(eye, machine.data.plug()) : enemy != null ? Targeting.chest(enemy) : eye.clone().add(aim.clone().multiply(free - .08));
+        boolean pulled = enemy == null || heavy(source, enemy);
+        if (enemy == null) {
+            Perch perch = machine != null ? beside(source, machine.at, .4) : perch(source, end, flat);
+            if (perch == null) return refuse(source, "那裡沒有安全的落腳處。");
+            if (perch.goal.distance(source.getLocation()) < 2.5) return refuse(source, "太近了，用走的就好。");
+        }
+        TechVfx.Line line = new TechVfx.Line(follow(cast, source, 0), enemy == null ? new Anchor(v(end)) : follow(cast, enemy, enemy.getHeight() * .55));
+        int flight = Math.max(2, (int) Math.ceil(end.distance(eye) / HOOK_SPEED));
+        show(cast, source.getLocation(), flat, new TechVfx.Hook(line, v(source.getLocation()), v(flat), flight));
+        later(cast, flight, () -> {
+            if (enemy != null && (!targeting.enemy(source, enemy) || !targeting.clear(source.getEyeLocation(), Targeting.chest(enemy)))) { line.over = true; return; }
+            line.caught = true;
+            if (enemy != null) { hit(cast, enemy, cast.power() * CATCH); focus.put(source.getUniqueId(), new Focus(enemy, now() + 100)); }
+            Rig head = machine != null ? machine.data : Rig.peg(line.tip);
+            if (!pulled) { reel(cast, line, enemy, head); return; }
+            // Looked for again: the enemy has walked on, and the caster may have been pushed.
+            Perch perch = machine != null ? beside(source, machine.at, .4) : enemy != null ? beside(source, enemy.getLocation(), enemy.getWidth() / 2) : perch(source, end, flat);
+            if (perch == null) {
+                // Nowhere to go, or there already.
+                line.over = true; stretch(cast, head);
+                if (enemy != null && enemy.getLocation().distance(source.getLocation()) < 3 + enemy.getWidth()) hit(cast, enemy, cast.power() * CRASH);
+                return;
             }
+            zip(cast, line, perch, head);
         });
         return true;
+    }
+    /** In front of something, on the side the caster comes from. */
+    private Perch beside(Player source, Location thing, double half) {
+        Vector way = thing.toVector().subtract(source.getLocation().toVector()).setY(0);
+        if (way.length() < half + 1) return null;
+        return stand(source, thing.clone().subtract(way.normalize().multiply(half + .9)));
+    }
+    /** On top of the edge that was hit, else in front of it, else hanging there with ground below. */
+    private Perch perch(Player source, Location hit, Vector flat) {
+        Location edge = targeting.landing(source, hit.clone().add(flat.clone().multiply(.45)));
+        if (edge != null) {
+            Location over = edge.clone().subtract(flat.clone().multiply(.9)).add(0, .9, 0);
+            // Both ways must be open, or the edge lies behind a wall.
+            if (targeting.clear(source.getEyeLocation(), over.clone().add(0, .6, 0)) && targeting.clear(over.clone().add(0, .6, 0), edge.clone().add(0, .9, 0))) return new Perch(edge, over);
+        }
+        return stand(source, hit.clone().subtract(flat.clone().multiply(.35 + source.getWidth() / 2)));
+    }
+    private Perch stand(Player source, Location wanted) {
+        Location floor = targeting.landing(source, wanted);
+        if (floor != null && targeting.clear(source.getEyeLocation(), floor.clone().add(0, 1.2, 0))) return new Perch(floor, null);
+        Location below = targeting.ground(wanted, 0, 14);
+        return below == null || below.getBlock().isLiquid() || source.collidesAt(wanted) || targeting.protectedAt(wanted) || !wanted.getWorld().getWorldBorder().isInside(wanted) ? null : new Perch(wanted, null);
+    }
+    /** The caster flies along the cable. */
+    private void zip(Cast cast, TechVfx.Line line, Perch perch, Rig head) {
+        Player source = cast.source;
+        int ticks = Math.clamp((int) Math.ceil(perch.goal.distance(source.getLocation()) / PULL_SPEED), 4, 14), bend = perch.over == null ? 0 : (int) Math.ceil(ticks * .7);
+        every(cast, 1, 1, ticks + 1, i -> {
+            source.setFallDistance(0);
+            if (i == ticks) {
+                source.setVelocity(new Vector(0, 0, 0));
+                line.over = true; line.landed = v(source.getLocation());
+                hitAll(cast, targeting.around(source, source.getLocation(), 2.2, 3), cast.power() * CRASH);
+                soften(cast); stretch(cast, head);
+                return;
+            }
+            boolean rising = i < bend;
+            Vector way = (rising ? perch.over : perch.goal).toVector().subtract(source.getLocation().toVector()).multiply(1.0 / ((rising ? bend : ticks) - i));
+            if (way.length() > 2.4) way.normalize().multiply(2.4);
+            source.setVelocity(way);
+        });
+    }
+    /** The enemy flies along the cable and ends up in front of the caster. */
+    private void reel(Cast cast, TechVfx.Line line, LivingEntity caught, Rig head) {
+        Player source = cast.source;
+        every(cast, 1, 1, 15, i -> {
+            if (line.over) return;
+            if (!targeting.enemy(source, caught)) { line.over = true; return; }
+            Vector way = source.getLocation().add(Targeting.flat(source).multiply(1.4 + caught.getWidth() / 2)).toVector().subtract(caught.getLocation().toVector());
+            double left = Math.hypot(way.getX(), way.getZ());
+            if (left < .8 || i == 14) {
+                controls.push(caught, new Vector(0, 0, 0));
+                line.over = true;
+                if (left < 2) { line.landed = v(caught.getLocation()); hit(cast, caught, cast.power() * CRASH); controls.slow(source, caught, .3, 30); }
+                stretch(cast, head);
+                return;
+            }
+            double lift = Math.clamp(way.getY() * .3, -.6, .6) + .08;
+            controls.push(caught, way.setY(0).normalize().multiply(Math.min(PULL_SPEED, left * .6)).setY(lift));
+        });
+    }
+    /** What the hook has thrown over the field stays there: from a peg where the caster stood to what it has caught. */
+    private void stretch(Cast cast, Rig head) {
+        Player source = cast.source;
+        // A step to the right, out of the caster's view.
+        Vector ahead = cast.origin.getDirection();
+        Location beside = targeting.ground(cast.origin.clone().add(new Vector(-ahead.getZ(), 0, ahead.getX()).multiply(.6)), 1, 1), floor = beside == null ? targeting.ground(cast.origin) : beside;
+        Anchor foot = new Anchor(v(floor == null ? cast.origin : floor).add(new V(0, .5, 0)));
+        if (head.anchor.ended() || head.plug().sub(foot.at()).length() < .5) return;
+        Grid grid = grids.computeIfAbsent(source.getUniqueId(), id -> new Grid(source));
+        grid.owner = source;
+        grid.wires.stretch(Rig.peg(foot), head, now() + cast.ticks("life"));
+    }
+    /** Whoever is in the air a moment from now comes down without harm. */
+    private void soften(Cast cast) {
+        Player source = cast.source; boolean[] done = {false};
+        every(cast, 3, 2, 8, i -> {
+            if (done[0] || source.isOnGround()) return;
+            done[0] = true;
+            hub.flight().lend(source, cast.skill); hub.flight().end(source, cast.skill);
+        });
+    }
+
+    // ---- the walker
+
+    private boolean mech(Cast cast) {
+        Player owner = cast.source;
+        Mode mode = enter(cast, Walker.SHUT + cast.ticks("life"));
+        double size = hub.physique().fits(owner, Walker.FULL) ? Walker.FULL : hub.physique().fits(owner, 1.15) ? 1.15 : 1;
+        body(owner, Attribute.SCALE, size - 1, AttributeModifier.Operation.MULTIPLY_SCALAR_1);
+        body(owner, Attribute.MOVEMENT_SPEED, -.12, AttributeModifier.Operation.MULTIPLY_SCALAR_1);
+        body(owner, Attribute.KNOCKBACK_RESISTANCE, .8, AttributeModifier.Operation.ADD_NUMBER);
+        body(owner, Attribute.STEP_HEIGHT, .5, AttributeModifier.Operation.ADD_NUMBER);
+        double guard = shield(cast, owner, cast.value("guard"), mode.left());
+        Placed.Item<Rig> seat = machines.add(cast, owner.getLocation(), new Rig(new Walker(size), null), Integer.MAX_VALUE, mode.left() + 40);
+        Rig rig = seat.data;
+        rig.anchor = seat.anchor.turn(v(Targeting.flat(owner)));
+        pilots.put(owner.getUniqueId(), seat);
+        Grid grid = grids.computeIfAbsent(owner.getUniqueId(), id -> new Grid(owner));
+        grid.owner = owner; grid.stale = true;
+        show(cast, owner.getLocation(), Targeting.flat(owner), TechVfx.machine(rig, mode.left() + 100));
+        mode.each(age -> drive(seat, age, guard)).onEnd(end -> eject(seat, end));
+        // Not at once, so that a double press does not throw the walker away.
+        later(cast, Walker.SHUT * 2, () -> again(cast, mode.left(), mode::stop));
+        return true;
+    }
+    private void body(Player owner, Attribute attribute, double amount, AttributeModifier.Operation how) { hub.physique().lend(owner, MECH, attribute, amount, how); }
+    /** Everything the walker does to an enemy comes from the ultimate, and nobody gets more than one and a half times its power. The last blast always has its share. */
+    private boolean strike(Placed.Item<Rig> seat, LivingEntity target, double share) {
+        Map<UUID, Double> dealt = seat.data.walker.dealt;
+        double had = dealt.getOrDefault(target.getUniqueId(), 0.0), given = Math.min(share, (seat.data.critical ? LIMIT : LIMIT - BLAST) - had);
+        if (given <= 0 || !hit(seat.cast, target, given * seat.cast.power())) return false;
+        dealt.put(target.getUniqueId(), had + given);
+        return true;
+    }
+    private void strikeAll(Placed.Item<Rig> seat, List<LivingEntity> targets, double share, java.util.function.Consumer<LivingEntity> then) {
+        for (int i = 0; i < targets.size(); i++) { strike(seat, targets.get(i), i == 0 ? share : share * SECONDARY); then.accept(targets.get(i)); }
+    }
+    private void drive(Placed.Item<Rig> seat, int age, double guard) {
+        Player owner = seat.owner(); Cast cast = seat.cast; Rig rig = seat.data; Walker walker = rig.walker;
+        Location here = owner.getLocation(), eye = owner.getEyeLocation();
+        V step = v(here).sub(v(seat.at));
+        seat.at.setX(here.getX()); seat.at.setY(here.getY()); seat.at.setZ(here.getZ());
+        // Drawn one step ahead of what is known, or the arms would hang behind the pilot who runs and in front of one who backs off.
+        rig.anchor.move(v(here).add(step.length() < 2 ? step : V.ZERO)).turn(v(Targeting.flat(owner)));
+        walker.aim = v(eye.getDirection());
+        walker.shield = guard <= 0 ? 0 : Math.clamp(hub.shieldLeft(owner, owner, cast.skill) / guard, 0, 1);
+        walker.tick();
+        if (age == Walker.SHUT) strikeAll(seat, targeting.around(owner, here, Walker.STOMP, 3), STAMP, target -> shove(cast, target, here, .5, .3));
+        if (age < Walker.SHUT) return;
+        rig.charge = Math.min(1.5, rig.charge + Math.min(1.4, boost(rig) * (rig.hot ? 1 + passive(owner, "tech_gun", "speed", 0) : 1)) / MOW_EVERY);
+        if (rig.charge >= 1) {
+            LivingEntity target = targeting.aim(owner, cast.value("reach"));
+            rig.look = target == null ? null : v(Targeting.chest(target));
+            if (target == null) rig.charge = .5;
+            else {
+                rig.charge -= 1;
+                rig.fire(List.of(rig.look));
+                strike(seat, target, MOW * MOW_EVERY / cast.ticks("life"));
+                focus.put(owner.getUniqueId(), new Focus(target, now() + 60));
+            }
+        }
+        if (walker.working(Walker.FLAME) && walker.work[Walker.FLAME] % 5 == 4)
+            strikeAll(seat, targeting.cone(owner, eye.clone().subtract(0, .3, 0), eye.getDirection(), Walker.FLAME_REACH, 40), FLAME * 5 / Walker.WORK[Walker.FLAME], target -> {});
+    }
+    /** Six rockets climb out of the pod and come down one after another: three on the enemy in the crosshair, three on the others. */
+    private boolean salvo(Placed.Item<Rig> seat) {
+        Player owner = seat.owner(); Cast cast = seat.cast;
+        Location eye = owner.getEyeLocation();
+        LivingEntity chosen = targeting.aim(owner, cast.value("reach"));
+        List<LivingEntity> others = new ArrayList<>(targeting.cone(owner, eye, eye.getDirection(), cast.value("reach"), 100));
+        others.remove(chosen);
+        if (chosen == null && others.isEmpty()) return refuse(owner, "前面沒有敵人，飛彈先留著。");
+        LivingEntity first = chosen == null ? others.getFirst() : chosen;
+        Vector ahead = Targeting.flat(owner), left = new Vector(ahead.getZ(), 0, -ahead.getX());
+        double size = seat.data.walker.size / Walker.FULL;
+        boolean roof = targeting.reach(eye, new Vector(0, 1, 0), 4) < 3.5;
+        WalkerVfx.Salvo flock = new WalkerVfx.Salvo(v(owner.getLocation()), v(ahead), ROCKETS);
+        show(cast, owner.getLocation(), ahead, flock);
+        for (int i = 0; i < ROCKETS; i++) {
+            int number = i;
+            LivingEntity prey = i % 2 == 0 || others.isEmpty() ? first : others.get(i / 2 % others.size());
+            later(cast, 1 + i * 2, () -> {
+                Location pod = owner.getLocation().add(left.clone().multiply(.62 * size)).add(ahead.clone().multiply(-.3 * size)).add(0, 2.3 * size, 0);
+                if (!targeting.clear(owner.getEyeLocation(), pod)) pod = owner.getEyeLocation();
+                Vector climb = ahead.clone().multiply(roof ? .6 : .22).add(left.clone().multiply((number - 2.5) * .09)).setY(roof ? .05 : .6);
+                int[] age = {0};
+                Shot rocket = shoot(cast, pod, climb).thickness(.3).life(50);
+                rocket.onStep(shot -> { if (++age[0] == 5) { shot.velocity(shot.velocity().normalize().multiply(1.05)); shot.homing(prey, .3); } })
+                        .onHit((shot, target) -> { strike(seat, target, SALVO / ROCKETS); return true; });
+                if (launch(rocket)) flock.rockets[number] = rocket.anchor;
+            });
+        }
+        return true;
+    }
+    private boolean drill(Placed.Item<Rig> seat) {
+        Player owner = seat.owner(); Vector way = Targeting.flat(owner);
+        Set<UUID> met = new HashSet<>();
+        return rush(seat.cast, way, 8, Walker.WORK[Walker.DRILL], at -> {
+            for (LivingEntity target : targeting.around(owner, at, 1.7, 3)) {
+                if (!met.add(target.getUniqueId())) continue;
+                strike(seat, target, DRILL);
+                // They are ploughed aside, each to the side it stood on.
+                Vector side = new Vector(way.getZ(), 0, -way.getX());
+                if (target.getLocation().toVector().subtract(at.toVector()).dot(side) < 0) side.multiply(-1);
+                controls.push(target, side.multiply(.55).add(way.clone().multiply(.35)).setY(.38));
+            }
+        }, null) || refuse(owner, "前面沒有路可以鑽。");
+    }
+    private void defend(EntityDamageEvent event, Placed.Item<Rig> seat, LivingEntity attacker) {
+        Walker walker = seat.data.walker;
+        TalentMitigation.reduce(event, seat.cast.value("cut"));
+        if (attacker == null || !walker.working(Walker.FIELD)) return;
+        if (controls.boss(attacker)) TalentMitigation.reduce(event, .6); else avert(event);
+        if (walker.sparks >= 6) return;
+        walker.sparks++; walker.spark = v(Targeting.chest(attacker));
+        later(seat.cast, 1, () -> strike(seat, attacker, SPARK));
+    }
+    /** The pilot goes up and out, the walker stays where it stood and blows up. */
+    private void eject(Placed.Item<Rig> seat, Mode.End end) {
+        Player owner = seat.owner(); Cast cast = seat.cast;
+        pilots.remove(owner.getUniqueId(), seat);
+        hub.physique().giveBack(owner, MECH);
+        // The shield belongs to the walker: replaced by next to nothing.
+        hub.shield(owner, owner, cast.skill, 1e-6, 1);
+        if (end == Mode.End.BROKEN) { machines.remove(seat); return; }
+        close(cast);
+        seat.data.critical = true; seat.data.look = null;
+        seat.anchor.move(v(seat.at)).value = Walker.EXIT;
+        seat.renew(now(), Walker.EXIT + 5);
+        Vector back = Targeting.flat(owner).multiply(-1);
+        Location goal = targeting.slide(owner, back, 5), floor = goal == null ? null : targeting.ground(goal, 1, 4);
+        double out = floor == null || floor.getBlock().isLiquid() ? 0 : .6 * goal.distance(owner.getLocation()) / 5;
+        owner.setVelocity(back.multiply(out).setY(Math.min(.95, .2 + .16 * targeting.reach(owner.getEyeLocation(), new Vector(0, 1, 0), 6))));
+        soften(cast);
+        later(cast, Walker.EXIT, () -> {
+            if (seat.gone()) return;
+            seat.data.blown = true;
+            machines.remove(seat); stale(owner);
+            strikeAll(seat, targeting.around(owner, seat.at, Walker.BLAST, 4), BLAST, target -> shove(cast, target, seat.at, .7, .45));
+        });
     }
 
     // ---- what happens by itself
 
     @Override public void basicHit(Player source, LivingEntity target, double damage) { if (invested(source)) focus.put(source.getUniqueId(), new Focus(target, now() + 100)); }
     @Override public void mitigate(EntityDamageEvent event, Player victim, LivingEntity attacker, double baseline) {
+        var seat = pilots.get(victim.getUniqueId());
+        if (seat != null) defend(event, seat, attacker);
         double best = 0;
         for (Grid grid : grids.values()) for (var item : machines.of(grid.owner)) {
             if (item.data.kind != Kind.SHIELD || item.data.fired == 0 || !item.at.getWorld().equals(victim.getWorld()) || item.at.distance(victim.getLocation()) > item.data.radius) continue;
@@ -444,10 +680,31 @@ public final class TechSeries extends SeriesRuntime {
         if (best > 0) TalentMitigation.reduce(event, best);
     }
     @Override public String gauge(Player player) {
-        int count = machines.of(player).size();
+        List<Placed.Item<Rig>> own = machines.of(player);
+        var seat = pilots.get(player.getUniqueId());
+        int count = own.size() - (int) own.stream().filter(item -> item.data.kind == Kind.WALKER).count();
         Grid grid = grids.get(player.getUniqueId());
-        if (count == 0 || grid == null) return null;
-        return "§6機器 " + count + "/" + most(player) + (grid.largest > 1 ? " §e電網 +" + Math.round((grid.largest - 1) * LINK * 100) + "%" : "") + (machines.of(player).stream().anyMatch(i -> i.data.hot) ? " §c超頻" : "");
+        if (grid == null || count == 0 && seat == null) return null;
+        List<String> parts = new ArrayList<>();
+        if (seat != null) parts.add(mode(player).bar("§6鐵偶機甲") + (seat.data.walker.shield > 0 ? " §b護盾 " + Math.round(seat.data.walker.shield * 100) + "%" : ""));
+        if (count > 0) parts.add("§6機器 " + count + "/" + most(player));
+        if (grid.largest > 1) parts.add("§e電網 +" + Math.round((grid.largest - 1) * LINK * 100) + "%");
+        if (own.stream().anyMatch(item -> item.data.hot)) parts.add("§c超頻");
+        return String.join(" ", parts);
+    }
+    @Override public List<Key> keys(Player player) {
+        var seat = pilots.get(player.getUniqueId());
+        if (seat == null) return null;
+        List<Key> keys = new ArrayList<>();
+        for (int i = 0; i < 4; i++) keys.add(new Key(Walker.NAMES.get(i), Math.max(seat.data.walker.wait[i], Walker.SHUT - seat.data.age)));
+        return keys;
+    }
+    @Override public boolean press(Player player, int key) {
+        var seat = pilots.get(player.getUniqueId());
+        if (seat == null || !seat.data.ready() || seat.data.walker.wait[key] > 0) return false;
+        boolean done = switch (key) { case Walker.SALVO -> salvo(seat); case Walker.DRILL -> drill(seat); default -> true; };
+        if (done) seat.data.walker.start(key);
+        return done;
     }
     @Override protected void onCancel(Player player) { focus.remove(player.getUniqueId()); drop(grids.remove(player.getUniqueId())); }
     @Override protected void onForget(LivingEntity target) { focus.values().removeIf(mark -> mark.target.equals(target)); grids.values().forEach(grid -> grid.shocked.remove(target.getUniqueId())); }

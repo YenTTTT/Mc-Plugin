@@ -4,7 +4,7 @@
 # 說明 text 可以寫 {數值名稱}，例如 {range}；加 % 會顯示成百分比，例如 {guard%}。
 # 一個數字代表每一級都相同；寫成清單就是每一級各一個。
 branch: BEAST
-version: 1
+version: 2
 focus: BONE
 signature:
   name: 獵物
@@ -18,6 +18,7 @@ talents:
   beast_call:
     name: 野性呼喚
     type: ACTIVE
+    kind: 召喚
     icon: WOLF_SPAWN_EGG
     slot: 11
     max-rank: 3
@@ -35,6 +36,7 @@ talents:
   beast_hunt:
     name: 首領號令
     type: ACTIVE
+    kind: 引爆
     icon: BONE
     slot: 13
     max-rank: 3
@@ -53,6 +55,7 @@ talents:
   beast_wolf:
     name: 狼化身
     type: ACTIVE
+    kind: 變身
     icon: WOLF_ARMOR
     slot: 15
     max-rank: 3
@@ -86,6 +89,7 @@ talents:
   beast_bees:
     name: 蜂巢誓盟
     type: ACTIVE
+    kind: 追獵
     icon: BEE_NEST
     slot: 22
     max-rank: 3
@@ -106,6 +110,7 @@ talents:
   beast_bear:
     name: 熊化身
     type: ACTIVE
+    kind: 變身
     icon: POLAR_BEAR_SPAWN_EGG
     slot: 24
     max-rank: 3
@@ -140,6 +145,7 @@ talents:
   beast_roar:
     name: 原始怒吼
     type: ACTIVE
+    kind: 掃蕩
     icon: GOAT_HORN
     slot: 31
     max-rank: 3
@@ -160,6 +166,7 @@ talents:
   beast_fox:
     name: 靈狐化身
     type: ACTIVE
+    kind: 變身
     icon: FOX_SPAWN_EGG
     slot: 33
     max-rank: 3
@@ -177,25 +184,28 @@ talents:
       distance: [6, 7, 8]
       duration: 12
       wisp: [0.08, 0.10, 0.12]
-  beast_king:
-    name: 萬獸奔騰
+  beast_sovereign:
+    name: 獸王降臨
     type: ULTIMATE
-    icon: BONE_BLOCK
+    kind: 巨獸
+    icon: WOLF_SPAWN_EGG
     slot: 40
     max-rank: 1
     points: 15
     after: [beast_roar]
     cooldown: 110
     mana: 60
-    power: 6.0
+    power: 5.6
     text:
-      - '狼群、野豬和雄鹿、巨熊，分三波從你身後衝向前方。'
-      - '前兩波在 {length} 格長、{width} 格寬的路上把敵人頂向中間。'
-      - '巨熊跳過你，一掌拍在獵物身上，裂痕一路延伸到底。'
-      - '獵物的爪印會直接全紅。'
+      - '叫來和房子一樣高的狼王，替你追獵物 {stay} 秒，跟著號令撲咬。'
+      - '你沒化身牠就咬，狼形快咬流血，熊形拍倒並嘲諷，狐形放狐火。'
+      - '再按一次，牠撲向準星所指的地方或敵人，每 {leap} 秒一次。'
+      - '狼王的血是你的 {health} 倍。牠若先倒下，狼群會替牠發狂到最後。'
     values:
-      length: 22
-      width: 9
+      stay: 20
+      health: 3
+      leap: 4
+      radius: 2
   beast_trail:
     name: 血跡追蹤
     type: PASSIVE

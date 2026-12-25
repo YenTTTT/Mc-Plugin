@@ -22,8 +22,8 @@ import java.util.function.*;
 public final class Summons implements Listener {
     public static final NamespacedKey OWNER = new NamespacedKey("customrpg", "talent_summon");
     private static final int LIMIT = 160;
-    /** How long a monster forgets its prey for the summon that hit it, and how long it knows better afterwards. */
-    private static final int LURED = 60, WISER = 60;
+    /** How long a monster forgets its prey for the summon that hit it. */
+    private static final int LURED = 60;
     /** How a kind of summon fights. Health is a share of the owner's; power is what one attack is worth in seconds of reference DPS. */
     public record Nature(String kind, double health, double power, int interval, double reach, double speed, int lifetime) {}
     /** Creates the body; replaced in tests. */
@@ -50,12 +50,10 @@ public final class Summons implements Listener {
         public boolean gone() { return body.isDead() || !body.isValid(); }
     }
     private record Order(LivingEntity target, long until) {}
-    private record Lure(Mob monster, Summon bait, LivingEntity before, long until) {}
     private final TalentRuntimes hub;
     private final Bodies bodies;
     private final Map<UUID, Summon> summons = new LinkedHashMap<>();
     private final Map<UUID, Order> orders = new HashMap<>();
-    private final Map<UUID, Lure> lures = new HashMap<>();
 
     Summons(TalentRuntimes hub, Bodies bodies) {
         this.hub = hub;
@@ -108,33 +106,14 @@ public final class Summons implements Listener {
     public boolean strike(Summon summon, LivingEntity target, double k) {
         if (k <= 0 || !hub.usable(summon.owner()) || !hub.targeting().enemy(summon.owner(), target)) return false;
         double before = com.customrpg.managers.MobManager.getVirtualCurrentHP(target) + target.getAbsorptionAmount();
-        SkillDamageGuard.strike(target, k * hub.plugin().getCombatBalance().skillDps(summon.owner()), summon.owner(), DamagePool.TALENT);
+        SkillDamageGuard.strike(target, k * hub.plugin().getCombatBalance().skillDps(summon.owner()), summon.owner(), summon.cast.ultimate() ? DamagePool.ULTIMATE : DamagePool.TALENT);
         if (com.customrpg.managers.MobManager.getVirtualCurrentHP(target) + target.getAbsorptionAmount() >= before) return false;
-        if (summon.brave) lure(summon, target);
+        if (summon.brave) hub.taunts().draw(target, summon.body, LURED);
         return true;
-    }
-    private void lure(Summon bait, LivingEntity target) {
-        if (!(target instanceof Mob monster) || lures.containsKey(monster.getUniqueId()) || hub.controls().boss(monster) || is(monster.getTarget())) return;
-        lures.put(monster.getUniqueId(), new Lure(monster, bait, monster.getTarget(), hub.now() + LURED));
-        monster.setTarget(bait.body);
-    }
-    /** Every wound is dealt in the owner's name and turns the monster back to the owner, so it has to be reminded. */
-    private void lured(long now) {
-        for (Lure lure : List.copyOf(lures.values())) {
-            Mob monster = lure.monster;
-            if (monster.isDead() || !monster.isValid() || now >= lure.until + WISER) { lures.remove(monster.getUniqueId()); continue; }
-            boolean bitten = lure.bait.body.equals(monster.getTarget());
-            if (now < lure.until && !lure.bait.gone()) { if (!bitten) monster.setTarget(lure.bait.body); }
-            else if (bitten) {
-                monster.setTarget(null);
-                if (lure.before != null && lure.before.isValid() && !lure.before.isDead() && lure.before.getWorld().equals(monster.getWorld())) monster.setTarget(lure.before);
-            }
-        }
     }
 
     void tick(long now) {
         orders.values().removeIf(order -> order.until <= now || order.target.isDead() || !order.target.isValid());
-        lured(now);
         for (Summon summon : List.copyOf(summons.values())) {
             Player owner = summon.owner();
             if (summon.gone() || summon.until <= now || !hub.usable(owner) || !owner.getWorld().equals(summon.body.getWorld())) { dismiss(summon); continue; }
@@ -184,7 +163,7 @@ public final class Summons implements Listener {
         if (summon.attack != null) summon.attack.accept(summon, target); else strike(summon, target, summon.nature.power);
     }
     void cancel(Player owner) { for (Summon summon : List.copyOf(summons.values())) if (summon.owner().equals(owner)) dismiss(summon); orders.remove(owner.getUniqueId()); }
-    void clear() { for (Summon summon : List.copyOf(summons.values())) dismiss(summon); orders.clear(); lures.clear(); }
+    void clear() { for (Summon summon : List.copyOf(summons.values())) dismiss(summon); orders.clear(); }
     /** Bodies left behind by a crash have no clock any more. */
     void sweep(Entity entity) { if (is(entity) && !summons.containsKey(entity.getUniqueId())) entity.remove(); }
 

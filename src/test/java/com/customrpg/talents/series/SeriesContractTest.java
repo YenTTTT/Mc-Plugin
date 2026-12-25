@@ -19,6 +19,9 @@ import static org.junit.jupiter.api.Assertions.*;
 class SeriesContractTest {
     /** Ends a skill may need time for: traps, summons and zones. */
     private static final int WATCH = 420;
+    /** How an active skill is played. A word that is not here is either a new idea or a typing mistake. */
+    private static final Set<String> KINDS = Set.of("投射", "貫穿", "掃蕩", "定點", "環身", "近身", "突進", "位移", "召喚", "佈置", "防護", "格檔", "治療", "引導", "標記", "引爆", "牽引", "束縛", "變身", "強化",
+            "操控", "追獵", "嘲諷", "隱身");
 
     /** -Dseries=fire,bow checks only those branches while the others are still being written. */
     private static void wanted(TalentBranch branch) {
@@ -73,8 +76,47 @@ class SeriesContractTest {
             assertNotNull(org.bukkit.Material.matchMaterial(talent.icon()), talent.id() + " icon " + talent.icon());
             assertFalse(talent.name().contains("黑洞"), "This plugin must not contain a black hole skill");
         }
+        Map<String, Integer> kinds = new HashMap<>();
+        for (Talent talent : tree.talents().values()) if (talent.type() == TalentType.ACTIVE) { assertTrue(KINDS.contains(talent.kind()), talent.id() + " kind " + talent.kind()); kinds.merge(talent.kind(), 1, Integer::sum); }
+        kinds.forEach((kind, times) -> assertTrue(times <= 2 || kind.equals("變身"), times + " skills of the kind " + kind));
         assertNotNull(org.bukkit.Material.matchMaterial(tree.focus()), "focus " + tree.focus());
         assertNotNull(org.bukkit.Material.matchMaterial(tree.signature().icon()), "signature icon");
+    }
+
+    /** The owner's one complaint about the first version: too many ultimates were the same circle on the ground. */
+    @Test void noTwoUltimatesArePlayedTheSameWay() {
+        Map<String, String> kinds = new HashMap<>();
+        for (TalentBranch branch : TalentBranch.values()) for (Talent talent : Arena.bundled(branch).talents().values()) if (talent.ultimate()) {
+            String other = kinds.put(talent.kind(), talent.name());
+            assertNull(other, talent.name() + " and " + other + " are both " + talent.kind());
+            double back = talent.cooldown() * com.customrpg.balance.DamagePool.ULTIMATE.refill;
+            assertTrue(talent.power(1) <= back, talent.name() + ": the second cast on a boss would find only " + back + " of " + talent.power(1));
+        }
+    }
+
+    /** One strong enemy alone. Watching, striking, pressing the key again and both: nobody gets more than the power says, and one of these ways gets most of it. */
+    @ParameterizedTest @EnumSource(TalentBranch.class)
+    void anUltimateIsWorthItsPowerAgainstOneEnemy(TalentBranch branch) {
+        wanted(branch);
+        Talent talent = Arena.bundled(branch).talents().values().stream().filter(Talent::ultimate).findFirst().orElseThrow();
+        double power = talent.power(1), best = 0;
+        for (int way = 0; way < 4; way++) {
+            Arena arena = Arena.of(branch);
+            Fighter foe = arena.foe(0, 4);
+            arena.lookAt(foe);
+            assertTrue(prepared(arena, talent.id()), talent.id() + " never casts: " + arena.messages);
+            foe.hits.clear();
+            for (int i = 0; i < WATCH; i++) {
+                arena.lookAt(foe);
+                if ((way & 1) != 0 && i % 10 == 5) arena.strike(foe);
+                if ((way & 2) != 0 && i % 12 == 6 && arena.open(talent.id())) arena.again(talent.id());
+                arena.tick(1);
+            }
+            double dealt = foe.taken(DamagePool.ULTIMATE);
+            assertTrue(dealt <= power * 1.6 + .05, String.format(Locale.ROOT, "%s deals %.2f, its power says %.2f (way %d)", talent.id(), dealt, power, way));
+            best = Math.max(best, dealt);
+        }
+        assertTrue(best >= power * .6, String.format(Locale.ROOT, "%s deals at most %.2f to a single enemy, its power says %.2f", talent.id(), best, power));
     }
 
     @ParameterizedTest @EnumSource(TalentBranch.class)
@@ -169,7 +211,7 @@ class SeriesContractTest {
             Fighter foe = foes.getFirst();
             arena.lookAt(foe);
             if (foe.at.distance(arena.hero.at) > 2.8) arena.hero.velocity.add(foe.at.toVector().subtract(arena.hero.at.toVector()).setY(0).normalize().multiply(.2));
-            if (t % 12 == 0) arena.basic(foe);
+            if (t % 12 == 0) arena.strike(foe);
             if (t % 60 == 59) { arena.hurt(foes.get(hurt++ % 3), 4); arena.hero.health = 100; }
             if (t >= next) for (Talent talent : arena.tree.talents().values()) {
                 if (!talent.type().castable() || ready.getOrDefault(talent.id(), talent.ultimate() ? 200 : 0) > t || !arena.cast(talent.id())) continue;
@@ -202,6 +244,8 @@ class SeriesContractTest {
             assertEquals(0, arena.fighters.stream().mapToInt(f -> f.hits.size()).sum(), talent.id() + " still hits after it was cancelled");
             assertEquals(0, arena.recorder.models(), talent.id() + " leaves models behind");
             assertTrue(arena.hub.summons().of(arena.player).isEmpty(), talent.id() + " leaves summons behind");
+            assertFalse(arena.flying(), talent.id() + " leaves the player flying"); assertEquals(1, arena.scale(), 1e-9, talent.id() + " leaves the player in another size");
+            assertNull(arena.hub.keys(arena.player), talent.id() + " keeps the keys"); assertFalse(arena.hub.nights().holds(arena.player), talent.id() + " leaves the player in the dark");
             assertTrue(arena.recorder.failures.isEmpty(), () -> talent.id() + ": " + arena.recorder.failures);
         }
     }

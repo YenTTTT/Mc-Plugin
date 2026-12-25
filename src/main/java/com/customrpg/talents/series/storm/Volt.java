@@ -19,7 +19,7 @@ import static com.customrpg.vfx.VfxShapes.*;
  */
 final class Volt {
     private Volt() {}
-    static final Look WHITE = Look.block("snow_block"), COPPER = Look.block("waxed_copper_block"), GREEN = Look.block("waxed_oxidized_copper"), DARK = Look.block("polished_deepslate"), IRON = Look.block("iron_block"), SOOT = Look.block("black_concrete_powder");
+    static final Look WHITE = Look.block("snow_block"), COPPER = Look.block("waxed_copper_block"), GREEN = Look.block("waxed_oxidized_copper"), DARK = Look.block("polished_deepslate"), SOOT = Look.block("black_concrete_powder");
 
     /** What a bolt looks like some ticks after it struck. Gone is the share of it that has already broken off. */
     record Beat(int shape, boolean hot, double width, double gone) {}

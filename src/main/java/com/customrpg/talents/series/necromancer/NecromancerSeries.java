@@ -1,20 +1,23 @@
 package com.customrpg.talents.series.necromancer;
 
+import com.customrpg.crown.CrownTags;
 import com.customrpg.talents.*;
 import com.customrpg.talents.runtime.*;
 import com.customrpg.talents.runtime.Summons.*;
 import com.customrpg.vfx.*;
 import com.customrpg.vfx.VfxMath.*;
-import org.bukkit.Location;
+import org.bukkit.*;
+import org.bukkit.attribute.*;
 import org.bukkit.entity.*;
 import org.bukkit.event.entity.EntityDamageEvent;
+import org.bukkit.inventory.ItemStack;
 import org.bukkit.util.Vector;
 
 import java.util.*;
 
 /**
  * Whoever falls gets up again. Hits and kills set soul flames free, the fallen leave graves, and both are fuel:
- * for servants, for shields, for explosions. A servant that is spent leaves a grave of its own, so the same
+ * for servants, for explosions, for the gate of the underworld. A servant that is spent leaves a grave of its own, so the same
  * bones go round and round even against a single enemy.
  */
 public final class NecromancerSeries extends SeriesRuntime {
@@ -22,7 +25,7 @@ public final class NecromancerSeries extends SeriesRuntime {
     static final String KIND = "bones";
     /** Blows one summoning is worth: two servants land about 23 in their life, the usual three about 35. */
     private static final double BLOWS = 30;
-    private static final int INTERVAL = 24, GATE_LIFE = 300;
+    private static final int INTERVAL = 24;
 
     /** Everything lying and burning around one necromancer, and the single effect that shows it. */
     private static final class Host {
@@ -33,20 +36,44 @@ public final class NecromancerSeries extends SeriesRuntime {
         final Cast cast; final Anchor body, goal; final long until; int fed; boolean feeding;
         Giant(Cast cast, Anchor body, Anchor goal, long until) { this.cast = cast; this.body = body; this.goal = goal; this.until = until; }
     }
-    /** The road from the gate toward the caster, and those who fell on it. */
-    private record March(Cast cast, Location gate, Vector way, double length, double width, List<V> joined) {
-        boolean holds(Location at) {
-            Vector gap = at.toVector().subtract(gate.toVector());
-            double along = gap.dot(way), aside = Math.abs(gap.getX() * way.getZ() - gap.getZ() * way.getX());
-            return along >= -1 && along <= length + 1 && aside <= width + .4 && Math.abs(gap.getY()) <= 4;
-        }
-        double along(LivingEntity target) { return target.getLocation().toVector().subtract(gate.toVector()).dot(way); }
+    /** Who walks out of the gate: the share of the power it carries, how often and from how far it strikes, how much it takes. */
+    enum Sort {
+        SWORD(1, 20, 2.5, .3), THROWER(1, 26, 6, .22), CAPTAIN(2, 32, 3.2, .7), RISEN(.5, 22, 2.5, .3);
+        final double share, reach, health; final int interval;
+        Sort(double share, int interval, double reach, double health) { this.share = share; this.interval = interval; this.reach = reach; this.health = health; }
     }
+    /** One of the gate's soldiers. The purse is the damage it still has in it: blows spend it, the burst at the end pays out the rest. */
+    private static final class Soldier {
+        final Sort sort; final double blow; double purse; Summon summon; long struck; boolean done;
+        Soldier(Sort sort, double purse, long now) { this.sort = sort; this.purse = purse; blow = purse * sort.interval / SPEND; struck = now; }
+    }
+    private static final class Legion {
+        final Cast cast; final Door door; final int[] times; final Anchor gate; final GateVfx.Army army; final List<Soldier> men = new ArrayList<>();
+        int out, risen; boolean shut;
+        Legion(Cast cast, Door door, int[] times, Anchor gate, GateVfx.Army army) { this.cast = cast; this.door = door; this.times = times; this.gate = gate; this.army = army; }
+    }
+    /** Where the gate stands, which way it opens, and how large it may be there. */
+    private record Door(Location at, Vector way, double size) {}
+    /** A soul on its way out of somebody. */
+    private static final class Leech {
+        final Cast cast; final LivingEntity prey; final Anchor body, hand, heart; final int ticks;
+        Location last, stood; int age, blind; boolean reaped;
+        Leech(Cast cast, LivingEntity prey, Anchor body, Anchor hand, Anchor heart, int ticks) {
+            this.cast = cast; this.prey = prey; this.body = body; this.hand = hand; this.heart = heart; this.ticks = ticks; last = prey.getLocation(); stood = cast.source.getLocation();
+        }
+    }
+    /** The order they come in. */
+    static final Sort[] RANKS = {Sort.SWORD, Sort.THROWER, Sort.SWORD, Sort.CAPTAIN, Sort.THROWER, Sort.SWORD, Sort.SWORD, Sort.THROWER};
+    private static final double SHARES = Arrays.stream(RANKS).mapToDouble(sort -> sort.share).sum();
+    /** Ticks of fighting after which a soldier has nothing left, and ticks without a blow after which it finds another way. */
+    private static final int SPEND = 230, STUCK = 36;
+    private static final String LEGION = "legion", DRAIN = "necro_drain";
     private final Gauge flames = store(FLAMES, 400, .25);
     private final Placed<Integer> graves = placed();
     private final Map<UUID, Host> hosts = new HashMap<>();
     private final Map<UUID, Giant> giants = new HashMap<>();
-    private final Map<UUID, March> marches = new HashMap<>();
+    private final Map<UUID, Legion> legions = new HashMap<>();
+    private final Map<UUID, Leech> leeches = new HashMap<>();
     /** Casts that have already set their flame free. */
     private final Set<Cast> lit = Collections.newSetFromMap(new WeakHashMap<>());
     /** When a servant may die for its master again. It outlives death, or dying would reset it. */
@@ -59,9 +86,9 @@ public final class NecromancerSeries extends SeriesRuntime {
         active("necro_sacrifice", this::sacrifice).value("range", 6, 24).value("radius", 1, 4);
         active("necro_command", this::command).value("range", 6, 24).value("radius", 1, 5).value("echo", 0, .15);
         active("necro_prison", this::prison).value("range", 6, 24).value("hold", .5, 2.5);
-        active("necro_lantern", this::lantern).value("radius", 2, 8).value("guard", 0, .12).value("flame", 0, .04).value("mend", 0, .04).value("life", 2, 10);
+        active(DRAIN, this::drain).value("range", 6, 20).value("hold", 1, 4).value("mend", 0, .02);
         active("necro_colossus", this::colossus).value("range", 4, 20).value("reach", 3, 8).value("feed", 0, .15);
-        ultimate("necro_gate", this::gate).value("range", 8, 24).value("length", 6, 18).value("width", 2, 5).value("join", 0, .2);
+        ultimate("necro_gate", this::gate).value("open", 6, 15).value("rise", 0, 3).value("radius", 1.5, 4);
         passive("necro_return").value("flames", 1, 3).value("mana", 0, 4);
         passive("necro_legion").value("extra", 0, 2).value("linger", 0, 8).value("tough", 0, 1);
         passive("necro_vessel").value("health", .05, .5).value("cooldown", 30, 300);
@@ -77,6 +104,7 @@ public final class NecromancerSeries extends SeriesRuntime {
     private boolean smite(Cast cast, LivingEntity target, double k) {
         if (!hit(cast, target, k)) return false;
         if (lit.add(cast)) kindle(cast.source, 1);
+        struck(cast.source, target);
         return true;
     }
     private List<LivingEntity> smiteAll(Cast cast, List<LivingEntity> targets, double k) {
@@ -143,10 +171,7 @@ public final class NecromancerSeries extends SeriesRuntime {
         if (spots.isEmpty()) return 0;
         Frame frame = Frame.facing(v(center), v(ahead), 0);
         show(cast, center, ahead, new NecromancerVfx.Rise(spots.stream().map(s -> new NecromancerVfx.Spot(frame.local(v(s.at)), s.grave)).toList(), 0));
-        // A gate calls servants too, also for somebody who never learned the summoning.
-        Talent summoning = plugin.getTalentManager().findTalent("necro_summon");
-        int rank = Math.max(1, rank(source, "necro_summon"));
-        double blow = summoning.power(rank) / BLOWS, better = 1 + summoning.value("grave", rank);
+        double blow = cast.power() / BLOWS, better = 1 + cast.value("grave");
         double tough = 1 + passive(source, "necro_legion", "tough", 0);
         int lifetime = life + (int) (passive(source, "necro_legion", "linger", 0) * 20);
         for (int i = 0; i < spots.size(); i++) {
@@ -298,18 +323,72 @@ public final class NecromancerSeries extends SeriesRuntime {
         });
         return true;
     }
-    private boolean lantern(Cast cast) {
+    private boolean drain(Cast cast) {
         Player source = cast.source;
-        Location at = targeting.ground(cast.origin);
-        if (at == null) return refuse(source, "腳下要有地面才掛得住燈。");
-        double radius = cast.value("radius");
-        int eaten = burnFlames(source, 3), life = cast.ticks("life"), light = NecromancerVfx.Lantern.LIGHT;
-        List<Player> friends = targeting.allies(source, at, radius);
-        Frame frame = Frame.facing(v(at), v(Targeting.flat(source)), 0);
-        show(cast, at, Targeting.flat(source), new NecromancerVfx.Lantern(radius, light + life, eaten, friends.stream().map(p -> frame.local(v(p.getLocation()))).toList()));
-        later(cast, light, () -> { for (Player friend : friends) if (friend.isOnline()) shield(cast, friend, cast.value("guard") + eaten * cast.value("flame"), life); });
-        every(cast, light + 38, 40, life / 40, i -> { for (Player friend : targeting.allies(source, at, radius)) heal(cast, friend, cast.value("mend")); });
+        LivingEntity prey = targeting.aim(source, cast.value("range"));
+        if (prey == null) return noTarget(source);
+        Leech old = leeches.get(source.getUniqueId());
+        if (old != null) release(old);
+        int ticks = cast.ticks("hold");
+        Leech leech = new Leech(cast, prey, follow(cast, source, 0).turn(V.FORWARD), new Anchor(V.ZERO), new Anchor(V.ZERO), ticks);
+        leeches.put(source.getUniqueId(), leech);
+        hold(leech);
+        hub.physique().lend(source, DRAIN, Attribute.MOVEMENT_SPEED, -.5, AttributeModifier.Operation.MULTIPLY_SCALAR_1);
+        show(cast, source.getLocation(), new Vector(0, 0, 1), new NecromancerVfx.Drain(leech.body, leech.hand, leech.heart, ticks));
+        point(source, prey);
+        every(cast, 1, 1, ticks + 1, i -> draw(leech));
+        later(cast, 8, () -> again(cast, ticks - 8, () -> release(leech)));
         return true;
+    }
+    /** Both ends of the thread: the caster's hand and the enemy's heart. */
+    private static void hold(Leech leech) {
+        Player source = leech.cast.source;
+        Vector ahead = Targeting.flat(source);
+        leech.hand.move(v(source.getLocation().add(ahead.clone().multiply(.75)).add(-ahead.getZ() * .42, 1.02, ahead.getX() * .42)));
+        if (!leech.prey.isDead()) leech.heart.move(v(Targeting.chest(leech.prey)));
+    }
+    private void draw(Leech leech) {
+        Cast cast = leech.cast;
+        Player source = cast.source;
+        LivingEntity prey = leech.prey;
+        leech.age++;
+        if (prey.isDead()) {
+            kindle(source, 2);
+            // A kill of the caster's own has dug the grave already.
+            if (!leech.reaped) bury(proc(source, null), leech.last);
+            leech.body.phase = NecromancerVfx.Drain.REAPED;
+            release(leech);
+            return;
+        }
+        Location here = source.getLocation(), stood = leech.stood;
+        leech.stood = here;
+        leech.last = prey.getLocation();
+        boolean thrown = Math.hypot(here.getX() - stood.getX(), here.getZ() - stood.getZ()) > .55;
+        leech.blind = targeting.clear(source.getEyeLocation(), Targeting.chest(prey)) ? 0 : leech.blind + 1;
+        if (thrown || leech.blind > 5 || controls.stunned(source) || !targeting.enemy(source, prey) || leech.last.distance(here) > cast.value("range") + 3) {
+            leech.body.phase = NecromancerVfx.Drain.TORN;
+            release(leech);
+            return;
+        }
+        hold(leech);
+        if (leech.age % 10 == 0) {
+            if (hit(cast, prey, cast.power() * 10 / leech.ticks)) {
+                heal(cast, source, cast.value("mend"));
+                if (leech.age % 20 == 0) kindle(source, 1);
+                if (leech.last.distance(here) > 3.5) shove(cast, prey, here, -.22, .04);
+            }
+            point(source, prey);
+            leech.body.value++;
+        }
+        if (leech.age >= leech.ticks && !prey.isDead()) { leech.body.phase = NecromancerVfx.Drain.REAPED; release(leech); }
+    }
+    /** The thread ends, whatever ended it. */
+    private void release(Leech leech) {
+        if (!leeches.remove(leech.cast.source.getUniqueId(), leech)) return;
+        hub.physique().giveBack(leech.cast.source, DRAIN);
+        close(leech.cast);
+        leech.cast.stop();
+        leech.body.end();
     }
     private boolean colossus(Cast cast) {
         Player source = cast.source;
@@ -373,49 +452,205 @@ public final class NecromancerSeries extends SeriesRuntime {
         try { food.forEach(hub.summons()::dismiss); } finally { giant.feeding = false; }
         later(giant.cast, NecromancerVfx.Feed.CLIMB, () -> { giant.fed += food.size(); giant.body.value = giant.fed; });
     }
+
+    // ---- the gate and its soldiers
+
     private boolean gate(Cast cast) {
         Player source = cast.source;
-        Location aimed = targeting.aimGround(source, cast.value("range"));
-        if (aimed == null) return noGround(source);
-        Vector away = aimed.toVector().subtract(cast.origin.toVector()).setY(0);
-        away = away.lengthSquared() < 1 ? Targeting.flat(source) : away.normalize();
-        Location behind = targeting.ground(aimed.clone().add(away.clone().multiply(Math.max(0, targeting.reach(aimed.clone().add(0, 1, 0), away, 5.5) - .8))), 2, 4);
-        Location gate = behind == null ? aimed : behind;
-        Vector way = away.clone().multiply(-1);
-        // The dead stop in front of their master instead of walking through his eyes.
-        double length = Math.min(cast.value("length"), Math.max(5.5, gate.distance(cast.origin) - 1.8)), width = cast.value("width");
-        March march = new March(cast, gate, way, length, width, new ArrayList<>());
-        marches.put(source.getUniqueId(), march);
-        show(cast, gate, way, new GateVfx.Gate());
-        show(cast, gate, way, new GateVfx.Procession(length, width, march.joined));
-        Location middle = gate.clone().add(way.clone().multiply(length / 2));
-        List<Set<UUID>> met = new ArrayList<>();
-        for (int i = 0; i < GateVfx.ROWS; i++) met.add(new HashSet<>());
-        every(cast, GateVfx.OPEN, 2, (GateVfx.SHUT - GateVfx.OPEN) / 2, i -> {
-            List<LivingEntity> inside = null;
-            for (int row = 0; row < GateVfx.ROWS; row++) {
-                double front = GateVfx.front(row, GateVfx.OPEN + i * 2);
-                if (front < 0 || front > length + 1.5) continue;
-                if (inside == null) inside = inside(march, middle);
-                Set<UUID> trampled = met.get(row);
-                for (LivingEntity target : inside) if (march.along(target) <= front + .3 && trampled.add(target.getUniqueId())
-                        && smite(cast, target, cast.power() * .65 / GateVfx.ROWS * (trampled.size() == 1 ? 1 : SECONDARY))) controls.slow(source, target, .4, 30);
-            }
-        });
-        later(cast, GateVfx.SHUT, () -> {
-            marches.remove(source.getUniqueId(), march);
-            for (LivingEntity target : smiteAll(cast, inside(march, middle), cast.power() * .35 * (1 + march.joined.size() * cast.value("join")))) {
-                controls.stun(source, target, 20);
-                shove(cast, target, gate, -.3, .4);
-            }
-            kindle(source, FLAMES);
-            int room = most(source) - servants(source).size();
-            if (room > 0) raise(cast, middle, room, GATE_LIFE);
-        });
+        Door door = door(source);
+        if (door == null) return refuse(source, "這裡擠不下一道門。");
+        int early = burnFlames(source, FLAMES) / 2, open = cast.ticks("open");
+        int[] times = new int[RANKS.length];
+        for (int i = 0; i < times.length; i++) times[i] = GateVfx.OPEN + GateVfx.HURRY * Math.min(i, early) + GateVfx.STEP * Math.max(0, i - early);
+        Anchor stands = new Anchor(v(door.at));
+        Anchor master = follow(cast, source, 0).turn(V.FORWARD);
+        Legion legion = new Legion(cast, door, times, stands, new GateVfx.Army(master, open + 100));
+        legions.put(source.getUniqueId(), legion);
+        show(cast, door.at, door.way, new GateVfx.Gate(stands, master, door.size, times, open));
+        show(cast, source.getLocation(), new Vector(0, 0, 1), legion.army);
+        point(source, targeting.aim(source, 24));
+        Mode mode = enter(cast, open).each(age -> lead(legion, age)).onEnd(how -> shut(legion, how));
+        later(cast, GateVfx.OPEN + 14, () -> again(cast, open, mode::stop));
         return true;
     }
-    private List<LivingEntity> inside(March march, Location middle) {
-        return targeting.around(march.cast.source, middle, march.length / 2 + march.width, 4).stream().filter(t -> march.holds(t.getLocation())).sorted(Comparator.comparingDouble(march::along)).toList();
+    /** Behind the caster if there is room, else beside; in narrow places a smaller one. */
+    private Door door(Player source) {
+        Vector back = Targeting.flat(source).multiply(-1);
+        Location chest = source.getLocation().add(0, 1, 0);
+        Door best = null;
+        for (double turn : new double[]{0, .5, -.5, 1, -1, 1.6, -1.6}) {
+            Vector out = back.clone().rotateAroundY(turn), side = new Vector(out.getZ(), 0, -out.getX());
+            double far = Math.min(5, targeting.reach(chest, out, 5.9) - .9);
+            if (far < 1.6) continue;
+            Location at = targeting.ground(source.getLocation().add(out.clone().multiply(far)), 2, 4);
+            if (at == null || targeting.protectedAt(at)) continue;
+            Location middle = at.clone().add(0, 1, 0);
+            if (!targeting.clear(chest, middle)) continue;
+            double wide = Math.min(targeting.reach(middle, side, 3.8), targeting.reach(middle, side.clone().multiply(-1), 3.8)), tall = 1 + targeting.reach(middle, new Vector(0, 1, 0), 7);
+            double size = Math.clamp(Math.min(wide / 3.8, Math.min(tall / 7.8, far / 4)), .4, 1);
+            if (best == null || size > best.size + .1) best = new Door(at, out.multiply(-1), size);
+        }
+        return best;
+    }
+    /** Whom the caster strikes, the dead strike too. */
+    private void point(Player source, LivingEntity prey) {
+        Legion legion = legions.get(source.getUniqueId());
+        if (legion != null && prey != null && !legion.shut) hub.summons().order(source, prey, 120);
+    }
+    /** A blow can hit many at once: the one in the crosshair is meant. */
+    private void struck(Player source, LivingEntity target) {
+        if (!legions.containsKey(source.getUniqueId())) return;
+        LivingEntity meant = targeting.aim(source, 24);
+        point(source, meant == null ? target : meant);
+    }
+    private void lead(Legion legion, int age) {
+        for (; legion.out < RANKS.length && age >= legion.times[legion.out]; legion.out++) {
+            Vector way = legion.door.way, side = new Vector(way.getZ(), 0, -way.getX());
+            double aside = legion.out % 2 == 0 ? GateVfx.ASIDE : -GateVfx.ASIDE;
+            Location at = legion.door.at.clone().add(way.clone().multiply(1.1 * legion.door.size)).add(side.clone().multiply(aside * legion.door.size));
+            at.setDirection(way);
+            enlist(legion, RANKS[legion.out], switch (RANKS[legion.out]) { case THROWER -> Stray.class; case CAPTAIN -> WitherSkeleton.class; default -> Skeleton.class; }, at, way.clone().add(side.multiply(aside)).multiply(.35));
+        }
+        for (Soldier man : List.copyOf(legion.men)) if (!man.done && now() - man.struck > STUCK) detour(legion, man);
+    }
+    private void enlist(Legion legion, Sort sort, Class<? extends Mob> type, Location at, Vector push) {
+        Soldier man = new Soldier(sort, legion.cast.power() * sort.share / SHARES, now());
+        Nature nature = new Nature(LEGION, sort.health, man.blow, sort.interval, sort.reach, 1.4, legion.cast.ticks("open") + 100);
+        man.summon = hub.summons().call(legion.cast, type, at, nature, body -> dress(body, sort));
+        if (man.summon == null) return;
+        man.summon.brave().onAttack((summon, prey) -> strike(legion, man, prey)).onEnd(summon -> slain(legion, man));
+        man.summon.body.setVelocity(push.setY(.1));
+        legion.men.add(man);
+        legion.army.enlist(man.summon.anchor, sort == Sort.CAPTAIN);
+    }
+    private static void dress(Mob body, Sort sort) {
+        if (body instanceof Ageable young) young.setAdult();
+        AttributeInstance scale = body.getAttribute(Attribute.SCALE);
+        if (sort == Sort.CAPTAIN && scale != null) scale.setBaseValue(1.4);
+        var worn = body.getEquipment();
+        if (worn == null) return;
+        worn.clear();
+        switch (sort) {
+            case SWORD -> { worn.setHelmet(new ItemStack(Material.IRON_HELMET)); worn.setChestplate(new ItemStack(Material.IRON_CHESTPLATE)); worn.setItemInMainHand(new ItemStack(Material.IRON_SWORD)); worn.setItemInOffHand(new ItemStack(Material.SHIELD)); }
+            case THROWER -> { worn.setHelmet(new ItemStack(Material.CHAINMAIL_HELMET)); worn.setItemInMainHand(new ItemStack(Material.BONE)); }
+            case CAPTAIN -> { worn.setHelmet(new ItemStack(Material.GOLDEN_HELMET)); worn.setChestplate(new ItemStack(Material.NETHERITE_CHESTPLATE)); worn.setLeggings(new ItemStack(Material.NETHERITE_LEGGINGS)); worn.setItemInMainHand(new ItemStack(Material.NETHERITE_AXE)); }
+            case RISEN -> {}
+        }
+    }
+    private void strike(Legion legion, Soldier man, LivingEntity prey) {
+        if (man.done || legion.shut) return;
+        man.struck = now();
+        double k = Math.min(man.blow, man.purse);
+        if (man.sort == Sort.THROWER) { hurl(legion, man, prey, k); return; }
+        if (hub.summons().strike(man.summon, prey, k)) man.purse -= k;
+        if (man.sort == Sort.CAPTAIN) for (LivingEntity near : targeting.around(legion.cast.source, prey.getLocation(), 2.4, 3)) if (!near.equals(prey)) hub.summons().strike(man.summon, near, k * SECONDARY);
+    }
+    /** A bone that finds its way. */
+    private void hurl(Legion legion, Soldier man, LivingEntity prey, double k) {
+        legion.army.hurl(v(man.summon.body.getEyeLocation()), heart(legion.cast, prey), false);
+        later(legion.cast, GateVfx.FLY, () -> { if (hit(legion.cast, prey, Math.min(k, man.purse))) man.purse -= Math.min(k, man.purse); });
+    }
+    private Anchor heart(Cast cast, LivingEntity prey) {
+        Anchor anchor = new Anchor(v(Targeting.chest(prey)));
+        every(cast, 1, 1, GateVfx.FLY, i -> { if (!prey.isDead()) anchor.move(v(Targeting.chest(prey))); });
+        return anchor;
+    }
+    private boolean sees(Player source, LivingEntity prey) { return targeting.clear(source.getEyeLocation(), Targeting.chest(prey)); }
+    /** It has had nobody within reach for a while: it digs its way to an enemy its master sees, or throws a bone when there is no ground beside that one. */
+    private void detour(Legion legion, Soldier man) {
+        Player source = legion.cast.source;
+        Mob body = man.summon.body;
+        LivingEntity prey = man.summon.target;
+        if (prey == null) { man.struck = now(); return; }
+        if (body.isDead() || !targeting.enemy(source, prey) || !sees(source, prey)) return;
+        Location feet = prey.getLocation();
+        Vector toward = body.getLocation().toVector().subtract(feet.toVector()).setY(0);
+        toward = toward.lengthSquared() < .01 ? Targeting.flat(source).multiply(-1) : toward.normalize();
+        for (int i = 0; i < 6; i++) {
+            Vector out = toward.clone().rotateAroundY((i % 2 == 0 ? 1 : -1) * ((i + 1) / 2) * .9);
+            Location spot = targeting.landing(source, feet.clone().add(out.multiply(prey.getWidth() / 2 + 1.3)));
+            if (spot == null || Math.abs(spot.getY() - feet.getY()) > 1.3 || !targeting.clear(spot.clone().add(0, 1, 0), Targeting.chest(prey))) continue;
+            legion.army.dig(v(body.getLocation())); legion.army.dig(v(spot));
+            body.teleport(spot);
+            man.struck = now();
+            return;
+        }
+        if (!targeting.clear(body.getEyeLocation(), Targeting.chest(prey))) return;
+        man.struck = now() - STUCK + man.sort.interval;
+        body.swingMainHand();
+        hurl(legion, man, prey, Math.min(man.blow, man.purse));
+    }
+    /** An enemy that fell gets up on the other side. */
+    private void rise(Legion legion, LivingEntity victim) {
+        if (legion.shut || legion.risen >= legion.cast.count("rise") || !(victim instanceof Mob) || controls.boss(victim) || !Set.of("", "area", "road").contains(CrownTags.owner(victim))) return;
+        Location at = targeting.ground(victim.getLocation(), 1, 6);
+        if (at == null || targeting.protectedAt(at)) return;
+        legion.risen++;
+        // Only bodies that stay calm without goals of their own; the rest come back as bones.
+        Class<?> own = victim.getType().getEntityClass();
+        Class<? extends Mob> type = own != null && (victim instanceof Zombie && !(victim instanceof PigZombie) || victim instanceof AbstractSkeleton || victim instanceof Spider || victim instanceof Pillager || victim instanceof Vindicator)
+                ? own.asSubclass(Mob.class) : Skeleton.class;
+        show(legion.cast, at, Targeting.flat(legion.cast.source), new NecromancerVfx.Rise(List.of(new NecromancerVfx.Spot(V.ZERO, false)), 0));
+        later(legion.cast, NecromancerVfx.Rise.OUT, () -> { if (!legion.shut) enlist(legion, Sort.RISEN, type, at, new Vector(0, 0, 0)); });
+    }
+    /** Cut down by an enemy: half of what it had left goes off where it fell. */
+    private void slain(Legion legion, Soldier man) {
+        if (man.done || !alive(legion.cast)) return;
+        man.done = true;
+        man.purse *= .5;
+        Location at = man.summon.body.getLocation();
+        later(legion.cast, 1, () -> burst(legion, man, at, null));
+    }
+    /** The gate falls shut. Everybody still standing runs at the enemy and goes off, the captain last. */
+    private void shut(Legion legion, Mode.End how) {
+        Player source = legion.cast.source;
+        legion.shut = true;
+        legion.gate.end();
+        if (how == Mode.End.BROKEN) { disband(legion); return; }
+        close(legion.cast);
+        List<Soldier> standing = legion.men.stream().filter(man -> !man.done && !man.summon.gone()).sorted(Comparator.comparing(man -> man.sort == Sort.CAPTAIN)).toList();
+        legion.army.heat();
+        for (int i = 0; i < standing.size(); i++) {
+            Soldier man = standing.get(i);
+            later(legion.cast, 3 + i, () -> { LivingEntity prey = prey(legion, man); if (!man.done && prey != null) leap(man.summon, prey); });
+            later(legion.cast, GateVfx.FUSE + i * GateVfx.BEAT, () -> spend(legion, man));
+        }
+        int last = GateVfx.FUSE + Math.max(0, standing.size() - 1) * GateVfx.BEAT + GateVfx.FLY + 2;
+        later(legion.cast, last, () -> legion.army.home());
+        later(legion.cast, last + GateVfx.HOME, () -> kindle(source, FLAMES));
+        later(legion.cast, last + GateVfx.HOME + 12, () -> disband(legion));
+    }
+    private void disband(Legion legion) {
+        legions.remove(legion.cast.source.getUniqueId(), legion);
+        legion.gate.end(); legion.army.end();
+        for (Soldier man : legion.men) { man.done = true; hub.summons().dismiss(man.summon); }
+    }
+    private LivingEntity prey(Legion legion, Soldier man) {
+        Player source = legion.cast.source;
+        LivingEntity own = man.summon.target;
+        if (own != null && targeting.enemy(source, own) && own.getLocation().distance(source.getLocation()) < 24) return own;
+        return targeting.around(source, man.summon.body.getLocation(), 12, 5).stream().findFirst().orElseGet(() -> targeting.around(source, source.getLocation(), 16, 8).stream().findFirst().orElse(null));
+    }
+    /** Its last act. Whoever is too far away for the body gets the skull. */
+    private void spend(Legion legion, Soldier man) {
+        if (man.done || man.summon.gone()) return;
+        LivingEntity prey = prey(legion, man);
+        Location at = man.summon.body.getLocation(), eye = man.summon.body.getEyeLocation();
+        man.done = true;
+        hub.summons().dismiss(man.summon);
+        if (prey == null || targeting.around(legion.cast.source, at, legion.cast.value("radius"), 3).contains(prey)) { burst(legion, man, at, prey); return; }
+        if (!targeting.clear(eye, Targeting.chest(prey)) && !sees(legion.cast.source, prey)) { burst(legion, man, at, null); return; }
+        legion.army.hurl(v(eye), heart(legion.cast, prey), true);
+        later(legion.cast, GateVfx.FLY, () -> burst(legion, man, prey.getLocation(), prey));
+    }
+    private void burst(Legion legion, Soldier man, Location at, LivingEntity prey) {
+        boolean captain = man.sort == Sort.CAPTAIN;
+        double radius = legion.cast.value("radius") + (captain ? 1 : 0), k = man.purse;
+        man.purse = 0;
+        legion.army.burst(v(at), radius, captain);
+        List<LivingEntity> struck = new ArrayList<>(targeting.around(legion.cast.source, at, radius, 3));
+        if (prey != null) { struck.remove(prey); struck.addFirst(prey); }
+        hitAll(legion.cast, struck, k);
     }
 
     // ---- what happens by itself
@@ -423,10 +658,20 @@ public final class NecromancerSeries extends SeriesRuntime {
     @Override public void killed(Player source, LivingEntity victim) {
         if (Summons.is(victim) || !invested(source)) return;
         kindle(source, 2);
+        Leech leech = leeches.get(source.getUniqueId());
+        if (leech != null && leech.prey.equals(victim)) leech.reaped = true;
         bury(proc(source, null), victim.getLocation());
-        March march = marches.get(source.getUniqueId());
-        if (march != null && march.joined.size() < GateVfx.JOIN && march.gate.getWorld().equals(victim.getWorld()) && march.holds(victim.getLocation()))
-            march.joined.add(Frame.facing(v(march.gate), v(march.way), 0).local(v(victim.getLocation())));
+        Legion legion = legions.get(source.getUniqueId());
+        if (legion != null) rise(legion, victim);
+    }
+    @Override public void basicHit(Player source, LivingEntity target, double damage) { struck(source, target); }
+    @Override public void swung(Player source) { if (legions.containsKey(source.getUniqueId())) point(source, targeting.aim(source, 24)); }
+    /** Nobody drinks and does something else at the same time. */
+    @Override public void casted(Player source, Talent talent) {
+        Leech leech = leeches.get(source.getUniqueId());
+        if (leech == null || talent.id().equals(DRAIN)) return;
+        leech.body.phase = NecromancerVfx.Drain.TORN;
+        release(leech);
     }
     @Override public boolean lastStand(EntityDamageEvent event, Player victim) {
         if (!knows(victim, "necro_vessel") || vessels.getOrDefault(victim.getUniqueId(), 0L) > now()) return false;
@@ -444,8 +689,11 @@ public final class NecromancerSeries extends SeriesRuntime {
     }
     @Override public String gauge(Player player) {
         int burning = flames(player), dug = graves.of(player).size(), up = servants(player).size();
-        if (burning + dug + up == 0) return null;
-        return "§b魂火 " + burning + (dug > 0 ? " §7墳 " + dug : "") + (up > 0 ? " §f僕從 " + up : "");
+        Mode mode = mode(player);
+        Legion legion = legions.get(player.getUniqueId());
+        String gate = mode == null || legion == null ? "" : mode.bar("§3冥府開門") + " §f亡兵 " + legion.men.stream().filter(man -> !man.done).count() + " ";
+        if (burning + dug + up == 0) return gate.isEmpty() ? null : gate.trim();
+        return gate + "§b魂火 " + burning + (dug > 0 ? " §7墳 " + dug : "") + (up > 0 ? " §f僕從 " + up : "");
     }
     @Override protected void onTick(long now) {
         for (var entry : List.copyOf(hosts.entrySet())) {
@@ -463,11 +711,13 @@ public final class NecromancerSeries extends SeriesRuntime {
         UUID id = player.getUniqueId();
         Host host = hosts.remove(id); if (host != null) host.anchor.end();
         Giant giant = giants.remove(id); if (giant != null) giant.body.end();
-        marches.remove(id);
+        Leech leech = leeches.get(id); if (leech != null) release(leech);
+        Legion legion = legions.get(id); if (legion != null) disband(legion);
     }
     @Override protected void onClear() {
         hosts.values().forEach(host -> host.anchor.end()); giants.values().forEach(giant -> giant.body.end());
-        hosts.clear(); giants.clear(); marches.clear(); lit.clear();
+        List.copyOf(leeches.values()).forEach(this::release); List.copyOf(legions.values()).forEach(this::disband);
+        hosts.clear(); giants.clear(); lit.clear();
     }
 
     // ---- demonstrations
@@ -489,7 +739,14 @@ public final class NecromancerSeries extends SeriesRuntime {
             case "necro_sacrifice" -> new Preview(new NecromancerVfx.Blasts(a, List.of(charge(-1.7, 3, 0, true), charge(1.8, 3.6, 5, true), charge(0, 5, 10, false)), 2.8), Stand.FEET);
             case "necro_command" -> new Preview(new NecromancerVfx.Bell(a, 1.8, 2.8), Stand.AHEAD);
             case "necro_prison" -> new Preview(new NecromancerVfx.Coffin(a, .6, 1.8, 36), Stand.AHEAD);
-            case "necro_lantern" -> new Preview(new NecromancerVfx.Lantern(4, 120, 3, List.of(V.ZERO, new V(2.2, 0, 1.6), new V(-2, 0, 2))), Stand.FEET);
+            case DRAIN -> {
+                Anchor hand = new Anchor(new V(-.42, 1.02, .75)), heart = new Anchor(new V(0, 1.1, 7));
+                yield new Preview(Timeline.of(60 + NecromancerVfx.Drain.TAIL).each(t -> {
+                    if (t % 10 == 0 && t > 0 && t <= 60) a.value++;
+                    heart.move(new V(.25 * Math.sin(t * .1), 1.1, 7 - t * .02));
+                    if (t == 60) { a.phase = NecromancerVfx.Drain.REAPED; a.end(); }
+                }).add(0, new NecromancerVfx.Drain(a, hand, heart, 60)), Stand.FEET);
+            }
             case "necro_colossus" -> {
                 Anchor goal = new Anchor(new V(0, 0, 3));
                 int rise = NecromancerVfx.Colossus.RISE, gap = NecromancerVfx.Colossus.GAP, life = rise + gap * 4 + NecromancerVfx.Colossus.FALL;
@@ -499,8 +756,7 @@ public final class NecromancerSeries extends SeriesRuntime {
                     if (t == 70 + NecromancerVfx.Feed.CLIMB) a.value = 3;
                 }).add(0, new NecromancerVfx.Colossus(a, goal, life)).add(70, new NecromancerVfx.Feed(List.of(new V(3, 0, 1), new V(-3, 0, 1.4), new V(-1.5, 0, 3.6)))), Stand.AHEAD);
             }
-            case "necro_gate" -> new Preview(Timeline.of(GateVfx.SHUT + GateVfx.AFTER).add(0, new GateVfx.Gate(), new V(0, 0, 7), new V(0, 0, -1))
-                    .add(0, new GateVfx.Procession(11, 3, List.of()), new V(0, 0, 7), new V(0, 0, -1)), Stand.AHEAD);
+            case "necro_gate" -> new Preview(GateVfx.demonstration(), Stand.AHEAD);
             case "necro_return" -> {
                 court.dig("a", new V(1.6, 0, 2.6), 0); court.dig("b", new V(-1.5, 0, 3.2), 12);
                 yield new Preview(Timeline.of(100).each(t -> { court.now = t; court.burn(t < 92 ? Math.min(6, t / 10) : 0); if (t == 88) court.graves.forEach(g -> g.gone = 88); }).add(0, court.effect(a)), Stand.FEET);

@@ -19,6 +19,8 @@ import static org.mockito.Mockito.*;
 /** Dark sews enemies to one thread and lets them share their pain. These tests hold what its texts promise. */
 class DarkSeriesTest {
     private static final double PASSED = .30, SECONDARY = .6, EPS = 1e-6;
+    /** What the ultimate passes on, what the dawn does, and how long the night and its dawn last. */
+    private static final double SHARED = .75, TORN = 1.5; private static final int DUSK = 160, DAWN = 30;
     private Arena arena;
 
     /** A tailor who knows only these talents, each at its highest rank. */
@@ -123,14 +125,14 @@ class DarkSeriesTest {
         assertEquals("§5縫影 1", gauge(arena.player));
     }
     @Test void theEchoRepeatsSkillsMoreWeaklyButNotTheUltimate() {
-        learn("dark_rend", "dark_echo", "dark_eclipse");
+        learn("dark_rend", "dark_echo", "dark_night");
         Fighter foe = arena.foe(0, 6);
         assertTrue(arena.cast("dark_echo")); arena.tick(5); assertTrue(gauge(arena.player).endsWith("回聲 2"));
         castAt(foe, "dark_rend", 40);
         assertEquals((1 + .60) * power("dark_rend"), foe.taken(DamagePool.TALENT), EPS);
         assertTrue(gauge(arena.player).endsWith("回聲 1"));
-        castAt(foe, "dark_eclipse", 100);
-        assertEquals(power("dark_eclipse"), foe.taken(DamagePool.ULTIMATE), EPS);
+        castAt(foe, "dark_night", 35); assertTrue(arena.again("dark_night")); arena.tick(DAWN);
+        assertEquals(TORN, foe.taken(DamagePool.ULTIMATE), EPS);
         assertTrue(gauge(arena.player).endsWith("回聲 1"));
     }
     @Test void anEchoNobodyNeededGivesHalfOfItsCooldownBack() {
@@ -206,5 +208,112 @@ class DarkSeriesTest {
         assertTrue(rival.hits.isEmpty()); assertTrue(arena.hero.hits.isEmpty());
         arena.hub.cancel(arena.player); arena.tick(1);
         assertEquals("", gauge(arena.player));
+    }
+
+    // ---- the ultimate
+
+    private boolean dark(Player player) { return arena.hub.nights().holds(player); }
+    private void fallNight(Fighter target) { castAt(target, "dark_night", 20); for (Fighter fighter : arena.fighters) fighter.hits.clear(); }
+
+    @Test void theNightSewsTwelveAndAWeaponHitHurtsThemAllOnce() {
+        learn("dark_night");
+        List<Fighter> foes = new ArrayList<>();
+        for (int i = 0; i < 14; i++) foes.add(arena.foe(i - 6.5, 4 + i % 4 * 2));
+        Fighter far = arena.foe(0, 20);
+        fallNight(foes.getFirst());
+        assertTrue(gauge(arena.player).endsWith("縫影 12"), gauge(arena.player));
+        Fighter struck = foes.get(6); arena.basic(struck); arena.tick(10);
+        List<Fighter> felt = foes.stream().filter(foe -> foe.taken(DamagePool.ULTIMATE) > 0).toList();
+        assertEquals(11, felt.size()); assertFalse(felt.contains(struck), "its own pain does not come back"); assertEquals(0, far.taken());
+        for (Fighter foe : felt) { assertEquals(1, foe.hits.size(), "what was passed on goes no further"); assertEquals(SHARED * .2, foe.taken(), EPS); }
+    }
+    @Test void darkSkillsArePassedOnFromThePoolOfTheUltimate() {
+        learn("dark_night", "dark_rend", "dark_thread", "dark_remnant");
+        Fighter struck = arena.foe(0, 5), beside = arena.foe(5, 5);
+        fallNight(struck); castAt(struck, "dark_rend", 30);
+        assertEquals(power("dark_rend"), struck.taken(DamagePool.TALENT), EPS); assertEquals(0, struck.taken(DamagePool.ULTIMATE));
+        assertEquals(SHARED * power("dark_rend"), beside.taken(DamagePool.ULTIMATE), EPS); assertEquals(0, beside.taken(DamagePool.PROC));
+    }
+    @Test void oneEnemyNeverTakesMoreThanThePowerSays() {
+        for (int foes : new int[]{1, 3}) for (boolean skills : new boolean[]{false, true}) {
+            arena = Arena.of(TalentBranch.DARK);
+            Fighter first = arena.foe(0, 5); first.boss = foes == 1;
+            for (int i = 1; i < foes; i++) arena.foe(i * 3 - 4.5, 6);
+            fallNight(first);
+            // One second of a weapon is worth 1, and every skill is used once.
+            Iterator<String> order = List.of("dark_rend", "dark_servant", "dark_curtain", "dark_stitch", "dark_fracture").iterator();
+            for (int t = 20; t < DUSK; t++) {
+                arena.lookAt(first);
+                if (t % 10 == 0) arena.hub.basicHit(arena.player, first.body, Arena.DPS / 2);
+                if (skills && t % 20 == 5 && order.hasNext()) arena.cast(order.next());
+                arena.tick(1);
+            }
+            double night = first.taken(DamagePool.ULTIMATE); arena.tick(DAWN);
+            for (Fighter foe : arena.fighters) if (foe != arena.hero) {
+                double taken = foe.taken(DamagePool.ULTIMATE);
+                assertTrue(taken <= power("dark_night") + EPS && taken > (foe == first && foes > 1 ? TORN : 4.4), foes + " enemies, skills " + skills + ": " + taken);
+            }
+            assertEquals(TORN, first.taken(DamagePool.ULTIMATE) - night, EPS);
+        }
+    }
+    @Test void dawnCutsEveryThreadAndTheWebIsItsOldSizeAgain() {
+        learn("dark_night");
+        Fighter near = arena.foe(0, 3), away = arena.foe(0, 13);
+        fallNight(near); arena.tick(DUSK - 21); assertEquals(0, near.taken() + away.taken());
+        arena.tick(DAWN);
+        assertEquals(TORN, near.taken(), EPS); assertEquals(TORN, away.taken(), EPS);
+        assertTrue(away.hits.getFirst().tick() < near.hits.getFirst().tick(), "the light comes from where the sun goes down");
+        assertEquals("", gauge(arena.player));
+        for (int i = 0; i < 8; i++) sew(arena.foe(i * 2 - 7, 8));
+        assertEquals("§5縫影 6", gauge(arena.player));
+        near.hits.clear(); arena.basic(near); arena.tick(10); assertEquals(0, arena.fighters.stream().mapToDouble(Fighter::taken).sum() - TORN, EPS, "weapon hits stay where they are");
+    }
+    @Test void theNightCanBeEndedEarly() {
+        learn("dark_night");
+        Fighter foe = arena.foe(0, 5);
+        fallNight(foe); assertFalse(arena.open("dark_night")); arena.tick(15);
+        assertTrue(arena.again("dark_night")); arena.tick(DAWN);
+        assertEquals(TORN, foe.taken(), EPS); assertEquals("", gauge(arena.player)); assertFalse(dark(arena.player));
+        arena.tick(DUSK); assertEquals(TORN, foe.taken(), EPS); assertEquals(0, arena.recorder.models());
+    }
+    @Test void aBrokenNightHurtsNobodyAndGivesTheDayBack() {
+        learn("dark_night");
+        Fighter foe = arena.foe(0, 5), friend = arena.friend(6, 0), stranger = arena.friend(40, 0);
+        fallNight(foe);
+        assertTrue(dark(arena.player)); assertTrue(dark((Player) friend.body)); assertFalse(dark((Player) stranger.body));
+        assertEquals(0, friend.taken()); assertTrue(arena.hub.of(TalentBranch.DARK).overlooked(foe.body, (Player) friend.body));
+        arena.hub.cancel(arena.player); assertFalse(dark(arena.player));
+        arena.tick(20); assertFalse(dark((Player) friend.body));
+        assertFalse(arena.hub.of(TalentBranch.DARK).overlooked(foe.body, (Player) friend.body));
+        arena.tick(DUSK); assertEquals(0, foe.taken()); assertEquals("", gauge(arena.player)); assertEquals(0, arena.recorder.models());
+    }
+    @Test void monstersLoseSightOfTheTailorAndBossesGrowWeak() {
+        learn("dark_night");
+        Fighter near = arena.monster(Zombie.class, EntityType.ZOMBIE, 0, 3), away = arena.monster(Zombie.class, EntityType.ZOMBIE, 3, 10), boss = arena.monster(Wither.class, EntityType.WITHER, -4, 9);
+        fallNight(near);
+        assertSame(arena.player, near.memory.get("Target")); assertNull(away.memory.get("Target")); assertSame(arena.player, boss.memory.get("Target"));
+        assertTrue(arena.hub.overlooked(away.body, arena.player)); assertFalse(arena.hub.overlooked(near.body, arena.player)); assertFalse(arena.hub.overlooked(boss.body, arena.player));
+        assertEquals(.8, arena.hub.controls().outgoing(boss.body), EPS); assertEquals(1, arena.hub.controls().outgoing(near.body), EPS);
+        arena.tick(DUSK + DAWN);
+        assertFalse(arena.hub.overlooked(away.body, arena.player)); assertEquals(1, arena.hub.controls().outgoing(boss.body), EPS);
+    }
+    @Test void aNeedlePulledTightAtNightTearsNoSeam() {
+        learn("dark_night", "dark_stitch");
+        Fighter first = arena.foe(0, 5), second = arena.foe(4, 6);
+        fallNight(first); castAt(first, "dark_stitch", 30);
+        assertTrue(arena.again("dark_stitch")); arena.tick(30);
+        assertTrue(gauge(arena.player).endsWith("縫影 2"), gauge(arena.player));
+        assertTrue(second.taken(DamagePool.ULTIMATE) > SHARED * .5 * power("dark_stitch"));
+    }
+    @Test void twoTailorsMayMakeNightAtOnce() {
+        learn("dark_night");
+        Fighter foe = arena.foe(0, 5), beside = arena.foe(4, 5), other = arena.friend(2, 0);
+        arena.talents.getPlayerTalents((Player) other.body).setTalentLevel("dark_night", 1);
+        fallNight(foe); arena.tick(80);
+        assertTrue(arena.hub.cast((Player) other.body, arena.tree.talent("dark_night"), 1)); arena.tick(DUSK - 101 + DAWN);
+        assertEquals(TORN, foe.taken(), EPS); assertTrue(dark(arena.player), "the other night still lasts");
+        arena.hub.basicHit((Player) other.body, foe.body, 20); arena.tick(10);
+        assertEquals(TORN + SHARED * .2, beside.taken(), EPS);
+        arena.tick(DUSK); assertEquals(TORN * 2, foe.taken(), EPS); assertFalse(dark(arena.player));
     }
 }

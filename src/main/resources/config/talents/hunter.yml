@@ -1,11 +1,12 @@
 # 獵人・念能力
 # 威力 power：整招全部命中一個目標時，相當於幾秒的普攻傷害（1.0 = 一秒）。大絕上限 8，一般技能上限 2.5。
-# 這一系的 power 是以「練」計算：沒有氣或只有「纏」時打七成，「硬」打十四成。大絕、撲克牌和圓不受影響。
+# 這一系的 power 是以「練」計算：沒有氣或只有「纏」時打七成，「硬」打十四成。撲克牌和圓不受影響。
+# 大絕照同樣的比例，但它的 power 是以「硬」計算：滿氣又拍滿才拿得到，「練」約七成，沒有氣一半。
 # 氣的刻度寫在程式裡：上限 100，10 點是纏、40 點是練、90 點是硬。
 # 說明 text 可以寫 {數值名稱}，例如 {range}；加 % 會顯示成百分比，例如 {guard%}。
 # 一個數字代表每一級都相同；寫成清單就是每一級各一個。
 branch: HUNTER
-version: 1
+version: 2
 focus: AMETHYST_SHARD
 signature:
   name: 聚氣
@@ -19,6 +20,7 @@ talents:
   nen_cards:
     name: 撲克牌連射
     type: ACTIVE
+    kind: 投射
     icon: PAPER
     slot: 11
     max-rank: 3
@@ -36,6 +38,7 @@ talents:
   nen_janken:
     name: 猜猜拳
     type: ACTIVE
+    kind: 近身
     icon: EMERALD
     slot: 13
     max-rank: 3
@@ -54,6 +57,7 @@ talents:
   nen_en:
     name: 圓
     type: ACTIVE
+    kind: 環身
     icon: ENDER_EYE
     slot: 15
     max-rank: 3
@@ -73,6 +77,7 @@ talents:
   nen_bungee:
     name: 伸縮自在的愛
     type: ACTIVE
+    kind: 牽引
     icon: LEAD
     slot: 20
     max-rank: 3
@@ -104,6 +109,7 @@ talents:
   nen_chain:
     name: 束縛鎖鏈
     type: ACTIVE
+    kind: 束縛
     icon: IRON_CHAIN
     slot: 24
     max-rank: 3
@@ -140,6 +146,7 @@ talents:
   nen_ko:
     name: 硬・全力一擊
     type: ACTIVE
+    kind: 引導
     icon: MACE
     slot: 31
     max-rank: 3
@@ -160,6 +167,7 @@ talents:
   nen_godspeed:
     name: 神速
     type: ACTIVE
+    kind: 突進
     icon: LIGHTNING_ROD
     slot: 33
     max-rank: 3
@@ -180,22 +188,24 @@ talents:
   nen_kannon:
     name: 百式觀音
     type: ULTIMATE
+    kind: 連打
     icon: GOLD_BLOCK
     slot: 40
     max-rank: 1
     points: 15
     after: [nen_ko]
-    cooldown: 110
-    mana: 60
-    power: 6.0
+    cooldown: 90
+    mana: 50
+    power: 5.8
     text:
-      - '合掌。身後升起一座長滿手臂的金色巨像。'
-      - '金掌一下接一下打進 {radius} 格範圍，越打越快。'
-      - '最後所有的手合成一掌，從天上壓下來，震暈敵人。'
-      - '耗氣。氣越多，掌越多：10 到 16 掌，總威力相同。'
+      - '看準一個敵人揮手，揮一下拍一掌。隔半拍再揮，左右兩掌一起拍。'
+      - '{seconds} 秒最多 {palms} 掌，{range} 格內都拍得到。不揮就拍得慢。'
+      - '最後雙掌合住那個人，零式。再按一次提早收，但會變輕。'
+      - '耗氣。氣到練、到硬，每一掌都更重。你只能慢慢走。'
     values:
-      range: 10
-      radius: 5
+      palms: 20
+      seconds: 6
+      range: 16
   nen_vow:
     name: 誓約
     type: PASSIVE

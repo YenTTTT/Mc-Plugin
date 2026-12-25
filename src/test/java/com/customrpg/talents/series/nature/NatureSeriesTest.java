@@ -1,5 +1,6 @@
 package com.customrpg.talents.series.nature;
 
+import com.customrpg.balance.DamagePool;
 import com.customrpg.talents.TalentBranch;
 import com.customrpg.talents.runtime.Arena;
 import com.customrpg.talents.runtime.Arena.Fighter;
@@ -192,15 +193,175 @@ class NatureSeriesTest {
         clean(arena);
     }
 
-    @Test void theWorldTreeOpensEverythingAndWorksOnALoneBoss() {
-        Arena arena = beginner("nature_tree", "nature_seed");
-        Fighter boss = arena.foe(0, AHEAD); boss.boss = true;
-        assertTrue(arena.cast("nature_seed")); arena.tick(17);
-        assertTrue(arena.cast("nature_tree")); arena.tick(NatureVfx.Tree.CROWN + 26);
-        assertFalse(gauge(arena).contains("3"), gauge(arena));
-        assertTrue(boss.taken() > power(arena, "nature_seed") + power(arena, "nature_tree") * .3, "seeds count in full: " + boss.taken());
-        arena.tick(160);
-        assertTrue(boss.taken() > power(arena, "nature_tree") * .8, "only " + boss.taken());
+    // ---- the ultimate
+
+    private static final String SEED = "nature_worldseed";
+    private static Arena parasite(Fighter[] host, String... more) {
+        Arena arena = beginner(more); teach(arena, arena.player, SEED);
+        host[0] = arena.foe(0, 4); arena.lookAt(host[0]);
+        assertTrue(arena.cast(SEED)); arena.tick(12);
+        assertTrue(gauge(arena).contains("世界樹 1/5"), gauge(arena));
+        return arena;
+    }
+    private static int stage(Arena arena) { return arena.hub.of(TalentBranch.NATURE).gauge(arena.player) == null ? 0 : gauge(arena).charAt(gauge(arena).indexOf('/') - 1) - '0'; }
+    private static double reaped(Fighter foe) { return foe.taken(DamagePool.ULTIMATE); }
+    /** Everybody strikes together, each worth one second of the gardener a second, until the tree is full. In seconds. */
+    private static double rhythm(int people) {
+        Fighter[] host = new Fighter[1];
+        Arena arena = parasite(host); host[0].boss = true;
+        for (int t = 1; t <= 260; t++) {
+            if (t % 10 == 0) host[0].health -= 50 * people;
+            arena.tick(1);
+            if (stage(arena) == 5) return t / 20.0;
+        }
+        return 99;
+    }
+
+    @Test void theSeedFeedsOnWhateverTheHostLoses() {
+        double alone = rhythm(1), party = rhythm(5);
+        assertTrue(alone > 7.5 && alone < 10.5, "alone with nothing but the weapon: " + alone);
+        assertTrue(party > 3 && party < alone * .6, "five of them: " + party);
+    }
+
+    @Test void aLoneGardenerWithSkillsFillsTheTreeInSevenToNineSeconds() {
+        Arena arena = Arena.of(TalentBranch.NATURE);
+        Fighter boss = arena.foe(0, 3); boss.boss = true; arena.lookAt(boss);
+        assertTrue(arena.cast(SEED)); arena.tick(9);
+        java.util.Map<String, Integer> ready = new java.util.HashMap<>();
+        int full = 0;
+        for (int t = 1, next = 5; t < 260 && full == 0; t++) {
+            arena.lookAt(boss);
+            if (t % 12 == 0) arena.strike(boss);
+            if (t >= next) for (var talent : arena.tree.talents().values()) {
+                if (!talent.type().castable() || talent.ultimate() || ready.getOrDefault(talent.id(), 0) > t || !arena.cast(talent.id())) continue;
+                ready.put(talent.id(), t + (int) (talent.cooldown() * 20)); next = t + 30;
+                break;
+            }
+            arena.tick(1);
+            if (stage(arena) == 5) full = t;
+        }
+        System.out.println("rhythm: weapon and skills " + full / 20.0 + " s, weapon alone " + rhythm(1) + " s, five players " + rhythm(5) + " s");
+        assertTrue(full >= 130 && full <= 185, "full after " + full / 20.0 + " s");
+        arena.tick(60);
+        assertEquals(power(arena, SEED), reaped(boss), LITTLE, "at full growth it falls by itself");
+        clean(arena);
+    }
+
+    @Test void theSecondPressHarvestsAndWaitingPays() {
+        Fighter[] host = new Fighter[1];
+        Arena arena = parasite(host);
+        assertFalse(arena.again(SEED), "too early"); arena.tick(40);
+        assertTrue(arena.again(SEED)); arena.tick(40);
+        assertEquals(power(arena, SEED) * .25, reaped(host[0]), LITTLE);
+        assertFalse(arena.open(SEED)); assertEquals(0, stage(arena));
+        double last = 1.5, step = 0;
+        for (int stage = 2; stage <= 5; stage++) {
+            Arena later = parasite(host);
+            for (int t = 0; t < 230 && stage(later) < stage; t++) { if (t % 10 == 0) host[0].health -= 50; later.tick(1); }
+            assertTrue(later.open(SEED)); assertTrue(later.again(SEED)); later.tick(40);
+            double worth = reaped(host[0]);
+            assertTrue(worth - last > step, "every stage adds more than the one before: " + worth);
+            step = worth - last; last = worth; clean(later);
+        }
+        assertEquals(power(arena, SEED), last, LITTLE);
+        clean(arena);
+    }
+
+    @Test void anIdleSeedIsReapedAfterItsTimeAndDoesNotFeedOnItself() {
+        Fighter[] host = new Fighter[1];
+        Arena arena = parasite(host); host[0].boss = true;
+        arena.tick(300);
+        assertEquals(1, host[0].hits.size()); assertEquals(1.5, reaped(host[0]), LITTLE);
+        assertEquals("null", gauge(arena)); assertEquals(0, arena.recorder.models());
+        clean(arena);
+    }
+
+    @Test void theHarvestOpensWhatIsPlantedAroundAndHealsFriends() {
+        Fighter[] host = new Fighter[1];
+        Arena arena = parasite(host, "nature_seed");
+        Fighter near = arena.friend(3, 4), far = arena.friend(14, 4); near.health = far.health = 50;
+        arena.tick(40); arena.look(0, 22);
+        assertTrue(arena.cast("nature_seed")); arena.tick(20);
+        assertTrue(gauge(arena).contains("植物 3"), gauge(arena));
+        assertTrue(arena.again(SEED)); arena.tick(40);
+        assertEquals(power(arena, "nature_seed"), host[0].taken(DamagePool.TALENT), LITTLE, "sprouts count as flowers");
+        assertEquals("null", gauge(arena));
+        assertTrue(near.healed >= 4 && near.healed < 12, "healed " + near.healed); assertEquals(0, far.healed, LITTLE); assertTrue(near.hits.isEmpty());
+        clean(arena);
+    }
+
+    @Test void theSeedLeapsWithItsStageAndLeavesFruits() {
+        Fighter[] host = new Fighter[1];
+        Arena arena = parasite(host);
+        Fighter heir = arena.foe(5, 6), distant = arena.foe(0, 17), friend = arena.friend(0, 4);
+        while (stage(arena) < 3) { host[0].health -= 40; arena.tick(5); }
+        friend.health = 50;
+        arena.kill(host[0]); arena.tick(30);
+        assertEquals(3, stage(arena));
+        assertTrue(friend.healed >= 5, "a fruit heals who walks over it: " + friend.healed);
+        assertTrue(arena.again(SEED), "still open after the leap"); arena.tick(30);
+        assertTrue(reaped(heir) > 3 && reaped(heir) < 3.6, "the third stage: " + reaped(heir)); assertEquals(0, reaped(distant), LITTLE);
+        clean(arena);
+    }
+
+    @Test void aHostThatFallsDuringTheHarvestDoesNotTakeItAlong() {
+        Fighter[] host = new Fighter[1];
+        Arena arena = parasite(host);
+        Fighter beside = arena.foe(1.5, 4.5);
+        arena.tick(40); assertTrue(arena.again(SEED)); arena.tick(3); arena.kill(host[0]); arena.tick(40);
+        assertEquals(1.5, reaped(beside), LITTLE);
+        clean(arena);
+    }
+
+    @Test void withoutAnHeirTheSeedWaitsOnTheGroundAndWithers() {
+        Fighter[] host = new Fighter[1];
+        Arena arena = parasite(host);
+        arena.tick(40); arena.kill(host[0]); arena.tick(40);
+        assertTrue(gauge(arena).startsWith("§7世界樹 1/5"), gauge(arena));
+        assertTrue(arena.again(SEED)); assertTrue(arena.open(SEED), "nothing to reap, nothing lost");
+        Fighter late = arena.foe(6, 4); arena.tick(24);
+        assertTrue(gauge(arena).startsWith("§d世界樹"), gauge(arena));
+        arena.kill(late); arena.tick(110);
+        assertEquals("null", gauge(arena)); assertFalse(arena.open(SEED));
+        arena.tick(260);
+        assertEquals(0, arena.recorder.models(), "fruits do not lie there for ever");
+        clean(arena);
+    }
+
+    @Test void aSwarmOfDyingHostsCannotCarryTheSeedForEver() {
+        Fighter[] host = new Fighter[1];
+        Arena arena = parasite(host);
+        int t = 0;
+        for (; t < 600 && stage(arena) > 0; t += 15) { for (Fighter foe : java.util.List.copyOf(arena.fighters)) if (foe != arena.hero && !foe.dead()) arena.kill(foe); arena.foe(t % 2 * 2, 5); arena.tick(15); }
+        assertTrue(t <= 320, "still alive after " + t); assertTrue(arena.worstModels <= 128);
+        clean(arena);
+    }
+
+    @Test void twoGardenersOnOneHost() {
+        Arena arena = beginner(SEED);
+        Fighter friend = arena.friend(3, 0), host = arena.foe(0, 4); host.boss = true;
+        Player other = (Player) friend.body; teach(arena, other, SEED);
+        arena.lookAt(host); friend.at.setYaw((float) Math.toDegrees(Math.atan2(3, 4))); friend.at.setPitch(9);
+        assertTrue(arena.cast(SEED)); assertTrue(arena.hub.cast(other, arena.tree.talent(SEED), 1));
+        arena.tick(60);
+        assertTrue(arena.again(SEED)); arena.tick(20); host.health -= 50; arena.tick(60);
+        assertEquals(1.5, reaped(host), LITTLE);
+        assertTrue(gauge(arena, other).contains("世界樹 2/5"), "the harvest of one is food for the other: " + gauge(arena, other));
+        arena.hub.cancel(other); arena.tick(200);
+        assertEquals("null", gauge(arena, other)); assertEquals(1.5, reaped(host), LITTLE, "the second tree died with its gardener");
+        assertEquals(0, arena.recorder.models()); assertTrue(friend.hits.isEmpty());
+        clean(arena);
+    }
+
+    @Test void theSeedHoldsOnToAGiantInTheAir() {
+        Arena arena = beginner(SEED);
+        Fighter dragon = arena.foe(0, 9); dragon.boss = true; dragon.width = 4; dragon.height = 4; dragon.at.setY(Arena.FLOOR + 5); dragon.body.setGravity(false);
+        arena.lookAt(dragon);
+        assertTrue(arena.cast(SEED));
+        for (int t = 0; t < 200; t++) { dragon.at.add(.05, 0, 0); if (t % 10 == 0) dragon.health -= 60; arena.tick(1); }
+        assertTrue(stage(arena) >= 4, gauge(arena));
+        assertTrue(arena.again(SEED)); arena.tick(60);
+        assertTrue(reaped(dragon) > 4);
         clean(arena);
     }
 

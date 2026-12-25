@@ -71,20 +71,9 @@ final class Beasts {
             body.limb(i + k, look, new V(x * side, y, fore ? front : back), swing(reach), length * (1 - lift), width, width * 1.2);
         }
     }
-    /** Eight boxes: upper and lower legs with a knee, for the animals one sees from close by. */
-    private static void longLegs(Joint body, int i, Look upper, Look lower, double x, double y, double front, double back, double length, double width, Pose p) {
-        for (int k = 0; k < 4; k++) {
-            boolean fore = k < 2; double side = k % 2 == 0 ? 1 : -1, beat = p.phase + (fore ? 0 : 2.3) + (side > 0 ? 0 : .6);
-            double reach = p.swing * Math.sin(beat) + p.stretch * (fore ? .95 : -1.05), fold = Math.max(0, Math.cos(beat)) * 1.15 * Math.min(1, p.swing) + .12;
-            V hip = new V(x * side, y, fore ? front : back), thigh = swing(reach + (fore ? .1 : .25)), knee = hip.add(thigh.mul(length * .5));
-            body.limb(i + k * 2, upper, hip.sub(thigh.mul(width * .4)), thigh, length * .5 + width * .6, width * 1.35, width * 1.55);
-            body.limb(i + k * 2 + 1, lower, knee, swing(reach - fold), length * .54, width * .85, width * .9);
-        }
-    }
-
     private static long mask(int... boxes) { long bits = 0; for (int i : boxes) bits |= 1L << i; return bits; }
-    /** What nobody misses on an animal that runs past in a herd, and what nobody sees once it is far away. */
-    static final long WOLF_OF_MANY = mask(1, 3, 6), WOLF_LEAPING = mask(1, 3), WOLF_OUTLINE = mask(1, 3, 9), FOX_STREAKING = mask(14, 16, 18), WOLF_FAR = mask(1, 3, 6, 7, 8, 9), BOAR_OF_MANY = mask(5, 6, 7, 8), BOAR_FAR = mask(1, 5, 6, 7, 8, 11, 12), STAG_OF_MANY = mask(8, 11);
+    /** What nobody misses on an animal that leaps, runs past or is far away. */
+    static final long WOLF_LEAPING = mask(1, 3), WOLF_OUTLINE = mask(1, 3, 9), FOX_STREAKING = mask(14, 16, 18), WOLF_FAR = mask(1, 3, 6, 7, 8, 9);
 
     static final int WOLF = 15;
     /** 15 slots. About one block high at the shoulder at size 1. */
@@ -109,63 +98,6 @@ final class Beasts {
         head.box(i + 5, GLOW, 0, .055, .27, .325, .055, .035);
     }
 
-    /** 17 slots. Low, heavy, tusks first. */
-    static void boar(Canvas c, int slot, V at, Quat facing, double size, Pose p, long without) {
-        Joint body = new Joint(c, slot, at, facing, size, without, null).to(0, .62 + .05 * p.bob(), 0).lift(p.pitch * .7);
-        body.box(0, FUR, 0, -.02, -.16, .48, .52, .96);
-        body.edge(1, DARK, 0, .12, -.08, .4, 1.0, .07);
-        body.box(2, FUR, 0, .05, .24, .58, .64, .46, Quat.axis(LEFT, -.16));
-        Joint head = body.to(0, .04, .46).lift(p.head - .34);
-        head.box(3, FUR, 0, 0, .1, .4, .42, .34);
-        head.box(4, HIDE, 0, .0, .4, .22, .26, .36);
-        head.box(5, BONE, 0, .0, .59, .25, .24, .05);
-        head.box(6, BONE, 0, .15, .28, .17, .1, .3, Quat.axis(LEFT, .25));
-        for (int side = -1; side <= 1; side += 2) {
-            int k = (side + 1) / 2;
-            head.limb(7 + k, IVORY, new V(side * .11, -.11, .42), new V(side * .75, .35, .35), .13, .075, .075);
-            head.limb(9 + k, IVORY, new V(side * .2, -.07, .46), new V(side * .15, 1, .2), .22, .055, .055);
-            head.ear(11 + k, DARK, side * .17, .24, .02, .2, side * .45);
-        }
-        legs(body, 13, DARK, .17, -.16, .26, -.46, .46, .13, new Pose(p.phase, p.swing * .85, p.pitch, p.head, p.jaw, p.stretch));
-    }
-
-    /** 20 slots. Tall and light, with a crown of bone. */
-    static void stag(Canvas c, int slot, V at, Quat facing, double size, Pose p, long without) {
-        Joint body = new Joint(c, slot, at, facing, size, without, null).to(0, 1.1 + .12 * p.bob(), 0).lift(p.pitch);
-        body.box(0, HIDE, 0, 0, -.2, .38, .42, .96);
-        body.box(1, HIDE, 0, .03, .33, .43, .5, .34, Quat.axis(LEFT, -.2));
-        body.limb(2, HIDE, new V(0, .08, .42), new V(0, 1, .55), .66, .22, .26);
-        Joint head = body.to(0, .66, .76).lift(p.head - p.pitch * .5 - .12);
-        head.box(3, HIDE, 0, 0, .06, .23, .24, .34);
-        head.box(4, BONE, 0, .015, .31, .15, .16, .28);
-        head.box(5, GLOW, 0, .04, .2, .25, .05, .05);
-        for (int side = -1; side <= 1; side += 2) {
-            int j = side < 0 ? 6 : 9;
-            V root = new V(side * .07, .1, 0), first = new V(side * .62, .75, -.5).unit(), bend = root.add(first.mul(.58)), second = new V(side * .12, .95, .42).unit();
-            head.limb(j, IVORY, root, first, .6, .065, .065);
-            head.limb(j + 1, IVORY, bend, second, .52, .055, .055);
-            head.limb(j + 2, IVORY, root.add(first.mul(.26)), new V(side * .05, .75, .85), .36, .045, .045);
-        }
-        longLegs(body, 12, HIDE, BARK, .13, -.1, .34, -.56, 1.05, .1, p);
-    }
-
-    /** 28 slots. The biggest animal of the forest; at size 1 its shoulder is at 1.5 blocks. */
-    static void bear(Canvas c, int slot, V at, Quat facing, double size, Pose p, long without) {
-        Joint body = new Joint(c, slot, at, facing, size, without, null).to(0, 1.02 + .08 * p.bob(), 0).lift(p.pitch * .7);
-        body.box(0, FUR, 0, -.06, -.46, .84, .78, 1.0);
-        body.edge(1, FUR, 0, .02, -.42, .74, 1.06, .04);
-        body.box(2, MANE, 0, .06, .34, .96, .9, .76, Quat.axis(LEFT, -.14));
-        body.edge(3, MANE, 0, .26, .2, .7, .74, -.1);
-        bearHead(body.to(0, .16, .78).lift(p.head - p.pitch * .4), 4, p.jaw);
-        for (int k = 0; k < 4; k++) {
-            boolean fore = k < 2; double side = k % 2 == 0 ? 1 : -1, beat = p.phase + (fore ? 0 : 2.3) + (side > 0 ? 0 : .6);
-            double reach = p.swing * .8 * Math.sin(beat) + p.stretch * (fore ? .9 : -1), lift = Math.max(0, Math.cos(beat)) * .22 * Math.min(1, p.swing), length = .86 * (1 - lift);
-            V hip = new V(.3 * side, -.12, fore ? .42 : -.72), way = swing(reach), foot = hip.add(way.mul(length));
-            body.limb(14 + k, fore ? MANE : FUR, hip, way, length, .33, .36);
-            body.box(18 + k, DARK, foot.x(), foot.y() + .06, foot.z() + .08, .36, .16, .46);
-            if (fore) for (int claw = -1; claw <= 1; claw++) body.limb(22 + k * 3 + claw + 1, IVORY, new V(foot.x() + claw * .12, foot.y() + .05, foot.z() + .28), new V(0, -.35, 1), .2, .06, .06);
-        }
-    }
     /** 10 slots: skull, muzzle, nose, jaw, two ears, eyes, two fangs, brow. */
     static void bearHead(Joint head, int i, double jaw) {
         head.box(i, FUR, 0, .04, .18, .6, .54, .48);

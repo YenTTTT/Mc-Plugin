@@ -49,7 +49,7 @@ final class AssassinDemo {
             }
             case "assassin_mark" -> mark();
             case "assassin_rush" -> rush();
-            case "assassin_massacre" -> new Preview(Timeline.of(AssassinVfx.Massacre.LAST + 26).add(0, new AssassinVfx.Massacre(new Anchor(V.ZERO), 6)), Stand.AHEAD);
+            case "assassin_tensteps" -> tenSteps();
             case "assassin_vigil" -> {
                 Set s = new Set(80);
                 yield s.add(0, s.stand(2.6, 2.2)).add(6, s.stand(-2.6, 2.6)).add(12, s.stand(2.4, 7.4)).add(18, s.stand(-2.2, 7.8)).done();
@@ -107,5 +107,28 @@ final class AssassinDemo {
         }
         s.at(begin + last, () -> lines.add(V.FORWARD)).show(begin, new AssassinVfx.Hanging(new Anchor(FOE), lines, all.stream().map(one -> one.at).toList(), last, 1.8), FOE);
         return s.show(begin + last, new AssassinVfx.Slip(V.ZERO, new V(0, 0, 6.6), false), V.ZERO).done();
+    }
+    /** Three enemies: one healthy, two that are nearly done. The two fall, and what they give back finishes the first. */
+    private static Preview tenSteps() {
+        Set s = new Set(84);
+        V[] foes = {FOE, new V(4, 0, 8.5), new V(-3.4, 0, 9.5), FOE}, looks = {V.FORWARD, new V(.6, 0, 1).unit(), new V(-1, 0, .3).unit(), new V(.5, 0, -1).unit()};
+        double[] low = {.1, .9, .85, .8};
+        Anchor blades = new Anchor(V.ZERO).turn(V.FORWARD), omen = new Anchor(foes[1].add(new V(0, 1.8, 0)));
+        s.show(6, new AssassinVfx.InHand(blades), V.ZERO).show(8, new AssassinVfx.Omen(omen), omen.at());
+        blades.phase = 3;
+        V from = V.ZERO;
+        for (int i = 0; i < foes.length; i++) {
+            V start = from, to = foes[i].add(looks[i].mul(1.4)), look = looks[i].mul(-1);
+            int tick = 6 + i * 15, left = i == 0 ? 2 : 3 - i / 3;
+            var stroke = new AssassinVfx.Stroke(start.sub(foes[i]), to.sub(foes[i]), 1.8, .6, low[i], i == 0);
+            stroke.fatal = i > 0;
+            s.add(tick, s.stand(start.x(), start.z())).show(tick, stroke, foes[i])
+                    .at(tick, () -> { s.anchor.move(to); blades.move(to).turn(look); blades.phase = left; blades.value = 1; }).at(tick + 4, () -> blades.value = 0);
+            from = to;
+        }
+        // Three doubles are all there is room for.
+        s.at(44, () -> s.shades.getFirst().gone = true);
+        s.at(21 + AssassinVfx.Stroke.HIT, omen::end).at(68, blades::end);
+        return s.show(68, new AssassinVfx.Sheathe(), from).done();
     }
 }

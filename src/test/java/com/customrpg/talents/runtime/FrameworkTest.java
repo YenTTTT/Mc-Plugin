@@ -71,6 +71,7 @@ class FrameworkTest {
         series.again(own, 10, count::incrementAndGet); arena.tick(5);
         assertTrue(arena.open("fire_spark")); assertTrue(arena.again("fire_spark")); assertFalse(arena.again("fire_spark")); assertEquals(1, count.get());
         series.again(own, 10, count::incrementAndGet); arena.tick(11); assertFalse(arena.again("fire_spark")); assertEquals(1, count.get());
+        series.again(own, 10, count::incrementAndGet); series.close(own); assertFalse(arena.open("fire_spark"));
     }
     @Test void hardControlWearsOffWhenRepeated() {
         var controls = arena.hub.controls();
@@ -186,9 +187,9 @@ class FrameworkTest {
             @Override protected void onCancel(org.bukkit.entity.Player player) { cancelled++; }
         }
         Extra extra = arena.hub.add(new Extra(arena.hub));
-        Talent stomp = new Talent("stomp", "踏", List.of("踏"), TalentType.ACTIVE, null, 1, 0, "STONE", 0, List.of(), 5, 5, new double[]{.8}, Map.of("radius", new double[]{5}));
+        Talent stomp = new Talent("stomp", "踏", List.of("踏"), TalentType.ACTIVE, "", null, 1, 0, "STONE", 0, List.of(), 5, 5, new double[]{.8}, Map.of("radius", new double[]{5}));
         extra.check(stomp); assertEquals("race", extra.name()); assertNull(extra.branch());
-        assertThrows(IllegalArgumentException.class, () -> extra.check(new Talent("stomp", "踏", List.of("踏"), TalentType.ACTIVE, null, 1, 0, "STONE", 0, List.of(), 5, 5, new double[]{.8}, Map.of("radius", new double[]{50}))));
+        assertThrows(IllegalArgumentException.class, () -> extra.check(new Talent("stomp", "踏", List.of("踏"), TalentType.ACTIVE, "", null, 1, 0, "STONE", 0, List.of(), 5, 5, new double[]{.8}, Map.of("radius", new double[]{50}))));
         assertFalse(arena.hub.cast(arena.player, stomp, 1), "no tree owns it"); assertTrue(arena.hub.cast(extra, arena.player, stomp, 1));
         arena.tick(6); assertEquals(.8, near.taken(), 1e-9); assertEquals(0, far.taken());
         arena.swing(); assertEquals(1, extra.swings); arena.hub.cast(extra, arena.player, stomp, 1); arena.hub.cancel(arena.player); assertEquals(1, extra.cancelled);

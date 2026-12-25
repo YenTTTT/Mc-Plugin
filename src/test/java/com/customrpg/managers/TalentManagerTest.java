@@ -42,10 +42,10 @@ class TalentManagerTest {
                 focus: BOOK
                 signature: {name: 測試, icon: BOOK, lines: [測試用]}
                 talents:
-                  b_one: {name: 一, type: ACTIVE, icon: BOOK, slot: 10, max-rank: 3, cooldown: 5, mana: 5, power: 1, text: [一]}
-                  b_two: {name: 二, type: ACTIVE, icon: BOOK, slot: 11, max-rank: 3, cooldown: 5, mana: 5, power: 1, text: [二], after: ['b_one:2']}
+                  b_one: {name: 一, type: ACTIVE, kind: 投射, icon: BOOK, slot: 10, max-rank: 3, cooldown: 5, mana: 5, power: 1, text: [一]}
+                  b_two: {name: 二, type: ACTIVE, kind: 投射, icon: BOOK, slot: 11, max-rank: 3, cooldown: 5, mana: 5, power: 1, text: [二], after: ['b_one:2']}
                   b_aura: {name: 氣, type: PASSIVE, icon: BOOK, slot: 12, max-rank: 2, text: [氣]}
-                  b_last: {name: 終, type: ULTIMATE, icon: BOOK, slot: 13, max-rank: 1, points: 3, cooldown: 100, mana: 60, power: 6, text: [終]}
+                  b_last: {name: 終, type: ULTIMATE, kind: 爆發, icon: BOOK, slot: 13, max-rank: 1, points: 3, cooldown: 100, mana: 60, power: 6, text: [終]}
                 """ + (extra ? "  b_extra: {name: 多, type: PASSIVE, icon: BOOK, slot: 14, max-rank: 3, text: [多]}\n" : "");
         return text.replace("BRANCH", branch.toUpperCase(Locale.ROOT)).replace("VERSION", String.valueOf(release)).replace("b_", branch + "_");
     }
@@ -114,6 +114,8 @@ class TalentManagerTest {
         extra = false; release = 2; start();
         assertEquals(Map.of("fire_one", 1), talents.getPlayerTalents(player).getTalentLevels());
         assertEquals(4, points()); assertEquals(1, talents.getPlayerTalents(player).getTotalPointsSpent());
+        talents.announceRefund(player);
+        assertTrue(messages.getLast().contains("3 點") && !messages.getLast().contains("全部"), "the rest is still there: " + messages.getLast());
         start(); talents.getPlayerTalents(player); assertEquals(4, points());
     }
     @Test void aBranchThatFailsToLoadCostsNobodyTheirPoints() throws IOException {

@@ -22,11 +22,14 @@ final class BowVfx {
     /** The geometry of a gate, shared by combat and demonstrations. */
     record Ring(V center, V normal, double radius) {
         /** The point where a straight step passes through the opening, from either side, or null. */
-        V cross(V from, V to) {
-            double a = from.sub(center).dot(normal), b = to.sub(center).dot(normal);
+        V cross(V from, V to) { return cross(this, from, to); }
+        /** The same for a ring that stood somewhere else when the step began. */
+        V cross(Ring before, V from, V to) {
+            double a = from.sub(before.center).dot(before.normal), b = to.sub(center).dot(normal);
             if (a < 0 == b < 0) return null;
-            V at = from.lerp(to, a / (a - b));
-            return at.sub(center).length() <= radius ? at : null;
+            double t = a / (a - b);
+            V at = from.lerp(to, t);
+            return at.sub(before.center.lerp(center, t)).length() <= radius ? at : null;
         }
     }
 
@@ -144,7 +147,7 @@ final class BowVfx {
 
     /** One arrow as the effect sees it. Combat moves the anchor and raises the level; the flock draws the rest. */
     static final class Dart {
-        enum Kind { MAIN(9), SIDE(6), HEAVY(30), REAL(6); final int cost; Kind(int cost) { this.cost = cost; } }
+        enum Kind { MAIN(9), SIDE(6), HEAVY(30), REAL(6), GALE(11); final int cost; Kind(int cost) { this.cost = cost; } }
         final Kind kind; final Anchor anchor; final V start; final double seed;
         double speed, gust; int level; boolean struck;
         private int born = -1, ended = -1, changed = -100, drawn, place; private V before;
@@ -188,6 +191,7 @@ final class BowVfx {
         private void twang(Canvas c, Dart dart) {
             V at = dart.start.sub(root.start());
             if (dart.kind == Dart.Kind.HEAVY) { c.soundAt(Layer.IMPACT, at, "item.crossbow.shoot", .8f, .6f); c.soundAt(Layer.IMPACT, at, "entity.breeze.shoot", .7f, .7f); c.point(Layer.IMPACT, Paint.of(ParticleKind.SMALL_GUST), at.add(way(dart))); }
+            else if (dart.kind == Dart.Kind.GALE) { c.soundAt(Layer.BODY, at, "entity.breeze.shoot", .35f, 1.5f + .06f * (dart.place % 5)); c.soundAt(Layer.BODY, at, "entity.arrow.shoot", .35f, 1.5f); }
             else c.soundAt(Layer.BODY, at, "entity.arrow.shoot", .5f, 1.3f + .08f * (dart.place % 5));
         }
         private void fly(Canvas c, Dart dart, V at, int age, int clock) {
@@ -221,6 +225,16 @@ final class BowVfx {
                     }
                     for (int i = 0; i < 5; i++) c.point(Layer.OUTLINE, Paint.moving(ParticleKind.CLOUD, d, .05), at.sub(d.mul(i * .7)).add(scatter(clock, i).mul(.2)));
                 }
+                case GALE -> {
+                    // An arrow of wind: a bright spine with the vanes of a real one, and every gate winds another coil around it.
+                    c.beam(slot, SNOW, at.sub(d.mul(.55)), at.add(d.mul(.4)), .09);
+                    c.model(slot + 1, SNOW, at.add(d.mul(.45)), new V(.3, .08, .3), Quat.look(d).mul(Quat.axis(V.UP, .785)));
+                    Quat q = Quat.look(d).mul(Quat.axis(V.FORWARD, age * .6));
+                    c.model(slot + 2, RED, at.sub(d.mul(.45)), new V(.36, .035, .34), q);
+                    c.model(slot + 3, GLASS, at.sub(d.mul(.45)), new V(.035, .36, .34), q);
+                    if (gone > 4) c.beam(slot + 4, AIR, at.sub(d.mul(.6)), at.sub(d.mul(.6 + Math.min(gone - 3, tail * .8))), .06);
+                    for (int i = 0; i < Math.min(2, dart.level); i++) ribbon(c, slot + 5 + i * 3, i == 0 ? GLASS : SNOW, at.add(d.mul(.1)), Quat.look(d), .24 + .3 * flash, age * 1.4 + i * Math.PI, 190, 3, .13, -1.5);
+                }
                 case REAL -> {
                     Quat q = Quat.look(d);
                     for (int i = 0; i < Math.min(2, dart.level); i++) ribbon(c, slot + i * 3, i == 0 ? GLASS : AIR, at, q, .24, age * 1.3 + i * Math.PI, 170, 3, .13, -1.5);
@@ -241,13 +255,13 @@ final class BowVfx {
         private void rest(Canvas c, Dart dart, V at, int age) {
             if (dart.kind == Dart.Kind.REAL) return;
             int slot = dart.place * 40;
-            double left = 1 - in(span(age, 4, OVER)), t = out(span(age, 0, 6)), size = dart.kind == Dart.Kind.SIDE ? .45 : dart.kind == Dart.Kind.MAIN ? .85 : 1.6;
+            double left = 1 - in(span(age, 4, OVER)), t = out(span(age, 0, 6)), size = dart.kind == Dart.Kind.SIDE ? .45 : dart.kind == Dart.Kind.HEAVY ? 1.6 : .85;
             V d = way(dart), shaken = VfxMath.rotate(d, V.UP, Math.sin(age * 2.4) * .16 * left);
-            if (dart.kind == Dart.Kind.SIDE) c.beam(slot, GLASS, at, at.sub(shaken.mul(.7 * left)), .06 * left + .005);
+            if (dart.kind == Dart.Kind.SIDE || dart.kind == Dart.Kind.GALE) c.beam(slot, GLASS, at, at.sub(shaken.mul(.7 * left)), .06 * left + .005);
             else arrow(c, slot, at.add(d.mul(.2)), shaken, (dart.kind == Dart.Kind.HEAVY ? 2.2 : 1.05) * left, (dart.kind == Dart.Kind.HEAVY ? .14 : .07) * left, 0);
             if (age < 6 && (dart.struck || dart.kind == Dart.Kind.HEAVY)) {
                 double r = dart.gust > 0 ? .4 + dart.gust * t : .12 + size * t;
-                hoop(c, slot + 5, dart.kind == Dart.Kind.SIDE ? AIR : SNOW, at.sub(d.mul(.1)), dart.gust > 0 ? flat(0) : Quat.look(d), r, r, dart.kind == Dart.Kind.SIDE ? 4 : dart.kind == Dart.Kind.MAIN ? 4 : 8, (dart.gust > 0 ? .16 : .1) * (1 - t), age * .3);
+                hoop(c, slot + 5, dart.kind == Dart.Kind.SIDE ? AIR : SNOW, at.sub(d.mul(.1)), dart.gust > 0 ? flat(0) : Quat.look(d), r, r, dart.kind == Dart.Kind.HEAVY ? 8 : 4, (dart.gust > 0 ? .16 : .1) * (1 - t), age * .3);
             }
         }
     }
@@ -429,101 +443,126 @@ final class BowVfx {
         }
     }
 
-    /** Six gates close around a place; an arrow thrown from gate to gate becomes two, four, a swarm; then all of it meets in the middle. */
-    static final class Storm implements Effect {
-        static final int GATES = 6, BUILD = 24, HOP = 6, PASSES = 12, FINAL = BUILD + HOP * (PASSES + 1) + 10;
-        /** The way through the ring: never to a neighbour twice in a row, so the lines form a star. */
-        private static final int[] WAY = {3, 0, 2, 5, 1, 4, 0, 3, 5, 2, 4, 1, 3, 0};
-        private static final int SPEARS = 12;
-        private final double radius; private final List<V> joined;
-        Storm(double radius, List<V> joined) { this.radius = radius; this.joined = List.copyOf(joined); }
-        private static double angle(int gate) { return (gate + .5) * Math.PI / 3; }
-        /** The caster looks in between two gates and never through the middle of one. */
-        static V spot(int gate, double radius) { return VfxMath.polar(radius + .5, angle(gate), 1.9); }
-        @Override public int duration() { return FINAL + 34; }
-        @Override public double extent() { return 32; }
-        @Override public int modelBudget() { return 64; }
+    // ---- flight
+
+    /** The wind under the caster draws breath, then throws them up. It stays where the flight began. */
+    static final class Takeoff implements Effect {
+        @Override public int duration() { return 26; }
         @Override public void frame(int age, Canvas c) {
-            int t = age - FINAL;
-            double tense = in(span(age, FINAL - 10, FINAL)), burst = out(span(t, 0, 9));
-            // The gates: those that stood already arrive in an arc, the others screw themselves out of the ground.
-            for (int g = 0; g < GATES; g++) {
-                int late = g * 2;
-                double come = out(span(age, late, late + 12)), kick = 0;
-                for (int p = 0; p <= PASSES; p++) if (WAY[p] == g && p > 0) { double since = age - BUILD - p * HOP; if (since >= 0 && since < 8) kick = 1 - since / 8; }
-                if (t >= 9 || come <= 0) continue;
-                V home = spot(g, radius), from = g < joined.size() ? joined.get(g) : home.sub(new V(0, 3.2, 0));
-                V at = from.lerp(home, come).add(new V(0, g < joined.size() ? Math.sin(Math.PI * come) * 2.5 : 0, 0)).add(VfxMath.polar(.7 * tense - (t >= 0 ? 2.2 * burst : 0), angle(g), 0).mul(t >= 0 ? -1 : 1));
-                double size = pop(span(age, late, late + 12)) * (1 + .12 * kick) * (t >= 0 ? 1 + .6 * burst : 1), thin = (.36 + .2 * kick) * (t >= 0 ? 1 - in(span(t, 0, 9)) : 1);
-                Quat face = Quat.look(new V(-home.x(), 0, -home.z())).mul(Quat.axis(SIDE, -.35 * tense));
-                double turn = age * (.06 + .12 * tense) + kick * .8 + (1 - come) * 4;
-                // With the last volley the hoops break; half of each flies off.
-                for (int i = 0; i < (t >= 0 ? 1 : 2); i++) ribbon(c, g * 7 + i * 3, i == 0 || kick > .5 ? SNOW : AIR, at, face, 2.05 * size, -turn * 1.6 + i * Math.PI, t >= 0 ? 105 : 185, 3, t >= 0 ? thin * 1.6 : thin, 0, .2, true);
-                if (age < BUILD + HOP * 7) c.model(g * 7 + 6, BULL, at.add(new V(0, 1.85 * size, 0)), .34 * size * (1 - in(span(age, BUILD + HOP * 6, BUILD + HOP * 7))), Quat.axis(home, age * .12 + .78));
+            int t = age - Vanes.LIFT;
+            if (t < 0) {
+                double q = span(age, 0, Vanes.LIFT);
+                for (int i = 0; i < 2; i++) ribbon(c, i * 5, i == 0 ? SNOW : AIR, new V(0, .1 + i * .15, 0), flat(0), 2.4 - 1.5 * q, age * .8 + i * Math.PI, 200, 5, .3 * q, 0, .3, true);
+                gather(c, Layer.WARNING, SKY, new V(0, .3, 0), 2.6, 10, age, Vanes.LIFT);
+                if (age == 0) c.sound(Layer.WARNING, "entity.breeze.inhale", .9f, .8f);
+                return;
             }
-            if (age < BUILD) {
-                if (age % 2 == 0) circle(c, Layer.WARNING, Paint.dust(SKY, 1.3f), new V(0, .08, 0), V.UP, radius * out(span(age, 0, 10)), 30, age * .05);
-                if (age % 4 == 0) c.soundAt(Layer.WARNING, spot(age / 4, radius), "entity.breeze.charge", .5f, .8f + .06f * age / 4);
-                if (age == 0) c.sound(Layer.WARNING, "entity.breeze.inhale", 1f, .5f);
+            double burst = out(span(t, 0, 12)), left = 1 - smooth(span(t, 3, 15));
+            // Two ribbons climb after the caster and widen at the foot.
+            for (int i = 0; i < 2; i++) {
+                double rise = 3.6 * out(span(t, i, 14 + i));
+                ribbon(c, i * 5, i == 0 ? SNOW : AIR, new V(0, .2 + rise, 0), flat(0), 1.0 + .5 * burst, t * .5 + i * Math.PI, 300, 5, .42 * left, -rise * .6, -.35, false);
             }
-            if (age == BUILD) { c.sound(Layer.IMPACT, "item.crossbow.shoot", 1f, .6f); c.sound(Layer.IMPACT, "entity.breeze.shoot", .9f, .6f); }
-            if (age >= BUILD && age < BUILD + HOP * (PASSES + 1)) {
-                int p = (age - BUILD) / HOP, count = p < 7 ? 1 + p : Math.min(14, 2 * p - 5);
-                double q = (age - BUILD - p * HOP + 1) / (double) HOP;
-                swarm(c, 42, p, count, q);
-                if (age % HOP == BUILD % HOP) {
-                    V gate = spot(WAY[p], radius);
-                    if (p > 0) { c.point(Layer.BODY, Paint.of(ParticleKind.SMALL_GUST), gate); c.soundAt(Layer.BODY, gate, "entity.breeze.deflect", .6f, .9f + .06f * p); }
-                    c.soundAt(Layer.BODY, gate, "entity.arrow.shoot", .7f, .8f + .05f * p);
-                }
+            shock(c, 20, SNOW, .1, .6 + 3.2 * burst, .8 * (1 - span(t, 0, 12)));
+            for (int i = 0; i < 5; i++) {
+                double h = 2.6 * swell(span(t, 0, 13 + i % 3)), r = .9 + 1.7 * burst;
+                V foot = VfxMath.polar(r, i * Math.PI * .4 + .3, 0);
+                if (h > .1) c.beam(32 + i, i % 2 == 0 ? GLASS : AIR, foot, foot.mul(1.25).add(new V(0, h, 0)), .1);
             }
-            // The wind inside the ring, low enough to leave the fighters visible.
-            if (age > BUILD && t < 0) for (int i = 0; i < 4; i++) c.point(Layer.DECORATION, Paint.moving(ParticleKind.CLOUD, VfxMath.polar(1, age * .16 + i * 1.57 + 1.57, .05), .22), VfxMath.polar(radius * .9, age * .16 + i * 1.57, .2));
-            spears(c, age, t);
-            if (t < 0) return;
-            if (t < 12) shock(c, 120, SNOW, .15, radius * (.15 + 1.15 * burst), 1.5 * (1 - burst));
-            if (t < 12) for (int i = 0; i < 2; i++) ribbon(c, 100 + i * 5, i == 0 ? GLASS : AIR, new V(0, .4 + (3.6 + i) * burst, 0), flat(0), radius * (.5 - .2 * burst), t * .5 + i * Math.PI, 230, 5, .75 * (1 - in(span(t, 0, 12))), -1.6, .5, false);
             if (t == 0) {
-                c.shake(14);
-                c.point(Layer.IMPACT, Paint.of(ParticleKind.FLASH, PALE), new V(0, 1, 0));
-                c.point(Layer.IMPACT, Paint.of(ParticleKind.GUST), new V(0, .8, 0));
-                VfxShapes.burst(c, Layer.IMPACT, ParticleKind.CRIT, new V(0, 1, 0), 40, .6);
-                wave(c, Layer.IMPACT, ParticleKind.CLOUD, new V(0, .1, 0), 36, .55);
-                c.sound(Layer.IMPACT, "entity.wind_charge.wind_burst", 1f, .5f); c.sound(Layer.IMPACT, "item.trident.thunder", .5f, 1.5f); c.sound(Layer.IMPACT, "entity.arrow.hit", 1f, .5f);
+                c.point(Layer.IMPACT, Paint.of(ParticleKind.GUST), new V(0, .5, 0));
+                wave(c, Layer.IMPACT, ParticleKind.CLOUD, new V(0, .1, 0), 26, .34);
+                c.sound(Layer.IMPACT, "entity.breeze.jump", 1f, .8f); c.sound(Layer.IMPACT, "entity.wind_charge.wind_burst", .9f, .9f); c.sound(Layer.IMPACT, "item.elytra.flying", .25f, 1.7f);
             }
         }
-        /** Arrows between two gates: a bundle that is narrow at the gates and wide in between. */
-        private void swarm(Canvas c, int slot, int pass, int count, double q) {
-            for (int i = 0; i < count; i++) {
-                // At first one bundle, later every gate catches and throws at the same time.
-                int turn = pass < 4 ? 0 : i % GATES;
-                V from = spot((WAY[pass] + turn) % GATES, radius), to = spot((WAY[pass + 1] + turn) % GATES, radius), side = to.sub(from).cross(V.UP).unit();
-                double at = Math.clamp(q * 1.4 - .4 * noise(pass, i), 0, 1), back = Math.max(0, at - .5);
-                V bulge = side.mul(jitter(pass * 7L, i) * 1.7).add(new V(0, jitter(pass * 13L, i) * 1.5 + .7, 0));
-                V tip = from.lerp(to, at).add(bulge.mul(Math.sin(Math.PI * at))), tail = from.lerp(to, back).add(bulge.mul(Math.sin(Math.PI * back)));
-                if (tip.sub(tail).length() < .05) continue;
-                c.beam(slot + i * 2, i % 3 == 0 ? SNOW : i % 3 == 1 ? GLASS : AIR, tail, tip, .1);
-                c.model(slot + i * 2 + 1, i % 3 == 0 ? RED : SNOW, tip, new V(.36, .12, .36), Quat.look(tip.sub(tail)).mul(Quat.axis(V.UP, .785)));
-                if (i % 2 == 0) c.point(Layer.OUTLINE, Paint.of(ParticleKind.CRIT), tail);
+    }
+    /** Two vanes like those of an arrow on the caster's back and a small whirl under the feet. Phase 1 folds them for the dive, 2 means landed. */
+    static final class Vanes extends TrackedEffect {
+        /** When the wind throws, when it carries by itself, and how long the caster hangs before a dive. */
+        static final int LIFT = 4, UP = 11, TUCK = 3;
+        private static final Look[] SLATS = {SNOW, RED, BULL};
+        private V before; private double climb, stroke, fold; private int diving = -1;
+        Vanes(Anchor body) { super(body, 420, 20); }
+        @Override protected void draw(int age, double closing, Canvas c) {
+            if (before != null) climb = climb * .8 + .2 * Math.clamp((anchor.at().y() - before.y()) * 4, -.6, 1);
+            before = anchor.at(); stroke += .24 + .2 * Math.max(0, climb);
+            if (anchor.phase > 0 && diving < 0) { diving = age; c.sound(Layer.WARNING, "item.trident.riptide_1", .6f, 1.5f); }
+            fold += ((anchor.phase > 0 ? 1 : 0) - fold) * .45;
+            boolean landed = anchor.phase == 2;
+            double open = pop(span(age, LIFT, LIFT + 9)), flap = Math.sin(stroke) * (.12 + .25 * Math.max(0, climb)) - .8 * (1 - span(age, LIFT, LIFT + 8)), away = landed ? 0 : out(closing), size = Math.max(0, open) * (1 - in(landed ? Math.min(1, closing * 2.2) : closing));
+            if (size > .03) for (int s = -1; s <= 1; s += 2) for (int j = 0; j < 3; j++) {
+                double a = .78 - j * .5 + flap * (1 - j * .18);
+                V spread = new V(s * Math.cos(a), Math.sin(a), -.42).unit(), folded = new V(s * (.16 + .07 * j), 1, -.3 - .08 * j).unit(), way = spread.lerp(folded, fold).unit();
+                V root = new V(s * .14, 1.42 - j * .16, -.34);
+                // When the time is over the wind takes the slats along like feathers.
+                if (away > 0) { root = root.add(new V(s * (.9 + j * .5), .5 - j * .25 - 1.1 * closing, -.5).mul(away)); way = VfxMath.rotate(way, V.FORWARD, s * closing * (2 + j)); }
+                double length = (1.7 - j * .3) * size;
+                c.model((s < 0 ? 0 : 3) + j, SLATS[j], root.add(way.mul(length * .5)), new V((.46 - .06 * j) * size, length, .045), orient(way, new V(0, .35, -1)));
+                if (age % 3 == 0 && j == 0 && closing == 0) c.point(Layer.DECORATION, Paint.dust(PALE, .8f), root.add(way.mul(length)));
+            }
+            if (closing == 0) for (int i = 0; i < 2; i++) ribbon(c, 6 + i * 3, i == 0 ? GLASS : AIR, new V(0, .02 - i * .22, 0), flat(0), (.72 - i * .2) * Math.min(1, Math.max(.05, open)) * (1 - .5 * fold), age * .42 + i * 2.6, 210, 3, .15, -.12);
+            // The dive leaves lines in the air above.
+            if (diving >= 0 && closing == 0 && age - diving >= TUCK) for (int i = 0; i < 3; i++) { V at = VfxMath.polar(.75, i * 2.1 + age * .5, 2.2); c.beam(12 + i, i == 0 ? SNOW : AIR, at, at.add(new V(0, 2.2, -1.2)), .07); }
+            if (closing > 0 && closing <= .05 && !landed) {
+                c.point(Layer.IMPACT, Paint.of(ParticleKind.GUST), new V(0, .2, -.4)); wave(c, Layer.OUTLINE, ParticleKind.CLOUD, new V(0, .1, 0), 18, .26);
+                c.sound(Layer.IMPACT, "entity.breeze.slide", .8f, .9f); c.sound(Layer.BODY, "entity.breeze.land", .6f, .8f);
             }
         }
-        /** The last volley: out of every gate, into the middle, where the arrows stay like the spines of a hedgehog. */
-        private void spears(Canvas c, int age, int t) {
-            if (t < -10) return;
-            double left = out(span(t, -10, -5)) * (1 - in(span(t, 20, 33)));
-            for (int i = 0; i < SPEARS; i++) {
-                double a = (i + .5) * Math.PI * 2 / SPEARS, lean = i % 2 == 0 ? .5 : 1.05, fly = in(span(t, -4, 0));
-                V foot = VfxMath.polar(.35 + .5 * (i % 2), a, .1), out = VfxMath.polar(Math.cos(lean), a, Math.sin(lean)), start = spot(i / 2, radius).add(new V(0, i % 2 == 0 ? .7 : -.4, 0));
-                // Drawn back through the gates for a moment before they are let go.
-                start = start.add(start.sub(foot).unit().mul(1.1 * smooth(span(t, -10, -4))));
-                V way = t < 0 ? foot.sub(start).unit() : out.mul(-1);
-                V tip = t < 0 ? start.lerp(foot, fly) : foot;
-                if (t >= 0) way = VfxMath.rotate(way, V.UP, Math.sin(t * 1.9 + i) * .12 * Math.exp(-t * .22));
-                double length = (3.5 + .9 * noise(9, i)) * left;
-                if (length < .05) continue;
-                c.beam(130 + i, WOOD, tip.sub(way.mul(length)), tip, .17 * left + .004);
-                c.model(150 + i, i % 2 == 0 ? BULL : RED, tip.sub(way.mul(length * .88)), new V(.62, length * .2, .08).mul(Math.max(.05, left)), orient(way, V.UP));
+    }
+    /** A gate that travels in front of the caster. Seen from behind it is only a thin line around what they aim at. */
+    static final class Escort extends TrackedEffect {
+        /** Blocks in front of the eye, and how wide each of them is. The far one is wider, for arrows shot in flight drift aside. */
+        static final double[] AHEAD = {2.6, 5}, WIDE = {RADIUS, 1.9};
+        private final int place; private int seen, kick = -100;
+        Escort(Anchor anchor, int place) { super(anchor, 420, 10); this.place = place; }
+        @Override protected void draw(int age, double closing, Canvas c) {
+            if (anchor.phase != seen) { seen = anchor.phase; kick = age; }
+            double open = pop(span(age, 3 + place * 3, 13 + place * 3)), hit = Math.max(0, 1 - (age - kick) / 7.0), bye = out(closing), r = WIDE[place] * open * (1 + .07 * hit + .9 * bye), wide = (place == 0 ? .055 + .05 * hit : .075 + .06 * hit) * (1 - in(closing));
+            if (open <= .02) return;
+            for (int i = 0; i < 2; i++)
+                ribbon(c, i * 5, (i + place) % 2 == 0 ? SNOW : AIR, V.ZERO, Quat.axis(V.UP, .1 - .2 * i), r + .06, (place == 0 ? 1 : -1) * (age * .13 + hit * .9) + i * Math.PI, 200, 5, wide, 0, .08, true);
+            for (int s = -1; s <= 1; s += 2) c.model(s < 0 ? 10 : 11, RED, new V(0, s * r, 0), (.09 + .07 * hit) * Math.min(1, open) * (1 - bye) + .001, Quat.axis(V.FORWARD, .785 + hit * 2));
+            if (age == kick) { c.point(Layer.BODY, Paint.of(ParticleKind.SMALL_GUST), new V(0, -r, 0)); c.sound(Layer.BODY, "entity.breeze.deflect", .3f, 1.35f + place * .3f); }
+        }
+    }
+    /** The caster strikes the ground like an arrow: both gates lie down and run outward, and blades of wind stand up behind them. */
+    static final class Landing implements Effect {
+        private static final int BLADES = 10, ARROWS = 5;
+        private final double radius;
+        Landing(double radius) { this.radius = radius; }
+        @Override public int duration() { return 34; }
+        @Override public int modelBudget() { return 56; }
+        @Override public void frame(int age, Canvas c) {
+            double run = out(span(age, 0, 9)), left = 1 - in(span(age, 6, 20));
+            shock(c, 0, SNOW, .12, radius * (.12 + .88 * run), 1.3 * (1 - span(age, 0, 12)));
+            for (int i = 0; i < 2; i++) {
+                double lift = i * .45 * swell(span(age, 0, 20));
+                ribbon(c, 10 + i * 5, i == 0 ? AIR : SNOW, new V(0, .25 + lift, 0), flat(0).mul(Quat.axis(SIDE, .12 * i * left)), radius * (i == 0 ? .3 + .66 * run : .25 + .4 * run), age * (i == 0 ? .3 : -.45), 300, 5, .32 * left, .1, .12, false);
             }
+            // No blade stands straight ahead of the caster.
+            for (int i = 0; i < BLADES; i++) {
+                double from = 1 + i % 2 * 2.5, up = swell(span(age, from - 1, from + 15)), a = (i + .5) * Math.PI * 2 / BLADES, r = radius * (i % 2 == 0 ? .68 : .95) * (.6 + .4 * run);
+                if (up < .04) continue;
+                V foot = VfxMath.polar(r, a, -.1), way = VfxMath.polar(.5, a + .9, 1).unit();
+                double length = (i % 2 == 0 ? 3.2 : 2) * up;
+                c.model(20 + i, i % 2 == 0 ? GLASS : SNOW, foot.add(way.mul(length * .5)), new V(.6 * (.3 + .7 * up), length, .07), orient(way, VfxMath.polar(1, a, 0)));
+            }
+            // Arrows of the flight come down with the caster and stay in the ground for a moment.
+            for (int i = 0; i < ARROWS; i++) {
+                double a = i * Math.PI * 2 / ARROWS + .6, t = age - 2 - i % 3 * 2;
+                if (t < -2) continue;
+                V foot = VfxMath.polar(1.5 + .35 * (i % 2), a, .1), way = VfxMath.polar(-.35, a + .5 * jitter(c.seed(), i), -1).unit();
+                double still = 1 - in(span(age, 22 + i, 33));
+                if (t >= 0) way = VfxMath.rotate(way, SIDE, Math.sin(t * 2.1) * .14 * Math.exp(-t * .25));
+                arrow(c, 32 + i * 4, foot.sub(way.mul(Math.max(0, -t) * 2.4)), way, 1.35 * still, .08 * still, i);
+                if (t == 0) { c.soundAt(Layer.BODY, foot, "entity.arrow.hit", .5f, .9f + .08f * i); c.point(Layer.BODY, Paint.textured(ParticleKind.CRUMBLE, "white_terracotta"), foot); }
+            }
+            if (age != 0) return;
+            c.shake(9);
+            c.point(Layer.IMPACT, Paint.of(ParticleKind.GUST), new V(0, .4, 0));
+            burst(c, Layer.IMPACT, ParticleKind.CRIT, new V(0, .4, 0), 18, .5);
+            wave(c, Layer.IMPACT, ParticleKind.CLOUD, new V(0, .1, 0), 34, .11 * radius);
+            c.sound(Layer.IMPACT, "entity.wind_charge.wind_burst", 1f, .55f); c.sound(Layer.IMPACT, "entity.breeze.wind_burst", 1f, .7f); c.sound(Layer.IMPACT, "entity.player.big_fall", .8f, .7f);
         }
     }
 

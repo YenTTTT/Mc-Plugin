@@ -466,95 +466,189 @@ final class LightVfx {
         }
     }
 
-    /** One pillar of judgement of the great sanctuary: where, and the tick of the effect on which it is announced. */
-    record Blow(V at, int when) {}
-    /** Dawn: a star is drawn, ribs of quartz grow into a vault, wings open over it, and light walks over the enemies below. */
-    static final class Dawn implements Effect {
-        static final int RISE = 40, DROP = 6;
-        private static final double[][] RIB = {{1, 0}, {.97, 4.4}, {.66, 8.2}, {.1, 10.6}};
-        private final double radius; private final int hold; private final List<Blow> blows;
-        /** The list may still grow while the effect runs. */
-        Dawn(double radius, int hold, List<Blow> blows) { this.radius = radius; this.hold = hold; this.blows = blows; }
-        @Override public int duration() { return RISE + hold + 26; }
+    /** Rows of light that make a sun low over the land: thin with wide gaps at the foot, close together at the top. Every row costs one slot. */
+    private static void sun(Canvas c, int slot, V centre, double radius, int rows, double narrow, double floor) {
+        double step = 2 * radius / rows;
+        for (int i = 0; i < rows; i++) {
+            double off = -radius + (i + .5) * step, half = Math.sqrt(radius * radius - off * off) * narrow, y = centre.y() + off;
+            if (y > floor && half > .03) c.model(slot + i, off < -.12 * radius ? GOLD : WARM, new V(centre.x(), y, centre.z()), new V(2 * half, step * (.3 + .62 * i / rows), .1), Quat.IDENTITY);
+        }
+    }
+    /**
+     * A pale line lies behind the caster, the sun climbs over it, and its beams run flat over the ground, past everybody and far ahead.
+     * It stands as long as nobody can be hurt, then the line swallows it again. Room is how far back the sky is free.
+     */
+    static final class Sunrise implements Effect {
+        static final int RISE = 10; static final double FAR = 10;
+        private static final double[] FAN = {0, -.17, .17, -.4, .4, -.72, .72};
+        private final double room, radius; private final int safe;
+        Sunrise(double room, int safe) { this.room = room; this.safe = safe; radius = Math.max(1.5, .46 * room); }
+        @Override public int duration() { return safe + 18; }
         @Override public double extent() { return 32; }
         @Override public int modelBudget() { return 64; }
         @Override public void frame(int age, Canvas c) {
-            int t = age - RISE, end = t - hold;
-            double gone = in(span(end, 2, 24)), s = 1 - gone, pulse = .85 + .15 * Math.sin(age * .12);
-            // The star: two triangles, each line drawn from corner to corner.
-            for (int i = 0; i < 6 && s > .02; i++) {
-                double from = (i / 2) * Math.PI * 2 / 3 + (i % 2) * Math.PI / 3;
-                V a = VfxMath.polar(radius, from, .09), b = VfxMath.polar(radius, from + Math.PI * 2 / 3, .09);
-                double drawn = out(span(age, i, i + 11));
-                if (drawn > .01) c.beam(i, WARM, a, a.lerp(b, drawn), (t >= 0 && t < 8 ? .28 - .02 * t : .12 * pulse) * s);
+            int end = age - safe;
+            V foot = new V(0, 0, -room);
+            double wide = radius * 2.5 * out(span(age, 0, 7)) * (1 - in(span(end, 6, 18))), up = pop(span(age, 4, 16)), lit = out(span(age, 4, RISE)) * (1 - span(end, 0, 12));
+            if (wide > .03) {
+                c.model(0, WARM, foot.add(up(.12)), new V(2 * wide, .07, .07), Quat.IDENTITY);
+                c.model(1, Look.panel(0x40FFF1C4), foot.add(up(.5)), new V(1.8 * wide, .8, 1), Quat.IDENTITY);
             }
-            double circle = out(span(age, 6, 18)) * (1 + .25 * out(span(end, 0, 10)));
-            if (circle > .02 && s > .02) ring(c, 6, GOLD, up(.06), V.UP, radius * circle, 12, (t >= 0 ? .2 : .15) * s, Math.PI / 12);
-            // The vault. Ribs rise one after another and fall open like a flower at the end.
-            double fold = in(span(end, 0, 20));
-            for (int i = 0; i < 6; i++) {
-                double a = i * Math.PI / 3 + Math.PI / 6;
-                for (int k = 0; k < 3; k++) {
-                    double grown = out(span(age, 12 + i + k * 5, 18 + i + k * 5));
-                    if (grown < .02 || s < .03) continue;
-                    V from = rib(a, k, fold), to = rib(a, k + 1, fold);
-                    to = from.lerp(to, grown);
-                    c.model(18 + i * 3 + k, k == 2 ? STONE : QUARTZ, from.lerp(to, .5), new V(.55 - k * .13, to.sub(from).length() + .12, .55 - k * .13).mul(k == 0 ? s : s * .98), Quat.stand(to.sub(from)).mul(Quat.axis(V.UP, a)));
-                }
-                if (age == 12 + i) c.soundAt(Layer.BODY, VfxMath.polar(radius, a, 0), "block.amethyst_block.chime", .8f, .7f + i * .12f);
+            V heart = foot.add(up(radius * (-1 + 1.5 * up)));
+            sun(c, 4, heart, radius, 11, 1 - in(span(end, 0, 12)), .16);
+            // Rays stand behind it like the spokes of an open fan.
+            for (int i = 0; i < 5 && lit > .03; i++) {
+                double a = (i - 2) * .62, from = radius * 1.18, tall = radius * (i % 2 == 0 ? 1.05 : .6) * lit * (.92 + .08 * Math.sin(age * .15 + i * 2));
+                V way = new V(Math.sin(a), Math.cos(a), 0);
+                c.model(16 + i, i % 2 == 0 ? WARM : GOLD, heart.add(way.mul(from + tall / 2)).add(new V(0, 0, -.1)), new V(.13, tall, .06), orient(way, V.FORWARD));
             }
-            double key = pop(span(age, 26, 34)) * s;
-            V crown = up(10.9 + 3 * fold);
-            lantern(c, 36, crown, 1.5 * key, age * .06);
-            if (key > .03) c.model(37, GOLD, crown.sub(up(.55)), new V(2, .22, 2).mul(key), Quat.axis(V.UP, age * -.02));
-            for (int side = -1; side <= 1; side += 2) wing(c, 38 + (side + 1) / 2 * 8, crown.add(new V(side * .7, -.1, -.8)), side, pop(span(age, 28, RISE + 2)), s,
-                    .07 * Math.sin(age * .08) + .4 * swell(span(end, 0, 14)) + .22 * swell(span(t, 0, 9)), age);
-            if (t >= 0 && t < 8) {
-                double fade = 1 - in(span(t, 2, 8));
-                column(c, 54, WARM, V.ZERO, V.UP, 10.6, 1.1 * fade, 0); column(c, 55, GLASS, V.ZERO, V.UP, 10.4, 2.4 * fade, .78);
+            // The beams on the ground: a bright edge, and a clear sheet that is broad where it began.
+            for (int i = 0; i < FAN.length; i++) {
+                double tip = (room + 13 - Math.abs(FAN[i]) * 5) * out(span(age, 5 + i / 2, 15 + i / 2)), tail = (room + 13) * in(span(age, 18 + i, 38 + i));
+                if (tip - tail < .4) continue;
+                V way = VfxMath.polar(1, FAN[i], 0);
+                V a = foot.add(way.mul(tail + .3)), b = foot.add(way.mul(tip)), side = V.UP.cross(way);
+                double broad = i == 0 ? .9 : .6;
+                c.model(21 + i * 2, Look.sheet(0x58FFE08A), a.lerp(b, .5).add(up(.07 + i * .004)), new V(broad, b.sub(a).length(), 1), Quat.look(V.UP, way));
+                c.beam(22 + i * 2, WARM, a.add(side.mul(broad / 2)).add(up(.09)), b.add(side.mul(broad / 2)).add(up(.09)), .05);
             }
-            int live = 0;
-            for (Blow blow : List.copyOf(blows)) {
-                int b = age - blow.when;
-                if (b < 0 || b >= DROP + 8 || live >= 3) continue;
-                int slot = 54 + live++ * 3;
-                double down = in(span(b, 1, DROP)), fade = 1 - in(span(b, DROP + 1, DROP + 8));
-                mark(c, slot, 0x90FFD060, blow.at.add(up(.13)), (b < DROP ? 1.2 + 1.2 * (1 - down) : 2.4 * fade) + .01, b * .15);
-                if (b < 1) continue;
-                V foot = blow.at.add(up(9 * (1 - down)));
-                column(c, slot + 1, QUARTZ, foot, V.UP, 4.5 * (b < DROP ? 1 : fade), .62 * fade, .4);
-                column(c, slot + 2, WARM, foot.sub(up(.05)), V.UP, 5.6 * (b < DROP ? 1 : fade), .3 * fade + (b >= DROP && b < DROP + 3 ? .5 : 0), 0);
-                if (b == DROP) { burst(c, Layer.IMPACT, ParticleKind.END_ROD, blow.at.add(up(.3)), 8, .15); c.soundAt(Layer.IMPACT, blow.at, "block.bell.use", .6f, 1.3f); c.soundAt(Layer.BODY, blow.at, "block.amethyst_cluster.break", .6f, .8f); }
+            // The caster's own shadow runs ahead and shortens while the sun climbs.
+            double shade = 1 - span(age, 16, 28), tall = 8 - 5.5 * out(span(age, 5, 22));
+            if (age >= 5 && shade > .05) {
+                int argb = (int) (0x88 * shade) << 24 | 0x1A1208;
+                c.model(36, Look.sheet(argb), new V(0, .13, .3 + tall * .4), new V(.62, tall * .8, 1), Quat.look(V.UP, V.FORWARD));
+                c.model(37, Look.sheet(argb), new V(0, .13, .3 + tall * .9), new V(.44, tall * .17, 1), Quat.look(V.UP, V.FORWARD));
             }
-            if (age == 0) { c.sound(Layer.WARNING, "block.bell.resonate", .9f, .6f); c.sound(Layer.WARNING, "block.conduit.activate", .7f, 1.2f); }
-            if (age == 24) c.sound(Layer.WARNING, "block.beacon.activate", 1f, .7f);
-            if (t == 0) {
-                c.shake(14);
-                burst(c, Layer.IMPACT, ParticleKind.END_ROD, up(1), 40, .4); wave(c, Layer.IMPACT, ParticleKind.CLOUD, up(.2), 30, .45);
-                c.sound(Layer.IMPACT, "block.end_portal.spawn", .5f, 1.5f); c.sound(Layer.IMPACT, "block.bell.use", 1f, .5f); c.sound(Layer.IMPACT, "item.totem.use", .4f, 1.5f);
+            if (age == 0) { c.sound(Layer.WARNING, "block.bell.resonate", .8f, 1.2f); c.sound(Layer.WARNING, "block.beacon.activate", .8f, 1.3f); }
+            if (age == RISE) {
+                c.shake(12);
+                for (int i = 0; i < 16; i++) c.point(Layer.IMPACT, Paint.moving(ParticleKind.END_ROD, new V(0, .1, 1), .5), foot.add(new V((i - 7.5) * radius * .16, .5 + noise(c.seed(), i) * 1.5, .3)));
+                c.sound(Layer.IMPACT, "block.bell.use", 1f, .7f); c.sound(Layer.IMPACT, "item.totem.use", .35f, 1.7f); c.sound(Layer.BODY, "block.note_block.chime", 1f, .8f);
             }
-            if (end == 0) {
-                wave(c, Layer.IMPACT, ParticleKind.END_ROD, up(.4), 36, .42);
-                c.sound(Layer.IMPACT, "block.bell.use", 1f, .8f); c.sound(Layer.IMPACT, "block.beacon.deactivate", .8f, 1.3f); c.sound(Layer.IMPACT, "entity.breeze.wind_burst", .6f, .8f);
-            }
-            if (t > 0 && end < 0 && age % 4 == 0) c.point(Layer.DECORATION, Paint.moving(ParticleKind.END_ROD, up(-1), .06), VfxMath.polar(radius * noise(c.seed(), age), age * 1.7, 6));
-            if (t > 0 && end < 0 && age % 40 == 0) c.sound(Layer.DECORATION, "block.beacon.ambient", .8f, 1.4f);
+            if (end == 0) c.sound(Layer.BODY, "block.beacon.deactivate", .5f, 1.7f);
+            if (age > RISE && end < 0 && age % 3 == 0) c.point(Layer.DECORATION, Paint.moving(ParticleKind.END_ROD, new V(jitter(c.seed(), age), .15, 1), .09), foot.add(new V(jitter(c.seed(), age + 1) * radius, .4 + noise(c.seed(), age + 2) * radius, .3)));
         }
-        /** 8 slots. A golden arm of two bones; long feathers fan out from the wrist, shorter ones hang along the arm. */
-        private static void wing(Canvas c, int slot, V shoulder, int side, double open, double size, double beat, int age) {
-            if (open < .03 || size < .03) return;
-            double arm = .15 + .85 * open - beat;
-            V bone = new V(side * Math.sin(arm), Math.cos(arm), -.1).unit(), wrist = shoulder.add(bone.mul(4 * open * size));
-            V hand = new V(side * Math.sin(arm + .75), Math.cos(arm + .75), -.1).unit();
-            c.beam(slot, GOLD, shoulder, wrist, .36 * size); c.beam(slot + 1, GOLD, wrist, wrist.add(hand.mul(3.2 * open * size)), .28 * size);
-            for (int i = 0; i < 6; i++) {
-                double target = i < 3 ? 1.5 + i * .42 : 2.5 + (i - 3) * .2, a = 2.9 + (target - 2.9) * open - beat * (1.2 - i * .15) + .03 * Math.sin(age * .09 - i * .6);
-                double tall = (i < 3 ? 5.4 - i * .5 : 3.9 - (i - 3) * .75) * Math.min(1.05, open) * size;
-                V root = i < 3 ? wrist.add(hand.mul((1.1 - i * .55) * open * size)) : shoulder.lerp(wrist, .78 - (i - 3) * .3), way = new V(side * Math.sin(a), Math.cos(a), -.1 - i * .015);
-                c.model(slot + 2 + i, i % 2 == 0 ? STONE : WARM, root.add(way.unit().mul(tall / 2)).add(new V(0, 0, -.07 * i)), new V((1.3 - i * .04) * size, tall, .1), orient(way, V.FORWARD));
+    }
+
+    /**
+     * Half a sun of thin rays stands behind the shoulders of everybody who carries the light. While nothing can hurt them the rays are long
+     * and spread, and each blow that bounces off makes them flash; later they are short, and go out one by one as the time runs out.
+     */
+    static final class Halo extends TrackedEffect {
+        private static final int BODIES = 12, TAIL = 7;
+        private final List<Anchor> bodies; private final V way; private final int hold;
+        private final Map<Anchor, int[]> seen = new IdentityHashMap<>();
+        /** The list may still grow while the effect runs. */
+        Halo(List<Anchor> bodies, V way, int hold) { super(bodies.getFirst(), hold + TAIL, TAIL); this.bodies = bodies; this.way = way; this.hold = hold; }
+        @Override public double extent() { return 32; }
+        @Override protected void draw(int age, double closing, Canvas c) {
+            var frame = VfxMath.Frame.facing(anchor.at(), anchor.direction() == null ? way : anchor.direction(), 0);
+            for (int b = 0, drawn = 0; b < Math.min(60, bodies.size()) && drawn < BODIES; b++) {
+                Anchor body = bodies.get(b);
+                V at = frame.local(body.at()), turned = body.direction() == null ? way : body.direction();
+                if (body.ended() && closing == 0 || at.length() > 28) continue;
+                drawn++;
+                // The birth of this halo, the blows seen so far, and when the last one came.
+                int[] known = seen.computeIfAbsent(body, k -> new int[]{age, body.phase, -100});
+                if (body.phase != known[1]) { known[1] = body.phase; known[2] = age; }
+                rays(c.child(b, at, new V(turned.dot(frame.right()), 0, turned.dot(frame.forward()))), age, age - known[0], age - known[2], body.value, closing, b == 0 ? 7 : 3);
             }
         }
-        private V rib(double angle, int joint, double fold) { return VfxMath.polar(radius * (RIB[joint][0] + fold * joint * .32), angle, RIB[joint][1] * (1 - .45 * fold)); }
+        private void rays(Canvas c, int age, int born, int hit, double guard, double closing, int count) {
+            double grow = pop(span(born, 4, 13)) * (1 - closing), flash = hit < 9 ? 1 - hit / 9.0 : 0, wide = smooth(Math.min(1, guard * 5)), left = count * (1 - age / (double) hold);
+            V heart = new V(0, 1.22, -.4);
+            for (int i = 0; i < count; i++) {
+                // The outermost rays go out first, right and left in turn.
+                int rank = i == 0 ? 0 : (i + 1) / 2, side = i % 2 == 0 ? 1 : -1;
+                double stay = Math.clamp((left - i) * 3, 0, 1), a = side * rank * (count == 7 ? .47 : .8) * (.8 + .2 * wide);
+                double tall = ((rank % 2 == 0 ? .62 : .42) + .5 * wide + .45 * flash) * grow * stay;
+                if (tall < .03) continue;
+                V ray = new V(Math.sin(a), Math.cos(a), -.12).unit();
+                c.model(i, i == 0 || rank % 2 == 0 ? WARM : GOLD, heart.add(ray.mul(.4 + tall / 2)), new V(.07 + .05 * wide, tall, .045), orient(ray, V.FORWARD));
+            }
+            if (hit == 0) { wave(c, Layer.IMPACT, ParticleKind.END_ROD, up(1.1), 10, .15); c.sound(Layer.IMPACT, "block.amethyst_block.hit", .9f, 1.5f); }
+            if (born == 6) c.sound(Layer.BODY, "block.amethyst_block.chime", .7f, count == 7 ? 1f : 1.4f);
+        }
+    }
+
+    /** One feather of light comes down over somebody who stands up again, rocks in the air above them and falls apart. */
+    static final class Feather extends TrackedEffect {
+        private static final int DOWN = 5;
+        Feather(Anchor anchor) { super(anchor, 56, 14); }
+        @Override protected void draw(int age, double closing, Canvas c) {
+            double fall = out(span(age, 0, DOWN)), rock = Math.sin(Math.max(0, age - DOWN) * .16), fade = 1 - in(closing), open = pop(span(age, DOWN - 2, DOWN + 8));
+            V axis = new V(.55 * rock, 1, .12).unit(), root = new V(.35 * rock, 2.35 + 4.2 * (1 - fall) - .3 * span(age, DOWN, 42), 0);
+            c.beam(0, GOLD, root, root.add(axis.mul(2.5 * fade + .02)), .07 * fade + .005);
+            for (int i = 0; i < 12; i++) {
+                int row = i / 2, side = i % 2 == 0 ? 1 : -1;
+                double lost = in(span(age, 34 + row * 2, 50 + row)), tall = (.95 - Math.abs(row - 1.6) * .17) * (.35 + .65 * open) * fade;
+                V out = VfxMath.rotate(axis, V.FORWARD, side * (.95 - row * .09)), at = root.add(axis.mul((.45 + row * .33) * fade));
+                if (tall > .04) c.model(1 + i, i % 4 < 2 ? STONE : WARM, at.add(out.mul(tall / 2)).add(new V(side * lost * .8, -lost * 1.3, 0)), new V(.27, tall, .04), orient(out, V.FORWARD));
+            }
+            double shaft = 1 - in(span(age, DOWN, DOWN + 9));
+            if (age >= DOWN - 2 && shaft > .03) for (int i = 0; i < 2; i++) column(c, 14 + i, WARM, new V(i == 0 ? .95 : -.95, 0, 0), V.UP, 3.4 * shaft, .07 * shaft + .01, .4);
+            if (age == DOWN) {
+                wave(c, Layer.IMPACT, ParticleKind.END_ROD, up(.2), 16, .16); wave(c, Layer.IMPACT, ParticleKind.CLOUD, up(.1), 8, .1);
+                c.sound(Layer.IMPACT, "block.bell.use", .9f, 1.5f); c.sound(Layer.IMPACT, "item.totem.use", .3f, 1.9f);
+            }
+        }
+    }
+
+    /** What a weapon hit adds: a slanted crescent through the enemy, and a flat ray that comes out behind. Heavier blows cut wider. */
+    static final class Blade implements Effect {
+        private final double weight;
+        Blade(double weight) { this.weight = weight; }
+        @Override public int duration() { return 11; }
+        @Override public void frame(int age, Canvas c) {
+            double slant = (c.seed() & 1) == 0 ? .5 : -.5, size = .8 + .3 * weight, drawn = out(span(age, 0, 4)), fade = 1 - in(span(age, 4, 11));
+            V normal = VfxMath.rotate(V.UP, V.FORWARD, slant), centre = new V(0, 0, -size * .75);
+            // The cut opens from one side to the other.
+            double turn = Math.signum(slant) * (1 - drawn) * .9;
+            V toward = VfxMath.rotate(V.FORWARD, normal, turn);
+            if (fade > .04) {
+                crescent(c, 0, WARM, centre, normal, toward, 1.6 * size, 40 + 110 * drawn, 7, .3 * size * fade);
+                crescent(c, 7, GOLD, centre.sub(new V(0, .03, 0)), normal, toward, 1.36 * size, 30 + 95 * drawn, 5, .13 * size * fade);
+            }
+            double head = 4 * size * out(span(age, 1, 5)), tail = 4 * size * in(span(age, 3, 10));
+            if (age >= 1 && head - tail > .1) c.model(12, WARM, new V(0, 0, (head + tail) / 2), new V(.17 * size * fade + .01, .03, head - tail), Quat.axis(V.FORWARD, slant));
+            if (age == 1) {
+                for (int i = 0; i < 6; i++) c.point(Layer.IMPACT, Paint.moving(ParticleKind.END_ROD, new V(jitter(c.seed(), i) * .5, jitter(c.seed(), i + 9) * .4, 1), .2), V.ZERO);
+                c.sound(Layer.IMPACT, "block.amethyst_cluster.hit", .8f, weight > 1.4 ? .9f : 1.3f); c.sound(Layer.IMPACT, "item.trident.throw", .35f, weight > 1.4 ? 1.4f : 1.9f);
+            }
+        }
+    }
+
+    /** The end: the sun jumps up over the caster's head, small and high, and its rays come down where sigils stand from now on. */
+    static final class Noon implements Effect {
+        static final int LAND = 13;
+        private final List<V> goals;
+        Noon(List<V> goals) { this.goals = goals.size() > 5 ? List.copyOf(goals.subList(0, 5)) : List.copyOf(goals); }
+        @Override public int duration() { return LAND + 14; }
+        @Override public double extent() { return 32; }
+        @Override public void frame(int age, Canvas c) {
+            int t = age - LAND;
+            double rise = out(span(age, 0, 7)), size = 1.25 * pop(span(age, 1, 8)), shut = 1 - in(span(t, 1, 9));
+            V heart = new V(0, 1.4 + 3.9 * rise, -.5 * (1 - rise));
+            if (size * shut > .03) sun(c, 0, heart, size, 7, shut, 0);
+            for (int i = 0; i < 8; i++) {
+                V ray = VfxMath.rotate(V.UP, V.FORWARD, i * Math.PI / 4 + age * .03);
+                double tall = (i % 2 == 0 ? .8 : .45) * out(span(age, 5, 9)) * shut;
+                if (tall > .03) c.model(8 + i, i % 2 == 0 ? WARM : GOLD, heart.add(ray.mul(1.5 + tall / 2)), new V(.08, tall, .05), orient(ray, V.FORWARD));
+            }
+            for (int i = 0; i < goals.size(); i++) {
+                V goal = goals.get(i).add(up(1)), top = heart.lerp(goal, .35).add(up(1.2));
+                double head = in(span(age, 6, LAND)), tail = in(span(age, 8, LAND + 4));
+                if (head <= tail || head <= 0) continue;
+                double mid = (head + tail) / 2;
+                V a = arc(heart, top, goal, tail), m = arc(heart, top, goal, mid), b = arc(heart, top, goal, head);
+                c.beam(16 + i * 2, WARM, a, m, .06); c.beam(17 + i * 2, WARM, m, b, .13);
+                if (t == 0) burst(c, Layer.IMPACT, ParticleKind.END_ROD, goal, 8, .1);
+            }
+            if (age == 0) { c.sound(Layer.IMPACT, "block.beacon.power_select", .8f, 1.4f); c.sound(Layer.BODY, "item.trident.return", .7f, 1.2f); }
+            if (age == 7) { burst(c, Layer.IMPACT, ParticleKind.END_ROD, heart, 20, .2); c.sound(Layer.IMPACT, "block.bell.use", 1f, 1.1f); }
+            if (t == 0) c.sound(Layer.IMPACT, "block.bell.use", .8f, 1.6f);
+        }
+        private static V arc(V a, V over, V b, double t) { return a.lerp(over, t).lerp(over.lerp(b, t), t); }
     }
 
     /** Wings close around somebody who should have fallen, then throw themselves open and lose their feathers. */
@@ -625,10 +719,22 @@ final class LightVfx {
             }
             case "light_purge" -> new Preview(area(Timeline.of(64), TRIANGLE, 0, 18, true).add(19, new Net(seen(TRIANGLE, middle), 3), middle), Stand.FEET);
             case "light_overflow" -> new Preview(Timeline.of(80).add(0, new Mend(a)).add(10, new Aegis(List.of(a), V.FORWARD, 60)), Stand.AHEAD);
-            case "light_sanctuary" -> {
-                List<Blow> blows = new ArrayList<>();
-                for (int i = 0; i < 5; i++) for (int k = 0; k < 2; k++) blows.add(new Blow(VfxMath.polar(2 + k * 2.4, i * 1.9 + k * 2.6, 0), Dawn.RISE + 8 + i * 16));
-                yield new Preview(new Dawn(7, 96, blows), Stand.AHEAD);
+            case "light_daybreak" -> {
+                V one = new V(2.4, 0, 1.6), foe = new V(0, 0, 4);
+                Anchor friend = new Anchor(one);
+                List<Anchor> bodies = new ArrayList<>(List.of(a));
+                int safe = 40, end = 104, land = end + Noon.LAND;
+                a.value = friend.value = 1;
+                Timeline stage = Timeline.of(172).each(t -> {
+                    if (t == Sunrise.RISE) bodies.add(friend);
+                    a.value = Math.max(0, 1 - t / (double) safe); friend.value = Math.max(0, 1 - (t - Sunrise.RISE) / (double) safe);
+                    if (t == 30) a.phase = 1;
+                    if (t >= end) { a.end(); friend.end(); }
+                }).add(0, new Sunrise(Sunrise.FAR, safe)).add(0, new Halo(bodies, V.FORWARD, end)).add(Sunrise.RISE, new Feather(new Anchor(one)), one);
+                for (int i = 0; i < 4; i++) stage.add(46 + i * 12, new Blade(1.4), foe.add(up(1)), i % 2 == 0 ? V.FORWARD : foe.sub(one));
+                stage.add(end, new Noon(TRIANGLE));
+                for (V corner : TRIANGLE) sigil(stage, corner, land, 160);
+                yield new Preview(area(stage, TRIANGLE, land + 4, 160, true), Stand.FEET);
             }
             case "light_catch" -> new Preview(new Catch(a), Stand.AHEAD);
             default -> null;

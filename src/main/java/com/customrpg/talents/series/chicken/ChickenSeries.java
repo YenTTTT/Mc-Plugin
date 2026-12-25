@@ -24,15 +24,36 @@ public final class ChickenSeries extends SeriesRuntime {
     /** One peck, and the most all pecks of a flock together do to one target in half a second, in seconds of basic attacks. */
     private static final double PECK = .008, CROWDED = .175;
     private static final int RIDE = 200;
+    /** The belly landing: how far away, and how many chicks were in the egg. */
+    private static final int DIVE_RANGE = 24, BROOD = 8;
+    /** Ticks between two hits of the fire, and how long the golden shell lasts. */
+    private static final int PULSE = 5, SHELL = 200;
+    /** Share of the ultimate that comes with the last blow of the fire and of the rampage. */
+    private static final double LAST = .15;
+    /** So many pecks of small chicks in half a second are a full rampage. More beaks do not find a place. */
+    private static final int MOB = 7;
     private static final String[] DISHES = {"三杯", "鹽酥", "麻油", "白斬", "宮保", "椒麻", "蔥油", "手扒", "桶仔", "甕仔", "口水", "照燒", "左宗棠", "紙包", "人蔘", "咖哩"};
 
     private final Map<UUID, Flock> flocks = new HashMap<>();
-    private final Marks yolks = marks(ChickenVfx::hat), dizzy = marks(ChickenVfx::dizzy), ruffled = marks(ChickenVfx::ruffle);
+    private final Marks yolks = marks(ChickenVfx::hat), dizzy = marks(ChickenVfx::dizzy), ruffled = marks(ChickenVfx::ruffle), singed = marks(GachaVfx::singed);
     private static final class Nest {
         final Cast cast; final Location at; final Anchor anchor; final long until; LivingEntity grudge;
         Nest(Cast cast, Location at, Anchor anchor, long until) { this.cast = cast; this.at = at; this.anchor = anchor; this.until = until; }
     }
     private final Map<UUID, Nest> nests = new HashMap<>();
+    /** One use of the capsule machine, from the coin to the open egg. */
+    private static final class Turn {
+        final Anchor machine; final Location egg; final List<Prize> reel; final int first; Prize shown; boolean out;
+        Turn(Anchor machine, Location egg, List<Prize> reel, int first) { this.machine = machine; this.egg = egg; this.reel = reel; this.first = first; }
+        Prize at(int age) { return reel.get((first + Math.max(0, age - GachaVfx.Machine.LAND) / GachaVfx.Machine.SLOT) % reel.size()); }
+        void show(Prize prize) { shown = prize; machine.phase = prize.ordinal(); }
+    }
+    private final Map<UUID, Turn> turns = new HashMap<>();
+    /** The prize a player is in the middle of. */
+    private final Map<UUID, Prize> states = new HashMap<>();
+    private record Last(Prize prize, long at) {}
+    /** What the machine gave last. It outlives death, or dying would be a way around a rule. */
+    private final Map<UUID, Last> last = new HashMap<>();
     /** When these passives are ready again. They outlive death, or dying would reset them. */
     private final Map<UUID, Long> rescues = new HashMap<>(), glides = new HashMap<>();
 
@@ -45,7 +66,7 @@ public final class ChickenSeries extends SeriesRuntime {
         active("chicken_supply", this::supply).value("range", 3, 20).value("heal", 0, .12).value("shell", 0, .15).value("duration", 2, 15);
         active("chicken_nest", this::nest).value("duration", 2, 12).value("guard", 0, .3).value("radius", 2, 4);
         active("chicken_dawn", this::dawn).value("radius", 3, 12).value("stun", 0, 1.5).value("frenzy", 0, 15);
-        ultimate("chicken_god", this::god).value("range", 8, 30).value("radius", 3, 8).value("brood", 0, 12);
+        ultimate("chicken_gacha", this::gacha).value("radius", 3, 8).value("breath", 2, 10).value("heal", 0, .4).value("shell", 0, .2).value("share", 4, 24).value("frenzy", 2, 12).value("retry", 1, 60);
         passive("chicken_coop").value("room", 0, 28).value("faster", 0, 4);
         passive("chicken_glide").value("cooldown", 3, 60);
         passive("chicken_rescue").value("health", .05, .5).value("cooldown", 30, 300);
@@ -53,7 +74,7 @@ public final class ChickenSeries extends SeriesRuntime {
 
     // ---- the flock
 
-    Flock flock(Player owner) { return flocks.computeIfAbsent(owner.getUniqueId(), id -> new Flock(owner)); }
+    Flock flock(Player owner) { return flocks.computeIfAbsent(owner.getUniqueId(), id -> new Flock(owner, targeting, yolks)); }
     private int cap(Player owner) { return CAP + (int) passive(owner, "chicken_coop", "room", 0); }
     private Location beside(Player owner) {
         Vector back = Targeting.flat(owner).multiply(-.9);
@@ -267,12 +288,16 @@ public final class ChickenSeries extends SeriesRuntime {
             if (i < flight - 1) return;
             anchor.end();
             heal(cast, friend, cast.value("heal"));
-            if (yolk == 0 && portions == 2 || shield(cast, friend, cast.value("shell") * portions, cast.ticks("duration")) <= 0) return;
-            Anchor shell = follow(cast, friend, 0);
-            int ticks = cast.ticks("duration");
-            show(cast, friend.getLocation(), Targeting.flat(friend), new ChickenVfx.Shell(shell, ticks), VisualStage.STATUS);
-            every(cast, 5, 5, ticks / 5, k -> { if (hub.shieldLeft(cast.source, friend, cast.skill) <= 0) shell.end(); });
+            if (yolk == 0 && portions == 2) return;
+            armour(cast, friend, cast.value("shell") * portions, cast.ticks("duration"), true);
         });
+    }
+    /** A shield that looks like half a golden egg, until it is used up. */
+    private void armour(Cast cast, Player friend, double share, int ticks, boolean shown) {
+        if (shield(cast, friend, share, ticks) <= 0 || !shown) return;
+        Anchor shell = follow(cast, friend, 0);
+        show(cast, friend.getLocation(), Targeting.flat(friend), new ChickenVfx.Shell(shell, ticks), VisualStage.STATUS);
+        every(cast, 5, 5, ticks / 5, k -> { if (hub.shieldLeft(cast.source, friend, cast.skill) <= 0) shell.end(); });
     }
 
     private boolean nest(Cast cast) {
@@ -340,14 +365,71 @@ public final class ChickenSeries extends SeriesRuntime {
         return true;
     }
 
-    private boolean god(Cast cast) {
+    // ---- the capsule machine
+
+    private boolean gacha(Cast cast) {
         Player source = cast.source;
-        Location at = targeting.aimGround(source, cast.value("range"));
-        if (at == null) return noGround(source);
+        Vector ahead = Targeting.flat(source);
+        Location spot = stall(source, ahead);
+        Last before = last.get(source.getUniqueId());
+        List<Prize> reel = Prize.reel(before == null ? null : before.prize);
+        Prize fate = Prize.draw(reel, VfxShapes.noise(cast.seed, 0));
+        // The reel starts where it has to, so that it ends on this egg when nobody interferes.
+        int first = Math.floorMod(reel.indexOf(fate) - (GachaVfx.Machine.SLOTS - 1), reel.size());
+        Turn turn = new Turn(new Anchor(v(spot)), spot.clone().subtract(ahead.clone().multiply(GachaVfx.Machine.ROLL)), reel, first);
+        show(cast, spot, ahead, new GachaVfx.Machine(turn.machine));
+        int length = GachaVfx.Machine.LAND + GachaVfx.Machine.SLOT * GachaVfx.Machine.SLOTS;
+        // What the player sees is a little late.
+        int late = 1 + Math.clamp(source.getPing() / 50, 0, 3);
+        Mode wait = enter(cast, length);
+        wait.each(age -> {
+            turn.show(turn.at(age));
+            if (age == GachaVfx.Machine.LAND) again(cast, length - age, wait::stop);
+        }).onEnd(end -> {
+            close(cast);
+            if (end == Mode.End.BROKEN) { leave(source, turn); return; }
+            Prize prize = end == Mode.End.CHOICE ? turn.at(wait.age() - late) : fate;
+            turn.show(prize); turn.out = true; turn.machine.value = GachaVfx.Machine.OUT;
+            last.put(source.getUniqueId(), new Last(prize, now()));
+            enter(cast, GachaVfx.Machine.HATCH).onEnd(how -> {
+                turns.remove(source.getUniqueId(), turn);
+                if (how == Mode.End.BROKEN) { turn.machine.end(); return; }
+                turn.machine.value = GachaVfx.Machine.OPEN;
+                if (prize == Prize.DUD) later(cast, GachaVfx.Machine.SHAME, turn.machine::end); else turn.machine.end();
+                switch (prize) {
+                    case DIVE -> dive(cast, turn.egg);
+                    case CHILI -> breathe(cast);
+                    case GOLD -> bless(cast, turn.egg);
+                    case RAMPAGE -> rampage(cast, turn.egg);
+                    case DUD -> refund(cast);
+                }
+            });
+        });
+        turns.put(source.getUniqueId(), turn);
+        turn.show(turn.at(0));
+        return true;
+    }
+    private void leave(Player source, Turn turn) { turns.remove(source.getUniqueId(), turn); turn.machine.end(); }
+    /** A place for the machine that does not stand in the way: ahead on the right, on the left, or wherever there is room. */
+    private Location stall(Player source, Vector ahead) {
+        Vector right = new Vector(-ahead.getZ(), 0, ahead.getX());
+        for (double[] way : new double[][]{{2.9, 1.5}, {2.9, -1.5}, {1.8, 1.8}, {1.8, -1.8}, {-.4, 2}, {-.4, -2}}) {
+            Location at = targeting.landing(source, source.getLocation().add(ahead.clone().multiply(way[0])).add(right.clone().multiply(way[1])));
+            if (at != null && targeting.clear(source.getEyeLocation(), at.clone().add(0, 1, 0))) return at;
+        }
+        return source.getLocation();
+    }
+    /** What a press would stop on now, or null when no machine is running. */
+    Prize shown(Player source) { Turn turn = turns.get(source.getUniqueId()); return turn == null ? null : turn.shown; }
+
+    /** The hen lands where the caster looks, or on the nearest enemy when he looks at the sky. */
+    private void dive(Cast cast, Location egg) {
+        Player source = cast.source;
+        Location wanted = targeting.aimGround(source, DIVE_RANGE), at = wanted != null ? wanted
+                : targeting.around(source, source.getLocation(), DIVE_RANGE, 8).stream().map(target -> targeting.ground(target.getLocation())).filter(Objects::nonNull).findFirst().orElse(egg);
         double radius = cast.value("radius");
         show(cast, at, Targeting.flat(source), new ChickenVfx.Descent(radius));
-        Flock flock = flock(source);
-        flock.watch(() -> at, radius + 1.2, ChickenVfx.Descent.BURST);
+        flock(source).watch(() -> at, radius + 1.2, ChickenVfx.Descent.BURST);
         later(cast, ChickenVfx.Descent.LAND, () -> {
             for (LivingEntity target : hitAll(cast, targeting.around(source, at, radius, 6), cast.power() * .6)) {
                 controls.stun(source, target, 24);
@@ -357,13 +439,104 @@ public final class ChickenSeries extends SeriesRuntime {
         });
         later(cast, ChickenVfx.Descent.BURST, () -> {
             for (LivingEntity target : hitAll(cast, targeting.around(source, at, radius, 6), cast.power() * .4)) shove(cast, target, at, .7, .4);
-            int brood = cast.count("brood");
-            for (int i = 0; i < brood; i++) {
-                Location spot = targeting.ground(at.clone().add(new Vector(0, 0, 1.2 + i % 3 * .5).rotateAroundY(Math.PI * 2 * i / brood)));
-                hatch(source, spot == null ? at : spot, false);
+            for (int i = 0; i < BROOD; i++) hatch(source, around(at, 1.2 + i % 3 * .5, i, BROOD), false);
+        });
+    }
+    private Location around(Location at, double far, int i, int all) {
+        Location spot = targeting.ground(at.clone().add(new Vector(0, 0, far).rotateAroundY(Math.PI * 2 * i / all)));
+        return spot == null ? at : spot;
+    }
+
+    private void breathe(Cast cast) {
+        Player source = cast.source;
+        int ticks = cast.ticks("breath"), pulses = Math.max(1, ticks / PULSE);
+        Anchor head = new Anchor(v(source.getEyeLocation()));
+        aim(source, head);
+        show(cast, source.getEyeLocation(), source.getEyeLocation().getDirection(), new GachaVfx.Chili(head, ticks));
+        Mode mode = enter(cast, GachaVfx.Chili.BITE + ticks);
+        states.put(source.getUniqueId(), Prize.CHILI);
+        mode.each(age -> {
+            aim(source, head);
+            int t = age - GachaVfx.Chili.BITE;
+            if (t < 0 || t % PULSE != 0) return;
+            for (LivingEntity target : hitAll(cast, inFire(source, GachaVfx.Chili.RANGE), cast.power() / pulses)) singed.add(source, target, 1, 1, PULSE * 3);
+        }).onEnd(end -> {
+            states.remove(source.getUniqueId());
+            head.end();
+            if (end == Mode.End.BROKEN) return;
+            show(cast, source.getEyeLocation(), source.getEyeLocation().getDirection(), new GachaVfx.Burp(head.value));
+            for (LivingEntity target : hitAll(cast, inFire(source, GachaVfx.Chili.RANGE), cast.power() * LAST)) shove(cast, target, source.getLocation(), .8, .35);
+        });
+    }
+    private void aim(Player source, Anchor head) {
+        Location eye = source.getEyeLocation();
+        head.move(v(eye)).turn(v(eye.getDirection()));
+        head.value = targeting.reach(eye, eye.getDirection(), GachaVfx.Chili.RANGE);
+    }
+    private List<LivingEntity> inFire(Player source, double range) {
+        Location eye = source.getEyeLocation();
+        return targeting.cone(source, eye, eye.getDirection(), range, GachaVfx.Chili.DEGREES);
+    }
+
+    private void bless(Cast cast, Location egg) {
+        Player source = cast.source;
+        show(cast, egg, Targeting.flat(source), new GachaVfx.Rain(cast.value("share")));
+        fill(cast, egg);
+        later(cast, GachaVfx.Rain.BURST, () -> {
+            List<Player> friends = targeting.allies(source, source.getLocation(), cast.value("share"));
+            for (int i = 0; i < friends.size(); i++) {
+                heal(cast, friends.get(i), cast.value("heal"));
+                // Everybody gets the shield, the nearest five also something to wear.
+                armour(cast, friends.get(i), cast.value("shell"), SHELL, i < 5);
             }
         });
-        return true;
+    }
+    /** As many birds as there is room for, a few in every tick. */
+    private void fill(Cast cast, Location at) {
+        Player source = cast.source;
+        int missing = cap(source) - flock(source).birds.size();
+        if (missing > 0) every(cast, 1, 1, (missing + 2) / 3, step -> {
+            for (int i = 0; i < 3 && flock(source).birds.size() < cap(source); i++) hatch(source, around(at, .8 + step % 4 * .4, step * 3 + i, 11), false);
+        });
+    }
+
+    private void rampage(Cast cast, Location egg) {
+        Player source = cast.source;
+        int ticks = cast.ticks("frenzy");
+        Flock flock = flock(source);
+        fill(cast, egg);
+        flock.rampage(cast);
+        flock.frenzy = Math.max(flock.frenzy, now() + ticks);
+        Anchor cloud = new Anchor(v(egg));
+        show(cast, egg, Targeting.flat(source), new GachaVfx.Brawl(cloud, ticks));
+        show(cast, egg, Targeting.flat(source), new ChickenVfx.Plumes(10, 3, 2.4));
+        Mode mode = enter(cast, ticks);
+        states.put(source.getUniqueId(), Prize.RAMPAGE);
+        mode.each(age -> {
+            if (age % 4 == 1) {
+                LivingEntity target = targeting.aim(source, Flock.SIGHT);
+                if (target != null) flock.choose(target);
+            }
+            LivingEntity victim = flock.mobbed();
+            cloud.value = victim == null ? 0 : victim.getWidth();
+            // The cloud rolls from one victim to the next.
+            if (victim != null) cloud.move(cloud.at().lerp(v(victim.getLocation()), .4));
+        }).onEnd(end -> {
+            states.remove(source.getUniqueId());
+            if (flock.rampage == cast) flock.rampage(null);
+            cloud.end();
+            LivingEntity victim = flock.mobbed();
+            if (end != Mode.End.BROKEN && victim != null && hit(cast, victim, cast.power() * LAST)) shove(cast, victim, source.getLocation(), .5, .55);
+        });
+    }
+
+    /** Nothing in it. The coin comes back, and the machine may be tried again soon. */
+    private void refund(Cast cast) {
+        Player source = cast.source;
+        source.sendMessage("§7空蛋。神雞不想談這件事，魔力退你。");
+        mana(source, cast.talent.mana());
+        var skills = plugin.getTalentSkillManager();
+        if (skills != null) hasten(source, cast.skill, Math.max(0, skills.remaining(source, cast.skill) / 1000.0 - cast.value("retry")));
     }
 
     // ---- what happens by itself
@@ -429,6 +602,14 @@ public final class ChickenSeries extends SeriesRuntime {
         return away.normalize();
     }
     @Override public String gauge(Player player) {
+        Turn turn = turns.get(player.getUniqueId());
+        Mode mode = mode(player);
+        Prize prize = turn != null ? turn.shown : states.get(player.getUniqueId());
+        String state = mode == null || prize == null ? null : turn == null ? mode.bar(prize.code + prize.title) : prize.code + (turn.out ? "§l" : "● ") + prize.title;
+        String birds = birds(player);
+        return state == null ? birds : birds == null ? state : state + " " + birds;
+    }
+    private String birds(Player player) {
         Flock flock = flocks.get(player.getUniqueId());
         if (flock == null || flock.birds.isEmpty()) return null;
         int hens = flock.hens(), chicks = flock.birds.size() - hens;
@@ -437,14 +618,16 @@ public final class ChickenSeries extends SeriesRuntime {
     @Override protected void onTick(long now) {
         // A peck can kill another farmer, who then loses his flock in the middle of this round.
         for (Flock flock : List.copyOf(flocks.values())) {
-            flock.tick(now, targeting, yolks);
+            flock.tick(now);
             if (now % 10 != 0 || flock.pecks.isEmpty() || flocks.get(flock.owner.getUniqueId()) != flock) continue;
-            Cast cast = proc(flock.owner, null);
+            Cast mad = flock.rampage, cast = mad != null ? mad : proc(flock.owner, null);
+            double most = mad == null ? CROWDED : mad.power() * (1 - LAST / 2) / (mad.ticks("frenzy") / 10.0), beak = mad == null ? 1 : most / (MOB * PECK);
             Map<LivingEntity, Double> due = new LinkedHashMap<>(flock.pecks);
             flock.pecks.clear();
-            due.forEach((target, k) -> { hit(cast, target, Math.min(CROWDED, k)); ruffled.add(flock.owner, target, 1, 1, 14); });
+            due.forEach((target, k) -> { hit(cast, target, Math.min(mad == null || flock.first(target) ? most : most * SECONDARY, k * beak)); ruffled.add(flock.owner, target, 1, 1, 14); });
         }
         if (now % 200 == 0) for (Map<UUID, Long> ready : List.of(rescues, glides)) ready.values().removeIf(at -> at <= now);
+        if (now % 200 == 0) last.values().removeIf(one -> one.at < now - 36000);
     }
     @Override protected void onCancel(Player player) {
         flocks.remove(player.getUniqueId());
@@ -455,7 +638,7 @@ public final class ChickenSeries extends SeriesRuntime {
         for (Flock flock : flocks.values()) flock.forget(target);
         for (Nest nest : nests.values()) if (target.equals(nest.grudge)) nest.grudge = null;
     }
-    @Override protected void onClear() { flocks.clear(); nests.values().forEach(nest -> nest.anchor.end()); nests.clear(); }
+    @Override protected void onClear() { flocks.clear(); nests.values().forEach(nest -> nest.anchor.end()); nests.clear(); last.clear(); }
 
     // ---- demonstrations
 
@@ -486,12 +669,42 @@ public final class ChickenSeries extends SeriesRuntime {
             }
             case "chicken_nest" -> new Preview(Timeline.of(124).each(t -> { if (t == 40 || t == 64 || t == 84) a.turn(VfxMath.polar(1, t * .9, 0)).phase++; }).add(0, new ChickenVfx.Brood(a, 3, 100)), Stand.FEET);
             case "chicken_dawn" -> new Preview(Timeline.of(50).add(0, new ChickenVfx.Dawn(7.5), new V(0, 0, 2.8)), Stand.FEET);
-            case "chicken_god" -> new Preview(new ChickenVfx.Descent(6), Stand.AHEAD);
+            // Another egg every few seconds, as in real life.
+            case "chicken_gacha" -> new Preview(show(Prize.values()[(int) Math.floorMod(seed + now() / 40, 5L)]), Stand.FEET);
             case "chicken_coop" -> new Preview(new ChickenVfx.Parade(1, 6), Stand.AHEAD);
             case "chicken_glide" -> new Preview(Timeline.of(64).each(t -> { double i = Math.min(t, 44); a.move(new V(0, 2.6 * VfxShapes.out(VfxShapes.span(i, 0, 8)) * (1 - VfxShapes.span(i, 8, 44)), i * .12)); if (t >= 44) a.end(); })
                     .add(0, new ChickenVfx.Glide(a, 44)), Stand.FEET);
             case "chicken_rescue" -> new Preview(Timeline.of(40).each(t -> { a.move(new V(0, 0, Math.min(t, ChickenVfx.Litter.TICKS) * .57)); if (t >= ChickenVfx.Litter.TICKS) a.end(); }).add(0, new ChickenVfx.Litter(a)), Stand.FEET);
             default -> null;
+        };
+    }
+    /** The machine beside the viewer, and what is in this egg. */
+    static Timeline show(Prize prize) {
+        int stop = GachaVfx.Machine.LAND + 5 * GachaVfx.Machine.SLOT + 2, open = stop + GachaVfx.Machine.HATCH;
+        Anchor machine = new Anchor(V.ZERO), a = new Anchor(V.ZERO);
+        V spot = new V(-1.5, 0, 2.9), egg = spot.sub(new V(0, 0, GachaVfx.Machine.ROLL)), foe = new V(.6, 0, 6);
+        List<Prize> reel = List.of(Prize.values());
+        int first = Math.floorMod(prize.ordinal() - 5, reel.size());
+        int length = open + switch (prize) { case DIVE -> 132; case CHILI -> 112; case GOLD -> 80; case RAMPAGE -> 104; case DUD -> GachaVfx.Machine.SHAME + 16; };
+        Timeline scene = Timeline.of(length).each(t -> {
+            machine.phase = t >= stop ? prize.ordinal() : reel.get((first + Math.max(0, t - GachaVfx.Machine.LAND) / GachaVfx.Machine.SLOT) % 5).ordinal();
+            machine.value = t >= open ? GachaVfx.Machine.OPEN : t >= stop ? GachaVfx.Machine.OUT : GachaVfx.Machine.RUNNING;
+            if (t >= open + (prize == Prize.DUD ? GachaVfx.Machine.SHAME : 0)) machine.end();
+        }).add(0, new GachaVfx.Machine(machine), spot);
+        return switch (prize) {
+            case DIVE -> scene.add(open, new ChickenVfx.Descent(6), new V(0, 0, 8));
+            case CHILI -> {
+                V eye = new V(0, 1.62, 0);
+                yield scene.each(t -> {
+                    // It looks around with the fire before it says goodbye.
+                    a.turn(new V(Math.sin((t - open) * .06) * .3 + .1, -.09, 1)); a.value = 8;
+                    if (t >= open + 90) a.end();
+                }).add(open + 6, new ChickenVfx.Scarecrow(100), foe).add(open, new GachaVfx.Chili(a, 90), eye).add(open + 90, new GachaVfx.Burp(8), eye, new V(.1, -.09, 1));
+            }
+            case GOLD -> scene.add(open, new GachaVfx.Rain(8), egg).add(open + GachaVfx.Rain.BURST + 6, new ChickenVfx.Shell(new Anchor(V.ZERO), 50));
+            case RAMPAGE -> scene.each(t -> { a.value = t > open + 14 ? .6 : 0; if (t >= open + 80) a.end(); })
+                    .add(open + 14, new ChickenVfx.Scarecrow(90), foe).add(open, new ChickenVfx.Plumes(6, 3, 2.4), egg).add(open, new GachaVfx.Brawl(a, 80), foe);
+            case DUD -> scene;
         };
     }
 }

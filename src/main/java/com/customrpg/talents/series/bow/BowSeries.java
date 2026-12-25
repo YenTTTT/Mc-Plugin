@@ -24,15 +24,25 @@ public final class BowSeries extends SeriesRuntime {
     static final double REAL_SIDE = .08, REAL_RUSH = .1;
     private static final double BEND = .16, APART = 2;
 
-    /** One gate as the combat clock sees it. The ring moves while the gate is lying over a rain of arrows. */
+    /** The flight: ticks between two wind arrows, their speed, the longest dive and its speed. */
+    static final int GAP = 8, DIVE_MOST = 24;
+    static final double GALE = 2.6, DIVE = 1.5;
+    /** What each side arrow of a wind arrow is worth. Together with the arrow itself they make up one volley, on one target or on three. */
+    static final double GALE_SIDE = .35;
+    /** What the dive and all volleys of a flight are worth as a share of the power, if one leaves in every gap. */
+    static final double GUSTED = .2, GALES = 1.1;
+
+    /** One gate as the combat clock sees it. It moves with a flying player, and while it lies over a rain of arrows. */
     static final class Gate {
-        Ring ring; boolean away; Anchor anchor;
-        Gate(V center, V normal) { ring = new Ring(center, normal, BowVfx.RADIUS); }
+        Ring ring, before; boolean away; Anchor anchor;
+        Gate(V center, V normal, double radius) { ring = before = new Ring(center, normal, radius); }
+        void move(V center, V normal) { before = ring; ring = new Ring(center, normal, ring.radius()); anchor.move(center).turn(normal); }
+        V cross(V from, V to) { return ring.cross(before, from, to); }
         void passed(V way) { if (anchor == null) return; anchor.value = way.dot(ring.normal()) < 0 ? -1 : 1; anchor.phase++; }
     }
     /** An arrow of the branch on its way. */
-    private final class Flight {
-        final Cast cast; final Flock flock; Shot shot; Dart dart; double k; int passed, met; boolean splits = true, piercing; V last; LivingEntity goal; double turning;
+    private static final class Flight {
+        final Cast cast; final Flock flock; Shot shot; Dart dart; double k; int passed, met; boolean splits = true, piercing; V last; LivingEntity goal; double turning, side = SIDE;
         final Set<Gate> crossed = Collections.newSetFromMap(new IdentityHashMap<>());
         java.util.function.Consumer<LivingEntity> first = target -> {};
         Flight(Cast cast, Flock flock, double k) { this.cast = cast; this.flock = flock; this.k = k; }
@@ -44,11 +54,16 @@ public final class BowSeries extends SeriesRuntime {
         Real(Projectile arrow, Cast cast, long born) { this.arrow = arrow; this.cast = cast; this.born = born; last = v(arrow.getLocation()); }
     }
     private static final class Hawk { final Cast cast; final LivingEntity target; final Anchor anchor; final long until; int left; long next; Hawk(Cast cast, LivingEntity target, Anchor anchor, long until, int left) { this.cast = cast; this.target = target; this.anchor = anchor; this.until = until; this.left = left; } }
+    /** Somebody the wind carries: the two gates that travel along, and the arrows sent so far. */
+    private static final class Sky {
+        final Cast cast; final Mode mode; final Anchor body; final Gate[] gates = new Gate[2]; final V[] sight = new V[2]; final List<Flight> sent = new ArrayList<>();
+        long next, lift; Location before; LivingEntity last; Vector fall; int fallen;
+        Sky(Cast cast, Mode mode, Anchor body) { this.cast = cast; this.mode = mode; this.body = body; before = cast.origin; }
+    }
     private static final class Calm { Player source; Location at; long since, seen; Anchor sign; }
 
     private final Placed<Gate> gates = placed();
-    /** The gates of a running ultimate change arrows as well. */
-    private final Map<UUID, List<Gate>> storms = new HashMap<>();
+    private final Map<UUID, Sky> skies = new HashMap<>();
     private final Map<UUID, List<Real>> arrows = new HashMap<>();
     private final Map<UUID, Hawk> hawks = new HashMap<>();
     private final Map<UUID, Calm> calms = new HashMap<>();
@@ -63,7 +78,7 @@ public final class BowSeries extends SeriesRuntime {
         active("bow_step", this::step).value("distance", 3, 10).value("range", 8, 28);
         active("bow_mark", this::mark).value("range", 8, 28).value("duration", 3, 15).value("pecks", 1, 10);
         active("bow_cyclone", this::cyclone).value("range", 6, 20).value("radius", 1, 4).value("grow", 0, 1);
-        ultimate("bow_storm", this::storm).value("range", 8, 28).value("radius", 3, 7).value("join", 0, .1);
+        ultimate("bow_ascend", this::ascend).value("seconds", 4, 12).value("height", 3, 12).value("range", 8, 28).value("radius", 2, 6);
         passive("bow_gates").value("extra", 0, 2).value("radius", 1, 5);
         passive("bow_wake").value("slow", 0, .5).value("time", .5, 5);
         passive("bow_calm").value("still", 1, 5);
@@ -83,14 +98,15 @@ public final class BowSeries extends SeriesRuntime {
         if (floor != null) at.setY(Math.max(at.getY(), floor.getY() + BowVfx.RADIUS + .1));
         if (targeting.protectedAt(at)) return null;
         gates.near(source, at, APART).forEach(old -> { if (!old.data.away) gates.remove(old); });
-        Gate gate = new Gate(v(at), v(normal));
+        Gate gate = new Gate(v(at), v(normal), BowVfx.RADIUS);
         gate.anchor = gates.add(cast, at, gate, MAX_GATES + (int) passive(source, "bow_gates", "extra", 0), GATE_TICKS).anchor;
         gate.anchor.turn(v(normal));
         show(cast, at, normal, new BowVfx.Gate(gate.anchor, GATE_TICKS + 120, gust), VisualStage.STATUS);
         return gate;
     }
     private List<Gate> standing(Player source) {
-        List<Gate> all = new ArrayList<>(storms.getOrDefault(source.getUniqueId(), List.of()));
+        Sky sky = skies.get(source.getUniqueId());
+        List<Gate> all = sky == null ? new ArrayList<>() : new ArrayList<>(List.of(sky.gates));
         for (var item : gates.of(source)) if (!item.data.away) all.add(item.data);
         return all;
     }
@@ -124,7 +140,7 @@ public final class BowSeries extends SeriesRuntime {
             through(flight, v(shot.at()));
             flight.last = v(shot.at());
             // It turns harder the longer it flies, and goes straight in when the next step can reach: no arrow circles its target.
-            if (flight.goal == null || flight.met > 0) return;
+            if (flight.goal == null) return;
             flight.turning += flight.passed > 0 ? .07 : .035;
             boolean close = Targeting.chest(flight.goal).distance(shot.at()) <= shot.velocity().length() * 1.5;
             shot.homing(flight.goal, close ? 1 : Math.min(.85, flight.turning));
@@ -137,13 +153,17 @@ public final class BowSeries extends SeriesRuntime {
             flight.dart.struck = true;
             return true;
         });
-        if (launch(flight.shot)) flock.add(flight.dart);
+        if (launch(flight.shot)) {
+            flock.add(flight.dart);
+            Sky sky = sky(cast);
+            if (sky != null) sky.sent.add(flight);
+        }
         return flight;
     }
     /** Checks one step of a flight against every gate; speed does not matter, only the line. */
     private void through(Flight flight, V to) {
         for (Gate gate : standing(flight.cast.source)) {
-            V at = flight.crossed.contains(gate) ? null : gate.ring.cross(flight.last, to);
+            V at = flight.crossed.contains(gate) ? null : gate.cross(flight.last, to);
             if (at == null) continue;
             flight.crossed.add(gate);
             gate.passed(to.sub(flight.last));
@@ -156,7 +176,7 @@ public final class BowSeries extends SeriesRuntime {
         if (flight.passed == 1 && flight.splits) {
             List<LivingEntity> found = ahead(flight.cast.source, at, way);
             if (flight.goal == null && !flight.piercing && !found.isEmpty()) { flight.goal = found.getFirst(); flight.turning = BEND; flight.shot.homing(flight.goal, BEND); }
-            split(flight.cast, flight.flock, at, way, flight.k * SIDE, flight.goal, found, flight.passed, flight.crossed);
+            split(flight.cast, flight.flock, at, way, flight.k * flight.side, flight.goal, found, flight.passed, flight.crossed);
         }
         if (flight.passed == 2) {
             flight.piercing = true; flight.k *= 1 + RUSH;
@@ -185,6 +205,8 @@ public final class BowSeries extends SeriesRuntime {
         if (hit(cast, met, flight.k * (first ? 1 : SECONDARY))) {
             if (flight.passed > 0) wake(source, met);
             peck(source, met);
+            Sky sky = sky(cast);
+            if (sky != null) sky.last = met;
         }
         if (first) flight.first.accept(met);
         double radius = passive(source, "bow_gates", "radius", 0);
@@ -278,9 +300,8 @@ public final class BowSeries extends SeriesRuntime {
         every(cast, 1, 1, stay + 12, i -> {
             double t = VfxShapes.smooth(VfxShapes.span(i, 0, 11)) * (1 - VfxShapes.smooth(VfxShapes.span(i, stay, stay + 11)));
             V at = home.center().lerp(above, t).add(new V(0, Math.sin(Math.PI * t) * .8, 0)), normal = home.normal().mul(1.03 - t).add(new V(0, t, 0)).unit();
-            gate.ring = new Ring(at, normal, BowVfx.RADIUS);
-            gate.anchor.move(at).turn(normal);
-            if (i == stay + 11) { gate.ring = home; gate.anchor.move(home.center()).turn(home.normal()); gate.away = false; }
+            gate.move(at, normal);
+            if (i == stay + 11) { gate.move(home.center(), home.normal()); gate.before = home; gate.away = false; }
         });
     }
     private boolean step(Cast cast) {
@@ -346,7 +367,7 @@ public final class BowSeries extends SeriesRuntime {
             V before = head.at(), next = before.add(v(way).mul(BowVfx.Cyclone.SPEED));
             Location floor = targeting.ground(place(source, next), 1, 3);
             if (floor != null) next = new V(next.x(), before.y() + Math.clamp(floor.getY() + 1.15 - before.y(), -.4, .4), next.z());
-            for (Gate gate : standing(source)) if (gate.ring.cross(before, next) != null && crossed.add(gate)) { gate.passed(v(way)); head.value = wide * (1 + cast.value("grow")); head.phase++; }
+            for (Gate gate : standing(source)) if (gate.cross(before, next) != null && crossed.add(gate)) { gate.passed(v(way)); head.value = wide * (1 + cast.value("grow")); head.phase++; }
             head.move(next);
             Location eye = place(source, next.sub(v(way).mul(.8)));
             for (LivingEntity target : targeting.around(source, eye, head.value, 3)) if (caught.size() < Targeting.MAX_TARGETS && caught.add(target) && hit(cast, target, cast.power() * .5 * (caught.size() == 1 ? 1 : SECONDARY))) peck(source, target);
@@ -363,37 +384,140 @@ public final class BowSeries extends SeriesRuntime {
         for (LivingEntity target : caught) if (!target.isDead()) controls.push(target, new Vector(0, .75, 0));
         later(cast, BowVfx.Cyclone.FALL, () -> hitAll(cast, caught.stream().filter(t -> !t.isDead() && t.getWorld().equals(cast.origin.getWorld())).toList(), cast.power() * .5).forEach(target -> peck(cast.source, target)));
     }
-    private boolean storm(Cast cast) {
+
+    // ---- flight
+
+    /** The flight this cast began, while it lasts. */
+    private Sky sky(Cast cast) { Sky sky = skies.get(cast.source.getUniqueId()); return sky != null && sky.cast == cast ? sky : null; }
+    private boolean ascend(Cast cast) {
         Player source = cast.source;
-        Location at = targeting.aimGround(source, cast.value("range"));
-        if (at == null) return noGround(source);
-        double radius = cast.value("radius");
-        Vector facing = Targeting.flat(source);
-        VfxMath.Frame frame = VfxMath.Frame.facing(v(at), v(facing), 0);
-        // Gates that already stand take off and join the ring.
-        List<V> joined = new ArrayList<>();
-        for (var item : gates.of(source)) { V local = frame.local(item.data.ring.center()); if (local.length() < 28 && !item.data.away) { joined.add(local); gates.remove(item); } }
-        double power = cast.power() * (1 + cast.value("join") * joined.size());
-        show(cast, at, facing, new BowVfx.Storm(radius, joined));
-        Anchor string = follow(cast, source, 0);
-        show(cast, new BowVfx.Draw(string, source.getEyeLocation().getDirection().getY(), BowVfx.Storm.BUILD, 1, 1));
-        UUID id = source.getUniqueId();
-        later(cast, BowVfx.Storm.BUILD, () -> {
-            List<Gate> ring = new ArrayList<>();
-            for (int i = 0; i < BowVfx.Storm.GATES; i++) { V spot = BowVfx.Storm.spot(i, radius); ring.add(new Gate(frame.point(spot), frame.vector(new V(-spot.x(), 0, -spot.z())).unit())); }
-            storms.put(id, ring);
-        });
-        int passes = BowVfx.Storm.PASSES;
-        every(cast, BowVfx.Storm.BUILD + BowVfx.Storm.HOP, BowVfx.Storm.HOP, passes, i -> {
-            // Every pass throws more arrows than the one before.
-            double share = .5 * (i + 2) / (passes * (passes + 3) / 2.0);
-            for (LivingEntity target : hitAll(cast, targeting.around(source, at, radius, 6), power * share)) { controls.slow(source, target, .3, 15); peck(source, target); }
-        });
-        later(cast, BowVfx.Storm.FINAL, () -> {
-            storms.remove(id);
-            for (LivingEntity target : hitAll(cast, targeting.around(source, at, radius, 6), power * .5)) { shove(cast, target, at, .1, .55); peck(source, target); }
-        });
+        int ticks = BowVfx.Vanes.UP + cast.ticks("seconds");
+        Mode mode = enter(cast, ticks);
+        Location at = source.getLocation();
+        V look = v(source.getEyeLocation().getDirection());
+        Sky sky = new Sky(cast, mode, new Anchor(v(at)).turn(v(Targeting.flat(source))));
+        for (int i = 0; i < 2; i++) {
+            Gate gate = sky.gates[i] = new Gate(ahead(source, look, i), look, BowVfx.Escort.WIDE[i]);
+            sky.sight[i] = look; gate.anchor = new Anchor(gate.ring.center()).turn(look);
+            show(cast, place(source, gate.ring.center()), vector(look), new BowVfx.Escort(gate.anchor, i));
+        }
+        show(cast, new BowVfx.Takeoff()); show(cast, new BowVfx.Vanes(sky.body));
+        skies.put(source.getUniqueId(), sky);
+        hub.flight().lend(source, name());
+        sky.lift = now() + BowVfx.Vanes.LIFT; sky.next = now() + GAP;
+        offer(sky);
+        mode.each(age -> fly(sky, age)).onEnd(how -> land(sky, how));
         return true;
+    }
+    /** The key stays taken until the end, so nobody hears about a cooldown when they crouch for the dive and press it as well. */
+    private void offer(Sky sky) { again(sky.cast, sky.mode.left(), () -> { dive(sky); if (!sky.mode.over()) offer(sky); }); }
+    private static V ahead(Player source, V sight, int gate) { return v(source.getEyeLocation()).add(sight.mul(BowVfx.Escort.AHEAD[gate])); }
+    /** A gate swings after the view, but never so late that a shot would miss it. */
+    private static void follow(Sky sky, int gate, V look, double share) {
+        V sight = sky.sight[gate].lerp(look, share).unit(), off = sight.sub(look);
+        double most = .8 / BowVfx.Escort.AHEAD[gate];
+        sky.sight[gate] = off.length() > most ? look.add(off.mul(most / off.length())).unit() : sight;
+        sky.gates[gate].move(ahead(sky.cast.source, sky.sight[gate], gate), sky.sight[gate]);
+        // A leap of the view is no movement: nothing is swept up by it.
+        if (off.length() > most) sky.gates[gate].before = sky.gates[gate].ring;
+    }
+    private void fly(Sky sky, int age) {
+        Player source = sky.cast.source;
+        Location here = source.getLocation();
+        V look = v(source.getEyeLocation().getDirection());
+        if (sky.fall != null) look = v(sky.fall);
+        for (int i = 0; i < 2; i++) follow(sky, i, look, i == 0 ? .6 : .42);
+        sky.body.move(v(here)).turn(v(Targeting.flat(source)));
+        sky.sent.removeIf(flight -> flight.shot.finished());
+        if (sky.fall != null) fall(sky); else hover(sky, age, here);
+        sky.before = here;
+    }
+    private void hover(Sky sky, int age, Location here) {
+        Player source = sky.cast.source;
+        if (now() >= sky.lift) {
+            // The client stops flying as soon as it stands on something. Under a low roof there is nothing to rise into, so nobody is thrown against it.
+            if (source.isOnGround()) {
+                double room = targeting.reach(source.getEyeLocation(), new Vector(0, 1, 0), 6) - .3;
+                boolean start = age <= BowVfx.Vanes.UP;
+                if (!source.isFlying() && room >= 1 && (start || !source.isSneaking())) {
+                    source.setVelocity(source.getVelocity().setY(Math.min(start ? .92 : .6, Math.sqrt(.15 * room))));
+                    sky.lift = now() + (start ? BowVfx.Vanes.UP - BowVfx.Vanes.LIFT : 4);
+                } else sky.lift = now() + 5;
+            } else if (!source.isFlying()) source.setFlying(true);
+        }
+        if (!source.isFlying()) return;
+        double most = sky.cast.value("height"), high = height(here, most + 8) - most;
+        // Pushed with the speed the player really has, or flying along the limit would stutter.
+        if (high > .2 && age % 2 == 0) source.setVelocity(here.toVector().subtract(sky.before.toVector()).setY(-Math.min(.45, .12 + high * .16)));
+    }
+    /** Water counts as ground here. */
+    private static double height(Location feet, double most) {
+        var ray = feet.getWorld().rayTraceBlocks(feet, new Vector(0, -1, 0), most, org.bukkit.FluidCollisionMode.ALWAYS, true);
+        return ray == null ? most : feet.getY() - ray.getHitPosition().getY();
+    }
+    /** One wind arrow at the crosshair, without touching the bow. */
+    private void gale(Player source) {
+        Sky sky = skies.get(source.getUniqueId());
+        if (sky == null || sky.fall != null || now() < sky.next) return;
+        sky.next = now() + GAP;
+        Cast cast = sky.cast;
+        double range = cast.value("range");
+        LivingEntity target = targeting.aim(source, range);
+        Vector way = aim(source, target);
+        Location from = string(source, way);
+        // Whoever turns and shoots in the same moment finds the gates in front of the arrow already.
+        V look = v(source.getEyeLocation().getDirection());
+        for (int i = 0; i < 2; i++) follow(sky, i, look, 0);
+        double volley = cast.power() * GALES * GAP / cast.ticks("seconds");
+        Flight flight = arrow(cast, flock(cast, from), from, way.multiply(GALE), volley / (1 + RUSH) / (1 + 2 * GALE_SIDE), Dart.Kind.GALE, target, .15, (int) (range / GALE) + 2);
+        flight.side = GALE_SIDE;
+    }
+    /** Down to where the player looks, never flatter than the wind can fall. */
+    private void dive(Sky sky) {
+        if (sky.fall != null || sky.mode.age() < BowVfx.Vanes.UP) return;
+        Vector look = sky.cast.source.getEyeLocation().getDirection();
+        sky.fall = look.setY(Math.min(look.getY(), -.6)).normalize();
+        sky.mode.extend(Math.max(0, DIVE_MOST + 2 - sky.mode.left()));
+        sky.body.phase = 1;
+        sky.cast.source.setFlying(false);
+    }
+    private void fall(Sky sky) {
+        Player source = sky.cast.source;
+        int t = sky.fallen++;
+        if (t > BowVfx.Vanes.TUCK && down(source) || t >= DIVE_MOST) { sky.mode.stop(); return; }
+        if (source.isFlying()) source.setFlying(false);
+        source.setVelocity(t < BowVfx.Vanes.TUCK ? new Vector(0, .12, 0) : sky.fall.clone().multiply(DIVE));
+    }
+    private static boolean down(Player source) { return source.isOnGround() || source.isInWater(); }
+    private void land(Sky sky, Mode.End how) {
+        Cast cast = sky.cast; Player source = cast.source;
+        skies.remove(source.getUniqueId());
+        close(cast);
+        boolean dived = sky.fall != null && down(source);
+        if (dived) sky.body.phase = 2;
+        sky.body.end();
+        for (Gate gate : sky.gates) gate.anchor.end();
+        hub.flight().end(source, name());
+        if (how == Mode.End.BROKEN) return;
+        turn(sky);
+        if (!dived) return;
+        source.setVelocity(new Vector()); source.setFallDistance(0);
+        Location at = source.getLocation();
+        double radius = cast.value("radius");
+        show(cast, at, Targeting.flat(source), new BowVfx.Landing(radius));
+        for (LivingEntity target : hitAll(cast, targeting.around(source, at, radius, 3), cast.power() * GUSTED)) { shove(cast, target, at, .3, .6); peck(source, target); }
+    }
+    /** Everything still in the air turns round to the enemy that was hit last. */
+    private void turn(Sky sky) {
+        LivingEntity goal = sky.last;
+        if (goal == null || goal.isDead() || !goal.isValid()) return;
+        for (Flight flight : sky.sent) {
+            if (flight.shot.finished()) continue;
+            V way = v(Targeting.chest(goal)).sub(v(flight.shot.at())).unit().add(new V(0, .35, 0)).unit();
+            flight.goal = goal; flight.turning = .2; flight.dart.level++;
+            flight.shot.forgetHits();
+            flight.shot.homing(goal, .2).life(24).velocity(vector(way.mul(GALE)));
+        }
     }
 
     // ---- real arrows
@@ -405,6 +529,7 @@ public final class BowSeries extends SeriesRuntime {
         while (own.size() >= REAL_LIMIT) drop(own.removeFirst());
         Real real = new Real(projectile, proc(source, null), now());
         own.add(real);
+        gale(source);
         if (calm(source)) change(real, projectile.getLocation(), projectile.getVelocity());
     }
     private void drop(Real real) { if (real.dart != null) real.dart.anchor.end(); }
@@ -417,7 +542,7 @@ public final class BowSeries extends SeriesRuntime {
         Vector speed = arrow.getVelocity();
         V to = v(here);
         if (to.sub(real.last).length() > 1e-4) for (Gate gate : standing(source)) {
-            V at = real.crossed.contains(gate) ? null : gate.ring.cross(real.last, to);
+            V at = real.crossed.contains(gate) ? null : gate.cross(real.last, to);
             if (at == null) continue;
             real.crossed.add(gate); gate.passed(to.sub(real.last));
             change(real, place(source, at), speed.lengthSquared() > .04 ? speed : vector(to.sub(real.last)));
@@ -464,7 +589,11 @@ public final class BowSeries extends SeriesRuntime {
         arrows.getOrDefault(source.getUniqueId(), List.of()).stream().filter(real -> real.struck == null && real.arrow.getWorld().equals(target.getWorld()) && real.arrow.getLocation().distance(target.getLocation()) < 8)
                 .min(Comparator.comparingDouble(real -> real.arrow.getLocation().distance(target.getLocation()))).ifPresent(real -> real.struck = target);
     }
-    @Override public void swung(Player source) { touch(source); }
+    @Override public void swung(Player source) { touch(source); gale(source); }
+    @Override public void crouched(Player source, boolean down) {
+        Sky sky = skies.get(source.getUniqueId());
+        if (down && sky != null) dive(sky);
+    }
     /** Notes that the player is fighting; only then standing still is worth watching. */
     private void touch(Player source) {
         if (!knows(source, "bow_calm")) return;
@@ -493,6 +622,8 @@ public final class BowSeries extends SeriesRuntime {
 
     @Override public String gauge(Player player) {
         List<String> parts = new ArrayList<>();
+        Sky sky = skies.get(player.getUniqueId());
+        if (sky != null) parts.add(sky.mode.bar("§f§l御風"));
         int standing = gates.of(player).size();
         if (standing > 0) parts.add("§f風門 " + standing);
         Hawk hawk = hawks.get(player.getUniqueId());
@@ -518,11 +649,11 @@ public final class BowSeries extends SeriesRuntime {
         List<Real> own = arrows.remove(id); if (own != null) own.forEach(this::drop);
         Hawk hawk = hawks.remove(id); if (hawk != null) hawk.anchor.end();
         Calm calm = calms.remove(id); if (calm != null && calm.sign != null) calm.sign.end();
-        storms.remove(id); flocks.remove(id);
+        flocks.remove(id);
     }
     @Override protected void onCancel(Player player) { forgetAll(player.getUniqueId()); }
     @Override protected void onForget(LivingEntity target) { hawks.values().removeIf(hawk -> { if (!hawk.target.equals(target)) return false; hawk.anchor.end(); return true; }); }
-    @Override protected void onClear() { for (var map : List.of(arrows, hawks, calms, storms, flocks)) for (UUID id : List.copyOf(map.keySet())) forgetAll(id); }
+    @Override protected void onClear() { for (var map : List.of(arrows, hawks, calms, flocks)) for (UUID id : List.copyOf(map.keySet())) forgetAll(id); }
 
     // ---- demonstrations
 

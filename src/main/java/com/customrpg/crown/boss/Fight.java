@@ -117,6 +117,7 @@ public abstract class Fight {
     protected void stalk(Player target) { walk(target.getLocation(), REACH, 1); }
     /** Whom the boss is after. It changes its mind every few seconds and prefers whoever is near. */
     protected Player aim() {
+        if (plugin.getTalentRuntimes().taunts().bait(body) instanceof Player caller && fighters.contains(caller)) return prey = caller;
         if (prey != null && now() < preyUntil && fighters.contains(prey)) return prey;
         preyUntil = now() + MIND;
         return fighters.isEmpty() ? null : random.nextInt(3) > 0 ? nearest(at()) : fighters.get(random.nextInt(fighters.size()));

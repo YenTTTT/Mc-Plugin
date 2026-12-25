@@ -602,12 +602,6 @@ public final class GearEffects extends SeriesRuntime implements Listener {
         easing = true;
         try { action.run(); } finally { easing = false; }
     }
-    /** Enemies look past the wearer until they are near. Whoever was struck still knows. */
-    @EventHandler(ignoreCancelled = true)
-    public void onTarget(EntityTargetLivingEntityEvent event) {
-        boolean noticed = event.getReason() == EntityTargetEvent.TargetReason.CLOSEST_PLAYER || event.getReason() == EntityTargetEvent.TargetReason.CLOSEST_ENTITY;
-        if (noticed && event.getEntity() instanceof LivingEntity monster && event.getTarget() instanceof Player prey && overlooked(monster, prey)) event.setCancelled(true);
-    }
     @Override public boolean overlooked(LivingEntity monster, Player prey) {
         Worn w = of(prey);
         if (w == null || !monster.getWorld().equals(prey.getWorld())) return false;

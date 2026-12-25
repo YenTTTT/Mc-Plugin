@@ -254,47 +254,74 @@ final class NecromancerVfx {
         }
     }
 
-    /** A crook of bone with a soul lantern on it, eight small lights where its reach ends, and flames that go to friends. */
-    static final class Lantern implements Effect {
-        static final int LIGHT = 10;
-        private final double radius; private final int life, eaten; private final List<V> friends;
-        Lantern(double radius, int life, int eaten, List<V> friends) { this.radius = radius; this.life = life; this.eaten = eaten; this.friends = friends.size() > 8 ? friends.subList(0, 8) : friends; }
-        @Override public int duration() { return life + 12; }
-        @Override public void frame(int age, Canvas c) {
-            double up = pop(span(age, 0, 8)), gone = in(span(age, life, life + 12)), size = up * (1 - gone), sway = Math.sin(age * .11) * .16 + .5 * Math.exp(-age * .12) * Math.sin(age * .5);
-            V foot = new V(-2.0, -.2 - 3.4 * (1 - up) - 3.6 * gone, -.9);
-            V knee = foot.add(new V(-.14, 1.5, 0)), top = foot.add(new V(.05, 2.9, 0)), crook = top.add(new V(.35, .62, .25)), end = top.add(new V(1.0, .42, .6));
-            bone(c, 0, BONE, foot, knee, .26); bone(c, 1, BONE, knee, top, .22); bone(c, 2, BONE, top, crook, .19); bone(c, 3, PALE, crook, end, .15);
-            c.model(4, BONE, knee, new V(.42, .26, .4), Quat.axis(V.UP, .5)); c.model(5, BONE, top, new V(.36, .24, .34), Quat.axis(V.UP, .2));
-            for (int i = 0; i < 2; i++) bone(c, 6 + i, PALE, knee.add(new V(0, .55 + i * .4, 0)), knee.add(new V(i == 0 ? -.55 : .5, .75 + i * .4, -.1)), .11);
-            Quat hang = Quat.axis(V.FORWARD, sway);
-            V light = end.add(hang.rotate(new V(0, -1.0, 0)));
-            double beat = age < LIGHT ? 0 : Math.max(0, 1 - ((age - LIGHT + 2) % 40) / 10.0), lit = span(age, LIGHT - 2, LIGHT + 1);
-            bone(c, 8, SLATE, end, end.add(hang.rotate(new V(0, -.5, 0))), .06);
-            c.model(9, Look.block("soul_lantern"), light.add(hang.rotate(new V(0, .22, 0))), (1.9 + .4 * beat) * Math.max(.02, size), hang);
-            flame(c, 10, light.add(new V(0, -.2, 0)), (.35 + .55 * beat) * lit * (1 - gone), age * .2);
-            for (int i = 0; i < 8; i++) {
-                double on = pop(span(age, 3 + i, 9 + i)) * (1 - gone);
-                if (on > .03) c.model(12 + i, Look.block("soul_lantern"), VfxMath.polar(radius, i * Math.PI / 4 + .39, .5 * on), on, Quat.axis(V.UP, i * 1.3).mul(Quat.axis(LEFT, .12 * jitter(6, i))));
+    /**
+     * A soul pulled out of somebody: its pale double leans farther out of the body with every beat, held by a thread that
+     * wanders, and pieces of it run along the thread into the caster's hand. The body's phase says how it ended, its value counts the beats.
+     */
+    static final class Drain extends TrackedEffect {
+        static final int TAIL = 16, TORN = 1, REAPED = 2;
+        private static final int LINKS = 11, TRAVEL = 14;
+        private final Anchor hand, heart; private final int ticks;
+        private double pulled; private int beat = -20, seen;
+        Drain(Anchor body, Anchor hand, Anchor heart, int ticks) { super(body, ticks + TAIL + 4, TAIL); this.hand = hand; this.heart = heart; this.ticks = ticks; }
+        @Override public double extent() { return 26; }
+        @Override protected void draw(int age, double closing, Canvas c) {
+            V from = hand.at().sub(anchor.at()), to = heart.at().sub(anchor.at()), way = from.sub(to);
+            double far = Math.max(.5, way.length());
+            V toward = way.mul(1 / far), side = new V(toward.z(), 0, -toward.x()).unit();
+            if (anchor.value > seen) { seen = (int) anchor.value; beat = age; }
+            pulled += (Math.min(1, anchor.value / (ticks / 10.0)) - pulled) * .2;
+            boolean torn = closing > 0 && anchor.phase != REAPED, reaped = closing > 0 && !torn;
+            double jerk = swell(span(age - beat, 0, 8)), reach = out(span(age, 0, 6)), left = 1 - in(closing);
+            // The double: head, shoulders and two arms that still hold on to the body.
+            double out = .25 + 1.15 * pulled + .25 * jerk, fly = reaped ? in(Math.min(1, closing * 1.25)) : 0;
+            V soul = to.add(toward.mul(out)).add(new V(0, .45 + .15 * Math.sin(age * .2), 0)).lerp(from, fly);
+            if (torn) soul = to.add(toward.mul(out * (1 - out(closing)))).add(new V(0, .4 * (1 - closing), 0));
+            double size = out(span(age, 3, 12)) * (torn ? 1 - closing : 1 - .75 * fly);
+            Quat lean = Quat.look(toward).mul(Quat.axis(LEFT, .35 + .3 * pulled)).mul(Quat.axis(V.FORWARD, .16 * Math.sin(age * .45) * (1 + jerk)));
+            if (size > .05 && fly < .98) {
+                head(c, 0, GHOST, soul.add(lean.rotate(new V(0, .42 * size, .08))), lean, .62 * size, .25 + .6 * jerk);
+                c.model(4, GHOST, soul, new V(.82, .4, .3).mul(size), lean);
+                for (int i = -1; i <= 1; i += 2) {
+                    V shoulder = soul.add(lean.rotate(new V(i * .42, 0, 0).mul(size))), grip = to.add(side.mul(i * .5)).add(new V(0, .1, 0));
+                    bone(c, i < 0 ? 5 : 6, GHOST, shoulder, reaped ? shoulder.sub(toward.mul(.7 * size)) : grip, .13 * size);
+                }
+                flame(c, 7, soul.sub(new V(0, .5 * size, 0)), (.55 + .4 * jerk) * size, age * .2);
             }
-            // Flames it was fed spiral into the lantern before it lights.
-            for (int i = 0; i < eaten; i++) {
-                double t = in(span(age, i, LIGHT - 1));
-                if (t >= 1) continue;
-                V from = VfxMath.polar(1.3, i * 2.1 + age * .25, .7);
-                flame(c, 20 + i, from.lerp(light, t), .6, age * .4);
+            // The thread runs from the hand to the double's chest. Torn, both ends whip back.
+            V before = null;
+            for (int i = 0; i <= LINKS && !reaped; i++) {
+                double t = i / (double) LINKS;
+                if (t > reach) break;
+                V at = thread(from, soul, side, far, t, age, torn ? closing : 0);
+                boolean gap = torn && i == LINKS / 2 + 1;
+                if (before != null && !gap) bone(c, 10 + i, i % 2 == 0 ? GHOST : LIGHT, before, at, (.06 + .05 * jerk + (i % 2 == 0 ? .03 : 0)) * left);
+                before = at;
             }
-            for (int i = 0; i < friends.size(); i++) {
-                double t = span(age, LIGHT, LIGHT + 7 + i);
-                if (age < LIGHT || t >= 1) continue;
-                V goal = friends.get(i).add(new V(0, .9, 0));
-                flame(c, 24 + i, light.lerp(goal, smooth(t)).add(new V(0, .7 * Math.sin(Math.PI * t) - .3, 0)), .8 * (1 - .3 * t), age * .5);
+            // Pieces of the soul: a small skull and its flame, one with every beat.
+            for (int i = 0; i < 2; i++) {
+                int t = age - beat - i * 4;
+                if (seen == 0 || t < 0 || t >= TRAVEL - 4 || torn || reaped) continue;
+                double done = smooth(t / (double) (TRAVEL - 4));
+                V at = thread(from, soul, side, far, 1 - done, age, 0);
+                if (i == 0) head(c, 24, PALE, at, Quat.look(toward), .34 * (1 - .4 * done), .5);
+                flame(c, 30 + i, at.sub(new V(0, .1, 0)), .55 * (1 - .4 * done), age * .3);
+                c.point(Layer.BODY, Paint.of(ParticleKind.SOUL_FLAME), at);
             }
-            for (int i = 0; i < friends.size(); i++) if (age == LIGHT + 7 + i) burst(c, Layer.IMPACT, ParticleKind.SOUL_FLAME, friends.get(i).add(new V(0, .5, 0)), 10, .08);
-            if (age == 0) { c.sound(Layer.BODY, "block.bone_block.place", 1f, .6f); c.sound(Layer.BODY, "block.rooted_dirt.break", .8f, .7f); }
-            if (age == LIGHT) { burst(c, Layer.IMPACT, ParticleKind.SOUL_FLAME, light, 16, .1); c.sound(Layer.IMPACT, "block.lantern.place", 1f, .6f); c.sound(Layer.IMPACT, "block.respawn_anchor.charge", .5f, .7f); }
-            if (age > LIGHT && age < life && (age - LIGHT + 2) % 40 == 0) { circle(c, Layer.BODY, Paint.moving(ParticleKind.SOUL_FLAME, V.UP, .04), new V(0, .2, 0), V.UP, radius * .6, 14, age); c.sound(Layer.BODY, "block.bell.resonate", .25f, 1.4f); }
-            if (age == life) c.sound(Layer.BODY, "block.lantern.break", .7f, .6f);
+            if (age % 3 == 0 && !torn) c.point(Layer.DECORATION, Paint.moving(ParticleKind.SOUL, toward, .12), soul);
+            if (age == 0) { c.sound(Layer.WARNING, "entity.vex.charge", .5f, .5f); c.sound(Layer.WARNING, "block.soul_sand.break", 1f, .6f); }
+            if (age == 6) { burst(c, Layer.IMPACT, ParticleKind.SOUL, to, 10, .08); c.soundAt(Layer.IMPACT, to, "item.trident.hit", .5f, .6f); }
+            if (age == beat) { burst(c, Layer.IMPACT, ParticleKind.SOUL_FLAME, to, 6, .08); c.soundAt(Layer.IMPACT, to, "particle.soul_escape", 1f, .7f + seen * .08f); c.sound(Layer.BODY, "entity.warden.heartbeat", .6f, 1f + seen * .05f); }
+            boolean first = closing > 0 && closing < 1.5 / TAIL;
+            if (first && torn) { burst(c, Layer.IMPACT, ParticleKind.SOUL, from.lerp(to, .5), 12, .12); c.sound(Layer.IMPACT, "block.chain.break", .8f, .7f); }
+            if (first && reaped) { burst(c, Layer.IMPACT, ParticleKind.SOUL_FLAME, to, 20, .18); wave(c, Layer.OUTLINE, ParticleKind.SOUL, to, 14, .15); c.soundAt(Layer.IMPACT, to, "entity.vex.death", .8f, .5f); }
+            if (reaped && closing > .75 && closing < .75 + 1.01 / TAIL) { burst(c, Layer.IMPACT, ParticleKind.SOUL_FLAME, from, 12, .08); c.sound(Layer.IMPACT, "block.respawn_anchor.charge", .5f, .8f); }
+        }
+        /** It never lies still: two slow waves sideways and one up and down, none at its ends. */
+        private static V thread(V from, V to, V side, double far, double t, int age, double torn) {
+            double free = Math.sin(Math.PI * t), wide = Math.min(1.1, far * .1);
+            V at = from.lerp(to, torn == 0 ? t : t < .55 ? t * (1 - torn) : 1 - (1 - t) * (1 - torn));
+            return at.add(side.mul(free * wide * (Math.sin(t * 5 - age * .22) + .4 * Math.sin(t * 11 + age * .31)))).add(new V(0, free * wide * .45 * Math.sin(t * 7 + age * .17) - free * 1.2 * torn, 0));
         }
     }
 

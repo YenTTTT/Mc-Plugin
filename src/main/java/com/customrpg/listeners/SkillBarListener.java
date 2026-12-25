@@ -43,7 +43,8 @@ public class SkillBarListener implements Listener {
             if (plugin.getRacialSkillManager() != null) success = plugin.getRacialSkillManager().cast(player);
         } else if (plugin.getTalentManager() != null && plugin.getTalentSkillManager() != null) {
             String id = plugin.getTalentManager().getPlayerTalents(player).getSelectedSkills()[slot];
-            if (id == null) player.sendMessage("§c技能槽 " + (slot + 1) + " 是空的。打開 /talent 挑一個。");
+            if (id == null && plugin.getTalentRuntimes() != null && plugin.getTalentRuntimes().keys(player) != null) success = plugin.getTalentRuntimes().press(player, slot);
+            else if (id == null) player.sendMessage("§c技能槽 " + (slot + 1) + " 是空的。打開 /talent 挑一個。");
             else success = plugin.getTalentSkillManager().castSkillDirectly(player, id);
         }
         showSkillBarHud(player, slot);
@@ -115,7 +116,11 @@ public class SkillBarListener implements Listener {
         if (talents != null) {
             var own = talents.getPlayerTalents(player);
             String[] selected = own.getSelectedSkills();
-            for (int slot = 0; slot < 4; slot++) entry(text, player, String.valueOf(slot + 1), selected[slot], slot == active);
+            var keys = plugin.getTalentRuntimes() == null ? null : plugin.getTalentRuntimes().keys(player);
+            for (int slot = 0; slot < 4; slot++) {
+                if (keys == null) entry(text, player, String.valueOf(slot + 1), selected[slot], slot == active);
+                else if (slot < keys.size()) text.append(keys.get(slot).left() > 0 ? "§8" : "§b").append(slot + 1).append(' ').append(keys.get(slot).name()).append(keys.get(slot).left() > 0 ? " " + (keys.get(slot).left() + 19) / 20 : "").append("  ");
+            }
             entry(text, player, "F", selected[4], active == 5);
             if (own.getUltimateSkill() != null) entry(text, player, "⇧F", own.getUltimateSkill(), active == 6);
         }

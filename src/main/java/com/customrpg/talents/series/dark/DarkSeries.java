@@ -7,6 +7,7 @@ import com.customrpg.utils.*;
 import com.customrpg.vfx.*;
 import com.customrpg.vfx.VfxMath.V;
 import org.bukkit.Location;
+import org.bukkit.World;
 import org.bukkit.entity.*;
 import org.bukkit.event.entity.EntityDamageEvent;
 import org.bukkit.util.Vector;
@@ -26,8 +27,12 @@ public final class DarkSeries extends SeriesRuntime {
     private static final int STAYING = 3;
     private static final double THREAD = 28;
     /** How the power of a skill is divided over its parts. */
-    private static final double NEEDLE = .42, RUN = .6, DROP = .4, BEAT = .07;
+    private static final double NEEDLE = .42, RUN = .6, DROP = .4;
     private static final int CROSSINGS = 3;
+    /** Of the ultimate's power: what the night passes on to one enemy at most, and what the tear at dawn is worth. */
+    private static final double SHARED = 4.1 / 5.6, TORN = 1 - SHARED;
+    /** How far the sky turns dark, how long before the night can be ended, and how long one look at the sky lasts. */
+    private static final int DARK = 32, EARLY = 30, LEASE = 14;
     /** Effects with many anchors are drawn along the axes of the world. */
     private static final Vector WORLD = new Vector(0, 0, 1);
 
@@ -42,10 +47,23 @@ public final class DarkSeries extends SeriesRuntime {
         final Vector across, along; final double half, power; final List<Double> touches = new ArrayList<>(); final Map<LivingEntity, Visit> visits = new HashMap<>(); boolean hung;
         Veil(Vector across, double half, double power) { this.across = across; along = new Vector(across.getZ(), 0, -across.getX()); this.half = half; this.power = power; }
     }
+    /** One night. It keeps its place until the dawn has passed over everybody, but only a running one passes damage on. */
+    private static final class Dusk {
+        final Cast cast; final Mode mode; final Night.Sky sky; final Map<UUID, Double> due = new HashMap<>();
+        Dusk(Cast cast, Mode mode, Night.Sky sky) { this.cast = cast; this.mode = mode; this.sky = sky; }
+        /** The more an enemy has taken from the others, the less it feels of the rest. */
+        double allow(LivingEntity target, double k) {
+            double before = due.getOrDefault(target.getUniqueId(), 0.0);
+            due.put(target.getUniqueId(), before + k);
+            return felt(before + k) - felt(before);
+        }
+        private double felt(double k) { double half = cast.power() * SHARED / 2; return k <= half ? k : half * (2 - Math.exp(1 - k / half)); }
+    }
     private record Guard(Cast cast, Anchor anchor, long until) {}
 
     private final Map<UUID, Web> webs = new HashMap<>();
     private final Map<UUID, Guard> guards = new HashMap<>();
+    private final Map<UUID, Dusk> nights = new HashMap<>();
     private final Placed<Echo> echoes = placed();
     private final Placed<Shade> shades = placed();
     private final Placed<Veil> veils = placed();
@@ -59,7 +77,7 @@ public final class DarkSeries extends SeriesRuntime {
         active("dark_servant", cast -> perform(cast, cast.value("range"), this::servant)).value("range", 6, 24).value("strikes", 2, 8);
         active("dark_fracture", cast -> perform(cast, 16, this::fracture)).value("shield", .02, .2).value("duration", 2, 12);
         active("dark_echo", this::echo).value("duration", 3, 15).value("repeats", 1, 4).value("share", .1, 1);
-        ultimate("dark_eclipse", this::eclipse).value("range", 8, 30).value("radius", 4, 10);
+        ultimate("dark_night", this::night).value("duration", 4, 12).value("radius", 8, 20).value("targets", 6, 16).value("share", PASSED, 1).value("near", 2, 10).value("weaken", 0, .3);
         passive("dark_thread").value("more", 0, 6).value("passed", PASSED, .6);
         passive("dark_remnant").value("linger", 1, 15).value("share", 0, .2);
         passive("dark_pain").value("guard", 0, .25);
@@ -70,7 +88,12 @@ public final class DarkSeries extends SeriesRuntime {
 
     // ---- the web
 
-    private int most(Player source) { return SEAMS + (int) passive(source, "dark_thread", "more", 0); }
+    private int most(Player source) {
+        int most = SEAMS + (int) passive(source, "dark_thread", "more", 0); Dusk night = nightOf(source);
+        return night == null ? most : Math.max(most, night.cast.count("targets"));
+    }
+    /** The night a player has made, while it is dark. */
+    private Dusk nightOf(Player source) { Dusk night = nights.get(source.getUniqueId()); return night == null || night.mode.over() ? null : night; }
     private double passed(Web web) {
         return passive(web.owner, "dark_thread", "passed", PASSED) + Math.min(STAYING, web.alone().size()) * passive(web.owner, "dark_remnant", "share", 0);
     }
@@ -79,16 +102,15 @@ public final class DarkSeries extends SeriesRuntime {
         Web web = webs.get(source.getUniqueId());
         return web == null ? List.of() : web.living().stream().map(k -> k.target).filter(t -> targeting.enemy(source, t) && t.getLocation().distance(from) <= radius).toList();
     }
-    private void sew(Player source, LivingEntity target) { sew(source, target, most(source)); }
     /** Sews the shadow of a target to the thread or renews its seam. Beyond the limit the oldest seam gives way. */
-    private Web.Knot sew(Player source, LivingEntity target, int most) {
+    private Web.Knot sew(Player source, LivingEntity target) {
         if (!targeting.enemy(source, target)) return null;
         Web web = webs.computeIfAbsent(source.getUniqueId(), id -> new Web(source));
         web.now = now();
         Web.Knot knot = web.of(target);
         if (knot == null) {
             List<Web.Knot> living = web.living();
-            if (living.size() >= most) web.loosen(living.getFirst());
+            if (living.size() >= most(source)) web.loosen(living.getFirst());
             knot = web.add(target, target.getUniqueId().getLeastSignificantBits(), v(target.getLocation()));
             V back = v(source.getLocation()).sub(v(target.getLocation()));
             knot.face(new V(back.x(), 0, back.z()));
@@ -129,20 +151,22 @@ public final class DarkSeries extends SeriesRuntime {
     }
     private void strikeAndSew(Cast cast, LivingEntity target, double k) {
         if (!strike(cast, target, k)) return;
-        Web.Knot knot = sew(cast.source, target, most(cast.source));
+        Web.Knot knot = sew(cast.source, target);
         if (knot != null) knot.wounded = 0;
     }
-    /** What the thread passes on arrives a moment later and goes no further. */
+    /** What the thread passes on arrives a moment later and goes no further. At night it is part of the ultimate. */
     private void settle(Web web) {
-        web.settle(passed(web), (from, to, k) -> {
+        Dusk night = nightOf(web.owner);
+        web.settle(night == null ? passed(web) : night.cast.value("share"), (from, to, k) -> {
             List<Web.Knot> alone = web.alone();
             web.pulse(from == to && !alone.isEmpty() ? alone.getLast() : from, to);
-            Cast cast = proc(web.owner, null);
-            later(cast, Web.PULSE, () -> { if (hit(cast, to.target, k, DamagePool.PROC)) to.wounded = 0; });
+            Cast cast = night == null ? proc(web.owner, null) : night.cast; double felt = night == null ? k : night.allow(to.target, k);
+            later(cast, Web.PULSE, () -> { if (hit(cast, to.target, felt)) to.wounded = 0; });
         });
     }
     private void draw(Web web) {
         Location at = web.owner.getLocation();
+        web.night = nights.containsKey(web.owner.getUniqueId());
         web.plain = !echoes.of(web.owner).isEmpty() || guards.containsKey(web.owner.getUniqueId()) && !veils.of(web.owner).isEmpty();
         if (web.anchor != null && now() - web.shown < VfxRuntime.MAX_DURATION) { web.anchor.move(v(at)); return; }
         if (now() < web.retry) return;
@@ -278,7 +302,10 @@ public final class DarkSeries extends SeriesRuntime {
             for (int i = 0; i < sewn.size(); i++) {
                 LivingEntity target = sewn.get(i);
                 Web.Knot knot = web.of(target);
-                hit(cast, target, i == 0 ? k : k * SECONDARY);
+                double own = i == 0 ? k : k * SECONDARY;
+                // No seam tears before dawn.
+                if (nightOf(source) != null) { strike(cast, target, own); continue; }
+                hit(cast, target, own);
                 if (knot != null) { knot.wounded = 0; web.loosen(knot); }
             }
         });
@@ -462,49 +489,113 @@ public final class DarkSeries extends SeriesRuntime {
         return true;
     }
 
-    private boolean eclipse(Cast cast) {
-        Location at = targeting.aimGround(cast.source, cast.value("range"));
-        if (at == null) return noGround(cast.source);
-        double radius = cast.value("radius");
-        List<Anchor> threads = new ArrayList<>(); Set<LivingEntity> caught = new LinkedHashSet<>();
-        // It sets at the far side of the field, nearer when there is a wall, and hangs lower under a roof.
-        Vector ahead = Targeting.flat(cast.source);
-        double behind = Math.max(0, Math.min(radius * Eclipse.BEHIND, targeting.reach(at.clone().add(0, 1.5, 0), ahead, radius) - 1.5));
-        Location foot = targeting.ground(at.clone().add(ahead.clone().multiply(behind)), 2, 5);
-        if (foot == null) foot = at;
-        double room = targeting.reach(foot.clone().add(0, .5, 0), new Vector(0, 1, 0), Eclipse.HIGH + 2) - 1.5;
-        show(cast, at, WORLD, new Eclipse(v(at), v(foot), v(ahead).mul(-1), radius, room, threads, false));
-        int most = Math.max(most(cast.source), Eclipse.THREADS);
-        // Whoever comes too close before the second beat is caught as well.
-        every(cast, Eclipse.CATCH, 4, (Eclipse.BEATS[1] - Eclipse.CATCH) / 4 + 1, i -> {
-            for (LivingEntity target : targeting.around(cast.source, at, radius, 6)) {
-                if (caught.size() >= Eclipse.THREADS || !caught.add(target)) continue;
-                sew(cast.source, target, most); threads.add(follow(cast, target, 0));
-                // The sun needs most of the models a player may have.
-                Web web = webs.get(cast.source.getUniqueId());
-                if (web != null) web.busy = now() + Eclipse.FALL + 20;
-                controls.slow(cast.source, target, .35, Eclipse.FALL - Eclipse.CATCH);
-            }
+    private boolean night(Cast cast) {
+        Player source = cast.source; double radius = cast.value("radius"); int ticks = cast.ticks("duration");
+        List<LivingEntity> found = targeting.around(source, cast.origin, radius, 8);
+        if (found.isEmpty()) return refuse(source, "附近沒有看得見的敵人，天黑了也沒人怕。");
+        Vector ahead = Targeting.flat(source);
+        Location middle = targeting.ground(cast.origin.clone().add(ahead.clone().multiply(Math.min(6, targeting.reach(source.getEyeLocation(), ahead, 7) - 1))), 3, 6);
+        if (middle == null) middle = cast.origin;
+        double room = targeting.reach(middle.clone().add(0, .5, 0), new Vector(0, 1, 0), 14) - 2;
+        Mode mode = enter(cast, ticks);
+        Dusk night = new Dusk(cast, mode, new Night.Sky(follow(cast, source, 0), v(middle), v(ahead), radius, room));
+        nights.put(source.getUniqueId(), night);
+        lay(night, 1); darken(night);
+        show(cast, cast.origin, WORLD, new Night(night.sky, () -> webs.get(source.getUniqueId()), ticks));
+        mode.each(age -> watch(night, age)).onEnd(end -> {
+            if (end == Mode.End.BROKEN) lift(night);
+            else { night.sky.dawn = true; dawn(night); }
         });
-        for (int beat : Eclipse.BEATS) later(cast, beat + 1, () -> {
-            int met = 0;
-            for (LivingEntity target : caught) if (strike(cast, target, cast.power() * BEAT * (met == 0 ? 1 : SECONDARY))) { met++; sew(cast.source, target, most); }
-        });
-        later(cast, Eclipse.FALL + 1, () -> {
-            // The sun follows its threads, so leaving the circle does not help.
-            Set<LivingEntity> judged = new LinkedHashSet<>(targeting.around(cast.source, at, radius, 6));
-            judged.addAll(caught);
-            int met = 0;
-            for (LivingEntity target : judged) if (strike(cast, target, cast.power() * (1 - BEAT * Eclipse.BEATS.length) * (met == 0 ? 1 : SECONDARY))) {
-                met++; sew(cast.source, target, most); controls.stun(cast.source, target, 20);
-            }
-        });
+        later(cast, EARLY, () -> { if (!mode.over()) again(cast, mode.left(), mode::stop); });
         return true;
+    }
+    private void watch(Dusk night, int age) {
+        Player source = night.cast.source;
+        night.sky.left = night.mode.left();
+        // The dark sews whoever it reaches, later whoever comes near.
+        if (age <= Night.RUN + 1) sewAll(night, night.cast.origin, night.sky.edge(age - 1));
+        else if (age % 10 == 0) sewAll(night, source.getLocation(), night.sky.radius);
+        if (age % 2 == 0) lay(night, .12);
+        if (age % 10 == 0) darken(night);
+        if (age % 4 != 1) return;
+        for (Entity entity : source.getNearbyEntities(DARK, DARK / 2.0, DARK))
+            if (entity instanceof Mob monster && monster.getTarget() instanceof Player prey && blind(night, monster, prey) && hub.taunts().bait(monster) == null) monster.setTarget(null);
+        Web web = webs.get(source.getUniqueId());
+        if (web != null) for (Web.Knot knot : web.living()) {
+            knot.ticks = SEAM_TICKS; knot.until = now() + SEAM_TICKS;
+            if (controls.boss(knot.target)) controls.weaken(source, knot.target, night.cast.value("weaken"), 8);
+        }
+    }
+    private void sewAll(Dusk night, Location from, double radius) {
+        Player source = night.cast.source;
+        for (LivingEntity target : targeting.around(source, from, radius, 8)) {
+            Web web = webs.get(source.getUniqueId());
+            if (web != null && web.of(target) != null) continue;
+            if (web != null && web.living().size() >= most(source)) return;
+            sew(source, target);
+        }
+    }
+    /** Midnight for everybody near, a little at a time, so it is given back however the night ends. */
+    private void darken(Dusk night) {
+        Location at = night.cast.source.getLocation();
+        for (Player player : at.getWorld().getNearbyPlayers(at, DARK)) hub.nights().darken(player, LEASE);
+    }
+    /** The giant lies in the middle of all who are sewn, along the slope. */
+    private void lay(Dusk night, double share) {
+        Night.Sky sky = night.sky; World world = night.cast.source.getWorld();
+        Web web = webs.get(night.cast.source.getUniqueId());
+        List<Web.Knot> living = web == null ? List.of() : web.living();
+        V goal = V.ZERO;
+        for (Web.Knot knot : living) goal = goal.add(knot.at.mul(1.0 / living.size()));
+        // One alone stands at the feet of what has become of its own shadow.
+        if (living.size() == 1) goal = goal.add(sky.ahead.mul(3.5));
+        V next = living.isEmpty() ? sky.heart : sky.heart.lerp(goal, share), side = V.UP.cross(sky.ahead);
+        double[] heights = new double[5]; double y = next.y();
+        V[] spots = {next, next.add(sky.ahead.mul(4)), next.sub(sky.ahead.mul(4)), next.add(side.mul(3)), next.sub(side.mul(3))};
+        for (int i = 0; i < spots.length; i++) {
+            Location floor = targeting.ground(new Location(world, spots[i].x(), y, spots[i].z()), 3, 5);
+            heights[i] = floor == null ? i == 0 ? y : heights[0] : floor.getY();
+        }
+        V slope = sky.ahead.mul((heights[2] - heights[1]) / 8).add(side.mul((heights[4] - heights[3]) / 6));
+        if (slope.length() > .7) slope = slope.unit().mul(.7);
+        sky.normal = sky.normal.lerp(V.UP.add(slope).unit(), Math.max(share, .2)).unit();
+        sky.heart = new V(next.x(), y + (Math.max(heights[0], (heights[0] + heights[1] + heights[2] + heights[3] + heights[4]) / 5) - y) * Math.max(share, .3), next.z());
+    }
+    /** The first light cuts one thread after the other. */
+    private void dawn(Dusk night) {
+        Web web = webs.get(night.cast.source.getUniqueId());
+        if (web != null) for (Web.Knot knot : web.held()) later(night.cast, night.sky.reached(knot.at), () -> {
+            web.loosen(knot);
+            if (!knot.alone && hit(night.cast, knot.target, night.cast.power() * TORN)) knot.wounded = 0;
+        });
+        later(night.cast, Night.LEAD + Night.SWEEP + 2, () -> lift(night));
+    }
+    /** The web goes back to its usual size. */
+    private void lift(Dusk night) {
+        Player source = night.cast.source;
+        if (!nights.remove(source.getUniqueId(), night)) return;
+        Web web = webs.get(source.getUniqueId());
+        if (web == null) return;
+        List<Web.Knot> living = web.living();
+        for (int i = 0; i < living.size() - most(source); i++) web.loosen(living.get(i));
+    }
+    /** Whether the night hides a player from a monster. */
+    private boolean blind(Dusk night, LivingEntity monster, Player prey) {
+        Player source = night.cast.source;
+        return !night.mode.over() && monster.getWorld().equals(prey.getWorld()) && source.getWorld().equals(prey.getWorld()) && targeting.friends(source, prey)
+                && source.getLocation().distance(prey.getLocation()) <= DARK && monster.getLocation().distance(prey.getLocation()) > night.cast.value("near")
+                && !Summons.is(monster) && !controls.boss(monster);
     }
 
     // ---- what happens by itself
 
-    @Override public void basicHit(Player source, LivingEntity target, double damage) { if (invested(source)) sew(source, target); }
+    @Override public void basicHit(Player source, LivingEntity target, double damage) {
+        if (!invested(source)) return;
+        Web.Knot knot = sew(source, target);
+        // At night the others feel ordinary blows as well.
+        if (knot != null && nightOf(source) != null) webs.get(source.getUniqueId()).wound(new Object(), knot, damage / Math.max(1e-6, dps(source)));
+    }
+    @Override public boolean overlooked(LivingEntity monster, Player prey) { return nights.values().stream().anyMatch(night -> blind(night, monster, prey)); }
     @Override public void mitigate(EntityDamageEvent event, Player victim, LivingEntity attacker, double baseline) {
         Guard guard = guards.get(victim.getUniqueId());
         if (guard != null && attacker != null) {
@@ -528,8 +619,9 @@ public final class DarkSeries extends SeriesRuntime {
     @Override public String gauge(Player player) {
         Web web = webs.get(player.getUniqueId());
         int sewn = web == null ? 0 : web.living().size(), alone = web == null ? 0 : web.alone().size(), left = echoes.of(player).stream().mapToInt(e -> e.data.left).sum();
-        if (sewn + alone + left == 0) return null;
-        return "§5縫影 " + sewn + (alone > 0 ? "§8+" + alone : "") + (left > 0 ? " §d回聲 " + left : "");
+        Dusk night = nightOf(player);
+        if (sewn + alone + left == 0 && night == null) return null;
+        return (night == null ? "" : night.mode.bar("§d永夜") + " ") + "§5縫影 " + sewn + (alone > 0 ? "§8+" + alone : "") + (left > 0 ? " §d回聲 " + left : "");
     }
 
     // ---- keeping house
@@ -567,11 +659,12 @@ public final class DarkSeries extends SeriesRuntime {
         if (web != null && web.anchor != null) web.anchor.end();
         Guard guard = guards.remove(player.getUniqueId());
         if (guard != null) guard.anchor.end();
+        nights.remove(player.getUniqueId());
     }
     @Override protected void onClear() {
         for (Web web : webs.values()) if (web.anchor != null) web.anchor.end();
         guards.values().forEach(guard -> guard.anchor.end());
-        webs.clear(); guards.clear();
+        webs.clear(); guards.clear(); nights.clear();
     }
 
     // ---- demonstrations

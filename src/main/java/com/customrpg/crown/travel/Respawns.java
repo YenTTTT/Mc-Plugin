@@ -64,6 +64,8 @@ final class Respawns implements Listener {
         Player player = event.getPlayer();
         Location death = Optional.ofNullable(fallen.remove(player.getUniqueId())).orElseGet(player::getLocation);
         if (!crown.world().is(death.getWorld())) return;
+        // A friend holds out a hand: nobody walks back from a waystone, and nobody comments on it.
+        if (plugin.getTalentRuntimes() != null && plugin.getTalentRuntimes().fallen().rising(player)) return;
         var stone = of(player, death);
         event.setRespawnLocation(stones.place(stone));
         if (puzzled.remove(player.getUniqueId())) crown.quests().narrator().later(player, 60, () -> player.sendMessage(Component.text("　" + comfort, NamedTextColor.AQUA)));

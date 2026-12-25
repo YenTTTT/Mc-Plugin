@@ -7,8 +7,8 @@ package com.customrpg.balance;
 public enum DamagePool {
     /** Ordinary talent and racial skills: about as strong as the basic attack in a long fight. */
     TALENT(2.5, .70),
-    /** One big cast every couple of minutes. */
-    ULTIMATE(6.0, .06),
+    /** One big cast every minute or two. Whoever is ready again also finds the allowance full again. */
+    ULTIMATE(6.0, .08),
     /** Burning, bleeding and other periodic damage. */
     DOT(.75, .12),
     /** Extra damage riding on a basic attack: weapon procs, passives, gear, spare arrows. A full outfit asks for about this much. */

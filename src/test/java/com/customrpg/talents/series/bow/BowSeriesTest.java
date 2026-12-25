@@ -191,12 +191,12 @@ class BowSeriesTest {
         assertFalse(gauge(arena, arena.player).contains("風鷹"));
     }
 
-    @Test void theHawkBitesForTheStormToo() {
-        Arena arena = knowing(1, "bow_mark", "bow_storm");
-        Fighter boss = boss(arena, 0, 10);
+    @Test void theHawkBitesForWindArrowsToo() {
+        Arena arena = knowing(1, "bow_mark", "bow_ascend");
+        Fighter boss = boss(arena, 0, 12);
         arena.lookAt(boss);
         assertTrue(arena.cast("bow_mark")); arena.tick(20); boss.hits.clear();
-        assertTrue(arena.cast("bow_storm")); arena.tick(130);
+        ascend(arena); shootAt(arena, boss, 100);
         assertEquals(power(arena, "bow_mark", 1) * .75, boss.taken(DamagePool.TALENT), LITTLE);
     }
 
@@ -228,29 +228,173 @@ class BowSeriesTest {
         assertEquals(1.25, taken[1] / taken[0], LITTLE);
     }
 
-    @Test void theStormCallsTheGatesAndEndsWithItsCaster() {
-        double[] taken = new double[2];
-        for (boolean gated : new boolean[]{false, true}) {
-            Arena arena = knowing(1, "bow_storm", "bow_gate");
-            Fighter boss = boss(arena, 0, 10), friend = arena.friend(1, 10);
-            if (gated) gate(arena, 4);
-            assertTrue(arena.cast("bow_storm"));
-            assertEquals(0, gates(arena));
-            arena.tick(60);
-            // An arrow of the caster that flies into the ring is split as well.
-            double before = boss.taken();
-            if (!gated) { new Flying(arena, arena.player, 2.7, .5, 2).fly(arena, 16, 14); assertTrue(boss.taken(DamagePool.PROC) > 0, "ring gates change arrows"); assertTrue(boss.taken() > before); }
-            arena.tick(100);
-            taken[gated ? 1 : 0] = boss.taken(DamagePool.ULTIMATE);
-            assertTrue(friend.hits.isEmpty());
-            fine(arena);
+    // ---- the flight
+
+    private static final int UP = BowVfx.Vanes.UP;
+    /** Begins the flight and waits until the wind carries. */
+    private static void ascend(Arena arena) { assertTrue(arena.cast("bow_ascend")); arena.tick(UP + 1); assertTrue(arena.flying()); }
+    private static void shootAt(Arena arena, Fighter target, int ticks) { for (int i = 0; i < ticks; i++) { arena.lookAt(target); arena.swing(); arena.tick(1); } }
+    private static double high(Arena arena) { return arena.hero.at.getY() - Arena.FLOOR; }
+    /** One wind arrow with both its side arrows on the same target. */
+    private static double volley(Arena arena) { var talent = arena.tree.talent("bow_ascend"); return talent.power(1) * BowSeries.GALES * BowSeries.GAP / (talent.value("seconds", 1) * 20); }
+    private static double gust(Arena arena) { return power(arena, "bow_ascend", 1) * BowSeries.GUSTED; }
+    private static void grounded(Arena arena) {
+        assertFalse(arena.flying()); assertFalse(arena.player.isFlying()); assertFalse(gauge(arena, arena.player).contains("御風")); assertFalse(arena.open("bow_ascend"));
+        assertEquals(0, arena.recorder.models()); fine(arena);
+    }
+
+    @Test void theWindLiftsCarriesAndLetsGo() {
+        Arena arena = knowing(1, "bow_ascend");
+        ascend(arena);
+        assertTrue(arena.player.isFlying()); assertTrue(high(arena) > 2, "lifted " + high(arena));
+        assertTrue(gauge(arena, arena.player).contains("御風")); assertEquals(0, gates(arena), "the two gates do not count as standing ones");
+        arena.tick(150); assertTrue(arena.flying());
+        arena.tick(60); grounded(arena);
+        assertTrue(arena.hero.hits.isEmpty());
+    }
+
+    @Test void everySwingAndEveryRealShotSendsOneArrowThroughBothGates() {
+        for (boolean real : new boolean[]{false, true}) {
+            Arena arena = knowing(1, "bow_ascend");
+            Fighter boss = boss(arena, 0, 12);
+            ascend(arena); arena.lookAt(boss);
+            if (real) { Flying flying = new Flying(arena, arena.player, 0, .5, .3); flying.dead = true; } else { arena.swing(); arena.swing(); arena.tick(BowSeries.GAP - 1); arena.swing(); }
+            arena.tick(30);
+            assertEquals(volley(arena), boss.taken(DamagePool.ULTIMATE), LITTLE, "real " + real);
+            assertEquals(3, boss.hits.stream().filter(hit -> hit.pool() == DamagePool.ULTIMATE).count());
         }
-        Arena arena = knowing(1, "bow_storm");
-        assertEquals(power(arena, "bow_storm", 1), taken[0], LITTLE);
-        assertEquals(1.05, taken[1] / taken[0], LITTLE);
+    }
+
+    /** Whoever turns and flies about still shoots through the gates, in whatever part of a tick they move. */
+    @Test void theGatesKeepUpWithTheirOwner() {
+        Arena arena = knowing(1, "bow_ascend");
+        Fighter boss = boss(arena, 0, 12);
+        ascend(arena);
+        int volleys = 0;
+        for (int i = 0; i < 128; i++) {
+            arena.look(30 * Math.sin(i * .9), 20); arena.hero.velocity = new Vector(Math.sin(i * .35) * .5, 0, Math.cos(i * .5) * .5);
+            if (i % 8 == 0) { arena.lookAt(boss); arena.swing(); volleys++; }
+            arena.tick(1);
+        }
+        arena.tick(20);
+        assertEquals(volleys * 3, boss.hits.size());
+        assertTrue(boss.taken() > .97 * volleys * volley(arena), "a side arrow may miss the second gate, no more: " + boss.taken());
+    }
+
+    @Test void aWholeFlightIsWorthItsPowerAndNeverMuchMore() {
+        for (int rhythm : new int[]{1, 10}) {
+            Arena arena = knowing(1, "bow_ascend");
+            Fighter boss = boss(arena, 0, 8);
+            assertTrue(arena.cast("bow_ascend"));
+            for (int i = 0; i < 165; i++) { arena.lookAt(boss); if (i % rhythm == 0) arena.swing(); arena.tick(1); }
+            arena.crouch(true); arena.tick(60);
+            double share = boss.taken() / power(arena, "bow_ascend", 1);
+            assertTrue(share > .85 && share < 1.36, "rhythm " + rhythm + ": " + share);
+            assertEquals(boss.taken(), boss.taken(DamagePool.ULTIMATE), LITTLE);
+            grounded(arena);
+        }
+    }
+
+    @Test void severalEnemiesShareTheArrowsAndFriendsTakeNone() {
+        Arena arena = knowing(1, "bow_ascend");
+        Fighter main = boss(arena, 0, 12), left = boss(arena, 3, 13), right = boss(arena, -3, 13), friend = arena.friend(1, 11);
+        ascend(arena); shootAt(arena, main, 150);
+        arena.hero.at.setX(0); arena.hero.at.setZ(9); arena.crouch(true); arena.tick(60);
+        double power = power(arena, "bow_ascend", 1);
+        for (Fighter foe : List.of(main, left, right)) assertTrue(foe.taken() > .15 * power && foe.taken() < 1.4 * power, "took " + foe.taken() / power);
+        assertTrue(main.taken() > 2 * left.taken());
+        assertTrue(friend.hits.isEmpty());
+    }
+
+    @Test void crouchingOrTheKeyDivesToWhereOneLooks() {
+        for (boolean key : new boolean[]{false, true}) {
+            Arena arena = knowing(1, "bow_ascend");
+            Fighter near = arena.foe(0, 7), far = arena.foe(0, 22);
+            assertTrue(arena.cast("bow_ascend"));
+            arena.crouch(true); assertTrue(arena.again("bow_ascend")); arena.crouch(false);
+            arena.tick(40);
+            assertTrue(arena.player.isFlying(), "too early for a dive");
+            arena.lookAt(near);
+            if (key) assertTrue(arena.again("bow_ascend")); else arena.crouch(true);
+            arena.tick(2);
+            assertTrue(arena.again("bow_ascend"), "the key belongs to the flight until it is over");
+            assertTrue(near.hits.isEmpty());
+            arena.tick(12);
+            assertTrue(arena.hero.at.getZ() > 3, "dived forward to " + arena.hero.at.getZ()); assertEquals(0, high(arena), .05);
+            assertEquals(gust(arena), near.taken(), LITTLE); assertTrue(near.at.getY() > Arena.FLOOR, "thrown up"); assertTrue(far.hits.isEmpty());
+            assertFalse(arena.flying()); arena.tick(60); grounded(arena);
+        }
+    }
+
+    @Test void withoutADiveThereIsNoGust() {
+        Arena arena = knowing(1, "bow_ascend");
+        Fighter under = arena.foe(0, .5);
+        ascend(arena); arena.tick(200);
+        assertTrue(under.hits.isEmpty()); grounded(arena);
+    }
+
+    @Test void atTheEndEveryArrowTurnsToTheLastEnemyHit() {
+        Arena arena = knowing(1, "bow_ascend");
         Fighter boss = boss(arena, 0, 10);
-        assertTrue(arena.cast("bow_storm")); arena.tick(70); arena.hub.cancel(arena.player); boss.hits.clear(); arena.tick(80);
-        assertTrue(boss.hits.isEmpty()); assertEquals(0, arena.recorder.models());
+        ascend(arena); shootAt(arena, boss, 1); arena.tick(20);
+        assertEquals(volley(arena), boss.taken(), LITTLE);
+        arena.tick((int) (arena.tree.talent("bow_ascend").value("seconds", 1) * 20) - 26);
+        boss.hits.clear();
+        // The last one goes the other way and is still in the air when the time is over.
+        arena.look(180, -10); arena.swing(); arena.tick(3);
+        assertTrue(arena.flying()); assertTrue(boss.hits.isEmpty());
+        arena.tick(40);
+        assertFalse(arena.flying());
+        assertTrue(boss.taken() > volley(arena) * .5 && boss.taken() <= volley(arena) + LITTLE, "came back with " + boss.taken());
+    }
+
+    @Test void nobodyFliesHigherThanTheWindReaches() {
+        Arena arena = knowing(1, "bow_ascend");
+        double most = arena.tree.talent("bow_ascend").value("height", 1);
+        ascend(arena);
+        arena.hero.at.setY(Arena.FLOOR + 14);
+        double before = high(arena);
+        for (int i = 0; i < 60; i++) { arena.hero.velocity.setX(.4); arena.tick(1); assertTrue(before - high(arena) < .6, "gently"); before = high(arena); }
+        assertTrue(high(arena) < most + .5 && high(arena) > most - 2, "sank to " + high(arena));
+        assertTrue(arena.hero.at.getX() > 15, "and kept its speed: " + arena.hero.at.getX());
+    }
+
+    @Test void underALowRoofNobodyIsThrownAgainstIt() {
+        Arena arena = knowing(1, "bow_ascend");
+        Fighter boss = boss(arena, 0, 9);
+        arena.walls.add(new org.bukkit.util.BoundingBox(-20, Arena.FLOOR + 2.5, -20, 20, Arena.FLOOR + 4, 20));
+        assertTrue(arena.cast("bow_ascend"));
+        for (int i = 0; i < 60; i++) { arena.tick(1); assertEquals(0, high(arena), .01); }
+        arena.lookAt(boss); arena.swing(); arena.tick(20);
+        assertEquals(volley(arena), boss.taken(), LITTLE, "one can still shoot");
+        arena.crouch(true); arena.tick(60); grounded(arena);
+    }
+
+    @Test void whoTouchesTheGroundIsLiftedAgainUnlessTheyCrouch() {
+        Arena arena = knowing(1, "bow_ascend");
+        ascend(arena); arena.tick(10);
+        for (boolean crouching : new boolean[]{true, false}) {
+            // The client has stopped flying by itself.
+            arena.hero.memory.put("sneaking", crouching); arena.player.setFlying(false); arena.hero.at.setY(Arena.FLOOR); arena.hero.velocity = new Vector();
+            arena.tick(20);
+            assertEquals(!crouching, high(arena) > 1, "at " + high(arena)); assertEquals(!crouching, arena.player.isFlying());
+        }
+    }
+
+    @Test void theFlightEndsWithItsCasterAndBelongsToOnePlayer() {
+        Arena arena = knowing(1, "bow_ascend");
+        Fighter other = arena.friend(6, 0), boss = boss(arena, 0, 12);
+        Player second = (Player) other.body;
+        arena.talents.getPlayerTalents(second).setTalentLevel("bow_ascend", 1);
+        ascend(arena);
+        assertTrue(arena.hub.cast(second, arena.tree.talent("bow_ascend"), 1)); arena.tick(UP + 1);
+        arena.lookAt(boss); arena.swing(); arena.tick(2);
+        arena.hub.cancel(arena.player); arena.tick(30);
+        assertTrue(boss.hits.isEmpty()); assertFalse(arena.flying()); assertFalse(arena.open("bow_ascend"));
+        assertTrue(second.isFlying(), "the other one flies on"); assertTrue(gauge(arena, second).contains("御風"));
+        arena.crouch(true); arena.tick(5); assertTrue(second.isFlying());
+        arena.hub.cancel(second); arena.tick(30);
+        assertFalse(second.isFlying()); assertEquals(0, arena.recorder.models()); fine(arena);
     }
 
     @Test void aHeldBreathSplitsOneShotWithoutAGate() {

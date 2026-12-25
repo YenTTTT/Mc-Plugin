@@ -4,7 +4,7 @@
 # 一個數字代表每一級都相同；寫成清單就是每一級各一個。
 # 縫影本身的數字（6 個、8 秒、30%）寫在程式裡，這裡的說明文字要跟著改。
 branch: DARK
-version: 1
+version: 2
 focus: ECHO_SHARD
 signature:
   name: 縫影
@@ -18,6 +18,7 @@ talents:
   dark_rend:
     name: 裂影裁決
     type: ACTIVE
+    kind: 貫穿
     icon: SHEARS
     slot: 11
     max-rank: 3
@@ -32,6 +33,7 @@ talents:
   dark_stitch:
     name: 縫魂咒紋
     type: ACTIVE
+    kind: 牽引
     icon: STRING
     slot: 13
     max-rank: 3
@@ -50,6 +52,7 @@ talents:
   dark_step:
     name: 換影步
     type: ACTIVE
+    kind: 位移
     icon: ENDER_PEARL
     slot: 15
     max-rank: 3
@@ -67,6 +70,7 @@ talents:
   dark_curtain:
     name: 斷夜帷幕
     type: ACTIVE
+    kind: 定點
     icon: BLACK_BANNER
     slot: 20
     max-rank: 3
@@ -87,6 +91,7 @@ talents:
   dark_servant:
     name: 烏影僕從
     type: ACTIVE
+    kind: 召喚
     icon: WITHER_SKELETON_SKULL
     slot: 22
     max-rank: 3
@@ -117,6 +122,7 @@ talents:
   dark_fracture:
     name: 深淵折盾
     type: ACTIVE
+    kind: 防護
     icon: CRYING_OBSIDIAN
     slot: 29
     max-rank: 3
@@ -136,6 +142,7 @@ talents:
   dark_echo:
     name: 孽影回聲
     type: ACTIVE
+    kind: 強化
     icon: SCULK_SHRIEKER
     slot: 31
     max-rank: 3
@@ -166,24 +173,31 @@ talents:
     values:
       linger: [5, 7, 9]
       share: [0.04, 0.05, 0.06]
-  dark_eclipse:
-    name: 黯日墜界
+  dark_night:
+    name: 永夜
     type: ULTIMATE
-    icon: OBSIDIAN
+    kind: 天黑
+    icon: CLOCK
     slot: 40
     max-rank: 1
     points: 15
     after: [dark_echo]
-    cooldown: 110
+    cooldown: 120
     mana: 60
-    power: 6.0
+    power: 5.6
+    # power 裡有 4.1 是一整晚傳給同一個敵人的上限，1.5 是天亮那一下。
     text:
-      - '黑日吊在天上，縫住 {radius} 格內最多 12 個敵人，拖慢他們。'
-      - '心跳三下，吊線剪斷三根，每一下都會痛。'
-      - '線斷光了，太陽就落下來，壓得所有人暈一秒。'
+      - '入夜 {duration} 秒，打一個全都痛：普攻和暗黑技能傳 {share%}。'
+      - '{radius} 格內至多 {targets} 個敵人；落單的還給自己，吃多會變淡。'
+      - '隔 {near} 格以上的怪看不見你和隊友；首領少 {weaken%} 力氣。'
+      - '天亮時線全斷，每人再痛一次。再按一次就提早天亮。'
     values:
-      range: 24
-      radius: 7
+      duration: 8
+      radius: 16
+      targets: 12
+      share: 0.75
+      near: 4
+      weaken: 0.20
   dark_pain:
     name: 共痛
     type: PASSIVE

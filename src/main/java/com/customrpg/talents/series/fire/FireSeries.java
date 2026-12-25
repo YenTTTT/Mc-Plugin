@@ -1,6 +1,6 @@
 package com.customrpg.talents.series.fire;
 
-import com.customrpg.talents.TalentBranch;
+import com.customrpg.talents.*;
 import com.customrpg.talents.runtime.*;
 import com.customrpg.utils.TalentMitigation;
 import com.customrpg.vfx.*;
@@ -18,9 +18,29 @@ import java.util.*;
  */
 public final class FireSeries extends SeriesRuntime {
     private static final int BASE_CAP = 5, EMBER_TICKS = 160, SMOULDER = 3;
+    /** Of the burning heart: the wind-up, how long a target rests between two explosions, and how long an ember flies to a neighbour. */
+    static final int WAKE = 10, REST = 28, LEAP = 5;
+    /** Of the falling star: the way its mark glides in a tick, the ticks between two stars, and where they spread to (left, ahead). */
+    static final double GLIDE = .55;
+    private static final int STAGGER = 5;
+    private static final double[][] SPOTS = {{0, 0}, {2.2, -.9}, {-2.2, -.9}, {1.3, 2}, {-1.3, 2}};
+    /** The heart is thrown at this speed, in blocks per tick, and bursts this wide. */
+    private static final double THROW = 1.3, BREAK = 2.5;
     private final Marks embers = marks(FireVfx::embers);
     private static final class Armor { final Cast cast; final Anchor anchor; final long until; long nextCounter; Armor(Cast cast, Anchor anchor, long until) { this.cast = cast; this.anchor = anchor; this.until = until; } }
     private final Map<UUID, Armor> armors = new HashMap<>();
+    private static final class Burnt { int times; long ready; }
+    private static final class Heart {
+        final Cast cast; final Mode mode; final Anchor body, field; final FireVfx.Blaze blaze = new FireVfx.Blaze();
+        final Map<UUID, Burnt> burnt = new HashMap<>();
+        Heart(Cast cast, Mode mode, Anchor body, Anchor field) { this.cast = cast; this.mode = mode; this.body = body; this.field = field; }
+    }
+    private final Map<UUID, Heart> hearts = new HashMap<>();
+    private static final class Star {
+        final Cast cast; final int spot; final Anchor mark; Location at; Vector glide = new Vector();
+        Star(Cast cast, int spot, Location at) { this.cast = cast; this.spot = spot; this.at = at; mark = new Anchor(v(at)); }
+    }
+    private final Map<UUID, List<Star>> stars = new HashMap<>();
     /** When the rebirth of a player is ready again. It outlives death, or dying would reset it. */
     private final Map<UUID, Long> rebirth = new HashMap<>();
 
@@ -29,11 +49,11 @@ public final class FireSeries extends SeriesRuntime {
         active("fire_spark", this::spark).value("embers", 1, 5).value("range", 8, 32);
         active("fire_wave", this::wave).value("embers", 1, 5).value("range", 3, 10).value("angle", 30, 180);
         active("fire_detonate", this::detonate).value("range", 6, 24).value("splash", 1, 5);
-        active("fire_geyser", this::geyser).value("range", 6, 24).value("radius", 1, 5).value("burn", 1, 8);
+        active("fire_starfall", this::starfall).value("range", 6, 24).value("radius", 1, 5).value("embers", 1, 5).value("stars", 1, 5);
         active("fire_rush", this::dash).value("distance", 3, 12).value("trail", 1, 8);
         active("fire_armor", this::armor).value("duration", 2, 12).value("guard", 0, .3);
         active("fire_serpent", this::serpent).value("range", 6, 24).value("hops", 1, 8).value("feast", 0, .3);
-        ultimate("fire_meteor", this::meteor).value("range", 8, 30).value("radius", 3, 8);
+        ultimate("fire_heart", this::heart).value("seconds", 4, 12).value("times", 1, 12).value("spread", 1, 6).value("thrown", 0, 1);
         passive("fire_kindling").value("cap", 0, 4).value("linger", 0, 8);
         passive("fire_wildfire").value("radius", 1, 8);
         passive("fire_rebirth").value("health", .05, .5).value("cooldown", 30, 300);
@@ -47,6 +67,8 @@ public final class FireSeries extends SeriesRuntime {
         int ticks = EMBER_TICKS + (int) (passive(cast.source, "fire_kindling", "linger", 0) * 20);
         if (embers.add(cast.source, target, amount, cap(cast.source), ticks) >= SMOULDER) burn(cast, target, 60);
     }
+    /** The embers of a hit: one more while the heart of the caster burns. */
+    private void brand(Cast cast, LivingEntity target, int amount) { kindle(cast, target, amount + (hearts.containsKey(cast.source.getUniqueId()) ? 1 : 0)); }
     /** Blows up everything stuck to a target and sets its neighbours alight. */
     private void explode(Cast cast, LivingEntity target, double perEmber, double splash) {
         int count = embers.take(cast.source, target);
@@ -72,7 +94,7 @@ public final class FireSeries extends SeriesRuntime {
         if (target != null) shot.homing(target, .12);
         shot.onHit((flying, met) -> {
             show(cast, flying.at(), aim, new FireVfx.Burst(1));
-            if (hit(cast, met, cast.power())) kindle(cast, met, cast.count("embers"));
+            if (hit(cast, met, cast.power())) brand(cast, met, cast.count("embers"));
             return true;
         }).onWall(at -> show(cast, at, aim, new FireVfx.Burst(.8)));
         return launch(shot, new FireVfx.Spark(shot.anchor));
@@ -87,7 +109,7 @@ public final class FireSeries extends SeriesRuntime {
         every(cast, 2, 2, 5, i -> {
             List<LivingEntity> reached = targeting.cone(cast.source, eye, facing, range * Math.min(1, (i + 1.5) / 5), angle).stream().filter(seen::add).toList();
             for (LivingEntity target : reached) if (hit(cast, target, cast.power() * (seen.size() - reached.size() + reached.indexOf(target) == 0 ? 1 : SECONDARY))) {
-                kindle(cast, target, cast.count("embers"));
+                brand(cast, target, cast.count("embers"));
                 shove(cast, target, eye, .45, .22);
             }
         });
@@ -106,22 +128,57 @@ public final class FireSeries extends SeriesRuntime {
         }
         return true;
     }
-    private boolean geyser(Cast cast) {
-        Location at = targeting.aimGround(cast.source, cast.value("range"));
-        if (at == null) return noGround(cast.source);
-        double radius = cast.value("radius");
-        int pulses = Math.max(1, cast.count("burn"));
-        show(cast, at, Targeting.flat(cast.source), new FireVfx.Geyser(radius, pulses * 20));
-        later(cast, FireVfx.Geyser.WARN, () -> {
-            for (LivingEntity target : hitAll(cast, targeting.around(cast.source, at, radius, 5), cast.power() * .75)) {
-                kindle(cast, target, 2);
-                controls.push(target, new Vector(0, .62, 0));
-            }
-            every(cast, 20, 20, pulses, i -> {
-                for (LivingEntity target : targeting.around(cast.source, at, radius, 2)) if (hit(cast, target, cast.power() * .25 / pulses, com.customrpg.balance.DamagePool.DOT)) kindle(cast, target, 1);
-            });
+    private boolean starfall(Cast cast) {
+        Location aim = targeting.aimGround(cast.source, cast.value("range"));
+        if (aim == null) return noGround(cast.source);
+        int volley = hearts.containsKey(cast.source.getUniqueId()) ? cast.count("stars") : 1;
+        for (int i = 0; i < volley; i++) if (i == 0) call(cast, aim, volley); else later(cast, i * STAGGER, () -> {
+            Location now = targeting.aimGround(cast.source, cast.value("range"));
+            call(cast, now == null ? aim : now, volley);
         });
         return true;
+    }
+    /** One star. All stars of a player follow the same crosshair, each toward its own spot around it. */
+    private void call(Cast cast, Location at, int volley) {
+        List<Star> falling = stars.computeIfAbsent(cast.source.getUniqueId(), id -> new ArrayList<>());
+        int spot = 0;
+        while (spot < SPOTS.length - 1 && taken(falling, spot)) spot++;
+        Star star = new Star(cast, spot, at);
+        falling.add(star);
+        double radius = cast.value("radius");
+        show(cast, at, Targeting.flat(cast.source), new FireVfx.Star(star.mark, radius, volley == 1 ? 1 : .8));
+        every(cast, 1, 1, FireVfx.Star.FALL - 1, i -> steer(star));
+        later(cast, FireVfx.Star.FALL, () -> {
+            drop(star);
+            star.mark.phase = 1;
+            for (LivingEntity target : hitAll(cast, targeting.around(cast.source, star.at, radius, 4), cast.power() / volley)) {
+                brand(cast, target, Math.max(1, Math.round(cast.count("embers") / (float) volley)));
+                shove(cast, target, star.at, .12, .55);
+            }
+        });
+    }
+    private static boolean taken(List<Star> falling, int spot) { return falling.stream().anyMatch(star -> star.spot == spot); }
+    private void drop(Star star) { stars.computeIfPresent(star.cast.source.getUniqueId(), (id, falling) -> { falling.remove(star); return falling.isEmpty() ? null : falling; }); }
+    /** The mark glides after the crosshair along the ground. Walls stop it, and it is slow to turn. */
+    private void steer(Star star) {
+        Player source = star.cast.source;
+        Location aim = targeting.aimGround(source, star.cast.value("range"));
+        Vector want = new Vector();
+        if (aim != null) {
+            Vector ahead = Targeting.flat(source), left = new Vector(ahead.getZ(), 0, -ahead.getX());
+            want = aim.toVector().subtract(star.at.toVector()).add(left.multiply(SPOTS[star.spot][0])).add(ahead.clone().multiply(SPOTS[star.spot][1])).setY(0).multiply(.4);
+            if (want.length() > GLIDE) want.normalize().multiply(GLIDE);
+        }
+        star.glide.multiply(.6).add(want.multiply(.4));
+        double x = star.glide.getX(), z = star.glide.getZ();
+        // Along a wall it slides on with what is left of its way.
+        for (Vector step : List.of(new Vector(x, 0, z), new Vector(x, 0, 0), new Vector(0, 0, z))) {
+            Location floor = step.lengthSquared() < 1e-6 ? null : targeting.ground(star.at.clone().add(step), 1, 4);
+            if (floor == null || targeting.protectedAt(floor) || !targeting.clear(star.at.clone().add(0, 1.1, 0), floor.clone().add(0, 1.1, 0))) continue;
+            star.at = floor; star.glide = step; star.mark.move(v(floor));
+            return;
+        }
+        star.glide = new Vector();
     }
     private boolean dash(Cast cast) {
         Set<LivingEntity> seen = new HashSet<>();
@@ -140,7 +197,7 @@ public final class FireSeries extends SeriesRuntime {
         var frame = VfxMath.Frame.facing(v(cast.origin), v(way), 0);
         if (!steps.isEmpty()) show(cast, cast.origin, way, new FireVfx.Trail(steps.stream().map(at -> frame.local(v(at))).toList(), life), VisualStage.STATUS);
         boolean moved = rush(cast, way, cast.value("distance"), 5, at -> {
-            for (LivingEntity target : targeting.around(cast.source, at, 1.4, 2)) if (seen.add(target) && hit(cast, target, cast.power() * (seen.size() == 1 ? 1 : SECONDARY))) kindle(cast, target, 2);
+            for (LivingEntity target : targeting.around(cast.source, at, 1.4, 2)) if (seen.add(target) && hit(cast, target, cast.power() * (seen.size() == 1 ? 1 : SECONDARY))) brand(cast, target, 2);
         }, body::end);
         if (!moved) return false;
         // The burning path: one ember a second for whoever stands in it.
@@ -174,7 +231,7 @@ public final class FireSeries extends SeriesRuntime {
             Shot shot = shoot(cast, chest, new Vector(side.x(), side.y(), side.z()).multiply(.8)).homing(target, .22).life(40)
                     .onHit((plate, met) -> {
                         show(cast, plate.at(), plate.velocity(), new FireVfx.Burst(.7));
-                        if (hit(cast, met, cast.power() / 4)) kindle(cast, met, 1);
+                        if (hit(cast, met, cast.power() / 4)) brand(cast, met, 1);
                         return true;
                     });
             launch(shot, new FireVfx.Plate(shot.anchor));
@@ -202,7 +259,7 @@ public final class FireSeries extends SeriesRuntime {
                     anchor.move(v(shot.at()));
                     int count = embers.count(cast.source, met);
                     show(cast, shot.at(), shot.velocity(), new FireVfx.Burst(1.1));
-                    if (hit(cast, met, cast.power() * (bitten.isEmpty() ? 1 : SECONDARY) * (1 + count * cast.value("feast")))) kindle(cast, met, 2);
+                    if (hit(cast, met, cast.power() * (bitten.isEmpty() ? 1 : SECONDARY) * (1 + count * cast.value("feast")))) brand(cast, met, 2);
                     bitten.add(met.getUniqueId());
                     LivingEntity next = bitten.size() >= hops ? null : targeting.around(cast.source, met.getLocation(), 9, 5).stream().filter(t -> !bitten.contains(t.getUniqueId()))
                             .min(Comparator.<LivingEntity>comparingInt(t -> embers.count(cast.source, t) > 0 ? 0 : 1).thenComparingDouble(t -> t.getLocation().distanceSquared(met.getLocation()))).orElse(null);
@@ -211,29 +268,95 @@ public final class FireSeries extends SeriesRuntime {
                     return true;
                 }));
     }
-    private boolean meteor(Cast cast) {
-        Location at = targeting.aimGround(cast.source, cast.value("range"));
-        if (at == null) return noGround(cast.source);
-        double radius = cast.value("radius");
-        show(cast, at, Targeting.flat(cast.source), new FireVfx.Meteor(radius));
-        later(cast, FireVfx.Meteor.FALL, () -> {
-            for (LivingEntity target : hitAll(cast, targeting.around(cast.source, at, radius, 6), cast.power() * .7)) {
-                kindle(cast, target, cap(cast.source));
-                controls.stun(cast.source, target, 20);
-                shove(cast, target, at, .7, .5);
-            }
-            // The embers of the impact go off by themselves.
-            later(cast, 24, () -> {
-                for (LivingEntity target : embers.targets(cast.source))
-                    if (target.getWorld().equals(at.getWorld()) && target.getLocation().distance(at) <= radius + 6) explode(cast, target, cast.power() * .3 / cap(cast.source), 2);
-            });
+
+    // ---- the burning heart
+
+    private boolean heart(Cast cast) {
+        Player source = cast.source;
+        for (String id : skills()) {
+            Talent talent = plugin.getTalentManager().findTalent(id);
+            if (talent != null && talent.type() == TalentType.ACTIVE) hasten(source, id, talent.cooldown());
+        }
+        int ticks = cast.ticks("seconds");
+        V way = v(Targeting.flat(source));
+        Heart heart = new Heart(cast, enter(cast, ticks), follow(cast, source, 0).turn(way), follow(cast, source, 0).turn(way));
+        hearts.put(source.getUniqueId(), heart);
+        show(cast, new FireVfx.Awake(heart.body));
+        show(cast, new FireVfx.Heart(heart.body, heart.blaze, ticks));
+        show(cast, new FireVfx.Flares(heart.field, heart.blaze, ticks));
+        offer(heart);
+        heart.mode.each(age -> beat(heart, age)).onEnd(how -> {
+            hearts.remove(source.getUniqueId(), heart);
+            close(cast);
+            if (how == Mode.End.CHOICE) heart.body.phase = 1;
+            heart.body.end();
+            // Whoever is about to go off still does.
+            if (how == Mode.End.BROKEN) heart.field.end(); else later(cast, FireVfx.Flares.FUSE + FireVfx.Flares.BLOOM, heart.field::end);
         });
         return true;
     }
+    /** The key stays taken while the heart burns. Pressed twice by accident, it does not throw the heart away at once. */
+    private void offer(Heart heart) {
+        again(heart.cast, heart.mode.left(), () -> { if (heart.mode.age() < WAKE * 2) offer(heart); else hurl(heart); });
+    }
+    private void beat(Heart heart, int age) {
+        Player source = heart.cast.source;
+        heart.body.turn(v(Targeting.flat(source)));
+        heart.body.value = Math.clamp((source.getLocation().getPitch() - 25) / 15, 0, 1);
+        if (source.isOnGround()) heart.blaze.walk(v(source.getLocation()));
+        if (age < WAKE) return;
+        int started = 0;
+        for (LivingEntity target : embers.targets(source)) {
+            if (started == 3) break;
+            if (embers.count(source, target) < BASE_CAP || !targeting.enemy(source, target)) continue;
+            Burnt burnt = heart.burnt.computeIfAbsent(target.getUniqueId(), id -> new Burnt());
+            if (burnt.times >= heart.cast.count("times") || burnt.ready > now()) continue;
+            burnt.times++; burnt.ready = now() + REST; started++;
+            flare(heart, target, burnt.times);
+        }
+    }
+    /** An enemy with five embers goes off by itself. What was above five stays on it; what flies off may fill the next one. */
+    private void flare(Heart heart, LivingEntity target, int time) {
+        Cast cast = heart.cast;
+        int spare = embers.take(cast.source, target) - BASE_CAP;
+        if (spare > 0) kindle(cast, target, spare);
+        FireVfx.Blaze.Flare flare = heart.blaze.flare(v(target.getLocation()), target.getHeight(), time);
+        every(cast, 1, 1, FireVfx.Flares.FUSE, i -> { if (!target.isDead()) flare.at = v(target.getLocation()); });
+        later(cast, FireVfx.Flares.FUSE, () -> {
+            Location at = target.getLocation();
+            hit(cast, target, cast.power() / cast.count("times"));
+            for (LivingEntity near : targeting.around(cast.source, at, cast.value("spread"), 3)) {
+                if (near.equals(target)) continue;
+                flare.leaps.add(v(Targeting.chest(near)));
+                later(cast, LEAP, () -> kindle(cast, near, 2));
+            }
+        });
+    }
+    /** The heart itself is thrown: what is left of the time, in one blow. */
+    private void hurl(Heart heart) {
+        Cast cast = heart.cast;
+        double blow = cast.power() * cast.value("thrown") * heart.mode.left() / cast.ticks("seconds");
+        heart.mode.stop();
+        Location eye = cast.source.getEyeLocation();
+        Vector look = eye.getDirection();
+        LivingEntity prey = targeting.aim(cast.source, 26);
+        Shot shot = shoot(cast, eye.clone().add(look.clone().multiply(.7)).subtract(0, .3, 0), look.clone().multiply(THROW)).thickness(.5).life(20);
+        if (prey != null) shot.homing(prey, .25);
+        shot.onHit((flying, met) -> { shatter(cast, met.getLocation(), blow); return true; })
+                .onWall(at -> shatter(cast, at.subtract(look.clone().multiply(.4)), blow)).onEnd(at -> shatter(cast, at, blow));
+        launch(shot, new FireVfx.Thrown(shot.anchor));
+    }
+    private void shatter(Cast cast, Location at, double blow) {
+        show(cast, at, Targeting.flat(cast.source), new FireVfx.Shatter(BREAK));
+        for (LivingEntity target : hitAll(cast, targeting.around(cast.source, at, BREAK, 3), blow)) { kindle(cast, target, 2); shove(cast, target, at, .6, .4); }
+    }
+    @Override public double price(Player player, Talent talent) { return stoked(player, talent) ? 0 : 1; }
+    @Override public double cooling(Player player, Talent talent) { return stoked(player, talent) ? .5 : 1; }
+    private boolean stoked(Player player, Talent talent) { return hearts.containsKey(player.getUniqueId()) && !talent.ultimate() && skills().contains(talent.id()); }
 
     // ---- what happens by itself
 
-    @Override public void basicHit(Player source, LivingEntity target, double damage) { if (invested(source)) kindle(proc(source, null), target, 1); }
+    @Override public void basicHit(Player source, LivingEntity target, double damage) { if (invested(source)) brand(proc(source, null), target, 1); }
     @Override public void killed(Player source, LivingEntity victim) {
         int count = embers.count(source, victim);
         if (count == 0 || !knows(source, "fire_wildfire")) return;
@@ -268,11 +391,19 @@ public final class FireSeries extends SeriesRuntime {
     @Override public String gauge(Player player) {
         int total = 0;
         for (LivingEntity target : embers.targets(player)) total += embers.count(player, target);
-        return total == 0 ? null : "§6餘燼 " + total;
+        String all = total == 0 ? null : "§6餘燼 " + total;
+        Heart heart = hearts.get(player.getUniqueId());
+        return heart == null ? all : heart.mode.bar("§c焚心") + (all == null ? "" : " " + all);
     }
     @Override protected void onTick(long now) { if (now % 200 == 0) rebirth.values().removeIf(at -> at <= now); }
-    @Override protected void onCancel(Player player) { Armor armor = armors.remove(player.getUniqueId()); if (armor != null) armor.anchor.end(); }
-    @Override protected void onClear() { armors.values().forEach(armor -> armor.anchor.end()); armors.clear(); }
+    @Override protected void onCancel(Player player) {
+        Armor armor = armors.remove(player.getUniqueId());
+        if (armor != null) armor.anchor.end();
+        List<Star> falling = stars.remove(player.getUniqueId());
+        if (falling != null) falling.forEach(star -> star.mark.end());
+    }
+    @Override protected void onForget(LivingEntity target) { for (Heart heart : hearts.values()) heart.burnt.remove(target.getUniqueId()); }
+    @Override protected void onClear() { armors.values().forEach(armor -> armor.anchor.end()); armors.clear(); stars.values().forEach(falling -> falling.forEach(star -> star.mark.end())); stars.clear(); }
 
     // ---- demonstrations
 
@@ -282,7 +413,8 @@ public final class FireSeries extends SeriesRuntime {
             case "fire_spark" -> new Preview(Timeline.of(34).each(t -> { if (t <= 12) a.move(new V(0, 0, t * 1.0)); else a.end(); }).add(0, new FireVfx.Spark(a)).add(12, new FireVfx.Burst(1), new V(0, 0, 12)), Stand.EYES);
             case "fire_wave" -> new Preview(new FireVfx.Wave(7, 100), Stand.FEET);
             case "fire_detonate" -> new Preview(Timeline.of(60).add(0, MarkField.sample(FireVfx::embers, 5), V.ZERO).add(30, new FireVfx.Detonation(5, 1.8)), Stand.AHEAD);
-            case "fire_geyser" -> new Preview(new FireVfx.Geyser(2.5, 60), Stand.AHEAD);
+            case "fire_starfall" -> new Preview(Timeline.of(FireVfx.Star.FALL + FireVfx.Star.AFTER).each(t -> { a.move(new V(3 - 3.6 * VfxShapes.smooth(Math.min(1, t / 22.0)), 0, 0)); if (t >= FireVfx.Star.FALL) a.phase = 1; })
+                    .add(0, new FireVfx.Star(a, 3, 1)), Stand.AHEAD);
             case "fire_rush" -> {
                 List<V> steps = new ArrayList<>();
                 for (int i = 0; i < 8; i++) steps.add(new V(0, 0, .6 + i * .95));
@@ -294,11 +426,26 @@ public final class FireSeries extends SeriesRuntime {
                 V at = new V(Math.sin(w) * 4, 1 + Math.sin(w * 1.7) * .7, 5 - Math.cos(w) * 4);
                 a.turn(at.sub(a.at()).length() < .01 ? V.FORWARD : at.sub(a.at())).move(at);
             }).add(0, new FireVfx.Serpent(a, 92)), Stand.FEET);
-            case "fire_meteor" -> new Preview(new FireVfx.Meteor(5), Stand.AHEAD);
+            case "fire_heart" -> ablaze();
             case "fire_kindling" -> new Preview(MarkField.sample(FireVfx::embers, 1, 3, 5, 8), Stand.AHEAD);
             case "fire_wildfire" -> new Preview(new FireVfx.Spread(List.of(new V(3, .6, 1), new V(-2, .4, 3), new V(1, .5, -3))), Stand.AHEAD);
             case "fire_rebirth" -> new Preview(new FireVfx.Rebirth(), Stand.FEET);
             default -> null;
         };
+    }
+    /** The heart wakes, three enemies set each other off, then the heart is thrown. */
+    private static Preview ablaze() {
+        Anchor body = new Anchor(V.ZERO).turn(V.FORWARD), field = new Anchor(V.ZERO).turn(V.FORWARD), thrown = new Anchor(new V(0, 1.3, 2.4));
+        FireVfx.Blaze blaze = new FireVfx.Blaze();
+        V[] foes = {new V(0, 0, 6), new V(2, 0, 7), new V(-1.6, 0, 7.4)};
+        return new Preview(Timeline.of(142).each(t -> {
+            V at = new V(0, 0, 1.7 * VfxShapes.smooth(Math.clamp((t - 24) / 36.0, 0, 1)));
+            body.move(at); field.move(at); blaze.walk(at);
+            for (int i = 0; i < 3; i++) for (int round = 0; round < 2; round++) if (t == 28 + round * 34 + i * 11) blaze.flare(foes[i], 1.8, round * 3 + i + 1).leaps.add(foes[(i + 1) % 3].add(new V(0, 1, 0)));
+            if (t == 104) { body.phase = 1; body.end(); }
+            if (t >= 104) thrown.move(new V(0, 1.3, 2.4 + (t - 104) * 1.2));
+            if (t == 108) thrown.end();
+        }).add(0, new FireVfx.Awake(body)).add(0, new FireVfx.Heart(body, blaze, 140)).add(0, new FireVfx.Flares(field, blaze, 140))
+                .add(104, new FireVfx.Thrown(thrown), new V(0, 1.3, 2.4)).add(107, new FireVfx.Shatter(BREAK), foes[0]), Stand.FEET);
     }
 }

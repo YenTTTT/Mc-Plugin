@@ -15,7 +15,7 @@ final class TechVfx {
     static final Look COPPER = Look.block("waxed_cut_copper"), PLATE = Look.block("waxed_copper_block"), IRON = Look.block("smooth_stone"), DARK = Look.block("polished_blackstone"),
             LAMP = Look.block("redstone_lamp[lit=true]"), OFF = Look.block("redstone_lamp[lit=false]"), HOT = Look.block("redstone_block"), CORE = Look.block("ochre_froglight"),
             WHITE = Look.block("smooth_quartz"), ORANGE = Look.block("orange_stained_glass"), RED = Look.block("red_stained_glass"), SOOT = Look.block("black_concrete"), FUME = Look.block("gray_stained_glass"),
-            CELL = Look.block("lapis_block"), SOIL = Look.block("coarse_dirt");
+            SOIL = Look.block("coarse_dirt");
     private static final int AMBER = 0xFFB347, SIGNAL = 0xFF4B2E;
     private static final V LEFT = new V(1, 0, 0);
     /** Ticks an overloaded machine shakes before it goes, and how much later the next one along the cable follows. */
@@ -23,7 +23,7 @@ final class TechVfx {
 
     private static Look lamp(boolean lit) { return lit ? LAMP : OFF; }
     /** A bolt that runs like a trace on a circuit board: level, across, level again. */
-    private static List<V> trace(V from, V to, long seed) {
+    static List<V> trace(V from, V to, long seed) {
         V way = to.sub(from), side = new V(way.z(), 0, -way.x()).unit().mul(.45 * jitter(seed, 1));
         double first = .22 + .14 * noise(seed, 2), second = first + .2 + .12 * noise(seed, 3), rise = way.y() * (.35 + .3 * noise(seed, 4));
         V a = from.add(new V(way.x() * first, 0, way.z() * first)).add(side), b = from.add(new V(way.x() * second, rise, way.z() * second)).add(side),
@@ -31,7 +31,7 @@ final class TechVfx {
         return List.of(from, a, b, d, to);
     }
     /** Four beams that race outward as a square: the shock wave of this branch. */
-    private static void square(Canvas c, int slot, Look look, V center, double half, double width, double angle) {
+    static void square(Canvas c, int slot, Look look, V center, double half, double width, double angle) {
         if (width < .01 || half < .02) return;
         for (int i = 0; i < 4; i++) c.beam(slot + i, look, center.add(VfxMath.polar(half * 1.414, angle + Math.PI / 4 + i * Math.PI / 2, 0)), center.add(VfxMath.polar(half * 1.414, angle + Math.PI / 4 + (i + 1) * Math.PI / 2, 0)), width);
     }
@@ -45,7 +45,7 @@ final class TechVfx {
     }
 
     /** One slot per ray. Straight rays that shoot out over the upper half of a ball and are drawn after their tips. */
-    private static void rays(Canvas c, int slot, int count, V at, double reach, int t) {
+    static void rays(Canvas c, int slot, int count, V at, double reach, int t) {
         double fade = 1 - in(span(t, 2, 10));
         for (int i = 0; i < count && fade > .03; i++) {
             V way = VfxMath.polar(1, i * Math.PI * 2 / count + .4 * jitter(c.seed(), i), .1 + 1.1 * noise(c.seed(), i + 30)).unit();
@@ -57,10 +57,11 @@ final class TechVfx {
     static Effect machine(Rig rig, int duration) {
         return switch (rig.kind) {
             case TURRET -> new Turret(rig, duration);
-            case TESLA -> new Tesla(rig, duration);
             case MINE -> new Mine(rig, duration);
             case SHIELD -> new Projector(rig, duration);
             case DRONE -> new Drone(rig, duration);
+            case WALKER -> new WalkerVfx(rig, duration);
+            case PEG -> throw new IllegalArgumentException("A peg is drawn with its cable");
         };
     }
 
@@ -184,39 +185,6 @@ final class TechVfx {
             if (fold == 0) tracer(c, 12, s, at.add(turn.rotate(new V(shots % 2 == 0 ? -.125 : .125, .01, .95))), .085);
             if (s == 0) { c.sound(Layer.IMPACT, "item.crossbow.shoot", .35f, 1.8f); c.sound(Layer.BODY, "block.piston.extend", .22f, 2f); }
             if (age == 18) c.sound(Layer.BODY, "block.note_block.pling", .35f, 1.6f);
-        }
-    }
-
-    /** A coil tower: the rings light up from below, then the ball on top lets go. */
-    static final class Tesla extends Machine {
-        Tesla(Rig rig, int duration) { super(rig, duration); }
-        @Override V heart() { return new V(0, .95, 0); }
-        @Override void draw(int age, int since, double fold, double shrink, double heat, Canvas c) {
-            double base = out(span(since, 0, 4)) * (1 - fold), tall = pop(span(since, 2, 9)) * (1 - fold);
-            c.model(0, COPPER, new V(0, .24 - .16 * base, 0), new V(.48 + .24 * base, .48 - .34 * base, .48 + .24 * base).mul(shrink), Quat.IDENTITY);
-            c.model(1, DARK, new V(0, .25 - .19 * base, 0), new V(.5 + .2 * base, .08 + .02 * base, .5 + .2 * base).mul(shrink), Quat.axis(V.UP, Math.PI / 4 * base));
-            if (tall < .05) return;
-            column(c, 2, DARK, new V(0, .1, 0), V.UP, 1.45 * tall, .17, Math.PI / 4);
-            int s = age - shotAt;
-            double load = heat > 0 ? 1 : s < 5 ? 0 : Math.min(1, rig.charge);
-            for (int i = 0; i < 4; i++) {
-                double late = pop(span(since, 4 + i * 1.4, 9 + i * 1.4)) * (1 - fold), w = .68 - i * .1;
-                boolean lit = load > (i + 1) / 5.0 && (heat == 0 || (age / 2 + i) % 2 == 0);
-                if (late > .05) c.model(3 + i, lit ? LAMP : PLATE, new V(0, (.36 + i * .3) * tall, 0), new V(w * late, .12, w * late), Quat.axis(V.UP, i * Math.PI / 8 + age * .02));
-            }
-            V ball = new V(0, 1.72 * tall, 0);
-            double swollen = .33 + .08 * load + (s < 4 ? .1 * (1 - s / 4.0) : 0);
-            c.model(7, heat > 0 ? HOT : PLATE, ball, swollen * tall, Quat.axis(V.UP, age * .05));
-            c.model(8, load > .75 || s < 4 ? CORE : PLATE, ball, swollen * .86 * tall, Quat.axis(new V(1, 0, 1), Math.PI / 4).mul(Quat.axis(V.UP, age * .05)));
-            column(c, 9, IRON, ball, V.UP, .42 * tall, .05, 0);
-            if (load > .5 && age % 3 == 0) c.point(Layer.BODY, Paint.of(ParticleKind.ELECTRIC), ball.add(scatter(c.seed(), age).mul(.35)));
-            if (s < 6 && fold == 0) for (int i = 0; i < Math.min(3, rig.struck.size()); i++) {
-                V goal = local(rig.struck.get(i));
-                path(c, 20 + i * 4, s < 2 ? WHITE : CORE, trace(ball, goal, c.seed() + shots * 9L + i * 3L + s / 2), .12 * (1 - s / 7.0));
-                if (s == 0) for (int n = 0; n < 5; n++) c.point(Layer.IMPACT, Paint.moving(ParticleKind.ELECTRIC, scatter(c.seed() + i, n), .25), goal);
-            }
-            if (s == 0) { c.sound(Layer.IMPACT, "entity.firework_rocket.blast", .4f, 1.7f); c.sound(Layer.BODY, "block.copper_bulb.turn_on", .9f, .7f); }
-            if (age == 18) c.sound(Layer.BODY, "block.beacon.activate", .3f, 1.9f);
         }
     }
 
@@ -368,6 +336,7 @@ final class TechVfx {
         private final Wires wires; private final V facing;
         Cables(Wires wires) { super(wires.anchor, LIFE, 4); this.wires = wires; facing = wires.anchor.direction(); }
         @Override public double extent() { return 32; }
+        @Override public int modelBudget() { return 64; }
         @Override protected void draw(int age, double closing, Canvas c) {
             Frame frame = Frame.facing(anchor.at(), facing, 0);
             for (Wire wire : wires.list) {
@@ -379,6 +348,12 @@ final class TechVfx {
                 double swing = t < Wires.GROW ? 1 - grown : .55 * Math.exp(-(t - Wires.GROW) / 5.0) * Math.cos((t - Wires.GROW) * .9);
                 double sag = Math.min(.1 + length * .045, .42) * (1 + swing) + cut * .5, width = (critical ? .1 : .065) * (1 - cut) * (1 - closing);
                 if (width < .008 || length < .1) continue;
+                // What the hook has left behind: a peg in the ground, the claw in what it caught.
+                if (wire.until > 0) {
+                    double hold = (1 - cut) * (1 - closing);
+                    column(c, slot + 8, IRON, a.sub(new V(0, .52, 0)), new V(.12, 1, 0), .6 * hold, .13, .4);
+                    if (wire.b.kind == Kind.PEG) c.model(slot + 9, DARK, b, .24 * hold, Quat.look(b.sub(a)).mul(Quat.axis(V.FORWARD, Math.PI / 4)));
+                }
                 int sparked = t - wire.sparkedAt;
                 Look look = critical && t % 4 < 2 ? HOT : sparked < 4 ? CORE : PLATE;
                 for (int i = 0; i < PARTS; i++) c.beam(slot + i, look, hang(a, b, sag, grown * i / PARTS), hang(a, b, sag, grown * (i + 1) / PARTS), width);
@@ -476,115 +451,69 @@ final class TechVfx {
         }
     }
 
-    /** A gun platform slides in overhead, three guide beams close on the target, then the column comes down and walks. */
-    static final class Orbital implements Effect {
-        static final int STRIKE = 36;
-        private static final int SCORCH = 8;
-        private static final double HIGH = 21.5;
-        private final Anchor beam; private final double radius; private final int burn;
-        private final V[] sides = new V[5], burnt = new V[SCORCH]; private final int[] sideAt = new int[5]; private int marks;
-        Orbital(Anchor beam, double radius, int burn) { this.beam = beam; this.radius = radius; this.burn = burn; Arrays.fill(sideAt, -1); }
-        /** One more beam, guided by a machine. */
-        void side(int index, V world) { sides[index] = world; sideAt[index] = -1; }
-        @Override public int duration() { return STRIKE + burn + 26; }
+    /** The hook on its way. The combat clock says when it has caught, when it is over, and where somebody came down. */
+    static final class Line {
+        final Anchor hand, tip; boolean caught, over; V landed;
+        Line(Anchor hand, Anchor tip) { this.hand = hand; this.tip = tip; }
+    }
+    /** A launcher on the forearm, a claw with three fingers, and a cable that whips behind it until it is pulled tight. */
+    static final class Hook implements Effect {
+        private static final int PARTS = 6, REST = 10;
+        private final Line line; private final Frame stage; private final int flight;
+        private V before; private int caughtAt = -1, overAt = -1;
+        Hook(Line line, V origin, V facing, int flight) { this.line = line; stage = Frame.facing(origin, facing, 0); this.flight = flight; }
+        @Override public int duration() { return 60; }
+        @Override public boolean done(int age) { return overAt >= 0 && age - overAt > REST; }
         @Override public double extent() { return 32; }
-        @Override public int modelBudget() { return 60; }
         @Override public void frame(int age, Canvas c) {
-            Frame stage = Frame.facing(beam.start(), beam.direction(), 0);
-            V at = stage.local(beam.at());
-            int t = age - STRIKE, after = t - burn;
-            platform(age, after, at, c);
-            if (t < 0) { designate(age, c); return; }
-            double on = after < 0 ? 1 : 1 - in(span(after, 0, 9));
-            // The column falls in two ticks, is widest in the third, then settles to a thin core inside glass.
-            double foot = HIGH * (1 - span(t + 1, 0, 2)) + (after < 0 ? 0 : HIGH * in(span(after, 2, 10))), blow = t < 3 ? 1 : 1 - out(span(t, 3, 12)), hum = 1 + .08 * Math.sin(age * 1.3);
-            if (on > .02 && HIGH - foot > .1) {
-                V low = at.add(new V(0, foot, 0));
-                column(c, 30, WHITE, low, V.UP, HIGH - foot, (.34 + 1.0 * blow) * on * hum, age * .2);
-                column(c, 31, CORE, low, V.UP, HIGH - foot, (.2 + 2.4 * blow) * on, -age * .13);
-                column(c, 32, ORANGE, low, V.UP, HIGH - foot, (radius * .78 + 2.2 * blow) * on * hum, age * .07);
-                // Square collars run down the outside, wider and wider.
-                for (int i = 0; i < 3 && after < 0; i++) {
-                    double u = t * .045 + i / 3.0, down = u % 1;
-                    if (t < 4 || (int) Math.floor(u) != (int) Math.floor(u - .09)) continue;
-                    square(c, 70 + i * 4, i == 0 ? WHITE : CORE, at.add(new V(0, (HIGH - 2) * (1 - down * down) + .3, 0)), radius * (.42 + .3 * down), .13, -age * .09);
+            // Whoever flies along the cable is a step ahead of what is known of them.
+            V feet = stage.local(line.hand.at()), hand = feet.add(before == null ? V.ZERO : feet.sub(before).mul(1.4)).add(new V(-.5, 1.02, .4)), goal = stage.local(line.tip.at());
+            before = feet;
+            if (line.caught && caughtAt < 0) caughtAt = age;
+            if (line.over && overAt < 0) overAt = age;
+            double gone = overAt < 0 ? 0 : span(age, overAt, overAt + 5), away = span(age, 0, flight);
+            V to = caughtAt < 0 ? hand.lerp(goal, away).add(new V(0, .35 * swell(away), 0)) : goal.add(hand.sub(goal).length() < 1 ? V.ZERO : hand.sub(goal).unit().mul(.35));
+            // A miss comes back.
+            if (overAt >= 0 && caughtAt < 0) to = goal.lerp(hand, gone);
+            V head = to, way = head.sub(hand).length() < .1 ? V.FORWARD : head.sub(hand).unit();
+            double size = Math.min(1, .3 + age * .35) * (1 - gone), hold = caughtAt < 0 ? 0 : pop(span(age, caughtAt, caughtAt + 4));
+            Quat turn = Quat.look(way);
+            if (size > .03) {
+                double kick = .16 * (1 - out(span(age, 0, 6)));
+                c.model(0, COPPER, hand.sub(way.mul(.1 + kick)), new V(.2, .24, .44).mul(size), turn);
+                c.model(1, DARK, hand.sub(way.mul(.18 + kick)).add(new V(0, .06, 0)), new V(.3, .3, .12).mul(size), turn.mul(Quat.axis(V.FORWARD, age * (caughtAt < 0 ? .5 : -1.1))));
+                // The claw: open while it flies, shut around what it has caught.
+                c.model(2, DARK, head.sub(way.mul(.18)), new V(.24, .24, .34).mul(size), turn.mul(Quat.axis(V.FORWARD, age * .3)));
+                for (int i = 0; i < 3; i++) {
+                    V side = turn.rotate(VfxMath.rotate(V.UP, V.FORWARD, i * Math.PI * 2 / 3 + (caughtAt < 0 ? age * .3 : caughtAt * .3)));
+                    V knuckle = head.add(side.mul(.34 - .06 * hold)), nail = head.add(way.mul(.36)).add(side.mul(.34 - .3 * hold));
+                    c.beam(3 + i * 2, IRON, head.sub(way.mul(.12)), knuckle, .09 * size); c.beam(4 + i * 2, WHITE, knuckle, nail, .075 * size);
                 }
-                int spit = t % 8;
-                if (t > 12 && after < 0) debris(c, 90 + (t / 8 % 2) * 4, t / 8 % 2 == 0 ? HOT : SOIL, 4, at.add(new V(0, .1, 0)), .3, .42, spit, .3 * (1 - span(spit, 5, 8)) + .01);
+                // Loose behind the flying claw, tight as a string once it holds.
+                V left = turn.rotate(new V(1, 0, 0)); double slack = caughtAt < 0 ? .4 * (1 - .5 * away) : .3 * Math.exp(-(age - caughtAt) / 2.0);
+                V from = hand;
+                for (int i = 1; i <= PARTS; i++) {
+                    double u = i / (double) PARTS;
+                    V point = hand.lerp(head.sub(way.mul(.2)), u).add(left.mul(Math.sin(u * 9 - age * 1.4) * slack * swell(u))).add(new V(0, Math.cos(u * 7 - age * 1.1) * slack * .6 * swell(u), 0));
+                    c.beam(10 + i, caughtAt >= 0 && age - caughtAt < 3 ? CORE : PLATE, from, point, (.035 + .035 * u) * size);
+                    from = point;
+                }
+                if (caughtAt >= 0 && overAt < 0) for (int i = 0; i < 2; i++) { double u = ((age - caughtAt) * .22 + i * .5) % 1; if (u > .3) c.model(18 + i, LAMP, hand.lerp(head, 1 - u), .13, turn); }
             }
-            double edge = t < 10 ? radius * (.3 + .7 * out(t / 6.0 > 1 ? 1 : t / 6.0)) : radius;
-            if (on > .05) square(c, 38, t % 8 < 4 ? CORE : LAMP, at.add(new V(0, .09, 0)), edge * .8, (.1 + .12 * blow) * on, age * .06);
-            if (t < 12) {
-                square(c, 42, WHITE, new V(0, .12, 0), 1 + radius * 1.9 * out(span(t, 0, 9)), .2 * (1 - in(span(t, 3, 12))), Math.PI / 4);
-                debris(c, 46, SOIL, 6, V.ZERO, .42, .62, t, .55 * (1 - span(t, 8, 12)) + .01);
+            if (age == 0) { c.sound(Layer.IMPACT, "item.crossbow.shoot", .8f, .9f); c.sound(Layer.BODY, "block.chain.place", .9f, 1.5f); }
+            if (age == caughtAt) {
+                for (int i = 0; i < 9; i++) c.point(Layer.IMPACT, Paint.spark(scatter(c.seed(), i).sub(way.mul(.7))), head);
+                c.soundAt(Layer.IMPACT, head, "block.anvil.land", .35f, 1.7f); c.soundAt(Layer.IMPACT, head, "block.copper.place", 1f, .8f); c.sound(Layer.BODY, "entity.fishing_bobber.retrieve", .8f, .7f);
             }
-            // What it passes over stays black.
-            if (after < 0 && t % 10 == 2 && marks < SCORCH) burnt[marks++] = at;
-            double gone = 1 - in(span(after, 10, 26));
-            for (int i = 0; i < marks; i++) c.model(52 + i, i == marks - 1 && after < 4 ? HOT : SOOT, burnt[i].add(new V(0, .02 + i * .003, 0)), new V((1.5 + .5 * noise(c.seed(), i)) * gone + .01, .03, (1.2 + .6 * noise(c.seed(), i + 9)) * gone + .01), Quat.axis(V.UP, i * .7));
-            for (int i = 0; i < sides.length; i++) {
-                if (sides[i] == null) continue;
-                if (sideAt[i] < 0) sideAt[i] = age;
-                int s = age - sideAt[i];
-                if (s > 8) { sides[i] = null; continue; }
-                V struck = stage.local(sides[i]);
-                column(c, 62 + i, s < 2 ? WHITE : CORE, struck, V.UP, HIGH - 1, .34 * (1 - in(s / 8.0)) + .01, age);
-                if (s == 0) { VfxShapes.burst(c, Layer.IMPACT, ParticleKind.ELECTRIC, struck.add(new V(0, .6, 0)), 14, .5); c.soundAt(Layer.IMPACT, struck, "item.trident.hit_ground", .8f, .8f); c.soundAt(Layer.IMPACT, struck, "entity.firework_rocket.blast", .6f, .9f); }
-            }
+            if (caughtAt >= 0 && overAt < 0 && (age - caughtAt) % 2 == 0) c.sound(Layer.BODY, "block.chain.step", .5f, (float) Math.min(2, .9 + (age - caughtAt) * .07));
+            if (line.landed == null || overAt < 0) return;
+            // Somebody arrives, feet first or against their will.
+            int t = age - overAt; V at = stage.local(line.landed);
+            square(c, 22, t < 3 ? CORE : PLATE, at.add(new V(0, .08, 0)), 1.7 * out(span(t, -1, 6)), .11 * (1 - in(span(t, 2, REST))) , Math.PI / 4);
+            debris(c, 26, IRON, 4, at.add(new V(0, .1, 0)), .16, .26, t, .17 * (1 - span(t, 5, REST)) + .01);
             if (t == 0) {
-                c.shake(14);
-                c.point(Layer.IMPACT, Paint.of(ParticleKind.FLASH, 0xFFF1D0), new V(0, 1.5, 0));
-                VfxShapes.wave(c, Layer.IMPACT, ParticleKind.CLOUD, new V(0, .3, 0), 34, .75);
-                VfxShapes.burst(c, Layer.BODY, ParticleKind.LAVA, new V(0, .5, 0), 12, .2);
-                VfxShapes.burst(c, Layer.BODY, ParticleKind.LARGE_SMOKE, new V(0, .5, 0), 16, .14);
-                c.sound(Layer.IMPACT, "entity.generic.explode", 1f, .55f); c.sound(Layer.IMPACT, "entity.lightning_bolt.impact", 1f, .6f); c.sound(Layer.IMPACT, "item.mace.smash_ground_heavy", 1f, .6f);
-            }
-            if (after < 0) {
-                for (int i = 0; i < 4; i++) c.point(Layer.BODY, Paint.moving(ParticleKind.SMOKE, VfxMath.polar(1, age * .7 + i * 1.57, .35), .09), at.add(new V(0, .2, 0)));
-                if (t % 2 == 0) c.point(Layer.BODY, Paint.of(ParticleKind.LAVA), at.add(new V(0, .2, 0)));
-                if (t % 8 == 7) { c.soundAt(Layer.BODY, at, "block.respawn_anchor.deplete", .5f, 1.1f); VfxShapes.burst(c, Layer.BODY, ParticleKind.ELECTRIC, at.add(new V(0, .5, 0)), 8, .4); }
-                if (t % 20 == 4) c.soundAt(Layer.BODY, at, "block.beacon.ambient", .9f, .6f);
-            }
-            if (after == 1) c.soundAt(Layer.BODY, at, "block.beacon.deactivate", .9f, .7f);
-            if (after > 4 && after % 4 == 0) for (int i = 0; i < marks; i++) c.point(Layer.DECORATION, Paint.moving(ParticleKind.SMOKE, V.UP, .05), burnt[i].add(new V(0, .1, 0)));
-        }
-        private void designate(int age, Canvas c) {
-            V low = new V(0, .07, 0);
-            double close = out(span(age, 0, 14)), lock = span(age, 24, STRIKE), half = radius * (2.4 - 1.5 * close);
-            Look look = age > 24 && age % 4 < 2 ? WHITE : HOT;
-            brackets(c, 0, look, low, half, radius * .45, .1, (1 - close) * .8);
-            for (int i = 0; i < 4; i++) {
-                V way = VfxMath.polar(1, i * Math.PI / 2, 0);
-                c.beam(8 + i, look, low.add(way.mul(radius * (.95 - .65 * close))), low.add(way.mul(radius * (.95 - .25 * close) + .05)), .07);
-            }
-            // A scan line sweeps the field once.
-            if (age > 3 && age < 20) { double z = radius * .9 * (1 - 2 * smooth(span(age, 3, 20))); c.beam(12, LAMP, new V(-radius * .9, .1, z), new V(radius * .9, .1, z), .06); }
-            double shut = in(span(age, 6, STRIKE - 2));
-            if (age >= 6) for (int i = 0; i < 3; i++) {
-                double a = i * Math.PI * 2 / 3 + shut * 2.6, r = radius * 2.1 * (1 - shut);
-                c.beam(13 + i, lock > 0 ? WHITE : CORE, VfxMath.polar(r, a, .05), VfxMath.polar(.5 + r * .25, a, HIGH), .07 + .06 * lock);
-                if (age % 2 == 0) c.point(Layer.WARNING, Paint.moving(ParticleKind.ELECTRIC, V.UP, .15), VfxMath.polar(r, a, .1));
-            }
-            if (lock > 0) for (int i = 0; i < 8; i++) c.point(Layer.BODY, Paint.trail(AMBER, new V(0, 4, 0), 8), VfxMath.polar(radius * .8 * (1 - lock), i * .785 + age, .1));
-            if (age == 0) { c.sound(Layer.WARNING, "item.spyglass.use", 1f, .8f); c.sound(Layer.WARNING, "block.beacon.activate", .8f, .7f); }
-            int beat = age < 14 ? 7 : age < 26 ? 4 : 2;
-            if (age % beat == 0) c.sound(Layer.WARNING, "block.note_block.pling", .6f, (float) Math.min(2, .8 + age * .035));
-            if (age == 26) c.sound(Layer.WARNING, "entity.warden.sonic_charge", .6f, 1.6f);
-        }
-        /** The satellite: a dark hull, a copper collar, a lens and two wings of solar cells that swing open. */
-        private void platform(int age, int after, V over, Canvas c) {
-            double come = out(span(age, 0, 16)), leave = in(span(after, 10, 26)), wings = pop(span(age, 8, 20)) * (1 - span(after, 6, 14));
-            V at = over.add(new V(0, HIGH + 1.6 + 5 * (1 - come) + 4 * leave, -8 * (1 - come)));
-            double size = come * (1 - leave);
-            if (size < .05) return;
-            Quat turn = Quat.axis(V.UP, .5 + age * .006);
-            c.model(20, DARK, at, new V(1.7, 1.5, 1.7).mul(size), turn);
-            c.model(21, COPPER, at.add(new V(0, -.75 * size, 0)), new V(2.1, .4, 2.1).mul(size), turn.mul(Quat.axis(V.UP, Math.PI / 4)));
-            c.model(22, age > 24 && after < 2 ? CORE : LAMP, at.add(new V(0, -1.1 * size, 0)), new V(1, .5, 1).mul(size), turn);
-            if (wings > .05) for (int i = 0; i < 2; i++) {
-                double side = i == 0 ? 1 : -1, reach = 3.6 * wings * size;
-                c.model(23 + i, CELL, at.add(turn.rotate(new V(side * (.95 + reach / 2), 0, 0))), new V(reach, .12, 1.7 * size), turn.mul(Quat.axis(LEFT, .35)));
-                c.model(25 + i, IRON, at.add(turn.rotate(new V(side * (.95 + reach / 2), -.02, 0))), new V(reach * 1.04, .2, .14), turn);
+                wave(c, Layer.BODY, ParticleKind.POOF, at.add(new V(0, .1, 0)), 10, .16); VfxShapes.burst(c, Layer.IMPACT, ParticleKind.ELECTRIC, at.add(new V(0, .8, 0)), 10, .3);
+                c.soundAt(Layer.IMPACT, at, "entity.iron_golem.attack", .6f, 1.2f); c.soundAt(Layer.BODY, at, "block.copper.fall", 1f, .8f);
             }
         }
     }

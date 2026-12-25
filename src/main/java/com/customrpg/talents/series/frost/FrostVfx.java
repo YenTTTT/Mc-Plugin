@@ -17,7 +17,9 @@ final class FrostVfx {
     // ---- crystals standing in the world
 
     enum Kind {
-        CLUSTER(.95, 1.6), STATUE(1.15, 1.8), PRISM(1.4, 2.8);
+        CLUSTER(.95, 1.6), STATUE(1.15, 1.8), PRISM(1.4, 2.8),
+        /** The ice around the caster; {@link Casing} draws it. */
+        BLOCK(1.05, 2.3);
         /** How high above the ground it catches light, and where it ends. */
         final double heart, height;
         Kind(double heart, double height) { this.heart = heart; this.height = height; }
@@ -66,6 +68,7 @@ final class FrostVfx {
             case CLUSTER -> cluster(c, s, broken);
             case STATUE -> statue(c, s, broken);
             case PRISM -> prism(c, s, broken);
+            case BLOCK -> {}
         }
     }
     private static void crack(Canvas c, double height) {
@@ -450,116 +453,174 @@ final class FrostVfx {
         }
     }
 
-    // ---- frost flower
+    // ---- the block of ice
 
-    /** A snowflake as wide as the area grows on the ground. Every second a wave of cold runs through it from the middle to the points. */
-    static final class Frostwork implements Effect {
-        /** Tick of the first wave; the next ones follow every second. */
-        static final int FIRST = 10;
-        private final double radius; private final int end;
-        Frostwork(double radius, int pulses) { this.radius = radius; end = FIRST + pulses * 20 - 6; }
-        @Override public int duration() { return end + 14; }
-        @Override public void frame(int age, Canvas c) {
-            double grown = out(span(age, 0, FIRST)), left = 1 - in(span(age, end, end + 13));
-            int beat = age < FIRST ? -1 : (age - FIRST) % 20; boolean live = age >= FIRST && age < end;
-            double front = live ? radius * 1.1 * out(span(beat, 0, 10)) : -9, arm = radius * .93 * Math.min(grown, left);
-            // A clear plate in the middle, three long needles across it, and a pair of twigs on every arm.
-            if (arm > .3) plate(c, 0, near(front, 0) ? CLEAR : GLASS, new V(0, .02, 0), V.UP, arm * .52, .03, 0);
-            for (int i = 0; i < 3 && arm > .05; i++) c.model(3 + i, near(front, radius * .25) ? SNOW : PACKED, new V(0, .045 + i * .004, 0), new V(.24, .06, arm * 2), Quat.axis(V.UP, i * Math.PI / 3));
-            for (int i = 0; i < 6; i++) {
-                double a = i * Math.PI / 3; V out = VfxMath.polar(1, a, 0);
-                for (int k = 0; k < 2; k++) {
-                    double twig = radius * .42 * pop(span(age, 4 + k, 12 + k)) * left, turn = a + (k == 0 ? 1 : -1) * Math.PI / 3;
-                    if (twig > .05) c.model(6 + i * 2 + k, near(front, radius * .62) ? SNOW : BLUE, out.mul(radius * .56 * Math.min(1, arm / (radius * .56))).add(VfxMath.polar(twig / 2, turn, .04)), new V(.18, .05, twig), Quat.axis(V.UP, turn));
-                }
-                // A small crystal stands at the end of each arm and jumps when the wave arrives.
-                double jump = live ? swell(span(beat, 5, 14)) : 0, high = (.62 + .55 * jump) * pop(span(age, 7 + i % 3, 14 + i % 3)) * left;
-                blade(c, 20 + i * 2, jump > .45 ? SNOW : BLUE, jump > .45 ? SNOW : BLUE, out.mul(radius * .93).sub(new V(0, .06, 0)), VfxMath.polar(.22, a, 1), high, .3, .14, a);
+    /** A rough block of ice around the caster with an open window at the height of the eyes. A rising phase means that it was struck. */
+    static final class Casing extends TrackedEffect {
+        static final int CLOSE = 3;
+        private int struck, flare = -9;
+        Casing(Anchor anchor, int ticks) { super(anchor, ticks, CLOSE); }
+        @Override public V direction() { return V.FORWARD; }
+        @Override protected void draw(int age, double closing, Canvas c) {
+            if (anchor.phase > struck) {
+                struck = anchor.phase; flare = age;
+                burst(c, Layer.IMPACT, ParticleKind.ICE_BLOCK, new V(0, .9, 0), 8, .16); c.sound(Layer.IMPACT, "block.glass.hit", .9f, .7f);
             }
-            if (live && beat < 10 && beat % 2 == 0) circle(c, Layer.OUTLINE, Paint.moving(ParticleKind.SNOWFLAKE, V.UP, .03), new V(0, .12, 0), V.UP, Math.min(radius, front), 18, age * .4);
-            // The cold pours outward close to the ground.
-            if (age < end) for (int i = 0; i < 2; i++) {
-                double a = noise(c.seed() + age, i) * Math.PI * 2;
-                c.point(Layer.BODY, Paint.moving(ParticleKind.CLOUD, VfxMath.polar(1, a, 0), .09), VfxMath.polar(radius * .45 * noise(c.seed() + age, i + 5), a, .1));
+            if (closing > 0) return;
+            boolean white = age < 2 || age - flare < 2; double shiver = age - flare < 5 ? .03 * Math.sin((age - flare) * 2.6) : 0;
+            double up = pop(span(age, 0, 5)), lid = pop(span(age, 3, 8));
+            // Two hulls askew up to the chin, so that it is hewn and not a cube.
+            c.model(0, white ? CLEAR : ICE, new V(shiver, .69 * up, 0), new V(1.56, 1.38 * up, 1.44), Quat.axis(V.UP, .1));
+            c.model(1, GLASS, new V(shiver, .6 * up, 0), new V(1.5, 1.2 * up, 1.62), Quat.axis(V.UP, .62));
+            for (int i = 0; i < 4; i++) {
+                double a = Math.PI / 4 + i * Math.PI / 2 + .1;
+                column(c, 2 + i, white ? SNOW : i % 2 == 0 ? PACKED : BLUE, VfxMath.polar(.98, a, 1.2), new V(0, 1, 0), .95 * lid, .2, a + .5);
+                blade(c, 6 + i * 2, white ? SNOW : i % 2 == 0 ? BLUE : PACKED, i % 2 == 0 ? BLUE : PACKED, VfxMath.polar(.8, a + .5, -.12), VfxMath.polar(.22, a + .5, 1), (1.25 + .3 * noise(c.seed(), i)) * pop(span(age, 1 + i, 7 + i)), .56, .24, a);
             }
-            if (age == 0) { c.sound(Layer.WARNING, "block.powder_snow.place", 1f, .6f); c.sound(Layer.WARNING, "entity.player.hurt_freeze", .4f, .6f); }
-            if (live && beat == 0) { c.sound(Layer.IMPACT, "block.amethyst_block.resonate", .7f, .8f); c.sound(Layer.IMPACT, "block.powder_snow.step", 1f, .7f); }
-            if (age == end) c.sound(Layer.BODY, "block.glass.break", .35f, .9f);
+            if (lid > .05) {
+                c.model(14, white ? CLEAR : ICE, new V(shiver, 2.22, 0), new V(1.6 * lid, .66 * lid, 1.48 * lid), Quat.axis(V.UP, .1));
+                c.model(21, GLASS, new V(shiver, 2.5, 0), new V(1.2 * lid, .7 * lid, 1.26 * lid), Quat.axis(V.UP, .7));
+                for (int i = 0; i < 3; i++) blade(c, 15 + i * 2, i == 0 ? BLUE : PACKED, i == 0 ? BLUE : PACKED, VfxMath.polar(.4, i * 2.1 + .4, 2.35), VfxMath.polar(.32, i * 2.1 + .4, 1), (1.15 - .22 * i) * pop(span(age, 5 + i, 11 + i)), .48, .22, i);
+            }
+            if (age % 5 == 0) c.point(Layer.DECORATION, Paint.of(ParticleKind.SNOWFLAKE), VfxMath.polar(1.1, noise(c.seed(), age) * 6.28, .3 + noise(c.seed(), age + 1)));
+            if (age == 0) { c.sound(Layer.IMPACT, "block.glass.place", 1f, .5f); c.sound(Layer.IMPACT, "entity.player.hurt_freeze", .5f, .6f); c.sound(Layer.BODY, "block.amethyst_cluster.place", .8f, .6f); wave(c, Layer.BODY, ParticleKind.SNOWFLAKE, new V(0, .2, 0), 16, .14); }
         }
-        private static boolean near(double front, double at) { return Math.abs(front - at) < .9; }
+    }
+    /** The block bursts open and its frost runs over the ground, as far as it reaches. */
+    static final class Thaw implements Effect {
+        private final double radius;
+        Thaw(double radius) { this.radius = radius; }
+        @Override public int duration() { return 24; }
+        @Override public void frame(int age, Canvas c) {
+            for (int i = 0; i < 4; i++) {
+                double a = Math.PI / 4 + i * Math.PI / 2, fall = in(span(age, 0, 9)), left = 1 - in(span(age, 13, 22)); V out = VfxMath.polar(1, a, 0);
+                if (left > .05) c.model(i, age < 2 ? CLEAR : ICE, out.mul(.75 + .95 * fall).add(new V(0, .62 * (1 - fall) + .08, 0)), new V(1.05, 1.24, .16).mul(left), Quat.axis(V.UP.cross(out), 1.5 * fall).mul(Quat.axis(V.UP, a)));
+            }
+            // Six arms of a snowflake with twigs: as long as the frost reaches.
+            double run = out(span(age, 0, 6)), left = 1 - in(span(age, 12, 23)); Look ice = age < 2 ? SNOW : PACKED;
+            for (int i = 0; i < 6 && left > .05; i++) {
+                double a = i * Math.PI / 3 + .2, far = Math.max(.1, (radius - .5) * run);
+                c.model(5 + i, i % 2 == 0 ? ice : SNOW, VfxMath.polar(.5 + far / 2, a, .03 + i * .003), new V(.26 * left, .04, far), Quat.axis(V.UP, a));
+                for (int k = 0; k < 2; k++) {
+                    double turn = a + (k == 0 ? 1 : -1) * Math.PI / 3.4, twig = radius * .34 * pop(span(age, 3, 9)) * left;
+                    if (twig > .05) c.model(11 + i * 2 + k, age < 4 ? SNOW : BLUE, VfxMath.polar(radius * .62, a, .05).add(VfxMath.polar(twig / 2, turn, 0)), new V(.18 * left, .05, twig), Quat.axis(V.UP, turn));
+                }
+            }
+            splinters(c, 30, 16, new V(0, 2.3, 0), .3, .3, age, .62, 22);
+            if (age == 0) { burst(c, Layer.IMPACT, ParticleKind.ICE_BLOCK, new V(0, 1, 0), 20, .22); c.sound(Layer.IMPACT, "block.glass.break", 1f, .7f); c.sound(Layer.BODY, "block.powder_snow.break", 1f, .8f); }
+        }
     }
 
-    // ---- the crown
+    // ---- time stands still
 
-    /** Eight spires break out around the area and throw light at each other, until the jewel falls and all of it bursts. */
-    static final class Crown implements Effect {
-        /** The last spire stands; the first net of light, its rhythm and number; the fall of the jewel. */
-        static final int CLOSED = 28, NET = 44, BEAT = 9, BEATS = 6, FALL = 104;
-        private static final int SPIRES = 8, FIRST = 10;
-        private final double radius;
-        Crown(double radius) { this.radius = radius; }
-        @Override public int duration() { return 142; }
+    /**
+     * The hours of a clock stand around the area and one hand steps from hour to hour; every hour that has passed goes dark. The air is grey, snow
+     * hangs in it. Whoever is held stands in clear ice, whose cracks grow with what it will pay; full ice is outlined.
+     */
+    static final class Stasis implements Effect {
+        /** Ticks the cold needs from the caster to the edge. */
+        static final int SPREAD = 6;
+        static final int HOURS = 12, FLAKES = 8;
+        private static final Look AIR = Look.sheet(0x38718CA6), SKY = Look.sheet(0x4A5F7890);
+        private static final int CAGES = 100, PARTS = 6, ROOM = 20;
+        private static final class Cage { final Anchor body; final V at; final double width, height; int born = -1; Cage(Anchor body, V at, double width, double height) { this.body = body; this.at = at; this.width = width; this.height = height; } }
+        private static final class Fall { final V at, to; int born = -1; Fall(V at, V to) { this.at = at; this.to = to; } }
+        private final double radius; private final int ticks;
+        private final List<Cage> cages = new ArrayList<>(); private final List<Fall> drops = new ArrayList<>(), passes = new ArrayList<>();
+        private boolean over;
+        Stasis(double radius, int ticks) { this.radius = radius; this.ticks = ticks; }
+        /** All places are local, with the axes of the world. */
+        void close(Anchor body, V at, double width, double height) { cages.add(new Cage(body, at, width, height)); }
+        void drop(V at) { if (drops.size() < 24) drops.add(new Fall(at, null)); }
+        void pass(V from, V to) { if (passes.size() < 12) passes.add(new Fall(from, to)); }
+        void end() { over = true; }
+        static V flake(long seed, int i, double radius) { return VfxMath.polar(radius * (.3 + .6 * noise(seed, i + 60)), (i + .7 * noise(seed, i + 70)) * Math.PI * 2 / FLAKES, .7 + 3.6 * noise(seed, i + 80)); }
+        @Override public int duration() { return ticks + 4; }
+        @Override public double extent() { return 32; }
         @Override public int modelBudget() { return 64; }
-        private V foot(int i) { return VfxMath.polar(radius, i * Math.PI * 2 / SPIRES, 0); }
-        private static double tall(int i) { return i % 4 == 0 ? 6.8 : i % 2 == 0 ? 5.8 : 3.7; }
-        private V tip(int i) { return foot(i).add(VfxMath.polar(.26, i * Math.PI * 2 / SPIRES, 1).unit().mul(tall(i) - .2)); }
+        @Override public boolean done(int age) { return over; }
         @Override public void frame(int age, Canvas c) {
-            int after = age - FALL;
-            boolean white = after >= 0 && after < 2;
-            for (int i = 0; i < SPIRES; i++) {
-                int born = FIRST + i * 2;
-                double a = i * Math.PI * 2 / SPIRES, up = pop(span(age, born, born + 7)), fall = in(span(after, 2 + i % 3, 16 + i % 3)), left = 1 - in(span(after, 18, 34));
-                if (up < .03 || left < .05) continue;
-                // When the crown breaks, the spires topple outward.
-                V way = VfxMath.polar(1, a, 0).mul(Math.sin(.26 + 1.25 * fall)).add(V.UP.mul(Math.cos(.26 + 1.25 * fall)));
-                Look ice = white || age - born < 2 ? SNOW : i % 2 == 0 ? BLUE : PACKED;
-                gem(c, i * 4, ice, ice, foot(i).sub(new V(0, .3, 0)), way, (tall(i) + .3) * up * left, i % 2 == 0 ? 1.6 : 1.2, .42, a);
-                if (age == born) { c.soundAt(Layer.IMPACT, foot(i), "block.amethyst_cluster.place", 1f, .55f + i * .07f); c.soundAt(Layer.BODY, foot(i), "block.glass.break", .5f, .6f); burst(c, Layer.BODY, ParticleKind.ICE_BLOCK, foot(i).add(new V(0, .3, 0)), 8, .18); }
-                // The band closes behind the spires.
-                double band = after < 0 ? out(span(age, born + 2, born + 8)) : 0;
-                if (band > .05) c.model(32 + i, GLASS, foot(i).lerp(foot((i + 1) % SPIRES), .5).add(new V(0, .28 * band, 0)), new V(.14, .56 * band, radius * .765), Quat.axis(V.UP, a + Math.PI / SPIRES + Math.PI / 2));
+            if (over) return;
+            double grown = out(span(age, 0, SPREAD)), wide = radius * grown, gone = HOURS * span(age, SPREAD, ticks);
+            int hour = (int) gone;
+            for (int i = 0; i < HOURS; i++) {
+                double a = -i * Math.PI * 2 / HOURS, up = pop(span(age, 3 + i % 3, 9 + i % 3)); boolean passed = i < hour, large = i % 3 == 0;
+                Look ice = passed ? i % 2 == 0 ? BLUE : PACKED : SNOW;
+                double tall = (large ? 3.1 : 1.6) * up * (passed ? .55 : 1);
+                if (large) blade(c, 40 + i, ice, ice, VfxMath.polar(radius, a, -.15), VfxMath.polar(.12, a, 1), tall, .95, .4, a);
+                else c.model(i, ice, VfxMath.polar(radius, a, tall * .45), new V(.42, tall, .3), Quat.axis(V.UP, a));
             }
-            // The jewel gathers the light of all spires, and falls at the end.
-            double grown = pop(span(age, 26, 38)), drop = in(span(age, FALL - 7, FALL)), beat = age < NET || age >= FALL ? 0 : Math.max(0, 1 - (age - NET) % BEAT / 6.0);
-            V jewel = new V(0, 5 * (1 - drop) + .6 * drop + .12 * Math.sin(age * .15) * (1 - drop), 0);
-            if (grown > .03 && after < 0) {
-                double size = grown * (1 + .25 * beat + .3 * span(age, NET + BEAT * BEATS, FALL));
-                boolean lit = beat > .4 || drop > 0;
-                gem(c, 40, lit ? SNOW : GLASS, lit ? SNOW : GLASS, jewel, V.UP, .95 * size, .62 * size, .3, age * .08);
-                gem(c, 44, lit ? SNOW : BLUE, lit ? SNOW : BLUE, jewel, V.UP.mul(-1), 1.25 * size, .62 * size, .3, age * .08);
+            // It steps and quivers, as the hand of a clock does.
+            double point = -(hour - 1 + pop(Math.min(1, (gone - hour) * 3))) * Math.PI * 2 / HOURS;
+            if (age > SPREAD) { c.model(20, SNOW, VfxMath.polar((radius + 2) / 2, point, .07), new V(.12, .04, radius - 2.4), Quat.axis(V.UP, point)); c.model(21, BLUE, VfxMath.polar(radius - 1.6, point, .09), new V(.5, .05, .5), Quat.axis(V.UP, point + Math.PI / 4)); }
+            for (int i = 0; i < 6 && wide > 1.5; i++) { V out = VfxMath.polar(1, i * Math.PI / 3, 0); c.model(22 + i, AIR, out.mul(wide + .3).add(new V(0, 4, 0)), new V(wide * 1.17, 9, 1), Quat.look(out.mul(-1))); }
+            if (wide > 1.5) c.model(28, SKY, new V(0, 8.4, 0), new V(wide * 2, wide * 2, 1), Quat.look(new V(0, -1, 0), V.FORWARD));
+            for (int i = 0; i < FLAKES; i++) { V at = flake(c.seed(), i, radius); if (at.length() < wide) c.model(30 + i, SNOW, at, new V(.24, .04, .24), Quat.axis(scatter(c.seed(), i), 1 + i)); }
+            cages(age, c);
+            for (int i = Math.max(0, drops.size() - 6); i < drops.size(); i++) {
+                Fall fall = drops.get(i); if (fall.born < 0) { fall.born = age; c.soundAt(Layer.BODY, fall.at, "block.glass.hit", .6f, 1.7f); c.point(Layer.BODY, Paint.of(ParticleKind.SNOWFLAKE), fall.at); }
+                int t = age - fall.born; double left = 1 - in(span(t, 14, 22));
+                if (left > .05) c.model(60 + i % 6, t < 2 ? SNOW : PACKED, new V(fall.at.x(), Math.max(.08, fall.at.y() - .035 * t * t), fall.at.z()), new V(.14, .14, .5).mul(left), Quat.axis(scatter(c.seed(), i), 1 + Math.min(t, 8) * .15));
             }
-            if (age >= 30 && age < NET) {
-                // Light climbs from every tip to the jewel.
-                for (int i = 0; i < SPIRES; i++) { double t = span(age, 30 + i % 4, NET - 4); V from = tip(i); if (t > 0 && t < 1) c.beam(48 + i, SNOW, from.lerp(jewel, Math.max(0, t * 1.5 - .5)), from.lerp(jewel, Math.min(1, t * 1.5)), .09); }
-                if (age == 30) c.sound(Layer.WARNING, "block.beacon.power_select", .8f, 1.6f);
+            for (int i = 0; i < passes.size(); i++) {
+                Fall pass = passes.get(i); if (pass.born < 0) { pass.born = age; c.soundAt(Layer.IMPACT, pass.at, "block.amethyst_block.chime", .9f, 1.5f); }
+                double left = 1 - in(span(age - pass.born, 0, 9));
+                if (left > .08) c.beam(70 + i, SNOW, pass.at.lerp(pass.to, 1 - left), pass.to, .14 * left);
             }
-            if (age >= NET && age < NET + BEAT * BEATS) {
-                int n = (age - NET) / BEAT, t = (age - NET) % BEAT, skip = n % 2 == 0 ? 3 : 2;
-                double w = t == 0 ? 1.6 : 1 - in(span(t, 1, BEAT));
-                for (int i = 0; i < SPIRES; i++) {
-                    V from = foot(i).add(new V(0, 1.15, 0)), to = foot((i + skip) % SPIRES).add(new V(0, 1.15, 0)), tail = from.lerp(to, .5 * in(span(t, 3, BEAT))), head = to.lerp(from, .5 * in(span(t, 3, BEAT)));
-                    // Plain light at first; from the third beat on it falls apart into its colours.
-                    if (w > .05) { c.beam(48 + i, SNOW, tail, head, .09 * w); c.beam(56 + i, TINTS[n < 2 ? 0 : 1 + (i + n) % 3], tail, head, .26 * w); }
-                    if (t == 0) c.line(Layer.OUTLINE, Paint.of(ParticleKind.SNOWFLAKE), from, to, 8);
+            if (age == 0) { c.sound(Layer.IMPACT, "block.bell.resonate", .8f, .5f); c.sound(Layer.IMPACT, "entity.player.hurt_freeze", .8f, .5f); }
+            if (age <= SPREAD) circle(c, Layer.OUTLINE, Paint.of(ParticleKind.SNOWFLAKE), new V(0, .3, 0), V.UP, Math.max(1, wide), 32, 0);
+            // Nothing else is to be heard but the clock, and toward the end it hurries.
+            if (age > SPREAD && (int) (HOURS * span(age - 1, SPREAD, ticks)) != hour) c.sound(Layer.WARNING, "block.note_block.hat", hour >= 9 ? .7f : .45f, hour >= 9 ? 1.8f : hour % 2 == 0 ? 1.2f : .9f);
+        }
+        /** Up to 6 slots for each, fewer in a crowd. */
+        private void cages(int age, Canvas c) {
+            cages.removeIf(cage -> cage.body.ended());
+            int parts = Math.clamp(ROOM / Math.max(1, cages.size()), 1, PARTS);
+            for (int i = 0; i < cages.size() && i < ROOM; i++) {
+                Cage cage = cages.get(i);
+                if (cage.born < 0) { cage.born = age; if (i < 4) c.soundAt(Layer.IMPACT, cage.at, "block.glass.place", .7f, .8f + .1f * i); }
+                int t = age - cage.born, slot = CAGES + i * PARTS; double snap = pop(span(t, 0, 4)), full = cage.body.value, turn = .2 + .5 * noise(c.seed(), i);
+                V at = cage.at.add(cage.body.offset()); double w = cage.width + .42, h = cage.height + .2;
+                Look hull = t < 2 ? CLEAR : full >= .999 ? GLASS.glow(0xE8FBFF) : GLASS;
+                c.model(slot, hull, at.add(new V(0, h * .5 * snap, 0)), new V(w * snap, h * snap, w * snap), Quat.axis(V.UP, turn));
+                if (parts > 1) c.model(slot + 1, PACKED, at.add(new V(0, .09, 0)), new V(w * 1.25 * snap, .22, w * 1.25 * snap), Quat.axis(V.UP, turn + .7));
+                // One crack on each side of the ice, from the bottom up.
+                for (int k = 0; k < parts - 2; k++) {
+                    double a = turn + k * Math.PI / 2, open = Math.clamp(full * 2.2 - k * .12, 0, 1); V out = VfxMath.polar(w * .5 + .02, a, 0), side = new V(out.z(), 0, -out.x()).mul(k % 2 == 0 ? .7 : -.7);
+                    if (open > .04) { V low = at.add(out).sub(side).add(new V(0, h * .12, 0)); c.beam(slot + 2 + k, SNOW, low, low.lerp(at.add(out).add(side).add(new V(0, h * .92, 0)), open), .035 + .07 * full); }
                 }
-                if (t == 0) { c.sound(Layer.IMPACT, "block.amethyst_block.chime", 1f, .7f + n * .18f); c.sound(Layer.IMPACT, "entity.player.hurt_freeze", .45f, 1.1f + n * .1f); }
             }
-            if (age == 0) { c.sound(Layer.WARNING, "entity.player.hurt_freeze", .8f, .5f); c.sound(Layer.WARNING, "block.powder_snow.place", 1f, .5f); }
-            if (age < 24) circle(c, Layer.WARNING, Paint.of(ParticleKind.SNOWFLAKE), new V(0, .15, 0), V.UP, radius, 20, age * .16);
-            if (age == FALL - 7) c.sound(Layer.WARNING, "block.beacon.deactivate", .9f, 1.5f);
-            if (after >= 0) splinters(c, 70, 16, new V(0, 1.2, 0), .75, .6, after, 1.5, 34);
-            // The jewel drives a star of ice through the whole circle, its points between the spires.
-            double star = out(span(after, 0, 5)) * (1 - in(span(after, 14, 27)));
-            for (int i = 0; i < SPIRES && after >= 0 && star > .04; i++) {
-                double a = (i + .5) * Math.PI * 2 / SPIRES; Look ice = after < 3 ? SNOW : i % 2 == 0 ? PACKED : BLUE;
-                blade(c, 40 + i * 2, ice, ice, VfxMath.polar(.3, a, -.1), VfxMath.polar(1, a, i % 2 == 0 ? .1 : .24), radius * (i % 2 == 0 ? .98 : .7) * star, 1.1, .34, a + Math.PI / 2);
+        }
+    }
+    /** Time runs on: the grey air breaks like a window, the hours fly apart and the snow falls at last. */
+    static final class Onward implements Effect {
+        private final double radius; private final int parts;
+        Onward(double radius) { this(radius, 12); }
+        /** With 4 parts of everything instead of 12, for a demonstration that has fewer models to spend. */
+        Onward(double radius, int parts) { this.radius = radius; this.parts = parts; }
+        @Override public int duration() { return 40; }
+        @Override public double extent() { return 32; }
+        @Override public int modelBudget() { return 60; }
+        @Override public void frame(int age, Canvas c) {
+            for (int i = 0; i < parts; i++) {
+                double a = (i + .5) * Math.PI * 2 / parts, t = Math.max(0, age - 1), high = 1.6 + 4.6 * noise(c.seed(), i), left = 1 - in(span(age, 16, 32)), size = 1.7 + 1.5 * noise(c.seed(), i + 20);
+                if (left < .05) continue;
+                // Three corners make a splinter of a pane: a blade with a broad cut end.
+                V out = VfxMath.polar(1, a, 0), at = out.mul(radius * .92 + .16 * t).add(new V(0, Math.max(.1, high + .05 * t - .016 * t * t), 0));
+                blade(c, i * 2, age < 2 ? CLEAR : GLASS, age < 2 ? CLEAR : GLASS, at, scatter(c.seed(), i + 40).add(V.UP).unit(), size * 1.7 * left, size * left, .07, a + t * (.05 + .08 * noise(c.seed(), i + 9)));
             }
-            if (after == 0) {
+            for (int i = 0; i < 12; i += 12 / parts) {
+                double a = i * Math.PI / 6, fall = in(span(age, 0, 10)), left = 1 - in(span(age, 14, 26)), tall = i % 3 == 0 ? 2.4 : 1.4; V out = VfxMath.polar(1, a, 0);
+                if (left > .05) c.model(24 + i, age < 3 ? SNOW : i % 2 == 0 ? BLUE : PACKED, out.mul(radius + tall * .5 * fall).add(new V(0, tall * .5 * (1 - fall) + .1, 0)), new V(.45, tall, .28).mul(left), Quat.axis(V.UP.cross(out), 1.5 * fall).mul(Quat.axis(V.UP, a)));
+            }
+            for (int i = 0; i < Math.min(parts, Stasis.FLAKES); i++) { V at = Stasis.flake(c.seed(), i, radius); double y = at.y() - .012 * age * age, left = 1 - in(span(age, 26, 38)); if (left > .1) c.model(36 + i, SNOW, new V(at.x(), Math.max(.04, y), at.z()), new V(.24, .04, .24).mul(left), Quat.axis(scatter(c.seed(), i), 1 + i + (y > .04 ? age * .1 : 0))); }
+            if (age == 0) {
                 c.shake(16);
-                burst(c, Layer.IMPACT, ParticleKind.ICE_BLOCK, new V(0, 1, 0), 40, .4); wave(c, Layer.IMPACT, ParticleKind.SNOWFLAKE, new V(0, .2, 0), 48, .5);
-                c.sound(Layer.IMPACT, "block.glass.break", 1f, .5f); c.sound(Layer.IMPACT, "block.amethyst_cluster.break", 1f, .5f); c.sound(Layer.IMPACT, "item.trident.thunder", .5f, 1.6f);
+                wave(c, Layer.IMPACT, ParticleKind.SNOWFLAKE, new V(0, .3, 0), 48, .5);
+                for (int i = 0; i < 40; i++) c.point(Layer.BODY, Paint.moving(ParticleKind.SNOWFLAKE, new V(jitter(c.seed(), i), -.4, jitter(c.seed(), i + 50)), .06), VfxMath.polar(radius * Math.sqrt(noise(c.seed(), i + 100)), i * 2.4, 1 + 4 * noise(c.seed(), i + 150)));
+                c.sound(Layer.IMPACT, "block.glass.break", 1f, .5f); c.sound(Layer.IMPACT, "block.glass.break", 1f, .9f); c.sound(Layer.IMPACT, "block.amethyst_cluster.break", 1f, .5f); c.sound(Layer.IMPACT, "item.trident.thunder", .45f, 1.6f);
             }
-            if (after == 16) c.sound(Layer.BODY, "block.glass.break", .8f, .8f);
+            if (age == 8) c.sound(Layer.BODY, "block.glass.break", .6f, 1.4f);
         }
     }
 }

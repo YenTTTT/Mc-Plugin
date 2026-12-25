@@ -9,6 +9,7 @@ import com.customrpg.vfx.*;
 import com.customrpg.utils.Explain;
 import org.bukkit.Location;
 import org.bukkit.entity.*;
+import org.bukkit.event.entity.EntityDamageEvent;
 import org.bukkit.util.Vector;
 
 import java.lang.ref.WeakReference;
@@ -60,6 +61,7 @@ public abstract class SeriesRuntime implements TalentRuntime {
     private final List<Placed<?>> placed = new ArrayList<>();
     private final List<Gauge> gauges = new ArrayList<>();
     private final Map<Press, Window> windows = new HashMap<>();
+    private final Map<UUID, Mode> modes = new LinkedHashMap<>();
     /** Raised when a player cancels everything, which outdates the casts begun before. */
     private final Map<UUID, Integer> epochs = new HashMap<>();
     private long now, order;
@@ -121,6 +123,8 @@ public abstract class SeriesRuntime implements TalentRuntime {
     }
     /** Offers a second press: the same key within this time runs the action instead of a new cast, once and for free. */
     protected final void again(Cast cast, int ticks, Runnable action) { windows.put(new Press(cast.source.getUniqueId(), cast.skill), new Window(cast, now + ticks, action)); }
+    /** Takes back what {@link #again} of this cast offered. */
+    protected final void close(Cast cast) { windows.computeIfPresent(new Press(cast.source.getUniqueId(), cast.skill), (press, window) -> window.cast == cast ? null : window); }
     @Override public final boolean open(Player player, Talent talent) {
         Window window = windows.get(new Press(player.getUniqueId(), talent.id()));
         return window != null && window.until > now && alive(window.cast);
@@ -131,6 +135,17 @@ public abstract class SeriesRuntime implements TalentRuntime {
         guarded(window.cast, window.action);
         return true;
     }
+    /** Begins a state of the caster that lasts for some time. One that still runs is broken off first. */
+    protected final Mode enter(Cast cast, int ticks) {
+        Mode old = mode(cast.source);
+        if (old != null) old.finish(Mode.End.BROKEN);
+        Mode made = new Mode(this, cast, ticks);
+        modes.put(cast.source.getUniqueId(), made);
+        return made;
+    }
+    /** The state a player of this branch is in, or null. */
+    protected final Mode mode(Player player) { return modes.get(player.getUniqueId()); }
+    final void left(Mode mode) { modes.remove(mode.cast.source.getUniqueId(), mode); }
     private Cast begin(Player player, String skill, Talent talent, int rank, DamagePool pool) {
         long seed = ++order * 0x9E3779B97F4A7C15L ^ player.getUniqueId().getLeastSignificantBits();
         return new Cast(player, skill, talent, rank, pool, seed, epoch(player));
@@ -192,6 +207,13 @@ public abstract class SeriesRuntime implements TalentRuntime {
         return life(target) < before;
     }
     private static double life(LivingEntity target) { return MobManager.getVirtualCurrentHP(target) + target.getAbsorptionAmount(); }
+    /** Watches what a target loses, whoever takes it. */
+    protected static final class Tally {
+        private final LivingEntity target; private double last;
+        public Tally(LivingEntity target) { this.target = target; last = life(target); }
+        /** Health lost since the last question. */
+        public double take() { double left = target.isDead() ? 0 : life(target), lost = Math.max(0, last - left); last = left; return lost; }
+    }
     /** The first target takes k, every other one 60% of it. Returns those that were hurt. */
     protected final List<LivingEntity> hitAll(Cast cast, List<LivingEntity> targets, double k) {
         List<LivingEntity> hurt = new ArrayList<>();
@@ -240,6 +262,12 @@ public abstract class SeriesRuntime implements TalentRuntime {
     /** Brings a skill back sooner. */
     protected final void hasten(Player player, String talentId, double seconds) {
         if (plugin.getTalentSkillManager() != null) plugin.getTalentSkillManager().reduceCooldown(player, talentId, seconds);
+    }
+
+    /** Nothing of this hit arrives. For the hook mitigate. Only the command of an admin gets through. */
+    protected static void avert(EntityDamageEvent event) {
+        if (event.getCause() == EntityDamageEvent.DamageCause.KILL) return;
+        event.setDamage(0); event.setCancelled(true);
     }
 
     // ---- movement
@@ -336,6 +364,7 @@ public abstract class SeriesRuntime implements TalentRuntime {
         for (Placed<?> group : placed) group.tick(now);
         for (Gauge gauge : gauges) gauge.tick(now);
         windows.values().removeIf(window -> window.until <= now || !alive(window.cast));
+        for (Mode mode : List.copyOf(modes.values())) mode.tick();
         onTick(now);
     }
     final void guarded(Cast cast, Runnable action) {
@@ -353,6 +382,8 @@ public abstract class SeriesRuntime implements TalentRuntime {
         for (Placed<?> group : placed) group.cancel(player);
         for (Gauge gauge : gauges) gauge.cancel(player);
         windows.keySet().removeIf(press -> press.source.equals(id));
+        Mode mode = mode(player);
+        if (mode != null) mode.finish(Mode.End.BROKEN);
         onCancel(player);
     }
     @Override public final void forget(LivingEntity target) {
@@ -368,6 +399,7 @@ public abstract class SeriesRuntime implements TalentRuntime {
         for (Placed<?> group : placed) group.clear();
         for (Gauge gauge : gauges) gauge.clear();
         windows.clear();
+        for (Mode mode : List.copyOf(modes.values())) mode.finish(Mode.End.BROKEN);
         onClear();
     }
     /** For state a branch keeps per player, per target or in the world. */

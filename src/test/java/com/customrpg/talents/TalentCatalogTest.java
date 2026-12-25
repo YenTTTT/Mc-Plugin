@@ -13,9 +13,9 @@ class TalentCatalogTest {
             focus: BLAZE_POWDER
             signature: {name: 招牌, icon: FURNACE, lines: [一行]}
             talents:
-              fire_a: {name: 甲, type: ACTIVE, icon: BOOK, slot: 10, max-rank: 3, cooldown: 5, mana: 5, power: [1, 1.1, 1.2], text: [甲], values: {radius: 3, burn: [2, 3, 4]}}
+              fire_a: {name: 甲, type: ACTIVE, kind: 投射, icon: BOOK, slot: 10, max-rank: 3, cooldown: 5, mana: 5, power: [1, 1.1, 1.2], text: [甲], values: {radius: 3, burn: [2, 3, 4]}}
               fire_b: {name: 乙, type: PASSIVE, icon: BOOK, slot: 11, max-rank: 2, points: 4, after: ['fire_a:2'], text: [乙]}
-              fire_c: {name: 丙, type: ULTIMATE, icon: BOOK, slot: 12, max-rank: 1, cooldown: 90, mana: 60, power: 6, text: [丙], after: [fire_b]}
+              fire_c: {name: 丙, type: ULTIMATE, kind: 爆發, icon: BOOK, slot: 12, max-rank: 1, cooldown: 90, mana: 60, power: 6, text: [丙], after: [fire_b]}
             """;
     private static TalentTree parse(String text) { return TalentCatalog.parse(TalentBranch.FIRE, yaml(text)); }
     private static YamlConfiguration yaml(String text) {
@@ -36,7 +36,7 @@ class TalentCatalogTest {
     @Test void numbersAndWordsAreChecked() {
         refused("branch: FIRE", "branch: FROST", "branch"); refused("focus: BLAZE_POWDER", "focus: BLAZE_PODER", "focus"); refused("slot: 10", "slot: 4", "slot"); refused("slot: 11", "slot: 10", "slot");
         refused("cooldown: 90", "cooldown: ninety", "cooldown"); refused("cooldown: 90", "cooldown: .nan", "cooldown"); refused("mana: 60", "mana: -1", "mana"); refused("max-rank: 2", "max-rank: 9", "max-rank");
-        refused("[1, 1.1, 1.2]", "[1, 1.1]", "power"); refused("burn: [2, 3, 4]", "burn: [2, x, 4]", "burn"); refused("type: PASSIVE", "type: PASIVE", "type"); refused("text: [乙]", "text: []", "text");
+        refused("[1, 1.1, 1.2]", "[1, 1.1]", "power"); refused("burn: [2, 3, 4]", "burn: [2, x, 4]", "burn"); refused("type: PASSIVE", "type: PASIVE", "type"); refused("kind: 投射, ", "", "kind"); refused("kind: 投射", "kind: 投射一二三", "kind"); refused("type: PASSIVE", "type: PASSIVE, kind: 投射", "kind"); refused("text: [乙]", "text: []", "text");
         refused("name: 丙", "nmae: 丙", "nmae"); refused("points: 4", "points: 4, mana: 3", "mana"); refused("fire_a:", "Fire-A:", "Fire-A"); refused("signature: {", "sign: {", "signature");
     }
     @Test void conditionsMustBeReachable() {

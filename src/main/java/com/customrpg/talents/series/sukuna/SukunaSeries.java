@@ -3,10 +3,12 @@ package com.customrpg.talents.series.sukuna;
 import com.customrpg.balance.DamagePool;
 import com.customrpg.talents.TalentBranch;
 import com.customrpg.talents.runtime.*;
+import com.customrpg.utils.*;
 import com.customrpg.vfx.*;
 import com.customrpg.vfx.VfxMath.V;
 import org.bukkit.Location;
 import org.bukkit.entity.*;
+import org.bukkit.event.entity.*;
 import org.bukkit.potion.PotionEffectType;
 import org.bukkit.util.Vector;
 
@@ -22,6 +24,10 @@ public final class SukunaSeries extends SeriesRuntime {
     static final int FULL = 7, DORMANT = 24;
     /** What a weapon hit hides behind its line, what a line is worth that jumps from a corpse, and what a full body adds. */
     private static final double TOUCH = .04, INHERITED = .08, WHOLE = 1.2;
+    /** Of the damage of a domain, what hurts at once and what the last cut adds. The rest sleeps in the lines. */
+    private static final double SCRATCH = .2, LAST = .2;
+    /** How far above and below its ground a domain reaches, how deep somebody must appear in it to belong to it, and how far a boss or anybody else must get to be out of it. */
+    private static final double HEIGHT = 8, DEEP = 1.6, OUT_BOSS = 1.5, OUT = 4;
 
     /** What sleeps in one body: its lines, and the power their cuts were given, by allowance. */
     private static final class Wound { int lines; final Map<DamagePool, Double> power = new EnumMap<>(DamagePool.class); }
@@ -29,6 +35,27 @@ public final class SukunaSeries extends SeriesRuntime {
     private static final class Mending { final Cast cast; final long until; int left = FULL; Mending(Cast cast, long until) { this.cast = cast; this.until = until; } }
     /** What an opener adds for a body, by its place in the list and the lines it carried. */
     private interface Extra { double power(int index, int lines); }
+    /** Somebody who waits with the blade raised. The one blow they cut down is remembered, because it may consist of several hits. */
+    private static final class Stance {
+        final Cast cast; final Anchor body; LivingEntity struck; long at;
+        Stance(Cast cast, Anchor body) { this.cast = cast; this.body = body; }
+    }
+    /** A closed room around a place. Whoever is inside shares its cuts. */
+    private final class Domain {
+        final Cast cast; final Location at; final double radius; final VfxMath.Frame frame; final int total; final ShrineVfx.Scene scene = new ShrineVfx.Scene();
+        final Set<LivingEntity> inside = new LinkedHashSet<>();
+        /** What sleeps in each body because of this domain, and when a body was last pushed off the border and last made it ring. */
+        final Map<UUID, Double> hidden = new HashMap<>(); final Map<UUID, Long> pushed = new HashMap<>(), heard = new HashMap<>();
+        Mode mode; int made;
+        Domain(Cast cast, Location at, Vector facing) {
+            this.cast = cast; this.at = at; radius = cast.value("radius"); total = cast.count("cuts"); frame = VfxMath.Frame.facing(v(at), v(facing), 0);
+        }
+        double far(Entity body) { Location to = body.getLocation(); return Math.hypot(to.getX() - at.getX(), to.getZ() - at.getZ()); }
+        boolean level(Entity body) { return Math.abs(body.getLocation().getY() - at.getY()) <= HEIGHT; }
+        List<LivingEntity> caught() { return inside.stream().filter(body -> targeting.enemy(cast.source, body)).toList(); }
+        /** What each of so many bodies gets from the cuts made so far, as a share of what one alone would get from all of them. */
+        double share(int bodies) { return (1 + cast.value("crowd") * (bodies - 1)) / bodies; }
+    }
 
     private final Map<UUID, Map<UUID, Wound>> wounds = new HashMap<>();
     /** Bodies whose time is up in this tick. They are collected first, so that one effect can show all of them. */
@@ -36,6 +63,9 @@ public final class SukunaSeries extends SeriesRuntime {
     private final Marks cuts = marks(new SukunaVfx.Sleeping()).onExpire((source, body) -> ripe.computeIfAbsent(source, key -> new ArrayList<>()).add(body));
     private final Map<UUID, Mending> mending = new HashMap<>();
     private final Map<UUID, Integer> rhythm = new HashMap<>();
+    private final Map<UUID, Stance> stances = new HashMap<>();
+    /** Oldest first: where two overlap, the older one decides about a body that both would push. */
+    private final Map<UUID, Domain> domains = new LinkedHashMap<>();
 
     public SukunaSeries(TalentRuntimes hub) {
         super(hub, TalentBranch.SUKUNA);
@@ -45,8 +75,8 @@ public final class SukunaSeries extends SeriesRuntime {
         active("sukuna_pierce", this::pierce).value("range", 6, 18).value("lines", 1, FULL).value("seam", 1, 8);
         active("sukuna_rush", this::dash).value("distance", 3, 10).value("lines", 1, FULL);
         active("sukuna_reverse", this::reverse).value("heal", 0, .12).value("low", 0, .1).value("thread", 0, .02).value("window", 1, 10);
-        active("sukuna_web", this::web).value("radius", 2, 7).value("lines", 1, FULL).value("hold", 1, 6);
-        ultimate("sukuna_shrine", this::shrine).value("range", 8, 24).value("radius", 4, 9).value("duration", 3, 8);
+        active("sukuna_parry", this::parry).value("window", .5, 2).value("cuts", 1, FULL).value("sweep", 1, FULL).value("reach", 4, 24).value("back", 0, 6).value("guard", 0, .8);
+        ultimate("sukuna_shrine", this::shrine).value("range", 0, 7).value("radius", 5, 10).value("duration", 4, 10).value("cuts", 7, 40).value("crowd", 0, .6);
         passive("sukuna_edge").value("every", 2, 10).value("bonus", 0, .3);
         passive("sukuna_spread").value("radius", 1, 8).value("lines", 1, FULL);
         passive("sukuna_ease").value("health", .1, .6).value("extra", 0, 3).value("refund", 0, 1);
@@ -84,7 +114,11 @@ public final class SukunaSeries extends SeriesRuntime {
         Player source = cast.source;
         V origin = v(source.getLocation());
         Map<LivingEntity, Wound> opening = new LinkedHashMap<>();
+        Domain closed = domains.get(source.getUniqueId());
+        int index = 0;
         for (LivingEntity body : bodies) {
+            // Inside a domain nothing opens before its last cut; fire only burns there.
+            if (closed != null && closed.inside.contains(body)) { hit(cast, body, extra.power(index++, lines(source, body))); continue; }
             Wound wound = take(source, body);
             if (targeting.enemy(source, body)) opening.put(body, wound == null ? new Wound() : wound);
         }
@@ -95,11 +129,11 @@ public final class SukunaSeries extends SeriesRuntime {
         for (var entry : opening.entrySet()) if (entry.getValue().lines > 0) { sites.add(site(source, entry.getKey(), entry.getValue().lines, origin)); lines += entry.getValue().lines; }
         if (!sites.isEmpty()) show(cast, source.getLocation(), new Vector(0, 0, 1), new SukunaVfx.Opening(sites, burning, cast.ultimate() ? SukunaVfx.Opening.ROOM / 2 : SukunaVfx.Opening.ROOM),
                 cast.ultimate() ? VisualStage.ULTIMATE : VisualStage.SKILL);
-        int index = 0;
         for (var entry : opening.entrySet()) {
             LivingEntity body = entry.getKey(); Wound wound = entry.getValue();
             // One hit for each allowance, so that everything that opens counts as one blow.
-            wound.power.replaceAll((pool, k) -> k * depth(source, wound.lines));
+            // The cuts of a domain are counted out already.
+            wound.power.replaceAll((pool, k) -> pool == DamagePool.ULTIMATE ? k : k * depth(source, wound.lines));
             wound.power.merge(cast.pool, extra.power(index++, wound.lines), Double::sum);
             wound.power.forEach((pool, k) -> hit(cast, body, k, pool));
             if (wound.lines >= FULL) controls.slow(source, body, .5, 20);
@@ -118,8 +152,8 @@ public final class SukunaSeries extends SeriesRuntime {
         Location at = corpse.getLocation();
         List<LivingEntity> near = targeting.around(source, at, cast.value("radius"), 4);
         if (near.isEmpty()) return;
-        V heart = v(at).add(new V(0, corpse.getHeight() * .55, 0));
-        show(cast, at, new Vector(0, 0, 1), new SukunaVfx.Spread(heart.sub(v(at)), near.stream().map(body -> v(Targeting.chest(body)).sub(v(at))).toList()));
+        Location heart = at.clone().add(0, corpse.getHeight() * .55, 0);
+        show(cast, heart, new Vector(0, 0, 1), new SukunaVfx.Spread(near.stream().map(body -> v(Targeting.chest(body)).sub(v(heart))).toList()));
         later(cast, SukunaVfx.Spread.REACH, () -> { for (LivingEntity body : near) lay(cast, body, cast.count("lines"), INHERITED * cast.count("lines")); });
     }
     /** While a reversal runs, wounds that open on others close on the caster. */
@@ -241,30 +275,72 @@ public final class SukunaSeries extends SeriesRuntime {
             lay(cast, passed.get(i), cast.count("lines") + more, cast.power() * .8 * share(i));
         }
     }
-    private boolean web(Cast cast) {
+    /** The next blow is cut out of the air. When none comes, the blade falls by itself. */
+    private boolean parry(Cast cast) {
         Player source = cast.source;
-        Location floor = targeting.ground(cast.origin, 1, 2);
-        if (floor == null) return refuse(source, "腳下沒有地面，手掌按不到。");
-        double radius = cast.value("radius");
-        int holds = cast.count("hold"), more = extra(source);
-        show(cast, floor, Targeting.flat(source), new SukunaVfx.Web(radius, holds * 20));
-        Set<LivingEntity> caught = new LinkedHashSet<>();
-        // The cracks run outward, so whoever stands farther away falls later.
-        every(cast, 1 + SukunaVfx.Web.PALM, 1, SukunaVfx.Web.RUN, i -> {
-            for (LivingEntity body : targeting.around(source, floor, radius * (i + 1) / SukunaVfx.Web.RUN, 3)) if (caught.add(body)) {
-                double k = cast.power() * share(caught.size() - 1);
-                hit(cast, body, k * .25); lay(cast, body, cast.count("lines") + more, k * .4);
-                controls.root(source, body, 14);
-            }
-        });
-        every(cast, SukunaVfx.Web.PALM + 20, 20, holds, i -> {
-            List<LivingEntity> standing = targeting.around(source, floor, radius, 2);
-            for (int n = 0; n < standing.size(); n++) {
-                lay(cast, standing.get(n), 1, cast.power() * .35 / holds * share(n));
-                controls.slow(source, standing.get(n), .4, 24);
-            }
-        });
+        Stance old = stances.remove(source.getUniqueId());
+        if (old != null) old.body.end();
+        Stance stance = new Stance(cast, follow(cast, source, 0));
+        stances.put(source.getUniqueId(), stance);
+        int window = cast.ticks("window");
+        aim(stance);
+        show(cast, cast.origin, Targeting.flat(source), new SukunaVfx.Stance(stance.body, window));
+        every(cast, 1, 1, window, i -> { if (stance.struck == null) aim(stance); });
+        later(cast, window, () -> { if (stances.remove(source.getUniqueId(), stance)) { stance.body.end(); sweep(cast); } });
         return cutting(cast);
+    }
+    private static void aim(Stance stance) {
+        stance.body.turn(v(Targeting.flat(stance.cast.source)));
+        stance.body.value = Math.toRadians(stance.cast.source.getEyeLocation().getPitch());
+    }
+    private void sweep(Cast cast) {
+        Player source = cast.source;
+        int lines = cast.count("sweep"), more = extra(source);
+        Vector way = Targeting.flat(source);
+        show(cast, source.getLocation(), way, new SukunaVfx.Sweep());
+        List<LivingEntity> met = targeting.cone(source, source.getEyeLocation(), way, SukunaVfx.Sweep.REACH, 130);
+        for (int i = 0; i < met.size(); i++) {
+            double k = cast.power() * .5 * share(i);
+            hit(cast, met.get(i), k * .25); lay(cast, met.get(i), lines + more, k * .75);
+        }
+    }
+    @Override public void mitigate(EntityDamageEvent event, Player victim, LivingEntity attacker, double baseline) {
+        Stance stance = stances.get(victim.getUniqueId());
+        if (stance == null || attacker == null || event.isCancelled() || event.getDamage() <= 0 || lingering(event, attacker) || !alive(stance.cast)) return;
+        boolean first = stance.struck == null;
+        if (!first && (stance.struck != attacker || stance.at != now())) return;
+        Entity missile = event instanceof EntityDamageByEntityEvent blow && blow.getDamager() instanceof Projectile shot ? shot : null;
+        if (controls.boss(attacker)) TalentMitigation.reduce(event, stance.cast.value("guard")); else avert(event);
+        if (missile != null) missile.remove();
+        if (!first) return;
+        stance.struck = attacker; stance.at = now();
+        // Not inside the blow that is being counted at this moment.
+        later(stance.cast, 1, () -> answer(stance, attacker, missile != null || plugin.getMonsterCombat() != null && plugin.getMonsterCombat().thrown()));
+    }
+    /** Fire, poison and thorns have no edge that a blade could meet. */
+    private boolean lingering(EntityDamageEvent event, LivingEntity attacker) {
+        var monsters = plugin.getMonsterCombat();
+        if (monsters != null && monsters.wounding() != null || SkillDamageGuard.isPeriodic(attacker) || SkillDamageGuard.isFireTick(attacker)) return true;
+        var cause = event.getCause();
+        return cause != null && switch (cause) { case FIRE, FIRE_TICK, LAVA, HOT_FLOOR, POISON, WITHER, THORNS, FALL -> true; default -> false; };
+    }
+    private void answer(Stance stance, LivingEntity attacker, boolean missile) {
+        Cast cast = stance.cast; Player source = cast.source;
+        stances.remove(source.getUniqueId(), stance);
+        // The blade stays where it met the blow, and the picture with it.
+        stance.body.phase = 1;
+        later(cast, SukunaVfx.Parried.STILL, stance.body::end);
+        hasten(source, cast.skill, cast.value("back"));
+        Location chest = source.getLocation().add(0, SukunaVfx.Parried.HEIGHT, 0);
+        Vector way = Targeting.chest(attacker).toVector().subtract(chest.toVector());
+        double distance = way.length();
+        if (distance < .3) way = Targeting.flat(source);
+        stance.body.turn(v(way.clone().setY(0)));
+        boolean near = distance <= cast.value("reach") && targeting.enemy(source, attacker);
+        show(cast, chest, way, new SukunaVfx.Parried(distance, near ? cast.count("cuts") : 0, missile));
+        if (!near) return;
+        hit(cast, attacker, cast.power() * .25);
+        lay(cast, attacker, cast.count("cuts") + extra(source), cast.power() * .75);
     }
     private boolean flame(Cast cast) {
         Player source = cast.source;
@@ -316,34 +392,112 @@ public final class SukunaSeries extends SeriesRuntime {
         mending.put(source.getUniqueId(), new Mending(cast, now() + cast.ticks("window")));
         return true;
     }
+
+    // ---- the domain
+
     private boolean shrine(Cast cast) {
         Player source = cast.source;
         Location at = targeting.aimGround(source, cast.value("range"));
         if (at == null) return noGround(source);
-        double radius = cast.value("radius");
         Vector facing = Targeting.flat(source);
-        int beats = cast.ticks("duration") / SukunaVfx.Domain.BEAT, stop = SukunaVfx.Shrine.RISE + beats * SukunaVfx.Domain.BEAT, last = stop + SukunaVfx.Shrine.STILL;
-        Location rear = targeting.ground(along(at, facing, radius + SukunaVfx.Shrine.REAR), 4, 6);
+        Domain domain = new Domain(cast, at, facing);
+        if (!domain.level(source)) return refuse(source, "落點太高或太低，門關不起來。");
+        int ticks = cast.ticks("duration"), pace = Math.max(1, (ticks - ShrineVfx.RISE - ShrineVfx.STILL) / domain.total);
+        Location rear = targeting.ground(along(at, facing, domain.radius + ShrineVfx.REAR), 4, 6);
         double lift = rear == null ? 0 : rear.getY() - at.getY();
-        var frame = VfxMath.Frame.facing(v(at), v(facing), 0);
-        SukunaVfx.Beat beat = new SukunaVfx.Beat();
-        show(cast, at, facing, new SukunaVfx.Shrine(radius, lift, last));
-        show(cast, at, facing, new SukunaVfx.Domain(radius, stop, beat, follow(cast, source, 1.62), true));
-        every(cast, 1 + SukunaVfx.Shrine.RISE, SukunaVfx.Domain.BEAT, beats, i -> {
-            List<LivingEntity> inside = targeting.around(source, at, radius, 6);
-            for (int n = 0; n < inside.size(); n++) {
-                hit(cast, inside.get(n), cast.power() * .5 / beats * share(n));
-                lay(cast, inside.get(n), 1, 0);
-                controls.slow(source, inside.get(n), .35, SukunaVfx.Domain.BEAT * 3);
-            }
-            // Nothing opens by itself before the last cut.
-            hold(source);
-            beat.strike(inside.stream().map(body -> frame.local(v(Targeting.chest(body)))).toList());
-        });
-        later(cast, 1 + last, () -> show(cast, at, facing, new SukunaVfx.Verdict(radius, lift)));
-        // One moment of silence after the last cut, then the bodies and the shrine come apart together.
-        later(cast, 1 + last + SukunaVfx.Shrine.PART, () -> open(cast, targeting.around(source, at, radius, 6), false, (index, lines) -> cast.power() * .5 * share(index)));
+        Domain old = domains.remove(source.getUniqueId());
+        if (old != null) old.scene.gone = true;
+        domain.mode = enter(cast, ticks).each(age -> keep(domain, age, pace)).onEnd(end -> finish(domain, end, facing, lift));
+        domains.put(source.getUniqueId(), domain);
+        domain.scene.eye = domain.frame.local(v(source.getEyeLocation()));
+        show(cast, at, facing, new ShrineVfx.Shrine(domain.radius, lift, ticks, domain.scene));
+        show(cast, at, facing, new ShrineVfx.Shell(domain.radius, ticks, domain.scene, true));
         return true;
+    }
+    private void keep(Domain domain, int age, int pace) {
+        Player source = domain.cast.source;
+        domain.scene.eye = domain.frame.local(v(source.getEyeLocation()));
+        if (domain.far(source) > domain.radius + .3 || !domain.level(source)) { domain.mode.stop(); return; }
+        if (age < ShrineVfx.SHUT) return;
+        if (age == ShrineVfx.SHUT || age % 4 == 0) for (LivingEntity body : targeting.around(source, domain.at, domain.radius + 1.5, HEIGHT)) {
+            if (domain.inside.contains(body)) continue;
+            // Whoever stands there when it closes is caught, and so is whoever turns up in the middle of it later.
+            if (domain.far(body) <= domain.radius - (age == ShrineVfx.SHUT ? 0 : DEEP)) domain.inside.add(body);
+            else if (domain.far(body) <= domain.radius + .4 + Math.min(.8, body.getWidth() / 2) && decides(domain, body)) push(domain, body, 1, .3);
+        }
+        for (LivingEntity body : List.copyOf(domain.inside)) {
+            if (body.isDead()) continue;
+            if (age % 4 == 0 && lines(source, body) > 0) sleep(source, body);
+            double over = domain.far(body) + Math.min(.8, body.getWidth() / 2) - domain.radius;
+            boolean mine = decides(domain, body);
+            if (!targeting.enemy(source, body) || !domain.level(body) || over > (!mine ? .5 : controls.boss(body) ? OUT_BOSS : OUT)) domain.inside.remove(body);
+            else if (over > -.35 && mine) push(domain, body, -1, .3 + .3 * Math.max(0, over));
+        }
+        int step = age - ShrineVfx.RISE;
+        if (step == 0) again(domain.cast, domain.mode.left(), domain.mode::stop);
+        if (step >= 0 && step % pace == 0 && domain.made < domain.total) cut(domain);
+    }
+    /** Of several domains only one moves a body: the oldest that holds it, or else the oldest at whose border it stands. */
+    private boolean decides(Domain domain, LivingEntity body) {
+        for (Domain each : domains.values()) if (each.inside.contains(body)) return each == domain;
+        for (Domain each : domains.values()) if (each.mode.age() >= ShrineVfx.SHUT && each.at.getWorld().equals(body.getWorld()) && each.far(body) <= each.radius + 2) return each == domain;
+        return true;
+    }
+    /** Off the border, outward or inward, and with a pause between two pushes, so that a body can still walk by itself. */
+    private void push(Domain domain, LivingEntity body, int side, double strength) {
+        boolean boss = controls.boss(body);
+        long last = domain.pushed.getOrDefault(body.getUniqueId(), -100L);
+        if (now() - last < (boss ? 5 : strength > .45 ? 1 : 3)) return;
+        domain.pushed.put(body.getUniqueId(), now());
+        // A throw reaches bosses with a fifth of its strength.
+        shove(domain.cast, body, domain.at, side * Math.min(1.1, strength) * (boss ? 5 : 1), 0);
+        controls.slow(domain.cast.source, body, .5, 10);
+        if (now() - domain.heard.getOrDefault(body.getUniqueId(), -100L) < 16) return;
+        domain.heard.put(body.getUniqueId(), now());
+        domain.scene.touch(domain.frame.local(v(body.getLocation())));
+    }
+    private void cut(Domain domain) {
+        List<LivingEntity> bodies = domain.caught();
+        domain.made++;
+        domain.scene.cut(bodies.stream().map(body -> domain.frame.local(v(Targeting.chest(body)))).toList());
+        double k = domain.cast.power() * domain.share(Math.max(1, bodies.size())) / domain.total;
+        for (LivingEntity body : bodies) { hit(domain.cast, body, k * SCRATCH); hide(domain, body, k * (1 - SCRATCH - LAST)); }
+    }
+    private void hide(Domain domain, LivingEntity body, double k) {
+        if (k <= 0 || !targeting.enemy(domain.cast.source, body)) return;
+        lay(domain.cast, body, 1, k);
+        domain.hidden.merge(body.getUniqueId(), k, Double::sum);
+    }
+    /** What slept in a dead body goes to the others inside, but nobody gets more than if they had been alone from the start. */
+    private void inherit(Domain domain, LivingEntity corpse) {
+        Double left = domain.hidden.remove(corpse.getUniqueId());
+        List<LivingEntity> heirs = domain.caught();
+        if (left == null || heirs.isEmpty() || !alive(domain.cast)) return;
+        double most = domain.cast.power() * (1 - SCRATCH - LAST) * domain.made / domain.total;
+        for (LivingEntity heir : heirs) hide(domain, heir, Math.min(left / heirs.size(), most - domain.hidden.getOrDefault(heir.getUniqueId(), 0.0)));
+        Location heart = Targeting.chest(corpse);
+        show(domain.cast, heart, new Vector(0, 0, 1), new SukunaVfx.Spread(heirs.stream().limit(6).map(body -> v(Targeting.chest(body)).sub(v(heart))).toList()));
+    }
+    private void finish(Domain domain, Mode.End end, Vector facing, double lift) {
+        Cast cast = domain.cast; Player source = cast.source;
+        close(cast);
+        if (end == Mode.End.BROKEN) {
+            domain.scene.gone = true;
+            domains.remove(source.getUniqueId(), domain);
+            // The bodies are left as if nothing had happened.
+            cuts.targets(source).forEach(body -> take(source, body));
+            return;
+        }
+        domain.scene.over = true;
+        show(cast, domain.at, facing, new ShrineVfx.Verdict(domain.radius, lift));
+        // One moment of silence after the last cut, then the bodies and the shrine come apart together.
+        later(cast, ShrineVfx.PART, () -> {
+            List<LivingEntity> caught = domain.caught(), bodies = new ArrayList<>(caught);
+            domains.remove(source.getUniqueId(), domain);
+            double k = caught.isEmpty() ? 0 : cast.power() * LAST * domain.share(caught.size()) * domain.made / domain.total;
+            for (LivingEntity escaped : cuts.targets(source)) if (!caught.contains(escaped)) bodies.add(escaped);
+            open(cast, bodies, false, (index, lines) -> index < caught.size() ? k : 0);
+        });
     }
 
     // ---- what happens by itself
@@ -356,6 +510,8 @@ public final class SukunaSeries extends SeriesRuntime {
     }
     /** The deepest wound decides when everything opens, so that is the one to watch. */
     @Override public String gauge(Player player) {
+        Domain domain = domains.get(player.getUniqueId());
+        if (domain != null) return domain.mode.bar("§c御廚子") + " §f" + domain.made + "/" + domain.total + " 刀 ×" + domain.caught().size();
         int most = 0, bodies = 0;
         for (Wound wound : wounds.getOrDefault(player.getUniqueId(), Map.of()).values()) { most = Math.max(most, wound.lines); bodies++; }
         return most == 0 ? null : (most >= FULL ? "§f切口 " : "§c切口 ") + most + "/" + FULL + (bodies > 1 ? " ×" + bodies : "");
@@ -374,10 +530,15 @@ public final class SukunaSeries extends SeriesRuntime {
     }
     @Override protected void onCancel(Player player) {
         UUID id = player.getUniqueId();
-        wounds.remove(id); mending.remove(id); rhythm.remove(id); ripe.remove(player);
+        wounds.remove(id); mending.remove(id); rhythm.remove(id); ripe.remove(player); stances.remove(id);
+        Domain domain = domains.remove(id);
+        if (domain != null) domain.scene.gone = true;
     }
-    @Override protected void onForget(LivingEntity target) { wounds.values().forEach(own -> own.remove(target.getUniqueId())); }
-    @Override protected void onClear() { wounds.clear(); mending.clear(); rhythm.clear(); ripe.clear(); }
+    @Override protected void onForget(LivingEntity target) {
+        for (Domain domain : List.copyOf(domains.values())) if (domain.inside.remove(target) && target.isDead()) inherit(domain, target);
+        wounds.values().forEach(own -> own.remove(target.getUniqueId()));
+    }
+    @Override protected void onClear() { wounds.clear(); mending.clear(); rhythm.clear(); ripe.clear(); stances.clear(); domains.clear(); }
 
     // ---- demonstrations
 
@@ -409,10 +570,13 @@ public final class SukunaSeries extends SeriesRuntime {
                         .add(0, new SukunaVfx.Dummy(74, 36, shown, shown, shown), near).add(0, new SukunaVfx.Dummy(74, 36, shown, shown, shown), far)
                         .add(36, opening(near, 3, false)).add(36, opening(far, 3, false)), Stand.FEET);
             }
-            case "sukuna_web" -> {
-                V left = new V(2.4, 0, 1.8), right = new V(-1.6, 0, 3);
-                yield new Preview(Timeline.of(96).add(0, new SukunaVfx.Web(5, 40)).add(0, new SukunaVfx.Dummy(96, 72, 9, 9, 24, 44), left).add(0, new SukunaVfx.Dummy(96, 72, 9, 9, 24, 44), right)
-                        .add(72, opening(left, 4, false)).add(72, opening(right, 4, false)), Stand.FEET);
+            case "sukuna_parry" -> {
+                V feet = new V(0, 0, 4), chest = new V(0, SukunaVfx.Parried.HEIGHT, 0);
+                int blow = 16;
+                a.turn(V.FORWARD);
+                yield new Preview(Timeline.of(66).each(t -> { if (t == blow) a.phase = 1; if (t == blow + SukunaVfx.Parried.STILL) a.end(); })
+                        .add(0, new SukunaVfx.Stance(a, 24)).add(blow, new SukunaVfx.Parried(4, 4, true), chest)
+                        .add(0, new SukunaVfx.Dummy(66, blow + DORMANT, blow, blow, blow, blow), feet).add(blow + DORMANT, opening(feet, 4, false)), Stand.FEET);
             }
             case "sukuna_flame" -> {
                 int landed = SukunaVfx.Nock.DRAW + 5;
@@ -432,19 +596,20 @@ public final class SukunaSeries extends SeriesRuntime {
                         .add(24, new SukunaVfx.Threads(List.of(site(feet, 5)), 5)), Stand.FEET);
             }
             case "sukuna_shrine" -> {
-                int stop = SukunaVfx.Shrine.RISE + 60, last = stop + SukunaVfx.Shrine.STILL, apart = last + SukunaVfx.Shrine.PART;
-                SukunaVfx.Beat beat = new SukunaVfx.Beat();
-                beat.strike(List.of(new V(0, 1, 0)));
-                a.move(new V(0, 1.62, -6));
-                yield new Preview(Timeline.of(SukunaVfx.Shrine.duration(last)).add(0, new SukunaVfx.Shrine(7, 0, last)).add(0, new SukunaVfx.Domain(7, stop, beat, a, false)).add(0, new SukunaVfx.Dummy(apart + 30, apart))
-                        .add(last, new SukunaVfx.Verdict(7, 0)).add(apart, new SukunaVfx.Opening(List.of(site(V.ZERO, 7)), false, 10)), Stand.AHEAD);
+                int last = ShrineVfx.RISE + 10 * 4 + ShrineVfx.STILL, apart = last + ShrineVfx.PART;
+                ShrineVfx.Scene scene = new ShrineVfx.Scene();
+                scene.eye = new V(0, 1.62, -6);
+                yield new Preview(Timeline.of(apart + ShrineVfx.FALL).each(t -> { if (t >= ShrineVfx.RISE && t < last - ShrineVfx.STILL && t % 4 == ShrineVfx.RISE % 4) scene.cut(List.of(new V(0, 1, 0))); if (t == last) scene.over = true; })
+                        .add(0, new ShrineVfx.Shrine(8, 0, last, scene)).add(0, new ShrineVfx.Shell(8, last, scene, false))
+                        .add(0, new SukunaVfx.Dummy(apart + 30, apart, 26, 30, 34, 38, 42, 46, 50))
+                        .add(last, new ShrineVfx.Verdict(8, 0)).add(apart, new SukunaVfx.Opening(List.of(site(V.ZERO, 7)), false, 9)), Stand.AHEAD);
             }
             case "sukuna_edge" -> new Preview(Timeline.of(100).add(0, new SukunaVfx.Dummy(100, 72, 0, 8, 16, 16, 24, 32, 32)).add(72, opening(V.ZERO, 7, false)), Stand.AHEAD);
             case "sukuna_spread" -> {
                 List<V> near = List.of(new V(2.6, 0, .6), new V(-2.2, 0, 1.4), new V(.6, 0, 3));
                 int passed = 10 + SukunaVfx.Spread.REACH;
                 Timeline line = Timeline.of(76).add(0, new SukunaVfx.Dummy(76, 10, 0, 0, 0, 0, 0)).add(10, opening(V.ZERO, 5, false))
-                        .add(10, new SukunaVfx.Spread(new V(0, 1, 0), near.stream().map(feet -> feet.add(new V(0, 1, 0))).toList()));
+                        .add(10, new SukunaVfx.Spread(near), new V(0, 1, 0));
                 for (V feet : near) line.add(0, new SukunaVfx.Dummy(76, passed + DORMANT, passed, passed, passed, passed), feet);
                 yield new Preview(line.add(passed + DORMANT, new SukunaVfx.Opening(near.stream().map(feet -> site(feet, 4)).toList(), false, 45)), Stand.AHEAD);
             }

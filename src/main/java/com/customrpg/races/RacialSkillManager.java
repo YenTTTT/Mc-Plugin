@@ -22,20 +22,13 @@ public final class RacialSkillManager implements Listener {
     static final NamespacedKey READY_AT = new NamespacedKey("customrpg", "racial_skill_ready_at");
     private final CustomRPG plugin;
     private final LongSupplier clock;
-    private final LentFlight flight;
     private final RaceSeries series;
 
     public RacialSkillManager(CustomRPG plugin) { this(plugin, System::currentTimeMillis); }
     RacialSkillManager(CustomRPG plugin, LongSupplier clock) {
         this.plugin = plugin; this.clock = clock;
-        flight = new LentFlight(plugin, clock);
-        series = plugin.getTalentRuntimes().add(new RaceSeries(plugin.getTalentRuntimes(), flight));
+        series = plugin.getTalentRuntimes().add(new RaceSeries(plugin.getTalentRuntimes()));
     }
-    public void start() {
-        plugin.getServer().getPluginManager().registerEvents(flight, plugin);
-        flight.start();
-    }
-    public void shutdown() { flight.shutdown(); }
 
     /** Refuses a skill from races.yml that this plugin cannot carry out. */
     public void check(Talent skill) { series.check(skill); }

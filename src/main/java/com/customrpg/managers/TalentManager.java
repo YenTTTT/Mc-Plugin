@@ -177,10 +177,11 @@ public class TalentManager {
     }
     /** Once after login: tells a player that the trees changed and the points are back. */
     public void announceRefund(Player player) {
-        getPlayerTalents(player);
+        PlayerTalents talents = getPlayerTalents(player);
         Integer points = refunds.remove(player.getUniqueId());
         if (points == null) return;
-        player.sendMessage("§6§l天賦樹已經重做。§r§e你花過的 " + points + " 點全部退回來了，輸入 /talent 重新分配。");
+        player.sendMessage(talents.getTotalPointsSpent() == 0 ? "§6§l天賦樹已經重做。§r§e你花過的 " + points + " 點全部退回來了，輸入 /talent 重新分配。"
+            : "§6§l有幾招天賦換新了。§r§e花在舊招式上的 " + points + " 點退回來了。輸入 /talent 重新分配，空出來的技能格也在那裡補。");
         player.playSound(player.getLocation(), "block.enchantment_table.use", 1f, 1f);
     }
 

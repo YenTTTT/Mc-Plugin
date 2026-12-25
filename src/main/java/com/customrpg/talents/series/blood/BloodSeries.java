@@ -13,8 +13,8 @@ import org.bukkit.util.Vector;
 import java.util.*;
 
 /**
- * Blood pays with health and wants it back. Every hit spills a pool; pools are walked over, washed onto enemies,
- * turned into threads, dragged home by the blade or called back all at once. Nothing here can kill its caster.
+ * Blood pays with health and wants it back. Every hit spills a pool; pools are walked over, turned into
+ * threads, used as doors, dragged home by the blade or called back all at once. Nothing here can kill its caster.
  */
 public final class BloodSeries extends SeriesRuntime {
     /** What one pool gives back, as a share of maximum health. */
@@ -22,10 +22,18 @@ public final class BloodSeries extends SeriesRuntime {
     /** Below FLOOR no skill takes health any more; it works with WEAK of its power instead. */
     static final double FLOOR = .10, WEAK = .7;
     static final int POOLS = 8, POOL_TICKS = 200;
+    /** A pool this near is a way in. */
+    private static final double ENTRY = 3;
     private static final double SIP = 1.1;
+    /** Whoever has no more than this left owes the whole power of the exchange. */
+    static final double DRAINED = .2;
+    static final int POURS = 2, AROUND = 4;
+    /** How far the rope stretches, how far it jumps, and what each throb brings of the damage. */
+    static final double ROPE = 24, JUMP = 8;
+    private static final double[] THROBS = {.2, .2, .2, .4};
     private static final int FRESH = 12;
 
-    private static final class Pool { MarkField.Spot spot; Cast by; }
+    private static final class Pool { MarkField.Spot spot; Cast by; boolean lit; }
     /** The one effect that draws all pools of a player. */
     private static final class Field {
         final Player source; final Set<MarkField.Spot> spots = Collections.newSetFromMap(new IdentityHashMap<>());
@@ -40,12 +48,24 @@ public final class BloodSeries extends SeriesRuntime {
         final Cast cast; final Anchor anchor; final long until; final int total; int left; long next;
         Scales(Cast cast, Anchor anchor, long until, int total) { this.cast = cast; this.anchor = anchor; this.until = until; this.total = left = total; }
     }
+    /** A caster and the one enemy who will pay. It lasts from the first pull until the last throb. */
+    private static final class Tie {
+        final Cast cast; final Anchor anchor; final BloodVfx.Bond bond; Mode mode; LivingEntity target; Location last;
+        /** The least health while tied, and how far the exchange brings it back. */
+        double low, ceiling; int pours; boolean offered, filled;
+        Tie(Cast cast, Anchor anchor, BloodVfx.Bond bond, LivingEntity target) { this.cast = cast; this.anchor = anchor; this.bond = bond; aim(target); }
+        void aim(LivingEntity next) { target = next; last = next.getLocation(); bond.width = next.getWidth(); bond.height = next.getHeight(); bond.foe = v(last); }
+        boolean lost() { return target.isDead() || !target.isValid() || !target.getWorld().equals(cast.source.getWorld()); }
+    }
     private record Held(Cast cast, Anchor anchor) {}
 
     private final Placed<Pool> pools = this.<Pool>placed().onTick(this::sip);
     private final Map<UUID, Field> fields = new HashMap<>();
     private final Map<UUID, Halo> halos = new HashMap<>();
     private final Map<UUID, Scales> scales = new HashMap<>();
+    private final Map<UUID, Tie> ties = new HashMap<>();
+    /** Who is under the ground at the moment. */
+    private final Map<UUID, Cast> sunk = new HashMap<>();
     /** Health spent and not yet recovered. This part comes back as it is and does not use up the healing allowance. */
     private final Map<UUID, Double> owed = new HashMap<>();
     private final Map<UUID, Long> beat = new HashMap<>();
@@ -58,10 +78,10 @@ public final class BloodSeries extends SeriesRuntime {
         active("blood_pierce", this::pierce).value("cost", 0, .1).value("range", 8, 21);
         active("blood_return", this::recall).value("range", 8, 28);
         active("blood_orbs", this::orbs).value("cost", 0, .1).value("orbs", 2, 5).value("duration", 4, 11).value("range", 8, 24);
-        active("blood_wave", this::wave).value("cost", 0, .1).value("range", 4, 10);
+        active("blood_dive", this::dive).value("cost", 0, .1).value("range", 10, 24).value("ahead", 4, 10).value("radius", 1.5, 4);
         active("blood_scale", this::scale).value("scales", 2, 8).value("duration", 4, 14).value("guard", 0, .2);
         active("blood_bind", this::bind).value("cost", 0, .1).value("range", 6, 20).value("others", 0, 4);
-        ultimate("blood_moon", this::moon).value("cost", 0, .15).value("range", 8, 20).value("radius", 4, 9).value("heal", 0, .12);
+        ultimate("blood_debt", this::debt).value("cost", 0, .2).value("range", 8, 20).value("rope", 1, 3).value("least", 1, 8).value("back", .3, .8).value("pour", .05, .25);
         passive("blood_brink").value("below", .2, .6).value("more", 0, .25);
         passive("blood_share").value("linger", 0, 10).value("friend", 0, .06);
         passive("blood_brim").value("cap", 0, .2).value("hold", 2, 12);
@@ -101,7 +121,7 @@ public final class BloodSeries extends SeriesRuntime {
     }
     private static Anchor facing(Anchor anchor, Player player) { return anchor.turn(v(Targeting.flat(player))); }
     private void onBody(Cast cast, Player body, VfxRuntime.Effect effect) { show(cast, body.getLocation(), Targeting.flat(body), effect, VisualStage.STATUS); }
-    private boolean desperate(Player source) { return knows(source, "blood_brink") && 1 - missing(source) < passive(source, "blood_brink", "below", 0); }
+    private boolean desperate(Player source) { return knows(source, "blood_brink") && left(source) < passive(source, "blood_brink", "below", 0); }
     private boolean strike(Cast cast, LivingEntity target, double k) {
         return hit(cast, target, desperate(cast.source) ? k * (1 + passive(cast.source, "blood_brink", "more", 0)) : k);
     }
@@ -245,42 +265,6 @@ public final class BloodSeries extends SeriesRuntime {
                 int times = touched.merge(target.getUniqueId(), 1, Integer::sum);
                 if (times == 1 && touched.size() <= 4 || times == 4) spill(cast, target);
             }
-        });
-        return true;
-    }
-
-    private boolean wave(Cast cast) {
-        double range = cast.value("range"), k = cast.power() * pay(cast.source, cast.value("cost"));
-        Vector facing = Targeting.flat(cast.source);
-        Location eye = cast.source.getEyeLocation();
-        show(cast, new BloodVfx.Tide(range));
-        Map<UUID, Integer> washed = new HashMap<>();
-        Set<LivingEntity> seen = new HashSet<>();
-        Set<Placed.Item<Pool>> waiting = new LinkedHashSet<>(pools.of(cast.source)), carried = new HashSet<>();
-        every(cast, 1, 1, BloodVfx.Tide.ROLL, i -> {
-            double front = BloodVfx.Tide.front(i + 1, range);
-            for (LivingEntity target : targeting.cone(cast.source, eye, facing, front + .3, 180)) {
-                if (!seen.add(target) || !strike(cast, target, k * .7 * (seen.size() == 1 ? 1 : SECONDARY))) continue;
-                shove(cast, target, cast.origin, .5, .18);
-                if (seen.size() <= 3) spill(cast, target);
-            }
-            // Only pools that lay there before the wave are swept along; each stops at a body, a wall or the end.
-            waiting.removeIf(pool -> {
-                if (pool.gone() || !pool.at.getWorld().equals(cast.origin.getWorld()) || Math.abs(pool.at.getY() - cast.origin.getY()) > 3) return true;
-                Vector out = pool.at.toVector().subtract(cast.origin.toVector()).setY(0);
-                double far = out.length();
-                if (far > range || out.dot(facing) < -.4) return true;
-                if (far > front && !carried.contains(pool)) return false;
-                carried.add(pool);
-                out = far < .3 ? facing.clone() : out.multiply(1 / far);
-                Location next = targeting.ground(cast.origin.clone().add(out.multiply(front)).add(0, .3, 0));
-                if (next == null || targeting.protectedAt(next) || !targeting.clear(pool.at.clone().add(0, .3, 0), next.clone().add(0, .3, 0))) return true;
-                pool.at.setX(next.getX()); pool.at.setY(next.getY()); pool.at.setZ(next.getZ());
-                List<LivingEntity> met = targeting.around(cast.source, next, 1.3, 2);
-                if (met.isEmpty()) return false;
-                if (washed.merge(met.getFirst().getUniqueId(), 1, Integer::sum) <= 3) strike(cast, met.getFirst(), k * .1);
-                return true;
-            });
         });
         return true;
     }
@@ -461,38 +445,150 @@ public final class BloodSeries extends SeriesRuntime {
         strike(cast, target, cast.power() / 4 * (target.equals(main[0]) ? 1 : SECONDARY));
     }
 
-    private boolean moon(Cast cast) {
-        Player source = cast.source;
-        Location at = targeting.aimGround(source, cast.value("range"));
-        if (at == null) return noGround(source);
-        double radius = cast.value("radius"), k = cast.power() * pay(source, cast.value("cost"));
-        Anchor middle = hold(cast, new Anchor(v(at)).turn(v(Targeting.flat(source)))), body = follow(cast, source, 0);
-        BloodVfx.Sea sea = new BloodVfx.Sea();
-        show(cast, at, Targeting.flat(source), new BloodVfx.Moon(middle, body, sea, radius));
-        later(cast, BloodVfx.Moon.FALL, () -> {
-            for (LivingEntity target : strikeAll(cast, targeting.around(source, at, radius, 6), k * .2)) shove(cast, target, at, .3, .4);
-            every(cast, 4, 20, 6, i -> targeting.around(source, at, radius, 3).forEach(t -> controls.slow(source, t, .35, 24)));
-        });
-        for (int s = 0; s < BloodVfx.Moon.SURGES; s++) {
-            int rise = BloodVfx.Moon.surge(s);
-            later(cast, rise - BloodVfx.Moon.WARN, () -> {
-                List<Location> spots = targeting.around(source, at, radius, 3).stream().limit(5).map(t -> { Location g = targeting.ground(t.getLocation(), 1, 4); return g == null ? t.getLocation() : g; }).toList();
-                sea.rise(spots.stream().map(SeriesRuntime::v).toList(), rise);
-                later(cast, BloodVfx.Moon.WARN, () -> {
-                    Map<UUID, LivingEntity> pierced = new LinkedHashMap<>();
-                    for (Location spot : spots) for (LivingEntity target : targeting.around(source, spot, 1.6, 3)) pierced.putIfAbsent(target.getUniqueId(), target);
-                    List<LivingEntity> hurt = strikeAll(cast, List.copyOf(pierced.values()), k * .1);
-                    for (int i = 0; i < hurt.size(); i++) { controls.push(hurt.get(i), new Vector(0, .34, 0)); if (i < 2) spill(cast, hurt.get(i)); }
-                });
-            });
+    // ---- 血遁
+
+    /** The pool the player looks at, if there is a way there and room to stand. Far ones win when both lie in the same line of sight. */
+    private Placed.Item<Pool> door(Player source, double range) {
+        Location eye = source.getEyeLocation(), feet = source.getLocation();
+        Vector look = eye.getDirection(), flat = Targeting.flat(source);
+        record Way(Placed.Item<Pool> pool, double angle) {}
+        List<Way> ways = new ArrayList<>();
+        for (Placed.Item<Pool> pool : pools.near(source, feet, range)) {
+            Vector to = pool.at.toVector().subtract(eye.toVector()), along = to.clone().setY(0);
+            if (flat(pool.at, feet) <= ENTRY || along.angle(flat) > Math.toRadians(12)) continue;
+            double angle = to.angle(look);
+            if (angle <= Math.toRadians(30)) ways.add(new Way(pool, angle));
         }
-        later(cast, BloodVfx.Moon.DRAIN, () -> {
-            for (LivingEntity target : strikeAll(cast, targeting.around(source, at, radius, 6), k * .3)) shove(cast, target, at, -.55, .35);
-            List<Placed.Item<Pool>> swept = pools.near(source, at, radius + 1);
-            swept.forEach(pools::remove);
-            later(cast, BloodVfx.Moon.HOME - BloodVfx.Moon.DRAIN, () -> regain(source, cast.value("heal") + swept.size() * POOL));
+        ways.sort(Comparator.comparingDouble(Way::angle));
+        for (Way way : ways) if (targeting.clear(eye, way.pool.at.clone().add(0, .3, 0)) && targeting.landing(source, way.pool.at) != null) return way.pool;
+        return null;
+    }
+    private boolean dive(Cast cast) {
+        Player source = cast.source;
+        Placed.Item<Pool> door = door(source, cast.value("range"));
+        Location goal = door == null ? targeting.slide(source, Targeting.flat(source), cast.value("ahead")) : targeting.landing(source, door.at);
+        if (goal == null) return refuse(source, "前面沒有地方可以鑽出來。");
+        Location start = source.getLocation(), floor = targeting.ground(start.clone().add(0, .2, 0)), from = floor == null ? start : floor;
+        double force = 1;
+        List<Placed.Item<Pool>> entries = pools.near(source, start, ENTRY);
+        if (entries.isEmpty()) { force = pay(source, cast.value("cost")); spill(cast, start, 0); }
+        double k = cast.power() * force;
+        // The way of the blood over the ground, for the eyes of friends.
+        int parts = Math.clamp((int) Math.ceil(from.distance(goal) / 1.6), 2, 10);
+        List<V> way = new ArrayList<>();
+        for (int i = 0; i <= parts; i++) {
+            Location at = from.clone().add(goal.toVector().subtract(from.toVector()).multiply(i / (double) parts)), low = i == 0 || i == parts ? at : targeting.ground(at.clone().add(0, .3, 0));
+            way.add(v(low == null ? at : low));
+        }
+        show(cast, from, Targeting.flat(source), new BloodVfx.Sink(way, entries.isEmpty() ? way.getFirst() : v(entries.getFirst().at), v(Targeting.flat(source))));
+        sunk.put(source.getUniqueId(), cast);
+        hub.stealth().hide(source, BloodVfx.Sink.UNDER + 1, () -> {});
+        later(cast, BloodVfx.Sink.UNDER, () -> {
+            sunk.remove(source.getUniqueId(), cast);
+            goal.setYaw(source.getLocation().getYaw()); goal.setPitch(source.getLocation().getPitch());
+            blink(cast, goal);
+            hub.stealth().reveal(source);
+            Location at = source.getLocation();
+            show(cast, new BloodVfx.Spikes(cast.value("radius")));
+            List<LivingEntity> hurt = strikeAll(cast, targeting.around(source, at, cast.value("radius"), 3), k);
+            for (LivingEntity target : hurt) shove(cast, target, at, .25, .3);
+            if (!hurt.isEmpty()) spill(cast, hurt.getFirst());
         });
         return true;
+    }
+
+    // ---- 血債血償
+
+    /** What the enemy would pay with this share of health left. The price alone is worth nothing yet. */
+    private static double owing(double power, double least, double cost, double left) {
+        return least + (power - least) * Math.clamp((1 - cost - left) / (1 - cost - DRAINED), 0, 1);
+    }
+    private static double owing(Cast cast, double left) { return owing(cast.power(), cast.value("least"), cast.value("cost"), left); }
+    private double fury(Player source, double left) { return left < passive(source, "blood_brink", "below", 0) ? 1 + passive(source, "blood_brink", "more", 0) : 1; }
+    private static double left(Player source) { return source.getHealth() / source.getMaxHealth(); }
+
+    private boolean debt(Cast cast) {
+        Player source = cast.source;
+        LivingEntity target = targeting.aim(source, cast.value("range"));
+        if (target == null) return noTarget(source);
+        double max = source.getMaxHealth(), price = Math.min(cast.value("cost"), Math.max(0, source.getHealth() - 1) / max);
+        source.setHealth(source.getHealth() - price * max);
+        owed.merge(source.getUniqueId(), price, Double::sum);
+        int ticks = cast.ticks("rope");
+        Tie tie = new Tie(cast, facing(follow(cast, source, 0), source), new BloodVfx.Bond(), target);
+        tie.low = left(source); tie.ceiling = cast.value("back"); tie.bond.left = tie.low;
+        ties.put(source.getUniqueId(), tie);
+        tie.mode = enter(cast, ticks).each(age -> pull(tie, age)).onEnd(how -> { if (how == Mode.End.BROKEN) drop(tie); else settle(tie); });
+        show(cast, new BloodVfx.Rope(tie.anchor, tie.bond, ticks));
+        return true;
+    }
+    private void pull(Tie tie, int age) {
+        Player source = tie.cast.source;
+        tie.low = Math.min(tie.low, left(source));
+        tie.bond.left = tie.low;
+        if (!attached(tie) || tie.last.distance(source.getLocation()) > ROPE) { tie.mode.stop(); return; }
+        boolean room = age >= 5 && tie.pours < POURS && tie.low > DRAINED + .01;
+        if (room && !tie.offered) { tie.offered = true; again(tie.cast, tie.mode.left() + 1, () -> pour(tie)); }
+        if (!room && tie.offered) { tie.offered = false; close(tie.cast); }
+    }
+    /** When the enemy falls the rope leaps to the next one. False when nobody is there. */
+    private boolean attached(Tie tie) {
+        if (!tie.lost()) { tie.last = tie.target.getLocation(); tie.bond.foe = v(tie.last); return true; }
+        if (!tie.last.getWorld().equals(tie.cast.source.getWorld())) return false;
+        List<LivingEntity> near = targeting.around(tie.cast.source, tie.last, JUMP, 5);
+        if (near.isEmpty()) return false;
+        tie.aim(near.getFirst()); tie.bond.jumps++;
+        return true;
+    }
+    /** The second press: more of the caster's own blood. It hurts the enemy more, and this part stays lost. */
+    private void pour(Tie tie) {
+        Player source = tie.cast.source;
+        tie.offered = false;
+        double share = Math.min(tie.cast.value("pour"), left(source) - DRAINED);
+        if (share <= 0) return;
+        source.setHealth(source.getHealth() - share * source.getMaxHealth());
+        tie.low = Math.min(tie.low, left(source)); tie.ceiling -= share;
+        tie.pours++; tie.bond.pours++; tie.bond.left = tie.low;
+    }
+    /** The stream stands still for a moment, turns, and brings everything back. */
+    private void settle(Tie tie) {
+        Cast cast = tie.cast;
+        close(cast);
+        tie.bond.turned = true;
+        later(cast, BloodVfx.Rope.FILL, () -> fill(tie));
+        for (int i = 0; i < THROBS.length; i++) {
+            int beat = i;
+            later(cast, BloodVfx.Rope.throb(i), () -> {
+                if (attached(tie)) hit(cast, tie.target, owing(cast, tie.low) * fury(cast.source, tie.low) * THROBS[beat]);
+                if (beat < THROBS.length - 1) return;
+                if (tie.last.getWorld().equals(cast.source.getWorld())) for (int n = 0; n < AROUND; n++) spill(cast, tie.last, tie.bond.width / 2 + 1.1);
+                ties.remove(cast.source.getUniqueId(), tie);
+            });
+        }
+    }
+    /** Set, not healed: what a fight allows everybody to heal would swallow most of it. */
+    private void fill(Tie tie) {
+        Player source = tie.cast.source;
+        double gain = tie.ceiling - left(source);
+        tie.filled = true;
+        if (gain <= 0) return;
+        source.setHealth(Math.min(source.getMaxHealth(), tie.ceiling * source.getMaxHealth()));
+        owed.computeIfPresent(source.getUniqueId(), (id, rest) -> rest > gain ? rest - gain : null);
+        tie.bond.left = tie.ceiling;
+    }
+    private void drop(Tie tie) { tie.anchor.end(); ties.remove(tie.cast.source.getUniqueId(), tie); }
+
+    /** Carried and not cooling down. */
+    private boolean ready(Player player, String skill) {
+        return knows(player, skill) && plugin.getTalentManager().getPlayerTalents(player).carries(skill)
+                && (plugin.getTalentSkillManager() == null || plugin.getTalentSkillManager().remaining(player, skill) == 0);
+    }
+    private static String percent(double k) { return Math.round(k * 100) + "%"; }
+    /** What the exchange is worth at this moment: the damage, and the health it would add. */
+    private String forecast(Player player) {
+        double cost = passive(player, "blood_debt", "cost", 0), left = Math.max(0, left(player) - cost), gain = passive(player, "blood_debt", "back", 0) - left(player);
+        double k = owing(plugin.getTalentManager().findTalent("blood_debt").power(1), passive(player, "blood_debt", "least", 0), cost, left) * fury(player, left);
+        return "§4換命 " + percent(k) + (gain >= .005 ? " §c回血 " + percent(gain) : "");
     }
 
     // ---- what happens by itself
@@ -507,9 +603,23 @@ public final class BloodSeries extends SeriesRuntime {
         worn.anchor.value = --worn.left; worn.anchor.phase++;
         if (worn.left <= 0) { scales.remove(source.getUniqueId()); worn.anchor.end(); }
     }
+    /**
+     * Whoever is tied cannot fall. A deadly blow is caught here and not in lastStand, where the rescue of another
+     * branch could be asked first and would be spent for nothing.
+     */
     @Override public void mitigate(EntityDamageEvent event, Player victim, LivingEntity attacker, double baseline) {
         Scales worn = scales.get(victim.getUniqueId());
         if (worn != null && worn.until > now() && attacker != null) TalentMitigation.reduce(event, worn.cast.value("guard"));
+        if (event.getCause() != EntityDamageEvent.DamageCause.VOID && event.getCause() != EntityDamageEvent.DamageCause.KILL) {
+            if (sunk.containsKey(victim.getUniqueId())) { avert(event); return; }
+            Tie tie = ties.get(victim.getUniqueId());
+            if (tie != null && !tie.filled && event.getFinalDamage() >= victim.getHealth()) {
+                victim.setHealth(Math.min(1, victim.getHealth()));
+                tie.low = Math.min(tie.low, left(victim)); tie.bond.left = tie.low; tie.bond.saved++;
+                avert(event);
+                return;
+            }
+        }
     }
     @Override public void hurt(Player victim, LivingEntity attacker, double damage) {
         if (!desperate(victim) || beat.getOrDefault(victim.getUniqueId(), 0L) > now()) return;
@@ -524,6 +634,9 @@ public final class BloodSeries extends SeriesRuntime {
         if (count > 0) line.add("§c血窪 " + count);
         if (halo != null) line.add("§4血星 " + halo.left);
         if (worn != null) line.add("§4赤鱗 " + worn.left);
+        Tie tie = ties.get(player.getUniqueId());
+        if (tie != null) { if (!tie.bond.turned) line.add(tie.mode.bar("§4換命 " + percent(owing(tie.cast, tie.low) * fury(player, tie.low)))); }
+        else if (ready(player, "blood_debt")) line.add(forecast(player));
         return line.length() == 0 ? null : line.toString();
     }
 
@@ -532,15 +645,23 @@ public final class BloodSeries extends SeriesRuntime {
         held.removeIf(item -> item.anchor.ended());
         halos.values().removeIf(halo -> !alive(halo.cast));
         scales.values().removeIf(worn -> !alive(worn.cast));
+        ties.values().removeIf(tie -> { if (alive(tie.cast)) return false; tie.anchor.end(); return true; });
+        for (Tie tie : ties.values()) { facing(tie.anchor, tie.cast.source); if (!tie.lost()) tie.bond.foe = v(tie.target.getLocation()); }
+        sunk.values().removeIf(cast -> !alive(cast));
         for (Scales worn : scales.values()) facing(worn.anchor, worn.cast.source);
         if (now % 200 == 0) beat.values().removeIf(at -> at <= now);
         for (var iterator = fields.values().iterator(); iterator.hasNext(); ) {
             Field field = iterator.next();
             List<Placed.Item<Pool>> own = pools.of(field.source);
             Set<MarkField.Spot> live = Collections.newSetFromMap(new IdentityHashMap<>());
+            // The pool a dive would come out of now shows itself.
+            if (now % 4 == 0) {
+                Placed.Item<Pool> door = ready(field.source, "blood_dive") ? door(field.source, passive(field.source, "blood_dive", "range", 0)) : null;
+                for (Placed.Item<Pool> pool : own) pool.data.lit = pool == door;
+            }
             for (Placed.Item<Pool> pool : own) {
                 MarkField.Spot spot = pool.data.spot;
-                spot.at = v(pool.at); spot.since = (int) (now - pool.born); spot.left = Math.min(1, pool.left(now) / 40.0); spot.count = 1;
+                spot.at = v(pool.at); spot.since = (int) (now - pool.born); spot.left = Math.min(1, pool.left(now) / 40.0); spot.count = pool.data.lit ? 2 : 1;
                 live.add(spot);
             }
             field.spots.retainAll(live); field.spots.addAll(live);
@@ -558,13 +679,17 @@ public final class BloodSeries extends SeriesRuntime {
     @Override protected void onCancel(Player player) {
         UUID id = player.getUniqueId();
         held.removeIf(item -> { if (!item.cast.source.getUniqueId().equals(id)) return false; item.anchor.end(); return true; });
-        halos.remove(id); scales.remove(id); owed.remove(id); beat.remove(id);
+        halos.remove(id); scales.remove(id); sunk.remove(id);
+        Tie tie = ties.get(id);
+        if (tie != null) drop(tie);
+        owed.remove(id); beat.remove(id);
         Field field = fields.remove(id);
         if (field != null && field.anchor != null) field.anchor.end();
     }
     @Override protected void onClear() {
         held.forEach(item -> item.anchor.end()); held.clear();
         fields.values().forEach(field -> { if (field.anchor != null) field.anchor.end(); }); fields.clear();
+        ties.values().forEach(tie -> tie.anchor.end()); ties.clear(); sunk.clear();
         halos.clear(); scales.clear(); owed.clear(); beat.clear();
     }
 

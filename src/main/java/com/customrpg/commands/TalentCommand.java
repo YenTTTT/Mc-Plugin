@@ -11,9 +11,9 @@ import org.bukkit.entity.Player;
 import java.util.*;
 import java.util.stream.Stream;
 
-/** /talent opens the menu, /talent fire one branch. Giving, resetting, looking and reloading are for administrators. */
+/** /talent opens the menu, /talent fire one branch. Giving, resetting, looking, ending cooldowns and reloading are for administrators. */
 public class TalentCommand implements CommandExecutor, TabCompleter {
-    private static final List<String> ADMIN = List.of("give", "reset", "info", "reload");
+    private static final List<String> ADMIN = List.of("give", "reset", "info", "ready", "reload");
     private final CustomRPG plugin;
     private final TalentManager talents;
     private final TalentMainMenuGUI menu;
@@ -42,6 +42,7 @@ public class TalentCommand implements CommandExecutor, TabCompleter {
             case "give" -> give(sender, args);
             case "reset" -> { Player target = target(sender, args); if (target != null) reset(sender, target); }
             case "info" -> { Player target = target(sender, args); if (target != null) info(sender, target); }
+            case "ready" -> { Player target = target(sender, args); if (target != null) ready(sender, target); }
             default -> reload(sender);
         }
         return true;
@@ -65,6 +66,10 @@ public class TalentCommand implements CommandExecutor, TabCompleter {
         if (!talents.resetAllTalents(target)) { sender.sendMessage("§c" + target.getName() + " 沒有可以重置的天賦。"); return; }
         sender.sendMessage("§a已重置 " + target.getName() + " 的天賦。");
         if (target != sender) target.sendMessage("§e管理員重置了你的天賦。");
+    }
+    private void ready(CommandSender sender, Player target) {
+        plugin.getTalentSkillManager().resetCooldowns(target);
+        sender.sendMessage("§a" + target.getName() + " 的天賦全部冷卻完畢。");
     }
     private void info(CommandSender sender, Player target) {
         PlayerTalents own = talents.getPlayerTalents(target);
@@ -91,6 +96,7 @@ public class TalentCommand implements CommandExecutor, TabCompleter {
         sender.sendMessage("§e/talent give <玩家> <點數> §7給天賦點數");
         sender.sendMessage("§e/talent reset [玩家] §7重置天賦，不收費");
         sender.sendMessage("§e/talent info [玩家] §7查看學了什麼");
+        sender.sendMessage("§e/talent ready [玩家] §7冷卻全部歸零，試招用");
         sender.sendMessage("§e/talent reload §7重新載入設定");
     }
     @Override public List<String> onTabComplete(CommandSender sender, Command command, String alias, String[] args) {

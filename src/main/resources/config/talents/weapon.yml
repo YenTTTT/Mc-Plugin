@@ -4,7 +4,7 @@
 # 一個數字代表每一級都相同；寫成清單就是每一級各一個。
 # 固定寫在程式裡的數字：場上最多 6 把、各留 12 秒；普攻叫醒武器的距離 5 格，每次 0.07 秒普攻傷害。
 branch: WEAPON
-version: 1
+version: 2
 focus: IRON_INGOT
 signature:
   name: 萬兵
@@ -18,6 +18,7 @@ talents:
   weapon_spear:
     name: 破陣槍
     type: ACTIVE
+    kind: 貫穿
     icon: IRON_SPEAR
     slot: 11
     max-rank: 3
@@ -32,6 +33,7 @@ talents:
   weapon_axe:
     name: 裂地斧
     type: ACTIVE
+    kind: 貫穿
     icon: IRON_AXE
     slot: 13
     max-rank: 3
@@ -46,6 +48,7 @@ talents:
   weapon_recall:
     name: 萬兵歸位
     type: ACTIVE
+    kind: 引爆
     icon: LODESTONE
     slot: 15
     max-rank: 3
@@ -73,6 +76,7 @@ talents:
   weapon_twin:
     name: 旋風雙刃
     type: ACTIVE
+    kind: 環身
     icon: NETHERITE_SWORD
     slot: 22
     max-rank: 3
@@ -91,6 +95,7 @@ talents:
   weapon_bolts:
     name: 連弩壓制
     type: ACTIVE
+    kind: 引導
     icon: CROSSBOW
     slot: 24
     max-rank: 3
@@ -109,6 +114,7 @@ talents:
   weapon_shield:
     name: 鐵壁盾
     type: ACTIVE
+    kind: 防護
     icon: SHIELD
     slot: 29
     max-rank: 3
@@ -129,6 +135,7 @@ talents:
   weapon_hammer:
     name: 隕鐵錘
     type: ACTIVE
+    kind: 突進
     icon: MACE
     slot: 31
     max-rank: 3
@@ -158,24 +165,28 @@ talents:
       - '連用同一招就從頭算。歸位吃加成但不算一招，大絕反過來。'
     values:
       bonus: [0.04, 0.05, 0.06]
-  weapon_rain:
-    name: 終極劍雨
+  weapon_host:
+    name: 萬兵隨行
     type: ULTIMATE
+    kind: 隨行
     icon: DIAMOND_SWORD
     slot: 40
     max-rank: 1
     points: 15
     after: [weapon_hammer]
-    cooldown: 110
-    mana: 60
-    power: 6.0
+    cooldown: 90
+    mana: 50
+    power: 5.6
     text:
-      - '滿天刀劍分四波落在 {radius} 格內，最後插下一把巨劍。'
-      - '巨劍震暈敵人。'
-      - '雨停之後，六種武器各留一把在場上。'
+      - '{duration} 秒內每揮一下，背後就飛出下一把兵器補一擊。'
+      - '槍、斧、雙刃、弩、錘、盾輪流上，第七下六把合擊。'
+      - '再按一次提早合擊，但比較輕。盾回來會擋掉一擊的 {guard%}。'
+      - '時間到，六把插在敵人背後，等你歸位。'
     values:
-      range: 24
-      radius: 5.5
+      duration: 10
+      range: 16
+      guard: 0.5
+      cover: 3
   weapon_guard:
     name: 護身兵刃
     type: PASSIVE

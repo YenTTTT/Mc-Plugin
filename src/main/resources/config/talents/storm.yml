@@ -3,7 +3,7 @@
 # 說明 text 可以寫 {數值名稱}，例如 {range}；加 % 會顯示成百分比，例如 {slow%}。
 # 一個數字代表每一級都相同；寫成清單就是每一級各一個。
 branch: STORM
-version: 1
+version: 2
 focus: PRISMARINE_CRYSTALS
 signature:
   name: 極性
@@ -17,6 +17,7 @@ talents:
   storm_arc:
     name: 躍動電弧
     type: ACTIVE
+    kind: 追獵
     icon: AMETHYST_SHARD
     slot: 11
     max-rank: 3
@@ -34,6 +35,7 @@ talents:
   storm_strike:
     name: 落雷
     type: ACTIVE
+    kind: 定點
     icon: TRIDENT
     slot: 13
     max-rank: 3
@@ -50,6 +52,7 @@ talents:
   storm_gust:
     name: 排斥震波
     type: ACTIVE
+    kind: 掃蕩
     icon: IRON_INGOT
     slot: 15
     max-rank: 3
@@ -79,6 +82,7 @@ talents:
   storm_rod:
     name: 引雷針
     type: ACTIVE
+    kind: 佈置
     icon: LIGHTNING_ROD
     slot: 22
     max-rank: 3
@@ -101,6 +105,7 @@ talents:
   storm_dash:
     name: 乘風閃步
     type: ACTIVE
+    kind: 突進
     icon: FEATHER
     slot: 24
     max-rank: 3
@@ -119,6 +124,7 @@ talents:
   storm_flip:
     name: 逆轉極性
     type: ACTIVE
+    kind: 引爆
     icon: COMPASS
     slot: 29
     max-rank: 3
@@ -133,25 +139,29 @@ talents:
       - '放完電，他們身上還留 1 格反過來的電。'
     values:
       range: 18
-  storm_field:
-    name: 磁暴場
+  storm_ball:
+    name: 球狀閃電
     type: ACTIVE
-    icon: IRON_NUGGET
+    kind: 操控
+    icon: HEART_OF_THE_SEA
     slot: 31
     max-rank: 3
     points: 8
     after: [storm_rod]
-    cooldown: 13
-    mana: 14
-    power: [1.20, 1.38, 1.56]
+    cooldown: 12
+    mana: 12
+    power: [1.15, 1.32, 1.50]
     text:
-      - '兩塊磁極夾住 {radius} 格的範圍 {duration} 秒，裡面的敵人輪流帶電。'
-      - '異性電的敵人互相吸過去，碰到就放電。'
-      - '最後磁極撞在一起，把所有人夾到中間。'
+      - '放出一顆電球，你看哪裡它就飄去哪裡，維持 {life} 秒。'
+      - '每半秒劈 {reach} 格內最近的敵人，並翻轉他的電性。'
+      - '躍動電弧從它 {split} 格內經過，會分成兩道。'
+      - '再按一次：你跳到球那裡，把 {burst} 格內炸一遍。'
     values:
-      range: 16
-      radius: [3.8, 4.2, 4.5]
-      duration: [4, 4, 5]
+      life: 5
+      speed: 3
+      reach: 4
+      split: 3
+      burst: 2.5
   storm_footwork:
     name: 逐風步法
     type: PASSIVE
@@ -167,24 +177,28 @@ talents:
       speed: [0.10, 0.15, 0.20]
       time: [2, 2.5, 3]
       mana: [1, 2, 3]
-  storm_tempest:
-    name: 隨行雷暴
+  storm_unity:
+    name: 萬雷歸一
     type: ULTIMATE
-    icon: HEART_OF_THE_SEA
+    kind: 集中
+    icon: NETHER_STAR
     slot: 40
     max-rank: 1
     points: 15
-    after: [storm_field]
-    cooldown: 110
-    mana: 60
-    power: 6.0
+    after: [storm_ball]
+    cooldown: 60
+    mana: 45
+    power: 4.2
     text:
-      - '雷雲聚在頭頂，跟著你走 {duration} 秒。'
-      - '它輪流劈 {radius} 格內的敵人，先挑帶電的。'
-      - '散去之前把剩下的電一次放光，所有人一起挨劈。'
+      - '看準一個敵人：{range} 格內所有的電湧向他，變成一道雷。'
+      - '他自己帶滿 3 格電才有全力，沒帶電只剩 {empty%}。'
+      - '別人每交出 1 格電，威力多 {each%}，最多 {most%}。'
+      - '只劈他一個。技能列會寫現在劈下去有幾成威力。'
     values:
-      radius: 10
-      duration: 8
+      range: 24
+      empty: 0.60
+      each: 0.05
+      most: 0.30
   storm_attunement:
     name: 雷脈感應
     type: PASSIVE

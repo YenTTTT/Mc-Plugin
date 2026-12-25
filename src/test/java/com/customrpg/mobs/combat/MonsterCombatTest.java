@@ -114,6 +114,12 @@ class MonsterCombatTest {
         assertEquals(1, hits[0]); assertEquals(1, walls[0]);
         assertFalse(mob.dead());
     }
+    @Test void whoIsHiddenByASkillIsNotPickedButAnOldPreyStaysOne() {
+        var mob = arena.foe(0, 4); var night = org.mockito.Mockito.mock(com.customrpg.talents.runtime.TalentRuntime.class); arena.hub.add(night);
+        org.mockito.Mockito.when(night.overlooked(mob.body, arena.player)).thenReturn(true);
+        assertNull(combat.target(mob.body, 10), "looks past the player");
+        ((org.bukkit.entity.Mob) mob.body).setTarget(arena.player); assertSame(arena.player, combat.target(mob.body, 10));
+    }
     @Test void townsShelterPlayers() {
         var mob = monster(0, 4);
         assertSame(arena.player, combat.target(mob.body, 10));

@@ -13,25 +13,25 @@ import static com.customrpg.vfx.VfxShapes.*;
 /** Serious martial arts, performed by poultry. Weight, pauses and panic come from the poses; particles only season it. */
 final class ChickenVfx {
     private ChickenVfx() {}
-    private static final double TAU = Math.PI * 2;
+    static final double TAU = Math.PI * 2;
     static final Look FEATHER = Look.item("feather"), FOAM = Look.block("white_concrete"), CRACKED = Look.block("brown_concrete");
 
     // ---- tools
 
-    private static Quat face(double yaw) { return Quat.axis(V.UP, yaw); }
+    static Quat face(double yaw) { return Quat.axis(V.UP, yaw); }
     /** A value that passes through pairs of tick and value and eases between them. */
-    private static double key(double t, double... k) {
+    static double key(double t, double... k) {
         if (t <= k[0]) return k[1];
         for (int i = 2; i < k.length; i += 2) if (t <= k[i]) return k[i - 1] + (k[i + 1] - k[i - 1]) * smooth(span(t, k[i - 2], k[i]));
         return k[k.length - 1];
     }
     /** The height of a jump between two ticks, 0 outside of it. */
-    private static double jump(double t, double from, double to, double height) { double u = span(t, from, to); return 4 * height * u * (1 - u); }
+    static double jump(double t, double from, double to, double height) { double u = span(t, from, to); return 4 * height * u * (1 - u); }
     /** Where a body must stand to turn around its own middle. */
-    private static V about(V middle, Quat turn, double half) { return middle.sub(turn.rotate(new V(0, half, 0))); }
+    static V about(V middle, Quat turn, double half) { return middle.sub(turn.rotate(new V(0, half, 0))); }
 
     /** One slot each. Feathers thrown from a point swing down, lie on the floor for a moment and are gone after 34 ticks. */
-    private static void feathers(Canvas c, int slot, int count, V from, double spread, double lift, double t, double size, double floor) {
+    static void feathers(Canvas c, int slot, int count, V from, double spread, double lift, double t, double size, double floor) {
         if (t < 0 || t >= 34) return;
         long seed = c.seed() ^ slot * 53L;
         double left = out(span(t, -1, 2)) * (1 - in(span(t, 24, 34)));
@@ -45,18 +45,18 @@ final class ChickenVfx {
         }
     }
     /** 4 slots. The star of a comic-book blow, seen from the caster: it snaps open and is gone after 6 ticks. */
-    private static void pow(Canvas c, int slot, V at, double size, double t) {
+    static void pow(Canvas c, int slot, V at, double size, double t) {
         if (t < 0 || t >= 6) return;
         double s = size * (t < 2 ? .75 + .25 * t : 1 - in(span(t, 2, 6)));
         for (int i = 0; i < 3; i++) c.model(slot + i, YOLK, at.add(new V(0, 0, i * .02)), new V(s * (2.1 - i % 2 * .5), s * .15, .06), Quat.axis(V.FORWARD, .3 + i * Math.PI / 3 + t * .06));
         c.model(slot + 3, FOAM, at.add(new V(0, 0, -.05)), new V(s * .58, s * .58, .06), Quat.axis(V.FORWARD, .55 - t * .08));
     }
     /** Dust kicked up along the ground. */
-    private static void dust(Canvas c, V at, int count, double speed) {
+    static void dust(Canvas c, V at, int count, double speed) {
         for (int i = 0; i < count; i++) c.point(Layer.BODY, Paint.moving(ParticleKind.POOF, VfxMath.polar(1, TAU * (i + noise(c.seed(), i)) / count, .12), speed), at.add(new V(0, .12, 0)));
     }
     /** Cheap feathers: pale leaves that sail down by themselves. */
-    private static void fluff(Canvas c, V at, int count, double speed) { for (int i = 0; i < count; i++) c.point(Layer.BODY, Paint.moving(ParticleKind.PALE_LEAF, scatter(c.seed() + count, i), speed), at); }
+    static void fluff(Canvas c, V at, int count, double speed) { for (int i = 0; i < count; i++) c.point(Layer.BODY, Paint.moving(ParticleKind.PALE_LEAF, scatter(c.seed() + count, i), speed), at); }
 
     /** 6 slots. A fried egg: a ragged white whose edges hang, and a yolk that trembles. The hang is how far the edges sink. */
     private static void fried(Canvas c, int slot, V at, double size, double wobble, double turn, double hang) {

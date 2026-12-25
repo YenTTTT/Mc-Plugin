@@ -254,7 +254,7 @@ public final class BossStage {
     private static double far(VfxSheet.Figure figure, Location from) { return Math.hypot(figure.feet().x() - from.getX(), figure.feet().z() - from.getZ()); }
     /** Writes target/vfx-sheets/boss-&lt;id&gt;/&lt;name&gt;.png. Views: "", top, side, front, back; "eye" is what the first hero sees. Ticks count from the last {@link #film}. */
     public void picture(String name, String view, int... ticks) {
-        if (view.equals("eye")) EyeSheet.write("boss-" + fight.boss.id(), name, arena.frames, hero().fighter.id, hero().fighter.at, boss == null ? new Location(null, 0, Arena.FLOOR, 0) : boss.at, arena.walls, ticks);
+        if (view.equals("eye")) EyeSheet.write("boss-" + fight.boss.id(), name, arena.frames, hero().fighter.at, boss == null ? new Location(null, 0, Arena.FLOOR, 0) : boss.at, arena.walls, ticks);
         else arena.picture("boss-" + fight.boss.id(), name, view, ticks);
     }
 }

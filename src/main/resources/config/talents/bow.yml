@@ -3,7 +3,7 @@
 # 風門的加成另外算：一支箭穿過一道門約多三成威力，兩道約多五成。
 # 說明 text 可以寫 {數值名稱}，例如 {range}；加 % 會顯示成百分比。
 branch: BOW
-version: 1
+version: 2
 focus: BOW
 signature:
   name: 風門
@@ -17,6 +17,7 @@ talents:
   bow_fan:
     name: 閃速連射
     type: ACTIVE
+    kind: 投射
     icon: ARROW
     slot: 11
     max-rank: 3
@@ -30,6 +31,7 @@ talents:
   bow_gate:
     name: 立風門
     type: ACTIVE
+    kind: 佈置
     icon: WIND_CHARGE
     slot: 13
     max-rank: 3
@@ -45,6 +47,7 @@ talents:
   bow_pierce:
     name: 極息穿心箭
     type: ACTIVE
+    kind: 貫穿
     icon: SPECTRAL_ARROW
     slot: 15
     max-rank: 3
@@ -73,6 +76,7 @@ talents:
   bow_rain:
     name: 箭雨
     type: ACTIVE
+    kind: 定點
     icon: TIPPED_ARROW
     slot: 22
     max-rank: 3
@@ -94,6 +98,7 @@ talents:
   bow_step:
     name: 幻影步伐
     type: ACTIVE
+    kind: 位移
     icon: RABBIT_FOOT
     slot: 24
     max-rank: 3
@@ -111,6 +116,7 @@ talents:
   bow_mark:
     name: 追蹤標記
     type: ACTIVE
+    kind: 標記
     icon: FEATHER
     slot: 29
     max-rank: 3
@@ -131,6 +137,7 @@ talents:
   bow_cyclone:
     name: 龍捲箭風
     type: ACTIVE
+    kind: 掃蕩
     icon: PHANTOM_MEMBRANE
     slot: 31
     max-rank: 3
@@ -160,25 +167,28 @@ talents:
     values:
       slow: [0.15, 0.20, 0.25]
       time: [2, 2.5, 3]
-  bow_storm:
-    name: 萬箭風暴
+  bow_ascend:
+    name: 御風凌空
     type: ULTIMATE
-    icon: END_CRYSTAL
+    kind: 飛行
+    icon: ELYTRA
     slot: 40
     max-rank: 1
     points: 15
     after: [bow_cyclone]
-    cooldown: 110
-    mana: 60
-    power: 5.6
+    cooldown: 90
+    mana: 50
+    power: 5.4
     text:
-      - '六道風門圍住 {radius} 格，一支箭在門間越彈越多。'
-      - '五秒多後萬箭齊射中央。範圍內的敵人減速。'
-      - '立著的風門會飛來助陣，每道多 {join%} 威力。'
+      - '飛 {seconds} 秒，最高 {height} 格。揮手或放箭就射出風箭。'
+      - '兩道風門跟在你前面，風箭會先分裂再貫穿。'
+      - '蹲下或再按一次：俯衝，落地炸開 {radius} 格陣風。'
+      - '結束時，還在飛的箭會轉向最後射中的敵人。'
     values:
-      range: 24
-      radius: 5
-      join: 0.05
+      seconds: 8
+      height: 7
+      range: 28
+      radius: 4
   bow_calm:
     name: 屏息
     type: PASSIVE

@@ -185,7 +185,7 @@ final class FormVfx {
     // ---- 熊化身
 
     /** 23 slots. A paw of five claws, its wrist on the joint and its fingers forward; the pads show when it is raised, and only then they exist. */
-    private static void greatPaw(Joint paw, int i, double curl, boolean raised) {
+    static void greatPaw(Joint paw, int i, double curl, boolean raised) {
         paw.box(i, FUR, 0, .12, .02, .86, .34, .7);
         paw.edge(i + 1, FUR, 0, .2, -.1, .42, .8, .12);
         if (raised) paw.box(i + 2, DARK, 0, -.06, .02, .56, .06, .44);

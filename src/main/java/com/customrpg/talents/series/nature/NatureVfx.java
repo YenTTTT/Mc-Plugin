@@ -11,31 +11,31 @@ import static com.customrpg.vfx.VfxShapes.*;
 /** Nature never appears, it grows: stems push up, leaves follow, petals open one after the other and drop in the end. */
 final class NatureVfx {
     private NatureVfx() {}
-    private static final Look MOSS = Look.block("moss_block"), FROG = Look.block("verdant_froglight"), STEM = Look.block("green_concrete_powder"), LEAF = Look.block("lime_concrete_powder"),
-            DEEP = Look.block("green_concrete"), POLLEN = Look.block("ochre_froglight"), DIRT = Look.block("rooted_dirt"), WHITE = Look.block("white_concrete"), BARK = Look.block("oak_log[axis=y]");
+    static final Look MOSS = Look.block("moss_block"), FROG = Look.block("verdant_froglight"), STEM = Look.block("green_concrete_powder"), LEAF = Look.block("lime_concrete_powder"),
+            DEEP = Look.block("green_concrete"), POLLEN = Look.block("ochre_froglight"), DIRT = Look.block("rooted_dirt"), WHITE = Look.block("white_concrete");
     /** Every stage has its own blossom: white, yellow, pink. The colour tells how much a plant is worth. */
-    private static final Look[] BLOOM = {WHITE, WHITE, Look.block("yellow_concrete"), Look.block("pink_concrete")}, 
+    static final Look[] BLOOM = {WHITE, WHITE, Look.block("yellow_concrete"), Look.block("pink_concrete")}, 
             PALE = {WHITE, Look.block("white_concrete_powder"), Look.block("yellow_concrete_powder"), Look.block("pink_concrete_powder")}, HEART = {WHITE, LEAF, Look.block("orange_concrete"), WHITE};
     private static final int[] TINT = {0xFFFFFF, 0xF4FFE8, 0xFFD94A, 0xFF8FC0};
-    private static final int FRESH = 0x8CE35A;
+    static final int FRESH = 0x8CE35A;
     private static final V LEFT = new V(1, 0, 0);
 
     // ---- leaves and petals
 
     /** 1 slot. A pointed petal. Tilt 0 stands upright, a quarter turn lies flat and points away from the middle. */
-    private static void petal(Canvas c, int slot, Look look, V base, double angle, double tilt, double length) {
+    static void petal(Canvas c, int slot, Look look, V base, double angle, double tilt, double length) {
         if (length < .03) return;
         V out = VfxMath.polar(1, angle, 0), axis = out.mul(Math.sin(tilt)).add(V.UP.mul(Math.cos(tilt))), face = V.UP.mul(Math.sin(tilt)).sub(out.mul(Math.cos(tilt)));
         leaf(c, slot, look, base.add(axis.mul(length / 2)), axis, face, length);
     }
     /** 1 slot. A flat pointed leaf around its centre. */
-    private static void leaf(Canvas c, int slot, Look look, V center, V axis, V face, double length) {
+    static void leaf(Canvas c, int slot, Look look, V center, V axis, V face, double length) {
         if (length < .03) return;
         double side = length * .7071;
         c.model(slot, look, center, new V(side, side, .03 + length * .03), orient(axis, face).mul(Quat.axis(V.FORWARD, Math.PI / 4)));
     }
     /** 2 slots. A long slim petal with a point. */
-    private static void blade(Canvas c, int slot, Look look, V base, V axis, V face, double length, double width) {
+    static void blade(Canvas c, int slot, Look look, V base, V axis, V face, double length, double width) {
         if (length < .05) return;
         V way = axis.unit();
         Quat turn = orient(way, face);
@@ -468,121 +468,6 @@ final class NatureVfx {
             if (age % 10 == 0 && closing == 0) circle(c, Layer.OUTLINE, Paint.dust(FRESH, .8f), new V(0, .1, 0), V.UP, WIDTH, 14, age);
             if (age == 0) { c.sound(Layer.IMPACT, "entity.breeze.whirl", .7f, .9f); c.sound(Layer.BODY, "block.azalea_leaves.break", 1f, .8f); }
             if (age % 14 == 10 && closing == 0) c.sound(Layer.BODY, "block.cherry_leaves.hit", .9f, .9f + .1f * anchor.phase);
-        }
-    }
-
-    /** Roots break the ground, a trunk follows, branches, a crown in blossom; in the end autumn takes it apart. */
-    static final class Tree implements Effect {
-        static final int ROOTS = 8, TRUNK = 22, CROWN = 52, LASH = 66, BEAT = 18, LASHES = 6, FALL = 188;
-        private static final int AUTUMN = 160, END = 222, ARMS = 6, LUMPS = 12;
-        private static final double HEIGHT = 6.6;
-        private static final Look[] SPRING = {Look.block("cherry_leaves"), Look.block("flowering_azalea_leaves"), Look.block("azalea_leaves")},
-                GOLD = {Look.block("orange_concrete_powder"), Look.block("yellow_concrete_powder"), Look.block("red_concrete_powder")};
-        private final double radius;
-        Tree(double radius) { this.radius = radius; }
-        @Override public int duration() { return END; }
-        @Override public double extent() { return 26; }
-        @Override public int modelBudget() { return 60; }
-        @Override public void frame(int age, Canvas c) {
-            double sink = in(span(age, FALL + 8, END)), wither = 1 - sink;
-            roots(c, age, wither);
-            if (age >= TRUNK - 2) trunk(c, age, wither);
-            if (age >= CROWN - 14) crown(c, age);
-            if (age < TRUNK) {
-                circle(c, Layer.WARNING, Paint.dust(FRESH, 1.3f), new V(0, .1, 0), V.UP, radius * out(span(age, 0, ROOTS)), 30, age * .05);
-                if (age == 0) { c.sound(Layer.WARNING, "entity.warden.heartbeat", 1f, .5f); c.sound(Layer.WARNING, "block.rooted_dirt.break", 1f, .5f); }
-                if (age == ROOTS) { c.sound(Layer.IMPACT, "block.roots.break", 1f, .5f); c.sound(Layer.IMPACT, "block.wood.break", 1f, .6f); }
-                if (age > ROOTS) for (int i = 0; i < 5; i++) c.point(Layer.BODY, Paint.textured(ParticleKind.BLOCK, "rooted_dirt"), VfxMath.polar(1.2 * noise(c.seed() + age, i), i * 1.3, .2));
-            }
-            if (age == TRUNK) {
-                c.shake(12);
-                wave(c, Layer.IMPACT, ParticleKind.POOF, new V(0, .3, 0), 26, .35);
-                c.sound(Layer.IMPACT, "entity.generic.explode", .7f, .6f); c.sound(Layer.IMPACT, "entity.creaking.spawn", 1f, .7f);
-            }
-            if (age > TRUNK && age < CROWN && age % 6 == 0) c.sound(Layer.BODY, "block.wood.step", 1f, .6f + age * .006f);
-            if (age == CROWN) {
-                for (int i = 0; i < 40; i++) c.point(Layer.IMPACT, Paint.moving(ParticleKind.CHERRY, scatter(c.seed(), i), .3), new V(0, HEIGHT, 0).add(scatter(c.seed(), i).mul(2.5)));
-                c.sound(Layer.IMPACT, "block.azalea_leaves.place", 1f, .6f); c.sound(Layer.IMPACT, "block.amethyst_block.resonate", .9f, .8f); c.sound(Layer.BODY, "block.cherry_leaves.break", 1f, .7f);
-            }
-        }
-        /** 24 slots. Arched roots; from beat to beat every second one rears up and slams down. */
-        private void roots(Canvas c, int age, double wither) {
-            int beat = Math.floorDiv(age - LASH + BEAT - 1, BEAT);
-            double until = LASH + beat * BEAT - age;
-            boolean lashing = beat >= 0 && beat < LASHES;
-            for (int i = 0; i < ARMS; i++) {
-                double a = i * Math.PI * 2 / ARMS + .3 + .25 * jitter(c.seed(), i), grow = out(span(age, i * .7, ROOTS + 2 + i * .7)) * wither;
-                if (grow < .05) continue;
-                double rear = lashing && (i + beat) % 2 == 0 ? until > 3 ? smooth(span(BEAT - until, 4, BEAT - 4)) : in(until / 3.0) : 0;
-                double far = radius * (.92 + .08 * noise(c.seed(), i + 9)) * grow, thick = (.62 - .1 * noise(c.seed(), i + 20)) * (.4 + .6 * grow);
-                V from = new V(0, .35, 0), previous = from;
-                for (int k = 1; k <= 4; k++) {
-                    double u = k / 4.0, bend = a + .35 * Math.sin(u * 3 + i);
-                    double hump = (k == 2 ? 1.05 : k == 1 ? .75 : k == 3 ? .35 : -.15) * grow + rear * (k == 4 ? 4.2 : k == 3 ? 3.6 : k == 2 ? 1.5 : .1);
-                    V joint = VfxMath.polar(far * u * (1 - .3 * rear * u), bend, hump);
-                    c.beam(i * 4 + k - 1, k % 2 == 0 ? MOSS : BARK, previous, joint.add(joint.sub(previous).unit().mul(.08)), thick * (1.1 - u * .75));
-                    previous = joint;
-                }
-                if (lashing && until == 0 && (i + beat) % 2 == 0) {
-                    V tip = VfxMath.polar(far * .85, a, .2);
-                    for (int p = 0; p < 8; p++) c.point(Layer.IMPACT, Paint.textured(ParticleKind.BLOCK, "moss_block"), tip.add(VfxMath.polar(.5, p, 0)));
-                    wave(c, Layer.OUTLINE, ParticleKind.POOF, tip, 6, .12);
-                }
-            }
-            if (lashing && until == 0) {
-                circle(c, Layer.OUTLINE, Paint.dust(FRESH, 1.3f), new V(0, .15, 0), V.UP, radius, 30, 0);
-                c.sound(Layer.IMPACT, "entity.player.attack.knockback", .9f, .6f); c.sound(Layer.IMPACT, "block.roots.break", 1f, .7f);
-            }
-        }
-        /** 11 slots. Three tapering drums, each of two crossed prisms, then the branches. */
-        private void trunk(Canvas c, int age, double wither) {
-            double top = HEIGHT * pop(span(age, TRUNK - 2, TRUNK + 14)) * wither, twist = .5 * out(span(age, TRUNK, CROWN));
-            if (top < .1) return;
-            double[] cut = {0, .3, .64, 1}, wide = {1.75, 1.35, 1.05};
-            for (int i = 0; i < 3; i++) for (int k = 0; k < 2; k++)
-                c.model(30 + i * 2 + k, BARK, new V(Math.sin(i * 1.4) * .12, top * (cut[i] + cut[i + 1]) / 2 - (k == 0 ? 0 : .04), 0), new V(wide[i], top * (cut[i + 1] - cut[i]) + .1, wide[i]), Quat.axis(V.UP, i * .35 + twist + k * Math.PI / 4));
-            double reach = out(span(age, TRUNK + 10, CROWN - 4)) * wither;
-            if (reach > .05) for (int i = 0; i < 4; i++) {
-                V from = new V(0, top * (.72 + .05 * i), 0);
-                c.beam(38 + i, BARK, from, from.add(VfxMath.polar(2.5 * reach, i * Math.PI / 2 + .5, 1.5 * reach)), .5 - .04 * i);
-            }
-            debris(c, 80, DIRT, 8, V.ZERO, .24, .5, age - TRUNK, age < TRUNK ? .01 : .5 * (1 - span(age, TRUNK + 8, TRUNK + 22)) + .01);
-        }
-        /** 17 slots. The crown pops open lump by lump, sheds blossoms, turns and comes down. */
-        private void crown(Canvas c, int age) {
-            double drop = in(span(age, FALL - 9, FALL));
-            for (int i = 0; i < LUMPS; i++) {
-                // A wide ring of seven, four above it and one on top, each tilted its own way.
-                boolean ring = i > 4;
-                double a = ring ? (i - 5) * Math.PI * 2 / 7 : i * Math.PI / 2 + .6, far = i == 0 ? 0 : ring ? 3.1 : 1.5, size = i == 0 ? 2.8 : ring ? 2.5 + .6 * noise(c.seed(), i) : 2.9;
-                double y = HEIGHT + (i == 0 ? 2.7 : ring ? -.1 + .5 * jitter(c.seed(), i + 5) : 1.4), grow = pop(span(age, CROWN - 14 + i * .8, CROWN - 4 + i * .4));
-                boolean turned = age >= AUTUMN + i;
-                Look look = turned ? GOLD[i % 3] : SPRING[i % 3];
-                V at = VfxMath.polar(far * (.5 + .5 * grow) + 2.2 * drop, a, (HEIGHT * .8 + (y - HEIGHT * .8) * grow) * (1 - drop) + .6 * drop + .07 * Math.sin(age * .07 + i));
-                size *= grow * (age >= FALL ? 0 : turned ? .86 : 1);
-                if (size > .05) c.model(44 + i, look, at, new V(size, size * .8, size), Quat.axis(V.UP, i * 2.1 + .02 * Math.sin(age * .05)).mul(Quat.axis(new V(1, 0, .6), .45 * jitter(c.seed(), i + 30) + drop * 1.5)));
-                // What the lumps become when they hit the ground: leaves that blow outward.
-                if (age >= FALL) {
-                    double t = span(age, FALL, END - 4);
-                    for (int k = 0; k < (i < 5 ? 1 : 2); k++) {
-                        double way = a + k * .5 + t * .8;
-                        leaf(c, 100 + i * 2 + k, GOLD[(i + k) % 3], VfxMath.polar(2 + (radius - 1.6) * out(t) * (.6 + .4 * noise(c.seed(), i * 2 + k)), way, .35 + 2.4 * swell(t) * noise(c.seed(), i + k * 9)), scatter(c.seed(), i + k * 20), VfxMath.rotate(V.UP, LEFT, age * .3 + i), 1.7 * (1 - in(t)));
-                    }
-                }
-            }
-            if (age < CROWN) return;
-            if (age < AUTUMN + 8) for (int i = 0; i < 5; i++) {
-                // Blossoms sail down in turn.
-                double u = ((age + i * 9) % 44) / 44.0, a = i * 1.26 + (age + i * 9) / 44 * 2.1;
-                leaf(c, 70 + i, i % 2 == 0 ? BLOOM[3] : PALE[3], VfxMath.polar(2.2 + 2.2 * noise(c.seed(), i) + .5 * Math.sin(u * 9), a + u * .6, (HEIGHT - .6) * (1 - u) + .1), new V(Math.sin(u * 9), .3, 1), new V(Math.sin(u * 12) * .7, 1, .2), .45 * swell(.1 + .9 * u));
-                if (age % 3 == 0) c.point(Layer.BODY, Paint.of(ParticleKind.CHERRY), VfxMath.polar(radius * .8 * noise(c.seed() + age, i), noise(c.seed() + age, i + 5) * 6.3, HEIGHT - .8));
-            }
-            if (age == AUTUMN) c.sound(Layer.BODY, "block.azalea_leaves.hit", 1f, .5f);
-            if (age == FALL) {
-                wave(c, Layer.IMPACT, ParticleKind.POOF, new V(0, .4, 0), 24, .4);
-                for (int i = 0; i < 40; i++) c.point(Layer.IMPACT, Paint.of(ParticleKind.LEAF, i % 2 == 0 ? 0xE07A22 : 0xE8B52E), VfxMath.polar(radius * noise(c.seed(), i), i * 2.4, 1 + 1.5 * noise(c.seed(), i + 60)));
-                c.sound(Layer.IMPACT, "block.azalea_leaves.break", 1f, .5f); c.sound(Layer.IMPACT, "entity.generic.explode", .5f, .8f);
-            }
         }
     }
 }

@@ -146,11 +146,11 @@ public final class MonsterCombat implements Listener {
         }
         return result;
     }
-    /** Whom a monster is after, or the nearest player it can see. Null when there is nobody. */
+    /** Whom a monster is after, or the nearest player it can see and does not look past. Null when there is nobody. */
     public Player target(LivingEntity source, double range) {
         if (source instanceof Mob mob && mob.getTarget() instanceof Player player && player.getWorld().equals(source.getWorld()) && fair(player)
                 && player.getLocation().distanceSquared(source.getLocation()) <= range * range) return player;
-        for (Player player : players(source.getLocation(), range)) if (sees(source, player)) return player;
+        for (Player player : players(source.getLocation(), range)) if (sees(source, player) && !plugin.getTalentRuntimes().overlooked(source, player)) return player;
         return null;
     }
     public boolean sees(LivingEntity source, Player player) {

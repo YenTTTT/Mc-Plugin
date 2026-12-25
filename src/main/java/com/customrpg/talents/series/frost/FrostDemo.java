@@ -90,9 +90,13 @@ final class FrostDemo {
                 Crystal a = stage.add(Kind.CLUSTER, 4, 2, 0, 60);
                 yield new Preview(stage.play(86, t -> { if (t == 14) a.lit = a.age; }).add(14, new Cross(anchor, 34, .6, List.of(heart(a)))), AHEAD);
             }
-            case "frost_blizzard" -> {
-                stage.add(Kind.CLUSTER, 1.6, 1.2, 8, 70);
-                yield new Preview(stage.play(108, t -> {}).add(0, new Frostwork(4, 4)), AHEAD);
+            case "frost_block" -> {
+                Rays answer = new Rays(); V heart = new V(0, Kind.BLOCK.heart, 0);
+                yield new Preview(stage.play(84, t -> {
+                    if (t == 20 || t == 36) anchor.phase++;
+                    if (t == 21) answer.ray(heart, new V(1.8, 1, 5), 0, .75).ray(heart, new V(-3, 1, 4), 0, .75);
+                    if (t == 50) anchor.end();
+                }).add(0, new Casing(anchor, 60)).add(21, answer).add(50, new Thaw(3)), AHEAD);
             }
             case "frost_prism" -> {
                 Crystal big = stage.add(Kind.PRISM, 0, 0, 0, 78);
@@ -104,10 +108,18 @@ final class FrostDemo {
                     if (t == 48) { big.lit = big.age; fan(shot, heart(big), .3); }
                 }).add(Crystal.PRISM_RISE, rise).add(44, shot), AHEAD);
             }
-            case "frost_crown" -> {
-                // A demonstration has fewer models to spend than a fight, so the crystal waits for the star to melt.
-                stage.add(Kind.CLUSTER, 0, 0, Crown.FALL + 27, 60);
-                yield new Preview(stage.play(162, t -> {}).add(0, new Crown(7)), AHEAD);
+            case "frost_zero" -> {
+                double radius = 8; int stop = Stasis.SPREAD + 70;
+                Stasis stasis = new Stasis(radius, stop); Rays rays = new Rays();
+                V[] foes = {new V(-1.6, 0, 2.4), new V(2.8, 0, 1)};
+                List<Anchor> held = new ArrayList<>();
+                yield new Preview(Timeline.of(stop + 44).each(t -> {
+                    if (t == 3) for (V foe : foes) { Anchor ice = new Anchor(foe); held.add(ice); stasis.close(ice, foe, .6, 1.8); }
+                    if (t == 14) stasis.drop(new V(2, 2.4, -3));
+                    if (t == 28) rays.ray(foes[0].add(new V(0, 1, 0)), foes[1].add(new V(0, 1, 0)), 0, .9);
+                    if (t > 20) for (int i = 0; i < held.size(); i++) held.get(i).value = Math.min(1, Math.max(0, (t - 20 - i * 6) / (34.0 + i * 14)));
+                    if (t == stop) stasis.end();
+                }).add(0, stasis).add(28, rays).add(stop, new Onward(radius, 4)).add(stop, new Shatter(Arrays.stream(foes).map(foe -> new Shatter.Block(foe, 1, 1.8, List.of())).toList())), AHEAD);
             }
             case "frost_facets" -> {
                 Crystal[] ring = new Crystal[5]; Rays rays = new Rays();

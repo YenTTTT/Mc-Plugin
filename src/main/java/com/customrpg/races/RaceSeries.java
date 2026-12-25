@@ -37,12 +37,10 @@ final class RaceSeries extends SeriesRuntime {
         RaceVfx.Slabs slabs;
         Boon(Cast cast, long until, Anchor anchor) { this.cast = cast; this.until = until; this.anchor = anchor; }
     }
-    private final LentFlight flight;
     private final Map<UUID, Boon> boons = new HashMap<>();
 
-    RaceSeries(TalentRuntimes hub, LentFlight flight) {
+    RaceSeries(TalentRuntimes hub) {
         super(hub, "race");
-        this.flight = flight;
         active("human", this::human).value("seconds", 1, 30).value("bonus", 0, .6).value("mana", 0, 100).value("below", .05, .9).value("shield", 0, .3);
         active("elf", this::elf).value("seconds", 1, 30).value("speed", 0, .6).value("bonus", 0, .6);
         active("orc", this::orc).value("seconds", 1, 30).value("bonus", 0, .8).value("taken", 0, .5).value("radius", 2, 10).value("weaken", 0, .3).value("weak", .5, 10);
@@ -160,10 +158,10 @@ final class RaceSeries extends SeriesRuntime {
         Boon boon = lend(cast);
         boon.fire = cast.value("fire");
         show(cast, new RaceVfx.Wings(boon.anchor, cast.ticks("seconds")));
-        flight.lend(dragon);
+        hub.flight().lend(dragon, name());
         // The client stops flying as soon as it touches the ground, so the first beat has to lift.
         later(cast, RaceVfx.Wings.BEAT, () -> dragon.setVelocity(dragon.getVelocity().setY(.92)));
-        later(cast, RaceVfx.Wings.BEAT + 7, () -> { if (flight.lent(dragon)) dragon.setFlying(true); });
+        later(cast, RaceVfx.Wings.BEAT + 7, () -> { if (hub.flight().lent(dragon)) dragon.setFlying(true); });
         return true;
     }
     private boolean beastkin(Cast cast) {
@@ -220,7 +218,7 @@ final class RaceSeries extends SeriesRuntime {
         if (boon.sign != null) boon.sign.end();
         boon.cast.stop();
         speed(boon.cast.source, 0);
-        if (boon.fire > 0) flight.end(boon.cast.source);
+        if (boon.fire > 0) hub.flight().end(boon.cast.source, name());
     }
     private static void speed(Player player, double amount) {
         AttributeInstance walk = player.getAttribute(Attribute.MOVEMENT_SPEED);

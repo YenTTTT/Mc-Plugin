@@ -3,7 +3,7 @@
 # 說明 text 可以寫 {數值名稱}，例如 {range}；加 % 會顯示成百分比。
 # 一個數字代表每一級都相同；寫成清單就是每一級各一個。
 branch: NECROMANCER
-version: 1
+version: 2
 focus: BONE
 signature:
   name: 魂火
@@ -11,12 +11,13 @@ signature:
   lines:
     - '死靈技能打中敵人放出 1 朵魂火，擊殺再多 2 朵，最多 6 朵。'
     - '你殺的敵人和倒下的僕從會留下一座墳，維持 15 秒。'
-    - '魂火和墳都是柴火：拿去喚醒骸骨、護住隊友，或直接炸掉。'
+    - '魂火和墳都是柴火：拿去喚醒骸骨、打開冥府，或直接炸掉。'
     - '20 秒沒有新的魂火，就會一朵一朵熄掉。'
 talents:
   necro_lance:
     name: 骨脊裂矛
     type: ACTIVE
+    kind: 貫穿
     icon: BONE
     slot: 11
     max-rank: 3
@@ -32,6 +33,7 @@ talents:
   necro_summon:
     name: 墓土喚骸
     type: ACTIVE
+    kind: 召喚
     icon: SKELETON_SKULL
     slot: 13
     max-rank: 3
@@ -51,6 +53,7 @@ talents:
   necro_sacrifice:
     name: 亡骸祭爆
     type: ACTIVE
+    kind: 引爆
     icon: TNT
     slot: 15
     max-rank: 3
@@ -79,6 +82,7 @@ talents:
   necro_command:
     name: 喪鐘號令
     type: ACTIVE
+    kind: 定點
     icon: BELL
     slot: 22
     max-rank: 3
@@ -98,6 +102,7 @@ talents:
   necro_prison:
     name: 骨棺禁錮
     type: ACTIVE
+    kind: 束縛
     icon: BONE_BLOCK
     slot: 24
     max-rank: 3
@@ -112,30 +117,31 @@ talents:
     values:
       range: 16
       hold: [1.4, 1.7, 2]
-  necro_lantern:
-    name: 冥燈庇魂
+  necro_drain:
+    name: 吸魂
     type: ACTIVE
+    kind: 引導
     icon: SOUL_TORCH
     slot: 29
     max-rank: 3
     points: 8
     after: [necro_prison]
-    cooldown: 14
-    mana: 12
-    power: 0
+    cooldown: 10
+    mana: 10
+    power: [1.10, 1.25, 1.40]
     text:
-      - '掛起一盞冥燈，{radius} 格內的隊友得到 {guard%} 護盾。'
-      - '最多吃 3 朵魂火，每朵讓護盾多 {flame%}。'
-      - '燈亮 {life} 秒，每 2 秒替燈下的人補 {mend%} 生命。'
+      - '抽走 {range} 格內一個敵人的魂，抽 {hold} 秒。再按就停。'
+      - '每半秒補你 {mend%} 生命，每秒放出 1 朵魂火。'
+      - '這時你走得慢。被打飛、看不到他、用別招，線就斷。'
+      - '他死在線上，就留下一座墳，再多 2 朵魂火。'
     values:
-      radius: [4, 4.5, 5]
-      guard: [0.05, 0.06, 0.07]
-      flame: [0.015, 0.02, 0.025]
-      mend: [0.015, 0.02, 0.025]
-      life: 6
+      range: 14
+      hold: 3
+      mend: [0.008, 0.010, 0.012]
   necro_colossus:
     name: 葬骨巨衛
     type: ACTIVE
+    kind: 召喚
     icon: WITHER_SKELETON_SKULL
     slot: 31
     max-rank: 3
@@ -170,23 +176,24 @@ talents:
   necro_gate:
     name: 冥府開門
     type: ULTIMATE
+    kind: 軍團
     icon: CHISELED_DEEPSLATE
     slot: 40
     max-rank: 1
     points: 15
     after: [necro_colossus]
-    cooldown: 110
+    cooldown: 120
     mana: 60
-    power: 6.0
+    power: 5.8
     text:
-      - '目標後方升起冥府大門，5 排亡者踏過敵人向你走來。'
-      - '這時倒下的敵人會加入隊伍，關門那一擊更重。'
-      - '門一關，魂火全滿，僕從補滿。'
+      - '身後開門 {open} 秒，走出 8 具亡兵。你揮手指誰就圍攻誰。'
+      - '開門燒光魂火，每 2 朵讓 1 具馬上出來。關門時魂火全滿。'
+      - '這時你殺的敵人，前 {rise} 個站起來幫你。首領叫不動。'
+      - '再按提早關門。門一關，亡兵撲上去炸掉剩下的力氣。'
     values:
-      range: 18
-      length: 13
-      width: 3
-      join: 0.10
+      open: 12
+      rise: 3
+      radius: 2.6
   necro_vessel:
     name: 替死
     type: PASSIVE
@@ -194,7 +201,7 @@ talents:
     slot: 42
     max-rank: 3
     points: 15
-    after: [necro_lantern]
+    after: [necro_drain]
     text:
       - '受到致命傷時，最近的僕從替你死，你留下 {health%} 生命。'
       - '身邊要有僕從。每 {cooldown} 秒最多一次。'

@@ -2,7 +2,7 @@
 # 威力 power：整招全部命中一個目標時，相當於幾秒的普攻傷害（1.0 = 一秒）。
 # 「隻份」：小雞算 1，母雞算 2。撒米、鬥雞、衝鋒都看雞群有幾隻份，算到 12 為止。
 branch: CHICKEN
-version: 1
+version: 2
 focus: EGG
 signature:
   name: 雞群
@@ -17,6 +17,7 @@ talents:
   chicken_egg:
     name: 丟雞蛋
     type: ACTIVE
+    kind: 投射
     icon: EGG
     slot: 11
     max-rank: 3
@@ -34,6 +35,7 @@ talents:
   chicken_feed:
     name: 撒米開飯
     type: ACTIVE
+    kind: 定點
     icon: WHEAT_SEEDS
     slot: 13
     max-rank: 3
@@ -52,6 +54,7 @@ talents:
   chicken_stampede:
     name: 雞群衝鋒
     type: ACTIVE
+    kind: 掃蕩
     icon: GOAT_HORN
     slot: 15
     max-rank: 3
@@ -82,6 +85,7 @@ talents:
   chicken_rooster:
     name: 鬥雞突襲
     type: ACTIVE
+    kind: 召喚
     icon: CHICKEN
     slot: 22
     max-rank: 3
@@ -101,6 +105,7 @@ talents:
   chicken_supply:
     name: 營養雙黃蛋
     type: ACTIVE
+    kind: 治療
     icon: GOLDEN_APPLE
     slot: 24
     max-rank: 3
@@ -121,6 +126,7 @@ talents:
   chicken_nest:
     name: 母雞護巢
     type: ACTIVE
+    kind: 防護
     icon: WHITE_WOOL
     slot: 29
     max-rank: 3
@@ -140,6 +146,7 @@ talents:
   chicken_dawn:
     name: 破曉雞鳴
     type: ACTIVE
+    kind: 環身
     icon: SUNFLOWER
     slot: 31
     max-rank: 3
@@ -171,25 +178,36 @@ talents:
       - '雞群要有雞，每 {cooldown} 秒一次。'
     values:
       cooldown: [10, 8, 6]
-  chicken_god:
-    name: 神雞天墜
+  chicken_gacha:
+    name: 神雞轉蛋
     type: ULTIMATE
-    icon: GOLD_BLOCK
+    kind: 隨機
+    icon: DROPPER
     slot: 40
     max-rank: 1
     points: 15
     after: [chicken_dawn]
-    cooldown: 110
-    mana: 60
-    power: 6.0
+    cooldown: 80
+    mana: 45
+    power: 5.6
     text:
-      - '地上出現雞形的影子，神雞隨後用肚子著陸，震暈 {radius} 格。'
-      - '牠嚇得下了一顆金蛋，著陸兩秒後炸開，再痛一次。'
-      - '蛋裡跑出 {brood} 隻小雞。雞舍客滿時，改讓小雞長大。'
+      - '投魔力轉一顆蛋，再按一次當場停，看到哪顆就是哪顆。'
+      - '白：神雞壓下來。紅：噴火 {breath} 秒，跟著準星。'
+      - '金：全隊補血加護盾。紫：雞群補滿，暴走 {frenzy} 秒。'
+      - '灰：空的，退魔力，{retry} 秒後重轉。金、灰之後必打人。'
     values:
-      range: 24
+      # 白蛋：砸中的半徑
       radius: 6
-      brood: 8
+      # 紅蛋：噴火幾秒
+      breath: 6
+      # 金蛋：回復與護盾各占最大生命多少、多遠的隊友分得到
+      heal: 0.25
+      shell: 0.12
+      share: 16
+      # 紫蛋：暴走幾秒
+      frenzy: 8
+      # 灰蛋：幾秒後能再轉
+      retry: 5
   chicken_rescue:
     name: 群雞抬轎
     type: PASSIVE

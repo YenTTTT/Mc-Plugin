@@ -20,8 +20,12 @@ import java.util.*;
  * particle sprites.
  */
 public final class VfxSheet {
-    /** A box person standing on its feet. */
-    public record Figure(V feet, double width, double height, double yaw, int rgb) {}
+    /** A box person standing on its feet. Angles in radians; a positive pitch looks down. */
+    public record Figure(V feet, double width, double height, double yaw, double pitch, int rgb) {
+        public Figure(V feet, double width, double height, double yaw, int rgb) { this(feet, width, height, yaw, 0, rgb); }
+        V sight() { return Quat.axis(V.UP, yaw).rotate(new V(0, -Math.sin(pitch), Math.cos(pitch))); }
+        V eyes() { return feet.add(new V(0, height * .9, 0)); }
+    }
     public record Body(Look look, V at, V scale, Quat rotation) {}
     public record Mote(V at, int argb, double size) {}
     public record Frame(int age, List<Body> bodies, List<Mote> motes, List<Figure> figures) {}
@@ -137,7 +141,37 @@ public final class VfxSheet {
     /** Block states and textures the previews could not find; most are typing mistakes. */
     public static Set<String> unknownShapes() { return shapes == null ? Set.of() : shapes.unknown; }
 
-    /** Renders chosen frames in a grid. The camera stands behind the right shoulder of the caster, or where view says. */
+    /** What somebody sees who looks from a place into a direction, with the field of view the game starts with. */
+    public static BufferedImage look(Frame frame, V eye, V forward, double groundY, int w, int h) { return new Raster(w, h, Camera.at(eye, forward, w, h), groundY).draw(frame); }
+    /** Through the eyes of the first figure, the caster. As in the game, its own body is not drawn. */
+    private static BufferedImage look(Frame frame, double groundY, int w, int h) {
+        Figure who = frame.figures.getFirst();
+        return look(new Frame(frame.age, frame.bodies, frame.motes, frame.figures.subList(1, frame.figures.size())), who.eyes(), who.sight(), groundY, w, h);
+    }
+
+    /** How much of the caster's picture is hidden by what is closer to their eyes than a distance: of the whole picture, and of its middle, where the crosshair and the enemy are. */
+    public static double[] hidden(Frame frame, double groundY, double near) {
+        int w = 96, h = 54; Figure who = frame.figures.getFirst(); V eye = who.eyes(), sight = who.sight();
+        List<Body> close = frame.bodies.stream().filter(body -> distance(body, eye) < near).toList();
+        List<Mote> motes = frame.motes.stream().filter(mote -> mote.at.sub(eye).length() < near).toList();
+        if (close.isEmpty() && motes.isEmpty()) return new double[2];
+        BufferedImage with = look(new Frame(0, close, motes, List.of()), eye, sight, groundY, w, h), without = look(new Frame(0, List.of(), List.of(), List.of()), eye, sight, groundY, w, h);
+        int all = 0, middle = 0;
+        for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) {
+            int a = with.getRGB(x, y), b = without.getRGB(x, y), changed = 0;
+            for (int shift = 0; shift < 24; shift += 8) changed += Math.abs((a >> shift & 255) - (b >> shift & 255));
+            if (changed < 45) continue;
+            all++; if (x >= w / 3 && x < w * 2 / 3 && y >= h / 3 && y < h * 2 / 3) middle++;
+        }
+        return new double[]{all / (double) (w * h), middle / (w * h / 9.0)};
+    }
+    private static double distance(Body body, V eye) {
+        Quat q = body.rotation; V local = new Quat(-q.x(), -q.y(), -q.z(), q.w()).rotate(eye.sub(body.at)), half = body.scale.mul(.5);
+        V on = new V(Math.clamp(local.x(), -Math.abs(half.x()), Math.abs(half.x())), Math.clamp(local.y(), -Math.abs(half.y()), Math.abs(half.y())), Math.clamp(local.z(), -Math.abs(half.z()), Math.abs(half.z())));
+        return local.sub(on).length();
+    }
+
+    /** Renders chosen frames in a grid. The camera stands behind the right shoulder of the caster, or where view says; "eye" is what the caster sees. */
     public static void write(Path file, String title, List<Frame> all, int[] wanted, String view, double groundY) throws IOException {
         List<Frame> frames = new ArrayList<>();
         if (wanted != null && wanted.length > 0) { for (int age : wanted) if (age >= 0 && age < all.size()) frames.add(all.get(age)); }
@@ -150,12 +184,13 @@ public final class VfxSheet {
         int columns = frames.size() <= 1 ? 1 : frames.size() <= 4 ? 2 : frames.size() <= 6 ? 3 : 4, rows = (frames.size() + columns - 1) / columns;
         int w = 1640 / columns, h = w * 3 / 4;
         BufferedImage sheet = new BufferedImage(w * columns, h * rows, BufferedImage.TYPE_INT_RGB);
-        Camera camera = Camera.fit(all, view, groundY);
+        boolean eye = "eye".equals(view);
+        Camera camera = eye ? null : Camera.fit(all, view, groundY);
         Graphics2D pen = sheet.createGraphics();
         pen.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 14));
         for (int i = 0; i < frames.size(); i++) {
             Frame frame = frames.get(i);
-            BufferedImage cell = new Raster(w, h, camera, groundY).draw(frame);
+            BufferedImage cell = eye ? look(frame, groundY, w, h) : new Raster(w, h, camera, groundY).draw(frame);
             int x = i % columns * w, y = i / columns * h;
             pen.drawImage(cell, x, y, null);
             pen.setColor(Color.BLACK); pen.drawRect(x, y, w - 1, h - 1);
@@ -168,6 +203,11 @@ public final class VfxSheet {
     }
 
     private record Camera(V eye, V right, V up, V forward, double zoom) {
+        private static final double HALF_FIELD = Math.tan(Math.toRadians(35));
+        static Camera at(V eye, V forward, int w, int h) {
+            V ahead = forward.unit(), right = ahead.cross(V.UP).unit();
+            return new Camera(eye, right, right.cross(ahead).unit(), ahead, h / (w * HALF_FIELD));
+        }
         static Camera fit(List<Frame> frames, String view, double groundY) {
             List<V> points = new ArrayList<>();
             for (Frame frame : frames) {

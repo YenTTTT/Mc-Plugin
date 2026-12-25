@@ -56,14 +56,6 @@ final class Hand {
         }
         bone(c, slot + 5, finger, at, turn, new V(.24 * side, -.14, .03).mul(size), new V(.6 * side, .78, .12).unit(), .46 * size, .15 * size, .16 * size);
     }
-    /** 4 slots. The least that still reads as a hand: palm, two pairs of fingers, thumb. */
-    static void small(Canvas c, int slot, Look palm, Look finger, V at, V fingers, V face, double size, double spread, int side) {
-        if (size < .03) return;
-        Quat turn = orient(fingers, face);
-        c.model(slot, palm, at, new V(.54, .52, .22).mul(size), turn);
-        for (int i = 0; i < 2; i++) bone(c, slot + 1 + i, finger, at, turn, new V((.13 - .26 * i) * side, .22, .01).mul(size), new V(Math.sin((.5 - i) * 2 * spread * side), Math.cos(spread), .05).unit(), .48 * size, .22 * size, .16 * size);
-        bone(c, slot + 3, finger, at, turn, new V(.24 * side, -.14, .03).mul(size), new V(.6 * side, .78, .12).unit(), .46 * size, .15 * size, .16 * size);
-    }
     private static void bone(Canvas c, int slot, Look look, V at, Quat turn, V from, V way, double length, double wide, double thick) {
         // The back of a finger keeps facing away from the palm while it bends.
         V face = new V(0, -way.z(), way.y());

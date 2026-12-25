@@ -1,6 +1,5 @@
 package com.customrpg.talents.series.earth;
 
-import com.customrpg.balance.DamagePool;
 import com.customrpg.talents.TalentBranch;
 import com.customrpg.talents.runtime.*;
 import com.customrpg.utils.TalentMitigation;
@@ -8,6 +7,7 @@ import com.customrpg.vfx.*;
 import com.customrpg.vfx.VfxMath.Frame;
 import com.customrpg.vfx.VfxMath.V;
 import org.bukkit.Location;
+import org.bukkit.attribute.*;
 import org.bukkit.entity.*;
 import org.bukkit.event.entity.EntityDamageEvent;
 import org.bukkit.util.Vector;
@@ -26,6 +26,15 @@ public final class EarthSeries extends SeriesRuntime {
     private static final double PER_PERCENT = 2, MOST_PER_BLOW = 35;
     private static final double COVER = .15, OATH_REACH = 16, STONE_REACH = 8, REPRISAL_REACH = 14, THROW = 9;
     private static final int STILL = 20;
+    /** Stones this near pass a shout on to what stands within the second number of them. Only so many monsters make the caster harder. */
+    private static final double STONE_CALL = 20, STONE_EARS = 4;
+    private static final int MOST_CALLED = 5;
+    /** The titan grows by one step at a time and rests between two of them. */
+    private static final String BODY = "earth_avatar";
+    private static final double STEP = .25, CALL = 10, DROP = .8;
+    private static final int EASE = 5, HOLD = 30, RECALL = 60, GATE = 7, QUAKE_EVERY = 40;
+    /** Shares of the ultimate's power: a slam at full weight, a landing, the burst at the end. A slam has its full weight after so many ticks. */
+    private static final double SLAM = .042, QUAKE = .07, BURST = .1, BEAT = 14, SLAM_COST = 10;
 
     private record Wall(Frame frame, double half) {}
     /** A shield this branch gave away. What it loses before its time is up was damage. */
@@ -36,6 +45,11 @@ public final class EarthSeries extends SeriesRuntime {
     /** Either a friend, with one anchor at each end, or the caster's own stone. */
     private record Oath(Cast cast, Player friend, Placed.Item<EarthVfx.Stone> stone, Anchor mine, long until) {
         void end() { if (mine != null) mine.end(); }
+    }
+    /** Somebody who is a titan. The value of the body is its size. */
+    private static final class Giant {
+        final Cast cast; final Anchor body; int steps, air; long grown, struck, landed, quake; double top; boolean lifted; LivingEntity prey;
+        Giant(Cast cast, Anchor body, long now, double y) { this.cast = cast; this.body = body; grown = landed = now; top = y; }
     }
     /** What the branch remembers about somebody who uses it. */
     private static final class Keeper {
@@ -49,6 +63,8 @@ public final class EarthSeries extends SeriesRuntime {
     private final Placed<Wall> walls = this.<Wall>placed().onExpire(this::topple);
     private final Map<UUID, Oath> oaths = new HashMap<>();
     private final Map<UUID, Keeper> keepers = new HashMap<>();
+    private final Map<UUID, Giant> giants = new HashMap<>();
+    private final Marks calls = marks(EarthVfx::called);
 
     public EarthSeries(TalentRuntimes hub) {
         super(hub, TalentBranch.EARTH);
@@ -58,8 +74,8 @@ public final class EarthSeries extends SeriesRuntime {
         active("earth_grasp", this::grasp).value("range", 6, 18).value("radius", 1, 3);
         active("earth_rush", this::charge).value("distance", 3, 12).value("shield", 0, .12);
         active("earth_oath", this::swear).value("duration", 3, 12).value("share", 0, .5).value("alone", 0, .3).value("shield", 0, .1);
-        active("earth_bastion", this::bastion).value("range", 6, 20).value("radius", 1.5, 4).value("sink", 1, 5);
-        ultimate("earth_titan", this::titan).value("radius", 3, 7).value("last", 4, 9);
+        active("earth_taunt", this::taunt).value("range", 4, 12).value("duration", 2, 6).value("points", 0, 15).value("shield", 0, .1).value("each", 0, .03);
+        ultimate("earth_avatar", this::avatar).value("duration", 6, 15).value("size", 1.25, 2).value("guard", 0, .4).value("slam", 1.5, 4).value("quake", 2, 6);
         passive("earth_vein").value("gain", 0, 1).value("basic", 0, 4);
         passive("earth_monolith").value("linger", 0, 10).value("cover", 0, .15);
         passive("earth_root").value("guard", 0, .15);
@@ -205,25 +221,37 @@ public final class EarthSeries extends SeriesRuntime {
         return true;
     }
 
-    private boolean bastion(Cast cast) {
-        Location at = targeting.aimGround(cast.source, cast.value("range"));
-        if (at == null) return noGround(cast.source);
-        double surge = surge(cast), radius = cast.value("radius") + surge, k = power(cast, surge);
-        int seconds = Math.max(1, cast.count("sink")), bite = EarthVfx.Jaw.OPEN + seconds * 20;
-        show(cast, at, Targeting.flat(cast.source), new EarthVfx.Jaw(radius, bite));
-        every(cast, EarthVfx.Jaw.OPEN, 10, seconds * 2, i -> {
-            for (LivingEntity target : targeting.around(cast.source, at, radius, 2)) {
-                controls.slow(cast.source, target, Math.min(.5, .25 + .1 * i), 14);
-                if (i % 2 == 1) hit(cast, target, k * .35 / seconds, DamagePool.DOT);
+    /** Calls every monster around, and around the standing stones, which pass the shout on. The more come, the harder the caster gets. */
+    private boolean taunt(Cast cast) {
+        if (called(cast).isEmpty()) return noTarget(cast.source);
+        double range = cast.value("range");
+        Giant giant = giants.get(cast.source.getUniqueId());
+        show(cast, new EarthVfx.Stomp(range, giant == null ? 1 : giant.body.value));
+        later(cast, EarthVfx.Stomp.HIT, () -> {
+            Location at = cast.source.getLocation();
+            int came = 0;
+            for (LivingEntity monster : called(cast)) if (turn(cast.source, monster, cast.ticks("duration"))) came++;
+            for (var item : stones.near(cast.source, at, STONE_CALL)) item.anchor.phase++;
+            came = Math.min(MOST_CALLED, came);
+            load(cast.source, came * cast.value("points"));
+            if (came > 0) ward(cast, cast.source, cast.value("shield") + came * cast.value("each"), 100);
+            Set<LivingEntity> seen = new HashSet<>();
+            for (LivingEntity target : targeting.around(cast.source, at, range, 5)) {
+                double k = cast.power() * (seen.isEmpty() ? 1 : SECONDARY);
+                if (seen.add(target)) later(cast, EarthVfx.Stomp.delay(target.getLocation().distance(at), range), () -> { if (hit(cast, target, k)) controls.push(target, new Vector(0, .24, 0)); });
             }
         });
-        later(cast, bite, () -> {
-            for (LivingEntity target : hitAll(cast, targeting.around(cast.source, at, radius, 3), k * .65)) {
-                shove(cast, target, at, -.3, .1);
-                controls.root(cast.source, target, 20);
-            }
-            shatter(cast, at, radius + .6, new HashSet<>());
-        });
+        return true;
+    }
+    private Set<LivingEntity> called(Cast cast) {
+        Set<LivingEntity> near = new LinkedHashSet<>(targeting.around(cast.source, cast.source.getLocation(), cast.value("range"), 5));
+        for (var item : stones.near(cast.source, cast.source.getLocation(), STONE_CALL)) near.addAll(targeting.around(cast.source, item.at, STONE_EARS, 4));
+        return near;
+    }
+    /** Turns a monster to the caster and shows it. A boss listens for half the time. */
+    private boolean turn(Player source, LivingEntity monster, int ticks) {
+        if (!hub.taunts().draw(monster, source, ticks)) return false;
+        calls.add(source, monster, 1, 1, controls.boss(monster) ? ticks / 2 : ticks);
         return true;
     }
 
@@ -307,35 +335,108 @@ public final class EarthSeries extends SeriesRuntime {
         return true;
     }
 
-    private boolean titan(Cast cast) {
-        Vector way = Targeting.flat(cast.source);
-        double ahead = Math.clamp(targeting.reach(cast.origin.clone().add(0, .8, 0), way, EarthVfx.Titan.AHEAD + .5) - .5, 0, EarthVfx.Titan.AHEAD);
-        Location wanted = targeting.ground(cast.origin.clone().add(way.clone().multiply(ahead)), 2, 5), at = wanted == null ? cast.origin.clone() : wanted;
-        double radius = cast.value("radius"), last = cast.value("last");
-        show(cast, at, way, new EarthVfx.Titan(radius, last, wanted == null ? 0 : ahead));
-        for (int blow = 0; blow < 3; blow++) {
-            boolean end = blow == 2;
-            later(cast, EarthVfx.Titan.BLOWS[blow], () -> {
-                for (LivingEntity target : hitAll(cast, targeting.around(cast.source, at, end ? last : radius, 5), cast.power() * (end ? .46 : .27))) {
-                    if (end) controls.stun(cast.source, target, 24);
-                    controls.push(target, new Vector(0, end ? .6 : .38, 0));
-                }
-                for (var item : stones.near(cast.source, at, end ? last : radius)) shatter(cast, item, cast.power() * .04);
-                if (end) range(cast, at, way, last);
-            });
-        }
+    // ---- the titan
+
+    private boolean avatar(Cast cast) {
+        Player source = cast.source;
+        int ticks = cast.ticks("duration");
+        Mode mode = enter(cast, ticks);
+        Giant giant = new Giant(cast, follow(cast, source, 0), now(), source.getLocation().getY());
+        giant.body.value = 1; giant.body.turn(v(Targeting.flat(source)));
+        giants.put(source.getUniqueId(), giant);
+        mode.each(age -> live(giant, age)).onEnd(how -> crumble(giant, how));
+        hub.physique().lend(source, BODY, Attribute.KNOCKBACK_RESISTANCE, 1, AttributeModifier.Operation.ADD_NUMBER);
+        show(cast, new EarthVfx.Rise());
+        show(cast, new EarthVfx.Titan(giant.body, ticks));
+        // Not at once: the hand that called it may still be on the key.
+        later(cast, HOLD, () -> again(cast, ticks - HOLD, mode::stop));
         return true;
     }
-    /** The mountains of the last blow: four of them are standing stones, and nobody inside walks quickly. */
-    private void range(Cast cast, Location at, Vector way, double radius) {
-        load(cast.source, pressure.max());
-        Frame frame = Frame.facing(v(at), v(way), 0);
+    private void live(Giant giant, int age) {
+        Player source = giant.cast.source;
+        giant.body.turn(v(Targeting.flat(source)));
+        if (age % 2 == 0) grow(giant);
+        if (age % RECALL == RECALL / 3) for (LivingEntity monster : targeting.around(source, source.getLocation(), CALL, 6)) turn(source, monster, RECALL);
+        double y = source.getLocation().getY();
+        if (!((Entity) source).isOnGround()) { giant.air++; giant.top = Math.max(giant.top, y); return; }
+        if (giant.air > 3 && giant.top - y >= DROP && giant.quake <= now()) quake(giant);
+        giant.air = 0; giant.top = y;
+    }
+    /** As large as there is room for, one step after the other. Small at once when it gets narrow or the player crouches. */
+    private void grow(Giant giant) {
+        Player source = giant.cast.source;
+        int most = (int) Math.round((giant.cast.value("size") - 1) / STEP), room = 0;
+        // Getting larger needs a little more room than staying large, or a wall it touches would make it flicker.
+        if (!source.isSneaking()) for (room = most; room > 0 && !hub.physique().fits(source, (1 + room * STEP) * (room > giant.steps ? 1.03 : .97)); ) room--;
+        if (room == giant.steps || room > giant.steps && now() - giant.grown < EASE) return;
+        giant.steps = room > giant.steps ? giant.steps + 1 : room;
+        giant.grown = now();
+        double more = giant.steps * STEP;
+        giant.body.value = 1 + more;
+        hub.physique().lend(source, BODY, Attribute.SCALE, more, AttributeModifier.Operation.ADD_SCALAR);
+        hub.physique().lend(source, BODY, Attribute.ENTITY_INTERACTION_RANGE, 2 * more, AttributeModifier.Operation.ADD_NUMBER);
+        hub.physique().lend(source, BODY, Attribute.STEP_HEIGHT, .6 * more, AttributeModifier.Operation.ADD_NUMBER);
+        hub.physique().lend(source, BODY, Attribute.JUMP_STRENGTH, .16 * more, AttributeModifier.Operation.ADD_NUMBER);
+        hub.physique().lend(source, BODY, Attribute.SAFE_FALL_DISTANCE, 8 * more, AttributeModifier.Operation.ADD_NUMBER);
+    }
+    /** The arm moves: a fist of stone follows. A hit names the target, a swing alone takes whom the player looks at, or the ground ahead. */
+    private void strike(Player source, LivingEntity prey) {
+        Giant giant = giants.get(source.getUniqueId());
+        if (giant == null) return;
+        if (giant.lifted) { if (prey != null) giant.prey = prey; return; }
+        if (now() - giant.struck < GATE) return;
+        giant.prey = prey;
+        giant.lifted = true; giant.struck = now();
+        later(giant.cast, 2, () -> {
+            LivingEntity aimed = giant.prey != null ? giant.prey : targeting.aim(source, 4 + 2 * (giant.body.value - 1));
+            giant.lifted = false; giant.prey = null;
+            if (mode(source) == null) return;
+            Vector way = Targeting.flat(source);
+            Location ahead = source.getLocation().add(way.clone().multiply(Math.max(0, targeting.reach(source.getLocation().add(0, .8, 0), way, 3) - .3)));
+            Location at = targeting.ground(aimed == null ? ahead : aimed.getLocation(), 1, 6);
+            if (at == null) return;
+            Vector line = at.toVector().subtract(source.getLocation().toVector()).setY(0);
+            show(giant.cast, at, line.lengthSquared() < .04 ? way : line, new EarthVfx.Slam(giant.cast.value("slam"), Math.min(1, pressure.get(source) / SLAM_COST), giant.body.value, ++giant.body.phase % 2 == 0 ? 1 : -1));
+            later(giant.cast, EarthVfx.Slam.HIT, () -> slam(giant, at));
+        });
+    }
+    private void slam(Giant giant, Location at) {
+        Cast cast = giant.cast;
+        List<LivingEntity> under = targeting.around(cast.source, at, cast.value("slam"), 3);
+        if (under.isEmpty()) return;
+        // What a blow is worth hangs on the time since the last one, so fast weapons gain nothing.
+        double weight = Math.min(1, (now() - giant.landed) / BEAT), surge = pressure.take(cast.source, SLAM_COST) / SLAM_COST;
+        giant.landed = now();
+        for (LivingEntity target : hitAll(cast, under, power(cast, surge) * SLAM * weight)) if (surge > .5) controls.push(target, new Vector(0, .22, 0));
+    }
+    private void quake(Giant giant) {
+        Cast cast = giant.cast; Location at = cast.source.getLocation();
+        giant.quake = now() + QUAKE_EVERY;
+        show(cast, new EarthVfx.Quake(cast.value("quake")));
+        for (LivingEntity target : hitAll(cast, targeting.around(cast.source, at, cast.value("quake"), 3), cast.power() * QUAKE)) { controls.slow(cast.source, target, .3, 30); controls.push(target, new Vector(0, .34, 0)); }
+    }
+    /** The body is given back however it ends. When it was not broken off, the shell bursts with everything stored and four pieces stay as stones. */
+    private void crumble(Giant giant, Mode.End how) {
+        Cast cast = giant.cast; Player source = cast.source;
+        giants.remove(source.getUniqueId(), giant);
+        giant.body.end();
+        hub.physique().giveBack(source, BODY);
+        if (how == Mode.End.BROKEN) return;
+        close(cast);
+        Location floor = targeting.ground(source.getLocation(), 1, 6), at = floor == null ? source.getLocation() : floor;
+        Vector way = Targeting.flat(source); Frame frame = Frame.facing(v(at), v(way), 0);
+        double share = pressure.take(source, pressure.max()) / pressure.max(), radius = cast.value("quake") + 1;
+        List<Location> spots = new ArrayList<>();
         for (int i = 0; i < STONES; i++) {
-            V spot = frame.point(EarthVfx.Titan.peak(i * 2 + 1, radius));
-            Location floor = targeting.ground(new Location(at.getWorld(), spot.x(), spot.y(), spot.z()), 2, 4);
-            if (floor != null && targeting.clear(at.clone().add(0, 1.2, 0), floor.clone().add(0, 1.2, 0))) raise(cast, floor, floor.toVector().subtract(at.toVector()).setY(0), EarthVfx.Kind.PEAK);
+            V spot = frame.point(EarthVfx.Shed.spot(i));
+            Location stand = targeting.ground(new Location(at.getWorld(), spot.x(), spot.y(), spot.z()), 2, 4);
+            if (stand != null && targeting.clear(at.clone().add(0, 1.2, 0), stand.clone().add(0, 1.2, 0))) spots.add(stand);
         }
-        every(cast, 1, 10, 8, i -> { for (LivingEntity target : targeting.around(cast.source, at, radius, 4)) controls.slow(cast.source, target, .4, 14); });
+        show(cast, at, way, new EarthVfx.Shed(spots.stream().map(spot -> frame.local(v(spot))).toList(), radius, giant.body.value, share));
+        later(cast, EarthVfx.Shed.LAND, () -> {
+            for (LivingEntity target : hitAll(cast, targeting.around(source, at, radius, 4), cast.power() * BURST * (.3 + .7 * share))) shove(cast, target, at, .5 + .3 * share, .3);
+            for (Location spot : spots) raise(cast, spot, spot.toVector().subtract(at.toVector()).setY(0), EarthVfx.Kind.SHELL);
+        });
     }
 
     // ---- shields that feed the mountain
@@ -367,17 +468,24 @@ public final class EarthSeries extends SeriesRuntime {
 
     @Override public void basicHit(Player source, LivingEntity target, double damage) {
         if (!invested(source)) return;
+        strike(source, target);
         Keeper keeper = keeper(source);
         if (keeper.nextBasic > now()) return;
         // Fast weapons do not fill faster than slow ones.
         keeper.nextBasic = now() + 8;
         load(source, 3 + passive(source, "earth_vein", "basic", 0));
     }
-    @Override public void swung(Player source) { if (knows(source, "earth_root")) keeper(source); }
+    @Override public void swung(Player source) { strike(source, null); if (knows(source, "earth_root")) keeper(source); }
     @Override public void hurt(Player victim, LivingEntity attacker, double damage) { if (invested(victim)) press(victim, damage); }
     @Override public void mitigate(EntityDamageEvent event, Player victim, LivingEntity attacker, double baseline) {
         if (attacker == null || attacker.equals(victim)) return;
         cover(event, victim, attacker);
+        Giant giant = giants.get(victim.getUniqueId());
+        if (giant != null) {
+            double shell = giant.cast.value("guard"), caught = event.getDamage() * shell;
+            TalentMitigation.reduce(event, shell);
+            press(victim, caught);
+        }
         double guard = passive(victim, "earth_root", "guard", 0);
         if (guard <= 0 || keeper(victim).still < STILL) return;
         double taken = event.getDamage() * guard;
@@ -438,6 +546,8 @@ public final class EarthSeries extends SeriesRuntime {
 
     @Override public String gauge(Player player) {
         int now = (int) Math.round(pressure.get(player));
+        Mode titan = mode(player);
+        if (titan != null) return titan.bar("§6泰坦") + (now >= 100 ? " §l地壓 全滿" : " §e地壓 " + now);
         return now <= 0 ? null : now >= 100 ? "§6§l地壓 全滿" : (now >= SURGE ? "§e地壓 " : "§7地壓 ") + now;
     }
     @Override protected void onTick(long now) {

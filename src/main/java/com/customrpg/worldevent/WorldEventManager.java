@@ -48,7 +48,7 @@ public final class WorldEventManager implements Listener {
     public void start() {
         wallets.load();
         reload();
-        sky = new BloodMoonSky(plugin);
+        sky = new BloodMoonSky(plugin, player -> plugin.getTalentRuntimes() != null && plugin.getTalentRuntimes().nights().holds(player));
         plugin.getServer().getPluginManager().registerEvents(this, plugin);
         if (plugin.getSidebar() != null) plugin.getSidebar().section("event", 40, player -> Herald.panel(player, events));
         // After a long break the first event does not wait for the players at the door.

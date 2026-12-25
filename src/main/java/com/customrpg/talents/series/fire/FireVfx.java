@@ -21,6 +21,11 @@ final class FireVfx {
         if (size > .04) canvas.model(slot, FLAME, at.add(new V(0, size / 2, 0)), size, Quat.axis(V.UP, turn));
     }
 
+    /** A slender flame that leans along a direction. */
+    private static void tongue(Canvas canvas, int slot, V root, V way, double tall, double wide, double turn) {
+        if (tall > .05 && wide > .02) canvas.model(slot, FLAME, root.add(way.unit().mul(tall / 2)), new V(wide, tall, wide), Quat.stand(way.unit()).mul(Quat.axis(V.UP, turn)));
+    }
+
     /** Embers circling a target, one glowing cube each. They close in while the mark is about to go out. */
     static void embers(Canvas canvas, MarkField.Spot spot, int age) {
         double reach = spot.width * .5 + .28 + .15 * spot.left;
@@ -134,56 +139,59 @@ final class FireVfx {
         }
     }
 
-    /** The ground cracks open, then a column of fire tears upward and leaves a burning patch. */
-    static final class Geyser implements Effect {
-        static final int WARN = 14;
-        private final double radius; private final int burn;
-        Geyser(double radius, int burn) { this.radius = radius; this.burn = burn; }
-        @Override public int duration() { return WARN + 16 + burn; }
-        @Override public boolean done(int age) { return age >= duration() - 1; }
-        @Override public void frame(int age, Canvas c) {
-            double open = out(span(age, 0, WARN)), gone = in(span(age, duration() - 12, duration()));
-            V low = new V(0, .03, 0);
-            // Glowing cracks: crooked beams running out from the middle, lying just above the ground.
+    /**
+     * A small star that falls from the sky in front of the caster. The anchor is the place where it will land right now;
+     * its phase becomes 1 at the impact.
+     */
+    static final class Star extends TrackedEffect {
+        static final int FALL = 24, AFTER = 26;
+        private static final V SKY = new V(4.5, 13, 8);
+        private final double radius, size;
+        private int landed = -1;
+        Star(Anchor mark, double radius, double size) { super(mark, FALL + AFTER, 6); this.radius = radius; this.size = size; }
+        @Override public double extent() { return 28; }
+        @Override protected void draw(int age, double closing, Canvas c) {
+            if (landed < 0 && anchor.phase == 1) landed = age;
+            if (landed < 0) falling(age, closing, c); else crater(age - landed, closing, c);
+        }
+        private void falling(int age, double closing, Canvas c) {
+            V low = new V(0, .05, 0);
+            double open = out(span(age, 0, 6)) * (1 - closing), near = span(age, 0, FALL), t = in(near);
+            // The outer ring is where it hurts; the inner one closes in and arrives together with the star.
+            ring(c, 0, MAGMA, low, V.UP, radius * open + .02, 10, .1 * open, 0);
+            ring(c, 10, CORE, low, V.UP, radius * (1 - near) * open + .15, 5, .09 * open, -age * .12);
+            if (age % 3 == 0) circle(c, Layer.WARNING, Paint.dust(GLOW, 1.2f), low, V.UP, radius, 18, age * .1);
+            V at = SKY.lerp(new V(0, .6 * size, 0), t), back = SKY.unit();
+            double lump = 1.5 * size * (.55 + .45 * near) * open;
+            Quat tumble = Quat.axis(new V(1, .3, .5), age * .28);
+            c.model(20, CRUST, at, lump, tumble);
+            c.model(21, MAGMA, at, lump * .98, tumble.mul(Quat.axis(new V(1, 1, 0), .8)));
+            c.model(22, ASH, at.add(tumble.rotate(new V(.32, .2, 0).mul(lump))), lump * .6, tumble.mul(Quat.axis(new V(0, 1, 1), .6)));
+            c.model(23, CORE, at.add(tumble.rotate(new V(-.3, -.22, .2).mul(lump))), lump * .55, tumble.mul(Quat.axis(new V(1, 0, 1), .9)));
+            for (int i = 0; i < 4; i++) flame(c, 24 + i, at.add(back.mul(lump * (.5 + i * .55))).sub(new V(0, lump * .4, 0)), lump * (1.35 - i * .24), age * .5 + i);
+            c.point(Layer.OUTLINE, Paint.of(ParticleKind.FLAME), at.add(back.mul(1.4 * size)).add(scatter(c.seed(), age).mul(.4)));
+            c.point(Layer.BODY, Paint.of(ParticleKind.LARGE_SMOKE), at.add(back.mul(2.6 * size)));
+            if (age == 0) { c.sound(Layer.WARNING, "entity.blaze.shoot", .5f, .5f); c.sound(Layer.WARNING, "block.respawn_anchor.charge", .4f, .7f); }
+            if (age == 8) c.sound(Layer.WARNING, "item.firecharge.use", .6f, .55f);
+        }
+        private void crater(int t, double closing, Canvas c) {
+            double gone = Math.max(closing, in(span(t, 14, AFTER - 1)));
+            V low = new V(0, .04, 0);
+            blast(c, 0, 9, new V(0, .7, 0), radius * .55 * size, t / 15.0, CORE, ORANGE, RED, CRUST);
+            // Broken ground: slabs thrown up around a glowing floor, leaning away from the blow.
             for (int i = 0; i < 6; i++) {
-                double a = i * Math.PI / 3 + .4 * jitter(c.seed(), i), reach = radius * open * (.75 + .25 * noise(c.seed(), i + 9));
-                V bend = VfxMath.polar(reach * .5, a + .35 * jitter(c.seed(), i + 20), .03), tip = VfxMath.polar(reach, a, .03);
-                double width = .13 * (1 - gone);
-                if (width < .01) continue;
-                c.beam(i * 2, age < WARN && (age / 2 + i) % 3 == 0 ? CORE : MAGMA, low, bend, width);
-                c.beam(i * 2 + 1, MAGMA, bend, tip, width * .7);
+                double a = i * Math.PI / 3 + .3 * jitter(c.seed(), i);
+                column(c, 10 + i, i % 2 == 0 ? CRUST : ASH, VfxMath.polar(radius * .45, a, -.15), VfxMath.polar(1, a, .9), (.8 + .7 * noise(c.seed(), i)) * size * pop(span(t, 0, 5)) * (1 - gone), .45, i);
             }
-            if (age < WARN) {
-                circle(c, Layer.WARNING, Paint.dust(age % 6 < 3 ? GLOW : DEEP, 1.2f), low, V.UP, radius, 28, age * .05);
-                if (age % 3 == 0) c.point(Layer.BODY, Paint.of(ParticleKind.LAVA), low);
-                if (age == 0) c.sound(Layer.WARNING, "block.lava.pop", 1f, .6f);
-                if (age == 8) c.sound(Layer.WARNING, "block.respawn_anchor.deplete", .4f, 1.6f);
-                return;
-            }
-            int t = age - WARN;
-            double tall = 6.5 * out(span(t, 0, 5)), thin = 1 - in(span(t, 7, 16));
-            if (thin > 0) {
-                column(c, 20, CORE, V.ZERO, V.UP, tall * .92, radius * .34 * thin, t * .3);
-                column(c, 21, ORANGE, V.ZERO, V.UP, tall, radius * .66 * thin, -t * .22);
-                column(c, 22, RED, V.ZERO, V.UP, tall * .8, radius * .95 * thin, t * .16);
-                for (int i = 0; i < 6; i++) {
-                    double climb = (t * .09 + i / 6.0) % 1;
-                    flame(c, 24 + i, VfxMath.polar(radius * (.55 + .2 * climb), i * 2.1 + t * .35, climb * tall * .8), (1.5 - climb) * thin, t * .3 + i);
-                }
-            }
-            debris(c, 34, CRUST, 7, low, .17, .42, t, .3 * (1 - span(t, 14, 22)) + .01);
-            if (t >= 5) for (int i = 0; i < 6; i++) {
-                double flicker = .62 + .3 * Math.sin(age * .45 + i * 2.2);
-                flame(c, 44 + i, VfxMath.polar(radius * (.3 + .55 * noise(c.seed(), i + 40)), i * 1.05 + .3, 0), flicker * out(span(t, 5, 12)) * (1 - gone), i + age * .03);
-            }
+            if (gone < .97) c.model(16, MAGMA, low, new V(radius * .8, .05, radius * .8).mul(1 - gone), Quat.axis(V.UP, .5));
+            for (int i = 0; i < 3; i++) tongue(c, 17 + i, VfxMath.polar(radius * .16, i * 2.1, 0), VfxMath.polar(.35, i * 2.1, 1), 2.6 * size * out(span(t, 0, 5)) * (1 - span(t, 6, 22)), .9 * size * (1 - gone), i);
+            if (t < 9) ring(c, 20, CORE, new V(0, .15, 0), V.UP, radius * (.35 + .75 * out(span(t, 0, 8))), 8, .2 * (1 - span(t, 2, 9)) + .01, .2);
+            debris(c, 30, CRUST, 5, low, .22, .45, t, .28 * (1 - span(t, 12, 20)) + .01);
             if (t == 0) {
-                burst(c, Layer.IMPACT, ParticleKind.FLAME, new V(0, .5, 0), 26, .24);
-                wave(c, Layer.OUTLINE, ParticleKind.FLAME, low, 20, .19);
-                c.sound(Layer.IMPACT, "entity.generic.explode", .7f, .75f); c.sound(Layer.IMPACT, "entity.blaze.shoot", .8f, .5f);
+                burst(c, Layer.IMPACT, ParticleKind.FLAME, new V(0, .5, 0), 26, .3); burst(c, Layer.BODY, ParticleKind.LAVA, low, 6, .2);
+                wave(c, Layer.OUTLINE, ParticleKind.CLOUD, low, 14, .22);
+                c.sound(Layer.IMPACT, "entity.generic.explode", .75f, .8f); c.sound(Layer.IMPACT, "block.deepslate.break", .8f, .5f);
             }
-            if (t < 12) for (int i = 0; i < 3; i++) c.point(Layer.BODY, Paint.moving(ParticleKind.FLAME, V.UP, .3), VfxMath.polar(radius * .5 * noise(c.seed(), age * 3 + i), age + i * 2, .2));
-            if (age % 7 == 0) c.point(Layer.DECORATION, Paint.moving(ParticleKind.SMOKE, V.UP, .05), VfxMath.polar(radius * .5, age, .6));
-            if (t > 10 && t % 30 == 0) c.sound(Layer.DECORATION, "block.fire.ambient", .7f, 1f);
         }
     }
 
@@ -215,7 +223,7 @@ final class FireVfx {
         }
     }
 
-    /** Burning plates circling the caster. The anchor's value is the number still there; phase counts blows taken. */
+    /** Burning plates circling the caster below the chest, so the flames stay under their owner's crosshair. The anchor's value is the number still there; phase counts blows taken. */
     static final class Armor extends TrackedEffect {
         private int seen, flare = -100;
         Armor(Anchor anchor, int ticks) { super(anchor, ticks + 6, 6); }
@@ -224,13 +232,13 @@ final class FireVfx {
             double hit = Math.max(0, 1 - (age - flare) / 7.0), reach = 1.15 + .35 * hit + 1.2 * closing;
             int plates = (int) Math.round(anchor.value);
             for (int i = 0; i < plates; i++) {
-                double a = age * .16 + i * Math.PI * 2 / plates, up = 1 + Math.sin(age * .12 + i * 1.6) * .22, grow = pop(span(age, i * 2, i * 2 + 7)) * (1 - closing);
+                double a = age * .16 + i * Math.PI * 2 / plates, up = .62 + Math.sin(age * .12 + i * 1.6) * .12, grow = pop(span(age, i * 2, i * 2 + 7)) * (1 - closing);
                 if (grow <= .02) continue;
                 V at = VfxMath.polar(reach, a, up), out = VfxMath.polar(1, a, 0);
                 Quat face = Quat.look(out, V.UP);
-                c.model(i * 3, CRUST, at, new V(.5 * grow, .8 * grow, .1), face);
-                c.model(i * 3 + 1, hit > .3 ? CORE : MAGMA, at.sub(out.mul(.05)), new V(.36 * grow, .62 * grow, .1), face);
-                flame(c, i * 3 + 2, at.add(new V(0, .36 * grow, 0)), .32 * grow, a);
+                c.model(i * 3, CRUST, at, new V(.52 * grow, .72 * grow, .1), face);
+                c.model(i * 3 + 1, hit > .3 ? CORE : MAGMA, at.sub(out.mul(.05)), new V(.38 * grow, .54 * grow, .1), face);
+                flame(c, i * 3 + 2, at.add(new V(0, .32 * grow, 0)), .26 * grow, a);
             }
             if (hit == 1) { burst(c, Layer.IMPACT, ParticleKind.FLAME, new V(0, 1, 0), 14, .16); c.sound(Layer.IMPACT, "entity.blaze.hurt", .5f, 1.4f); }
             if (age % 4 == 0) c.point(Layer.BODY, Paint.of(ParticleKind.SMALL_FLAME), VfxMath.polar(reach, age * .16, .7));
@@ -300,72 +308,209 @@ final class FireVfx {
         }
     }
 
-    /** The sky falls: a warning sign, a rock the size of a house, and the crater it leaves. */
-    static final class Meteor implements Effect {
-        static final int FALL = 44;
-        private static final V SKY = new V(-6.5, 19, -9.5);
-        private final double radius;
-        Meteor(double radius) { this.radius = radius; }
-        @Override public int duration() { return FALL + 46; }
-        @Override public double extent() { return 32; }
-        @Override public int modelBudget() { return 64; }
-        @Override public void frame(int age, Canvas c) {
-            V low = new V(0, .05, 0);
-            if (age < FALL) {
-                double grow = out(span(age, 0, 12));
-                ring(c, 0, MAGMA, low, V.UP, radius * grow, 16, .12, age * .02);
-                ring(c, 16, CORE, low, V.UP, radius * (1 - span(age, 8, FALL)) * grow + .05, 8, .09, -age * .05);
-                runes(c, 24, "fallingstar", 0xFFFF8A2E, low, radius * .78 * grow, age * .03, .8 * grow + .01);
-                if (age % 2 == 0) circle(c, Layer.WARNING, Paint.dust(GLOW, 1.4f), low, V.UP, radius, 30, age * .02);
-                if (age == 0) c.sound(Layer.WARNING, "block.bell.resonate", .8f, .5f);
-                if (age == 14) c.sound(Layer.WARNING, "entity.ender_dragon.growl", .5f, .5f);
-                if (age == 26) c.sound(Layer.WARNING, "item.elytra.flying", .5f, 1.4f);
-            }
-            if (age >= 10 && age < FALL) {
-                double t = in((age - 10) / (double) (FALL - 10));
-                V at = SKY.lerp(new V(0, 1, 0), t), back = SKY.unit();
-                rock(c, 36, at, 2.6 + 1.2 * t, age);
-                for (int i = 0; i < 7; i++) flame(c, 48 + i, at.add(back.mul(1.4 + i * .95)).add(VfxMath.polar(.7, i * 2.3 + age * .4, -.6)), 2.9 - i * .32, age * .3 + i);
-                for (int i = 0; i < 6; i++) {
-                    V tail = at.add(back.mul(1 + i * 1.2)).add(scatter(c.seed() + age, i).mul(.9));
-                    c.point(Layer.OUTLINE, Paint.of(i % 2 == 0 ? ParticleKind.FLAME : ParticleKind.LAVA), tail);
-                    c.point(Layer.BODY, Paint.of(ParticleKind.LARGE_SMOKE), tail.add(back));
-                }
-            }
-            if (age < FALL) return;
-            int t = age - FALL;
-            double blast = out(span(t, 0, 10)), gone = in(span(t, 30, 46));
-            if (t < 12) {
-                double fade = 1 - span(t, 2, 12);
-                ring(c, 0, MAGMA, new V(0, .3, 0), V.UP, radius * (.3 + 1.1 * blast), 16, .6 * fade + .02, t * .03);
-            }
-            blast(c, 60, 15, new V(0, 1.2, 0), radius * .85, t / 22.0, CORE, CORE, ORANGE, RED, CRUST);
-            // The crater: broken slabs standing at an angle around a glowing floor.
-            for (int i = 0; i < 9; i++) {
-                double a = i * Math.PI * 2 / 9 + .2 * jitter(c.seed(), i), up = pop(span(t, 1, 8)) * (1 - gone);
-                if (up <= .02) continue;
-                column(c, 40 + i, i % 2 == 0 ? CRUST : ASH, VfxMath.polar(radius * .62, a, -.2), VfxMath.polar(.8, a, 1), (1.3 + noise(c.seed(), i) * 1.2) * up, .75, i);
-            }
-            c.model(39, MAGMA, low, new V(radius * 1.05 * (1 - gone), .06, radius * 1.05 * (1 - gone)), Quat.axis(V.UP, .4));
-            for (int i = 0; i < 5; i++) flame(c, 50 + i, VfxMath.polar(radius * .38, i * 1.26, 0), (1.5 + .5 * Math.sin(age * .4 + i)) * (1 - gone) * blast, i + age * .05);
-            debris(c, 20, CRUST, 11, low, .3, .62, t, .55 * (1 - span(t, 24, 34)) + .01);
-            if (t == 0) {
-                c.shake(16);
-                c.point(Layer.IMPACT, Paint.of(ParticleKind.FLASH, PALE), new V(0, 2, 0));
-                burst(c, Layer.IMPACT, ParticleKind.FLAME, new V(0, .6, 0), 60, .5);
-                wave(c, Layer.IMPACT, ParticleKind.CLOUD, low, 36, .5);
-                burst(c, Layer.BODY, ParticleKind.LAVA, new V(0, .5, 0), 14, .3);
-                c.sound(Layer.IMPACT, "entity.generic.explode", 1f, .5f); c.sound(Layer.IMPACT, "entity.lightning_bolt.impact", .8f, .5f); c.sound(Layer.IMPACT, "entity.warden.sonic_boom", .5f, .6f);
-            }
-            if (t < 30 && t % 2 == 0) c.point(Layer.DECORATION, Paint.moving(ParticleKind.LARGE_SMOKE, V.UP, .12), VfxMath.polar(radius * .4, t, 1));
+    // ---- the burning heart
+
+    /** What a burning heart leaves behind: glowing footprints, and enemies going off. The combat clock writes, two effects read. */
+    static final class Blaze {
+        static final class Flare {
+            V at; final double height; final int time; final List<V> leaps = new ArrayList<>();
+            private int born = -1;
+            Flare(V at, double height, int time) { this.at = at; this.height = height; this.time = time; }
         }
-        /** Twelve slots. Overlapping blocks at odd angles read as one rough boulder with hot seams. */
-        private static void rock(Canvas c, int slot, V at, double size, int age) {
-            Quat tumble = Quat.axis(new V(1, .3, .5), age * .14);
-            for (int i = 0; i < 12; i++) {
-                V off = scatter(99, i).mul(size * (i < 4 ? .12 : .34));
-                double s = size * (i < 4 ? .72 : .3 + .18 * noise(7, i));
-                c.model(slot + i, i % 4 == 0 ? MAGMA : i % 5 == 1 ? ASH : i == 2 ? CORE : CRUST, at.add(tumble.rotate(off)), s, tumble.mul(Quat.axis(scatter(31, i), i * 1.1)));
+        private static final class Step { final V at, way; final int side; int born = -1; Step(V at, V way, int side) { this.at = at; this.way = way; this.side = side; } }
+        private static final int STEPS = 8;
+        private final Deque<Step> steps = new ArrayDeque<>();
+        private final List<Flare> flares = new ArrayList<>();
+        private V last;
+        private int count;
+        /** Tells where the feet are; every stride leaves a print. */
+        void walk(V feet) {
+            if (last == null) { last = feet; return; }
+            V way = feet.sub(last);
+            if (way.length() < .75) return;
+            if (steps.size() == STEPS) steps.removeFirst();
+            steps.addLast(new Step(feet, new V(way.x(), 0, way.z()), count++));
+            last = feet;
+        }
+        /** @param time how often this enemy has gone off, 1 for the first */
+        Flare flare(V at, double height, int time) { Flare made = new Flare(at, height, time); flares.add(made); return made; }
+    }
+    /** Two lobes and a point, beating. 3 slots. */
+    private static void heart(Canvas c, int slot, V at, double size, double turn, Quat face) {
+        if (size < .03) return;
+        Quat tilt = face.mul(Quat.axis(V.UP, turn)), corner = tilt.mul(Quat.axis(V.FORWARD, Math.PI / 4));
+        c.model(slot, CORE, at, new V(size, size, size * .62), corner);
+        for (int side = -1; side <= 1; side += 2) c.model(slot + (side < 0 ? 1 : 2), MAGMA, at.add(tilt.rotate(new V(side * size * .38, size * .38, 0))), new V(size * .74, size * .74, size * .58), corner);
+    }
+    /** Embers rush into the chest, then the fire breaks out of the back. */
+    static final class Awake extends TrackedEffect {
+        private static final int SNAP = FireSeries.WAKE;
+        private static final V CHEST = new V(0, 1.1, 0);
+        Awake(Anchor body) { super(body, 32, 2); }
+        @Override protected void draw(int age, double closing, Canvas c) {
+            if (age < SNAP) {
+                double pull = in(age / (double) SNAP);
+                for (int i = 0; i < 10; i++) {
+                    V from = VfxMath.polar(2.6, i * Math.PI / 5 + pull * 2.2, .1 + 1.9 * noise(c.seed(), i));
+                    c.model(i, i % 2 == 0 ? MAGMA : CORE, from.lerp(CHEST, pull), .24 * (1 - .4 * pull), Quat.axis(new V(1, 1, 0), age * .5 + i));
+                }
+                circle(c, Layer.WARNING, Paint.fade(GLOW, DEEP, 1.2f), new V(0, .1, 0), V.UP, 2.6 * (1 - pull) + .3, 16, age * .3);
+                if (age == 0) { c.sound(Layer.WARNING, "entity.warden.heartbeat", 1f, 1f); c.sound(Layer.WARNING, "block.respawn_anchor.charge", .6f, .8f); }
+                if (age == 6) c.sound(Layer.WARNING, "entity.warden.heartbeat", 1f, 1.4f);
+                return;
+            }
+            int t = age - SNAP;
+            double grow = out(span(t, 0, 7)), fade = (1 - in(span(t, 5, 20))) * (1 - closing);
+            // Behind the caster a fan of flame as high as a house; around the feet a low ring that runs away.
+            for (int i = 0; i < 9; i++) {
+                double a = (i - 4) * .33, tall = (3.6 - Math.abs(i - 4) * .3) * grow * fade;
+                V root = new V(Math.sin(a) * .5, 1.1, -.55), way = new V(Math.sin(a), Math.cos(a), -.25);
+                column(c, i, i % 2 == 0 ? CORE : ORANGE, root, way, tall * .55, .16 * fade, i);
+                tongue(c, 10 + i, root, way, tall * 1.1, .62 * fade, i + age * .1);
+            }
+            if (t < 12) ring(c, 20, MAGMA, new V(0, .1, 0), V.UP, .8 + 3.4 * grow, 12, .22 * (1 - span(t, 3, 12)) + .01, .1);
+            debris(c, 34, CRUST, 8, new V(0, .5, 0), .26, .26, t, .24 * (1 - span(t, 12, 20)) + .01);
+            if (t == 0) {
+                c.shake(8);
+                burst(c, Layer.IMPACT, ParticleKind.FLAME, new V(0, 1.1, -.4), 40, .32); wave(c, Layer.IMPACT, ParticleKind.FLAME, new V(0, .15, 0), 26, .3);
+                c.sound(Layer.IMPACT, "entity.blaze.shoot", 1f, .5f); c.sound(Layer.IMPACT, "entity.generic.explode", .6f, .7f); c.sound(Layer.IMPACT, "item.firecharge.use", .8f, .5f);
+            }
+        }
+    }
+    /**
+     * The state itself: a beating core in the chest, a fan of tongues behind the back, burning hands, prints on the ground.
+     * Everything is behind or below the eyes of the caster, who sees only two small flames at the edges. Phase 1 means the heart was thrown;
+     * the value, 0 to 1, hides the core while its owner looks down at it.
+     */
+    static final class Heart extends TrackedEffect {
+        private static final int TONGUES = 7, TAIL = 18, GLOWS = 40;
+        private final Blaze blaze;
+        Heart(Anchor body, Blaze blaze, int ticks) { super(body, ticks + TAIL, TAIL); this.blaze = blaze; }
+        @Override public double extent() { return 24; }
+        @Override protected void draw(int age, double closing, Canvas c) {
+            double wake = pop(span(age, FireSeries.WAKE - 2, FireSeries.WAKE + 8)), pulse = Math.max(0, 1 - age % 14 / 5.0);
+            boolean thrown = anchor.phase == 1;
+            if (!thrown) heart(c, 0, new V(0, 1.1, .18), (.3 + .07 * pulse) * wake * (1 - in(closing)) * (1 - anchor.value), 0, Quat.IDENTITY);
+            for (int i = 0; i < TONGUES; i++) {
+                // One tongue after the other goes out, the outer ones first.
+                int rank = Math.abs(i - TONGUES / 2);
+                double left = 1 - span(closing, (3 - rank) * .18, .4 + (3 - rank) * .18), a = (i - TONGUES / 2) * .42 + .05 * Math.sin(age * .23 + i);
+                double tall = (1.25 - rank * .17 + .16 * Math.sin(age * .37 + i * 1.9) + .18 * pulse) * wake * left;
+                if (tall < .05) continue;
+                V root = new V(Math.sin(a) * .34, 1.12 + Math.cos(a) * .2, -.42), way = new V(Math.sin(a), Math.cos(a), -.35).unit();
+                column(c, 5 + i, i % 2 == 0 ? CORE : ORANGE, root, way, tall * .42, .09, age * .05 + i);
+                tongue(c, 14 + i, root, way, tall, .3, i + age * .06);
+            }
+            for (int side = -1; side <= 1; side += 2) flame(c, side < 0 ? 22 : 23, new V(side * .46, .62, .18), (.28 + .05 * Math.sin(age * .6 + side)) * wake * (1 - closing), age * .15);
+            Frame here = Frame.facing(anchor.at(), anchor.direction(), 0);
+            int slot = 24;
+            for (Blaze.Step step : blaze.steps) {
+                if (step.born < 0) step.born = age;
+                int old = age - step.born, own = slot + step.side % Blaze.STEPS * 2;
+                double glow = out(span(old, 0, 3)) * (1 - in(span(old, 12, GLOWS))) * (1 - closing);
+                if (glow < .04) continue;
+                V way = here.local(anchor.at().add(step.way)).unit(), at = here.local(step.at).add(new V(way.z(), 0, -way.x()).mul(step.side % 2 == 0 ? .16 : -.16));
+                c.model(own, MAGMA, at.add(new V(0, .02, 0)), new V(.24 * glow, .04, .46 * glow), Quat.look(way));
+                if (old < 16) flame(c, own + 1, at, .42 * (1 - old / 16.0), step.side);
+            }
+            if (closing == 0) {
+                if (age > FireSeries.WAKE) for (int side = -1; side <= 1; side += 2) if ((age + side) % 4 == 0) c.point(Layer.OUTLINE, Paint.of(ParticleKind.SMALL_FLAME), new V(side * 1.05, 1.25 + .3 * noise(c.seed(), age), .8));
+                if (age % 14 == 0 && age > FireSeries.WAKE) c.sound(Layer.DECORATION, "entity.warden.heartbeat", .45f, 1.5f);
+                if (age % 40 == 20) c.sound(Layer.DECORATION, "block.fire.ambient", .6f, .9f);
+            } else {
+                // One breath of smoke.
+                if (closing < .5) for (int i = 0; i < 3; i++) c.point(Layer.BODY, Paint.moving(ParticleKind.LARGE_SMOKE, new V(.15 * jitter(c.seed(), age * 3 + i), .35, 1), .09), new V(0, 1.45, .55));
+                if (closing < .1) c.sound(Layer.IMPACT, "block.fire.extinguish", .7f, .7f);
+            }
+        }
+    }
+    /** Enemies that go off by themselves: their embers sink in, then fire stands out of them and throws sparks to the next. */
+    static final class Flares extends TrackedEffect {
+        static final int FUSE = 6, BLOOM = 14;
+        private static final int EACH = 8, PLACES = 8;
+        private final Blaze blaze;
+        private final Blaze.Flare[] places = new Blaze.Flare[PLACES];
+        Flares(Anchor field, Blaze blaze, int ticks) { super(field, ticks + FUSE + BLOOM + 4, 3); this.blaze = blaze; }
+        @Override public double extent() { return 32; }
+        @Override public int modelBudget() { return EACH * PLACES; }
+        @Override protected void draw(int age, double closing, Canvas c) {
+            Frame here = Frame.facing(anchor.at(), anchor.direction(), 0);
+            blaze.flares.removeIf(flare -> flare.born >= 0 && age - flare.born >= FUSE + BLOOM);
+            for (int i = 0; i < PLACES; i++) if (places[i] != null && !blaze.flares.contains(places[i])) places[i] = null;
+            for (Blaze.Flare flare : blaze.flares) {
+                if (flare.born < 0) { flare.born = age; for (int i = 0; i < PLACES; i++) if (places[i] == null) { places[i] = flare; break; } }
+                V feet = here.local(flare.at);
+                if (feet.length() > 26) continue;
+                int place = Arrays.asList(places).indexOf(flare);
+                if (place >= 0) flare(c, place * EACH, flare, feet, here, age - flare.born, 1 - closing);
+                sparks(c, flare, feet, age - flare.born);
+            }
+        }
+        private static void flare(Canvas c, int slot, Blaze.Flare flare, V feet, Frame here, int age, double left) {
+            V chest = feet.add(new V(0, flare.height * .5, 0));
+            if (age < FUSE) {
+                double pull = in(age / (double) FUSE);
+                for (int i = 0; i < 5; i++) c.model(slot + i, i % 2 == 0 ? CORE : MAGMA, feet.add(VfxMath.polar(.95, i * Math.PI * .4 + age * .5, flare.height * (.15 + .17 * i))).lerp(chest, pull), (.2 + .12 * pull) * left, Quat.axis(new V(1, 1, 0), age));
+                return;
+            }
+            int t = age - FUSE;
+            double grow = out(span(t, 0, 4)), fade = (1 - in(span(t, 3, BLOOM))) * left, tall = flare.height * (1.25 + .14 * flare.time) * grow;
+            // A tongue straight up and three petals that lean out: a flower of fire, higher every time.
+            column(c, slot, CORE, feet, V.UP, tall * .8 * fade, .22 * fade, t * .3);
+            tongue(c, slot + 1, feet, V.UP, tall * 1.3 * fade, .75 * fade, t * .15);
+            for (int i = 0; i < 3; i++) {
+                V way = VfxMath.polar(1, i * Math.PI * 2 / 3 + flare.time, 0);
+                tongue(c, slot + 2 + i, feet.add(way.mul(.2)).add(new V(0, flare.height * .3, 0)), way.add(new V(0, 1.7 - .9 * grow, 0)), tall * .85 * fade, .55 * fade, i + t * .1);
+            }
+            for (int i = 0; i < Math.min(3, flare.leaps.size()); i++) {
+                double way = (t + 1) / (double) (FireSeries.LEAP + 1);
+                if (way > 1) break;
+                V at = chest.lerp(here.local(flare.leaps.get(i)), way).add(new V(0, .9 * Math.sin(Math.PI * way), 0));
+                c.model(slot + 5 + i, i % 2 == 0 ? CORE : MAGMA, at, .24, Quat.axis(new V(1, 1, 0), age * .7));
+                c.point(Layer.OUTLINE, Paint.of(ParticleKind.FLAME), at);
+            }
+        }
+        private static void sparks(Canvas c, Blaze.Flare flare, V feet, int age) {
+            if (age == 0) c.soundAt(Layer.WARNING, feet, "block.respawn_anchor.charge", .35f, 1.7f);
+            if (age != FUSE) return;
+            V chest = feet.add(new V(0, flare.height * .5, 0));
+            burst(c, Layer.IMPACT, ParticleKind.FLAME, chest, 16, .2); burst(c, Layer.BODY, ParticleKind.LAVA, chest, 3, .1);
+            c.soundAt(Layer.IMPACT, chest, "entity.generic.explode", .5f, .9f + .12f * flare.time); c.soundAt(Layer.IMPACT, chest, "entity.blaze.shoot", .45f, .8f + .1f * flare.time);
+        }
+    }
+    /** The heart on its way, trailing what is left of its fire. */
+    static final class Thrown extends TrackedEffect {
+        Thrown(Anchor anchor) { super(anchor, 26, 2); }
+        @Override public int sampleBudget() { return 120; }
+        @Override protected void draw(int age, double closing, Canvas c) {
+            double size = (.55 + .12 * Math.sin(age * 1.6)) * (1 - closing);
+            heart(c, 0, V.ZERO, size, age * .5, Quat.IDENTITY);
+            for (int i = 0; i < 4; i++) if (age > i) flame(c, 4 + i, new V(0, -.35, -.35 - i * .42), (1 - i * .2) * (1 - closing), age * .4 + i);
+            c.point(Layer.OUTLINE, Paint.of(ParticleKind.FLAME), new V(0, 0, -.6)); c.point(Layer.BODY, Paint.of(ParticleKind.LARGE_SMOKE), new V(0, 0, -1.6));
+            if (age == 0) { c.sound(Layer.IMPACT, "entity.blaze.shoot", .9f, .7f); c.sound(Layer.IMPACT, "entity.warden.heartbeat", 1f, 2f); }
+        }
+    }
+    /** The heart breaks: two halves fly apart while everything it held goes up at once. */
+    static final class Shatter implements Effect {
+        private final double radius;
+        Shatter(double radius) { this.radius = radius; }
+        @Override public int duration() { return 34; }
+        @Override public void frame(int age, Canvas c) {
+            V middle = new V(0, 1, 0);
+            double grow = out(span(age, 0, 8)), fade = 1 - in(span(age, 10, 32));
+            blast(c, 0, 13, middle, radius * .75, age / 24.0, CORE, CORE, ORANGE, RED, CRUST);
+            for (int i = 0; i < 8; i++) {
+                double a = i * Math.PI / 4 + .25 * jitter(c.seed(), i), tall = (2.6 + 1.6 * noise(c.seed(), i + 5)) * grow * (1 - in(span(age, 6, 22)));
+                column(c, 14 + i, i % 2 == 0 ? CORE : ORANGE, VfxMath.polar(.4, a, .4), VfxMath.polar(1, a, .75 + .6 * noise(c.seed(), i)), tall, .3 * fade, i);
+            }
+            if (age < 12) ring(c, 24, MAGMA, new V(0, .12, 0), V.UP, .5 + (radius - .5) * grow, 12, .3 * (1 - span(age, 3, 12)) + .01, .1);
+            for (int i = 0; i < 5; i++) flame(c, 38 + i, VfxMath.polar(radius * .55, i * 1.26 + .4, 0), 1.1 * out(span(age, 3, 9)) * fade, i + age * .06);
+            debris(c, 44, MAGMA, 4, middle, .28, .42, age, .34 * (1 - span(age, 14, 24)) + .01);
+            if (age == 0) {
+                c.shake(12);
+                c.point(Layer.IMPACT, Paint.of(ParticleKind.FLASH, GLOW), middle);
+                burst(c, Layer.IMPACT, ParticleKind.FLAME, middle, 46, .4); wave(c, Layer.OUTLINE, ParticleKind.FLAME, new V(0, .15, 0), 24, .28); burst(c, Layer.BODY, ParticleKind.LARGE_SMOKE, middle, 10, .12);
+                c.sound(Layer.IMPACT, "entity.generic.explode", 1f, .6f); c.sound(Layer.IMPACT, "entity.blaze.death", .7f, .6f); c.sound(Layer.IMPACT, "block.glass.break", .6f, .6f);
             }
         }
     }

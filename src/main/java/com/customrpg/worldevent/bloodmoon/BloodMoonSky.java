@@ -6,6 +6,7 @@ import org.bukkit.plugin.java.JavaPlugin;
 import java.io.*;
 import java.nio.file.*;
 import java.util.*;
+import java.util.function.Predicate;
 import com.customrpg.worldevent.Wallets;
 
 /** 1.21.11 native environment timelines; no biome edits, resource pack, or NMS packets. */
@@ -14,10 +15,12 @@ public final class BloodMoonSky implements AutoCloseable {
     private static final String PACK="customrpg_blood_moon";
     private record Saved(long offset,boolean relative) {}
     private final JavaPlugin plugin;
+    /** Players whose clock belongs to somebody else for the moment. */
+    private final Predicate<Player> taken;
     private final Map<UUID,Saved> saved=new HashMap<>();
     private final boolean available;
-    public BloodMoonSky(JavaPlugin plugin) {
-        this.plugin=plugin;
+    public BloodMoonSky(JavaPlugin plugin, Predicate<Player> taken) {
+        this.plugin=plugin; this.taken=taken;
         var manager=plugin.getServer().getDatapackManager();
         available=manager!=null&&manager.getEnabledPacks().stream().anyMatch(p->p.getName().equals("file/"+PACK));
         if(!available) plugin.getLogger().warning("[BloodMoon] 紅色天空的資料包還沒載入，重開一次伺服器就有。血月的怪物照常。");
@@ -43,6 +46,7 @@ public final class BloodMoonSky implements AutoCloseable {
     public void update(Set<UUID> worlds) {
         if(!available) return;
         for(Player player:plugin.getServer().getOnlinePlayers()) {
+            if(taken.test(player)) continue;
             if(player.getWorld().getEnvironment()!=World.Environment.NORMAL) { restore(player); continue; }
             var original=saved.computeIfAbsent(player.getUniqueId(),id->new Saved(player.getPlayerTimeOffset(),player.isPlayerTimeRelative()));
             long full=player.getWorld().getFullTime();

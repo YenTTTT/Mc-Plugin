@@ -21,8 +21,12 @@ final class Arms {
     private static final V FLAT = new V(0, 0, 1);
 
     /** How much of a weapon is shown. A player may own 128 models, so only the weapon of the moment shows everything. */
-    enum Detail { WHOLE, STANDING, TRAVELLING }
-    /** @param sparse the two thriftier details this part still belongs to: 1 travelling, 2 standing */
+    enum Detail {
+        WHOLE(0), STANDING(2), TRAVELLING(1), WAITING(4);
+        private final int bit;
+        Detail(int bit) { this.bit = bit; }
+    }
+    /** @param sparse the thriftier details this part still belongs to, by their bits */
     record Part(Look look, V at, V size, Quat turn, int sparse) {
         /** Only in the skill that brought the weapon. */
         Part fine() { return new Part(look, at, size, turn, 0); }
@@ -30,7 +34,9 @@ final class Arms {
         Part buried() { return new Part(look, at, size, turn, 1); }
         /** Too small to miss on a weapon that flies by. */
         Part still() { return new Part(look, at, size, turn, 2); }
-        boolean in(Detail detail) { return detail == Detail.WHOLE || (sparse & (detail == Detail.TRAVELLING ? 1 : 2)) != 0; }
+        /** Enough of these make the outline of a small weapon that waits for its turn. */
+        Part core() { return new Part(look, at, size, turn, 7); }
+        boolean in(Detail detail) { return detail == Detail.WHOLE || (sparse & detail.bit) != 0; }
     }
     private static Part part(Look look, double x, double y, double z, double w, double h, double d, V axis, double degrees) { return new Part(look, new V(x, y, z), new V(w, h, d), Quat.axis(axis, Math.toRadians(degrees)), 3); }
     private static Part box(Look look, double x, double y, double z, double w, double h, double d) { return part(look, x, y, z, w, h, d, FLAT, 0); }
@@ -40,17 +46,17 @@ final class Arms {
     private static Part wing(Look look, double x, double y, double z, double w, double h, double d, double degrees) { return part(look, x, y, z, w, h, d, V.UP, degrees); }
 
     enum Kind {
-        SPEAR(new V(0, 1.96, 0), 152, 90, pole(HAFT, -.6, .12, 3.2), pole(TASSEL, .84, .3, .36), pole(GOLD, 1.08, .22, .16).fine(), box(STEEL, 0, 1.42, 0, .44, .44, .08, 45), box(STEEL, 0, 1.76, 0, .34, .7, .08),
+        SPEAR(new V(0, 1.96, 0), 152, 90, pole(HAFT, -.6, .12, 3.2).core(), pole(TASSEL, .84, .3, .36), pole(GOLD, 1.08, .22, .16).fine(), box(STEEL, 0, 1.42, 0, .44, .44, .08, 45).core(), box(STEEL, 0, 1.76, 0, .34, .7, .08).core(),
                 box(STEEL, 0, 2.11, 0, .24, .24, .078, 45).buried(), box(BLACK, 0, 1.62, 0, .07, 1, .12).still()),
-        AXE(new V(.86, 1.1, 0), 128, 0, pole(HAFT, -.35, .15, 3.2), box(BLACK, .1, 1.1, 0, .46, .6, .24), box(PLATE, .58, 1.205, 0, .78, .5, .13, 20), box(PLATE, .58, .995, 0, .78, .5, .13, -20),
+        AXE(new V(.86, 1.1, 0), 128, 0, pole(HAFT, -.35, .15, 3.2).core(), box(BLACK, .1, 1.1, 0, .46, .6, .24), box(PLATE, .58, 1.205, 0, .78, .5, .13, 20).core(), box(PLATE, .58, .995, 0, .78, .5, .13, -20).core(),
                 box(STEEL, 1.0, 1.4, 0, .14, .66, .08, 20).buried(), box(STEEL, 1.0, .8, 0, .14, .66, .08, -20), box(GOLD, -.24, 1.1, 0, .26, .26, .18, 45).fine()),
-        SILVER(new V(0, 1.45, 0), 172, 90, box(STEEL, 0, .92, 0, .26, 1.72, .08), box(STEEL, 0, 1.78, 0, .184, .184, .078, 45).buried(), box(BLACK, 0, .84, 0, .07, 1.4, .11).still(), box(GOLD, 0, 0, 0, .78, .13, .18), pole(WRAP, -.28, .11, .5), pole(GOLD, -.58, .17, .17)),
-        SHADOW(new V(0, 1.45, 0), 172, 90, box(BLACK, 0, .92, 0, .26, 1.72, .08), box(BLACK, 0, 1.78, 0, .184, .184, .078, 45).buried(), box(STEEL, 0, .84, 0, .07, 1.4, .11).still(), box(GOLD, 0, 0, 0, .78, .13, .18), pole(WRAP, -.28, .11, .5), pole(GOLD, -.58, .17, .17)),
-        HAMMER(new V(.55, 1.3, 0), 142, 0, pole(HAFT, -.45, .17, 2.9), box(VEIN, 0, 1.15, 0, 1.15, .7, .7), box(STEEL, .68, 1.15, 0, .24, .86, .86), box(STEEL, -.68, 1.15, 0, .24, .86, .86), box(GOLD, 0, 1.15, 0, .2, .78, .78), pole(STEEL, 1.6, .28, .24).fine(), pole(GOLD, -1.92, .26, .2).still()),
+        SILVER(new V(0, 1.45, 0), 172, 90, box(STEEL, 0, .92, 0, .26, 1.72, .08).core(), box(STEEL, 0, 1.78, 0, .184, .184, .078, 45).buried(), box(BLACK, 0, .84, 0, .07, 1.4, .11).still(), box(GOLD, 0, 0, 0, .78, .13, .18).core(), pole(WRAP, -.28, .11, .5).core(), pole(GOLD, -.58, .17, .17)),
+        SHADOW(new V(0, 1.45, 0), 172, 90, box(BLACK, 0, .92, 0, .26, 1.72, .08).core(), box(BLACK, 0, 1.78, 0, .184, .184, .078, 45).buried(), box(STEEL, 0, .84, 0, .07, 1.4, .11).still(), box(GOLD, 0, 0, 0, .78, .13, .18).core(), pole(WRAP, -.28, .11, .5).core(), pole(GOLD, -.58, .17, .17)),
+        HAMMER(new V(.55, 1.3, 0), 142, 0, pole(HAFT, -.45, .17, 2.9).core(), box(VEIN, 0, 1.15, 0, 1.15, .7, .7).core(), box(STEEL, .68, 1.15, 0, .24, .86, .86).core(), box(STEEL, -.68, 1.15, 0, .24, .86, .86).core(), box(GOLD, 0, 1.15, 0, .2, .78, .78), pole(STEEL, 1.6, .28, .24).fine(), pole(GOLD, -1.92, .26, .2).still()),
         // Stands on its butt, or nobody would know it for a crossbow.
-        CROSSBOW(new V(0, -.74, 0), 14, 90, box(WOOD, 0, -.05, 0, .18, 1.7, .22), box(STEEL, .42, .62, 0, .88, .12, .16, -24), box(STEEL, -.42, .62, 0, .88, .12, .16, 24), box(HAFT, 0, .08, .24, .24, .66, .28), box(WHITE, .38, .18, 0, .9, .045, .045, 30).still(), box(WHITE, -.38, .18, 0, .9, .045, .045, -30).still(), box(GOLD, 0, .86, 0, .24, .18, .28).fine()),
+        CROSSBOW(new V(0, -.74, 0), 14, 90, box(WOOD, 0, -.05, 0, .18, 1.7, .22).core(), box(STEEL, .42, .62, 0, .88, .12, .16, -24).core(), box(STEEL, -.42, .62, 0, .88, .12, .16, 24).core(), box(HAFT, 0, .08, .24, .24, .66, .28), box(WHITE, .38, .18, 0, .9, .045, .045, 30).still(), box(WHITE, -.38, .18, 0, .9, .045, .045, -30).still(), box(GOLD, 0, .86, 0, .24, .18, .28).fine()),
         // Cross and boss go right through: its owner mostly sees the back.
-        SHIELD(new V(0, -.8, 0), 0, 0, wing(PLATE, 0, 0, .06, .96, 2.1, .14, 0), wing(PLATE, .74, 0, -.06, .62, 2, .14, 24), wing(PLATE, -.74, 0, -.06, .62, 2, .14, -24), box(STEEL, 0, 0, .06, .17, 2.1, .3), box(GOLD, 0, .34, .06, .46, .46, .42, 45), box(STEEL, 0, 1.06, .04, 1.02, .14, .28).still(), box(STEEL, 0, .34, .06, 1, .16, .26).fine());
+        SHIELD(new V(0, -.8, 0), 0, 0, wing(PLATE, 0, 0, .06, .96, 2.1, .14, 0).core(), wing(PLATE, .74, 0, -.06, .62, 2, .14, 24).core(), wing(PLATE, -.74, 0, -.06, .62, 2, .14, -24).core(), box(STEEL, 0, 0, .06, .17, 2.1, .3), box(GOLD, 0, .34, .06, .46, .46, .42, 45).core(), box(STEEL, 0, 1.06, .04, 1.02, .14, .28).still(), box(STEEL, 0, .34, .06, 1, .16, .26).fine());
 
         /** The point of the weapon that rests on the ground once it stands. */
         final V bite;
@@ -75,9 +81,6 @@ final class Arms {
         /** The same pose seen from a local frame. */
         Pose local(Frame frame) { Quat q = frame.rotation(); return new Pose(frame.local(at), new Quat(-q.x(), -q.y(), -q.z(), q.w()).mul(turn), size); }
     }
-    /** The sword that ends the rain: eleven blocks from pommel to point. */
-    static final List<Part> GIANT_SWORD = List.of(box(BLACK, 0, 3.6, 0, 1.3, 7.6, .34), box(STEEL, .72, 3.6, 0, .26, 7.6, .2), box(STEEL, -.72, 3.6, 0, .26, 7.6, .2), box(STEEL, 0, 7.4, 0, 1.2, 1.2, .19, 45), box(BLACK, 0, 7.3, 0, .92, .92, .33, 45),
-            box(GOLD, 0, 3.2, 0, .2, 6, .46), box(GOLD, 0, -.3, 0, 3.4, .5, .62), box(GOLD, 1.8, -.3, 0, .62, .62, .5, 45), box(GOLD, -1.8, -.3, 0, .62, .62, .5, 45), pole(WRAP, -1.5, .42, 2.1), pole(Look.block("diamond_block"), -2.8, .66, .66));
     /** One slot per part. */
     static void draw(Canvas c, int slot, List<Part> parts, Pose pose, Detail detail) {
         if (pose.size < .03) return;

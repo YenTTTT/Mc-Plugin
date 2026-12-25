@@ -4,7 +4,7 @@
 # 一個數字代表每一級都相同；寫成清單就是每一級各一個。
 # 玩法：先立冰晶、疊霜層，再用一道光打遍全場。霜層滿 5 層會冰封，光束打到冰封的敵人就碎冰。
 branch: FROST
-version: 1
+version: 2
 focus: PRISMARINE_CRYSTALS
 signature:
   name: 折光
@@ -18,6 +18,7 @@ talents:
   frost_nova:
     name: 寒棘追獵
     type: ACTIVE
+    kind: 追獵
     icon: PACKED_ICE
     slot: 11
     max-rank: 3
@@ -32,6 +33,7 @@ talents:
   frost_shard:
     name: 極冰穿心
     type: ACTIVE
+    kind: 貫穿
     icon: PRISMARINE_SHARD
     slot: 13
     max-rank: 3
@@ -46,6 +48,7 @@ talents:
   frost_step:
     name: 霜影瞬步
     type: ACTIVE
+    kind: 位移
     icon: LEATHER_BOOTS
     slot: 15
     max-rank: 3
@@ -63,6 +66,7 @@ talents:
   frost_lance:
     name: 冰縛十字
     type: ACTIVE
+    kind: 束縛
     icon: TRIDENT
     slot: 20
     max-rank: 3
@@ -95,6 +99,7 @@ talents:
   frost_mirror:
     name: 凝晶護鏡
     type: ACTIVE
+    kind: 格檔
     icon: LIGHT_BLUE_STAINED_GLASS_PANE
     slot: 24
     max-rank: 3
@@ -110,28 +115,30 @@ talents:
     values:
       duration: [6, 7, 8]
       shield: [0.08, 0.10, 0.12]
-  frost_blizzard:
-    name: 寒潮霧域
+  frost_block:
+    name: 封冰
     type: ACTIVE
-    icon: POWDER_SNOW_BUCKET
+    kind: 防護
+    icon: ICE
     slot: 29
     max-rank: 3
     points: 8
     after: [frost_lance]
-    cooldown: 13
-    mana: 14
-    power: [1.20, 1.35, 1.50]
+    cooldown: 22
+    mana: 12
+    power: [0.70, 0.80, 0.90]
     text:
-      - '寒氣在 {radius} 格的地面結成霜花，維持 {duration} 秒。'
-      - '裡面的敵人每秒受傷並結 1 層霜。'
-      - '霜花上的冰晶不會融化。'
+      - '把自己封進冰塊 {duration} 秒：傷不到，也動不了。'
+      - '洗掉壞效果，回復 {heal%} 生命。打冰塊的人會挨折光。'
+      - '再按一次提早破冰。{radius} 格內的敵人結 2 層霜。'
     values:
-      range: 14
-      radius: [3.5, 4, 4.5]
-      duration: [5, 5, 6]
+      duration: [1.8, 2.2, 2.5]
+      heal: [0.05, 0.065, 0.08]
+      radius: 3
   frost_prism:
     name: 冰棱折光
     type: ACTIVE
+    kind: 佈置
     icon: DIAMOND
     slot: 31
     max-rank: 3
@@ -150,7 +157,7 @@ talents:
   frost_splinter:
     name: 冰屑四濺
     type: PASSIVE
-    icon: ICE
+    icon: SNOWBALL
     slot: 33
     max-rank: 3
     points: 8
@@ -162,24 +169,28 @@ talents:
       radius: [4, 5, 6]
       targets: [2, 3, 4]
       layers: [1, 2, 2]
-  frost_crown:
-    name: 零度王權
+  frost_zero:
+    name: 絕對零度
     type: ULTIMATE
-    icon: BLUE_ICE
+    kind: 時停
+    icon: CLOCK
     slot: 40
     max-rank: 1
     points: 15
     after: [frost_prism]
-    cooldown: 110
+    cooldown: 120
     mana: 60
-    power: 6.0
+    power: 5.6
     text:
-      - '冰柱圍成半徑 {radius} 格的王冠，光在柱子之間折射六次，'
-      - '每次都讓裡面的敵人結 1 層霜。'
-      - '最後王冠崩碎，冰封的敵人一起碎冰。'
+      - '{radius} 格內的敵人停住 {stop} 秒，首領只變慢。趁機打。'
+      - '這段時間誰打的傷害都有 {share%} 存進冰裡，'
+      - '時間一到全部碎開還清。再按一次提早結帳。'
+      - '停住的敵人也能折射光束。'
     values:
-      range: 18
-      radius: 7
+      radius: 12
+      stop: 3.5
+      share: 0.4
+      base: 2.4
   frost_remnant:
     name: 殘晶
     type: PASSIVE

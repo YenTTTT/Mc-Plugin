@@ -335,80 +335,122 @@ final class AssassinVfx {
     }
 
     /**
-     * Five silhouettes stand around the enemy with their heads bowed, look up, and run through it faster and
-     * faster. Then everybody stands still with their back to it, and the cuts remember to open.
+     * One cut of the ten steps: a thread from where the caster was to where they are, a hairline across the enemy,
+     * and a moment later the wound opens, darker and wider the less life was left. The origin is the enemy's feet.
      */
-    static final class Massacre extends TrackedEffect {
-        static final int[] BEATS = {17, 26, 34, 41, 47, 52, 56, 60, 63, 66};
-        static final int LAST = 80;
-        private static final int BODIES = 5, RUN = 3;
-        private final double radius;
-        Massacre(Anchor anchor, double radius) { super(anchor, LAST + 24, 4); this.radius = radius; }
-        /** From which side the body of this beat comes. */
-        static V way(int beat) { return VfxMath.polar(1.6, beat % BODIES * Math.PI * 2 / BODIES + .3 + beat / BODIES * Math.PI, 0); }
-        @Override public V direction() { return V.FORWARD; }
-        @Override public int modelBudget() { return 64; }
+    static final class Stroke implements Effect {
+        static final int HIT = 2, OPEN = HIT + 2, FALLEN = OPEN + 14;
+        private final V from, to; private final double height, width, low; private final boolean first;
+        /** The combat clock says so when the enemy did not survive it. */
+        boolean fatal;
+        /** The wound is not drawn any more, because its owner has just arrived next to it. */
+        boolean shut;
+        Stroke(V from, V to, double height, double width, double low, boolean first) { this.from = from; this.to = to; this.height = Math.min(height, 5); this.width = Math.min(width, 4); this.low = low; this.first = first; }
+        private double reach() { return (.5 + .42 * height) * (1 + .55 * low); }
+        /** Whether the wound would hang in front of these eyes. The place is measured from the enemy's feet. */
+        boolean blinds(V eyes) { return eyes.sub(new V(0, height * .55, 0)).length() < reach() + .8; }
+        @Override public int duration() { return OPEN + 16; }
+        @Override public double extent() { return 32; }
+        @Override public void frame(int age, Canvas c) {
+            thread(c, age);
+            V heart = new V(0, height * .55, 0), view = new V(to.x(), 0, to.z()).length() < .05 ? V.FORWARD : new V(to.x(), 0, to.z()).unit();
+            double lean = (noise(c.seed(), 1) < .5 ? 1 : -1) * (.45 + .3 * noise(c.seed(), 2));
+            V line = VfxMath.rotate(V.UP.cross(view), view, lean).unit(), up = VfxMath.rotate(V.UP, view, lean).unit();
+            double reach = reach();
+            int t = age - HIT, o = age - OPEN;
+            if (t >= 0 && o < 0 && !shut) c.beam(2, PALE, heart.sub(line.mul(reach)), heart.add(line.mul(reach * (2 * out(span(t, -1, 1)) - 1))), .025);
+            if (o >= 0) {
+                // A shallow arc that gapes and closes from the ends; its outer edge is the blade, its inside is what is left of the enemy.
+                double open = out(span(o, -1, 2)), late = in(span(o, 3, 11)), gape = shut ? 0 : (.10 + .20 * low) * open * (1 - late), radius = reach * 1.9;
+                V middle = heart.sub(up.mul(radius - .12)).add(line.mul(.35 * out(span(o, 0, 10))));
+                double degrees = 62 * (1 - .45 * late);
+                if (gape > .008) {
+                    crescent(c, 20, low > .3 ? BLACK : Figure.SLEEVE, middle, view, up, radius, degrees, 5, gape);
+                    crescent(c, 25, PALE, middle, view, up, radius + gape * .42 + .02, degrees * 1.06, 5, .035 + .02 * (1 - late));
+                    if (low > 1 - AssassinSeries.WEAK) crescent(c, 30, RED, middle, view, up, radius - gape * .42 - .02, degrees * .7, 3, .05 * (1 - late) + .004);
+                }
+                if (fatal) halves(c, o, view, line);
+            }
+            if (age == 0) c.soundAt(Layer.BODY, from, "entity.phantom.flap", .5f, 1.7f);
+            if (age == 0 && first) c.soundAt(Layer.WARNING, from, "entity.warden.heartbeat", .9f, 1.2f);
+            if (t == 0) c.soundAt(Layer.IMPACT, heart, "entity.player.attack.sweep", .7f, (float) (1.7 - .7 * low));
+            if (o == 0 && fatal) { c.soundAt(Layer.IMPACT, heart, "entity.player.attack.crit", .8f, .6f); c.soundAt(Layer.IMPACT, heart, "item.trident.hit", .7f, .7f); }
+        }
+        private void thread(Canvas c, int age) {
+            V way = to.sub(from);
+            if (way.length() < 1.2 || age > 6) return;
+            // It ends at the hip and a step away: the caster looks along it.
+            V a = from.add(new V(0, 1.05, 0)), b = to.sub(way.unit().mul(.8)).add(new V(0, .6, 0));
+            double tail = in(span(age, 2, 6)), thin = 1 - .7 * tail;
+            c.beam(0, PALE, a.lerp(b, tail * .9), b, .03 * thin);
+            c.beam(1, BLACK, a.lerp(b, tail * .95).sub(new V(0, .06, 0)), b.sub(new V(0, .06, 0)), (first ? .11 : .05) * thin);
+            // The first step still shows how it is done.
+            if (first) for (int i = 0; i < 3; i++) {
+                double gone = in(span(age, 1 + i, 4 + i));
+                if (gone < 1) Figure.draw(c, 40 + i * Figure.PARTS, from.lerp(to, .22 + i * .2), way, Figure.DASH, 1 - gone, 1 + .3 * gone, 1.2, true, true, age);
+            }
+        }
+        /** A paper shape of the enemy: the upper half slides off along the cut and tips over, the legs stay a moment and fold. */
+        private void halves(Canvas c, int o, V view, V line) {
+            double slide = smooth(span(o, 1, 8)), gone = in(span(o, 7, 15)), fall = in(span(o, 3, 14));
+            V down = line.y() < 0 ? line : line.mul(-1), waist = new V(0, height * .5, 0);
+            Quat stand = Quat.look(view, V.UP), tip = Quat.axis(view, (down.cross(V.UP).dot(view) > 0 ? -1 : 1) * 1.1 * fall).mul(stand);
+            double wide = Math.max(.5, width) * 1.05;
+            if (gone < 1) {
+                V loose = waist.add(down.mul(.75 * width * slide + .1 * slide)).add(new V(0, -.25 * height * fall, 0)), spine = tip.rotate(V.UP);
+                c.model(8, Figure.SLEEVE, loose.add(spine.mul(height * .15)), new V(wide * (1 - gone), height * .28, .09), tip);
+                c.model(9, Figure.SLEEVE, loose.add(spine.mul(height * .39)), new V(wide * .62 * (1 - gone), height * .19, .11), tip);
+                c.model(10, RED, loose, new V(wide * (1 - gone), .04, .11), tip);
+                double legs = height * .46 * (1 - .8 * fall);
+                c.model(11, Figure.SLEEVE, new V(0, legs / 2, 0), new V(wide * .8 * (1 - gone), legs, .09), stand);
+                c.model(12, RED, new V(0, legs, 0), new V(wide * .8 * (1 - gone), .04, .11), stand);
+            }
+            debris(c, 13, Figure.SLEEVE, 5, waist, .14, .2, o, .12 * (1 - span(o, 7, 14)) + .004);
+            if (o == 0) burst(c, Layer.IMPACT, ParticleKind.CRIT, waist.sub(view.mul(.5)), 8, .3);
+        }
+    }
+
+    /** The cuts that are left, fanned out behind the back where everybody but their owner sees them. Phase counts them; a value of 1 hides them during a leap. */
+    static final class InHand extends TrackedEffect {
+        InHand(Anchor anchor) { super(anchor, 600, 5); }
         @Override protected void draw(int age, double closing, Canvas c) {
-            int t = age - LAST;
-            V heart = new V(0, 1.05, 0);
-            double carpet = out(span(age, 0, 14)) * (1 - in(span(t, 2, 14)));
-            for (int i = 0; i < 2; i++) if (carpet > .02) c.model(60 + i, Look.sheet(0x98000000), new V(0, .04 + i * .012, 0), radius * 1.75 * carpet, flat(i * Math.PI / 4 + age * .006));
-            for (int i = 0; i < BODIES; i++) body(c, i, age, t);
-            for (int b = 0; b < BEATS.length; b++) cut(c, b, age - BEATS[b], t, heart);
-            if (age < 12 && age % 2 == 0) circle(c, Layer.WARNING, Paint.dust(0x8A1010, 1.1f), new V(0, .1, 0), V.UP, radius, 24, age * .1);
-            if (t >= 0) finish(c, t, heart);
-            sounds(c, age);
-        }
-        private void body(Canvas c, int i, int age, int t) {
-            double stand = radius * .86;
-            int beat = -1, run = 0;
-            for (int b = i; b < BEATS.length; b += BODIES) { if (age >= BEATS[b] - RUN) beat = b; if (age > BEATS[b] + RUN) run++; }
-            V from = way(i).unit(), here = from.mul(run % 2 == 0 ? stand : -stand);
-            if (t >= 0) {
-                // Paper in the wind.
-                double gone = in(span(t, 0, 9));
-                if (gone < 1) c.model(i * 12, BLACK, here.mul(1 + .5 * gone).add(new V(0, 1 + .9 * gone, 0)), new V(.4 * (1 - gone), 1.8 * (1 - .5 * gone), .04), Quat.axis(V.UP, i + t * .3));
-                return;
-            }
-            double open = pop(span(age, 1 + i * 2, 8 + i * 2));
-            V look = here.mul(-1).unit();
-            double[] pose = Figure.mix(Figure.BOWED, Figure.READY, smooth(span(age, 11, 15)));
-            double speed = 0;
-            if (beat >= 0 && age <= BEATS[beat] + RUN) {
-                double go = span(age, BEATS[beat] - RUN, BEATS[beat] + RUN);
-                look = way(beat).unit().mul(-1); here = look.mul(-stand + 2 * stand * smooth(go));
-                pose = go < .4 ? Figure.DASH : Figure.mix(Figure.DASH, Figure.STRIKE, span(go, .4, .55)); speed = 1.2;
-                c.beam(i * 12 + 10, DARK, here.add(look.mul(-Math.min(stand, 4 * swell(go) + .1))).add(new V(0, .9, 0)), here.add(new V(0, 1, 0)), .16 * swell(go) + .01);
-            } else if (age > BEATS[BEATS.length - 1] + RUN) {
-                // Done. They turn away and put the blade down.
-                double rest = smooth(span(age, 69, 74));
-                pose = Figure.mix(Figure.READY, Figure.BOWED, rest); look = VfxMath.rotate(look, V.UP, Math.PI * rest);
-            }
-            Figure.draw(c, i * 12, here, look, pose, open, 1 + .3 * (1 - Math.min(1, open)), speed, age > 11, age + i * 9);
-        }
-        private void cut(Canvas c, int b, int since, int t, V heart) {
-            if (since < 0) return;
-            V flat = way(b).unit(), at = heart.add(new V(0, .55 * jitter(c.seed(), b), 0)), line = flat.add(new V(0, .55 * jitter(c.seed(), b + 20), 0)).unit();
-            double reach = (2.2 + 1.2 * noise(c.seed(), b + 40)) * out(span(since, -1, 2));
-            if (t < 0) { c.beam(150 + b * 2, PALE, at.sub(line.mul(reach)), at.add(line.mul(reach)), .028 + .05 * (1 - span(since, 0, 4))); return; }
-            needle(c, 150 + b * 2, b % 3 == 0 ? RED : PALE, at.add(line.mul((b % 2 == 0 ? 1 : -1) * .9 * out(span(t, 0, 10)))), line, reach * (1.1 + .5 * out(span(t, 0, 5))), .13 * (1 - in(span(t, 1, 14))));
-        }
-        private void finish(Canvas c, int t, V heart) {
-            double open = out(span(t, -1, 4)), thin = 1 - in(span(t, 4, 18));
-            V normal = VfxMath.rotate(V.UP, V.FORWARD, .62);
-            edge(c, 100, heart, normal, VfxMath.rotate(V.FORWARD, normal, 2.4 - 2.6 * open), radius * (.5 + .18 * open + .1 * span(t, 4, 16)), 70 + 160 * open, 11, 1.15 * thin);
-            debris(c, 130, BLACK, 9, heart, .3, .34, t, .24 * (1 - span(t, 8, 20)) + .004);
-            if (t == 0) {
-                burst(c, Layer.IMPACT, ParticleKind.CRIT, heart, 50, .8); wave(c, Layer.IMPACT, ParticleKind.LARGE_SMOKE, new V(0, .2, 0), 30, .3);
-                c.shake(12);
+            if (anchor.value > 0) return;
+            for (int i = 0; i < Math.min(6, anchor.phase); i++) {
+                double fan = (i - (anchor.phase - 1) / 2.0) * .42;
+                V way = new V(Math.sin(fan), Math.cos(fan), -.12).unit(), root = new V(.10 * fan, .82 + .02 * Math.sin(age * .15 + i), -.36);
+                double size = 1 - closing;
+                c.beam(i * 3, BLACK, root, root.add(way.mul(.2 * size)), .06);
+                c.beam(i * 3 + 1, PALE, root.add(way.mul(.2 * size)), root.add(way.mul(.85 * size)), .05);
+                c.beam(i * 3 + 2, RED, root.add(way.mul(.18 * size)), root.add(way.mul(.23 * size)), .11);
             }
         }
-        private static void sounds(Canvas c, int age) {
-            if (age == 0) { c.sound(Layer.WARNING, "entity.phantom.ambient", .9f, .5f); c.sound(Layer.BODY, "entity.illusioner.prepare_blindness", .9f, .6f); }
-            if (age == 11) c.sound(Layer.WARNING, "entity.vex.ambient", .8f, .5f);
-            for (int b = 0; b < BEATS.length; b++) if (age == BEATS[b]) { c.sound(Layer.IMPACT, "entity.player.attack.sweep", .7f, .9f + b * .09f); if (b % 2 == 0) c.sound(Layer.BODY, "entity.phantom.flap", .5f, 1 + b * .07f); }
-            if (age == 70 || age == 76) c.sound(Layer.WARNING, "entity.warden.heartbeat", 1f, .9f);
-            if (age == LAST) { c.sound(Layer.IMPACT, "entity.player.attack.sweep", 1f, .5f); c.sound(Layer.IMPACT, "block.glass.break", .9f, .5f); c.sound(Layer.IMPACT, "entity.vex.death", .8f, .5f); }
+    }
+
+    /** A small dagger over the one who would die soonest. The anchor is the top of its head. */
+    static final class Omen extends TrackedEffect {
+        Omen(Anchor anchor) { super(anchor, 600, 4); }
+        @Override public V direction() { return V.FORWARD; }
+        @Override protected void draw(int age, double closing, Canvas c) {
+            double size = out(span(age, 0, 5)) * (1 - closing), y = .3 + .06 * Math.sin(age * .25) + .5 * (1 - out(span(age, 0, 5)));
+            if (size < .03) return;
+            Quat turn = Quat.axis(V.UP, age * .08);
+            c.model(0, RED, new V(0, y + .24 * size, 0), new V(.09 * size, .46 * size, .03), turn);
+            c.model(1, BLACK, new V(0, y + .5 * size, 0), new V(.30 * size, .06, .07), turn);
+            c.model(2, BLACK, new V(0, y + .63 * size, 0), new V(.07, .22 * size, .07), turn);
+        }
+    }
+
+    /** The blade goes home at the hip: one sound, one spark. */
+    static final class Sheathe implements Effect {
+        private static final int HOME = 7;
+        @Override public int duration() { return HOME + 8; }
+        @Override public void frame(int age, Canvas c) {
+            double slide = in(span(age, 1, HOME)), gone = in(span(age, HOME + 2, HOME + 8));
+            V mouth = new V(.40, .92, .06), way = new V(.12, .5, .85).unit();
+            if (gone < 1) c.beam(0, BLACK, mouth, mouth.sub(way.mul(.75)), .09 * (1 - gone) + .004);
+            if (slide < 1) c.beam(1, PALE, mouth, mouth.add(way.mul(.7 * (1 - slide))), .045);
+            if (gone < 1) c.beam(2, RED, mouth.add(way.mul(.7 * (1 - slide))), mouth.add(way.mul(.7 * (1 - slide) + .06)), .12 * (1 - gone) + .004);
+            if (age == HOME) { c.point(Layer.IMPACT, Paint.of(ParticleKind.ELECTRIC), mouth); c.sound(Layer.IMPACT, "item.armor.equip_netherite", .8f, 1.6f); }
         }
     }
 }

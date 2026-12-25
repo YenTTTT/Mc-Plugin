@@ -31,14 +31,17 @@ public class TalentSkillManager {
         if (runtimes == null) return false;
         if (runtimes.controls().stunned(player)) { player.sendMessage("§c你被暈住了。"); return false; }
         if (runtimes.targeting().protectedAt(player.getLocation())) { player.sendMessage("§c安全區裡不能施放天賦。"); return false; }
+        int key = Arrays.asList(talents.getSelectedSkills()).indexOf(id);
+        if (key >= 0 && key < 4 && runtimes.keys(player) != null) return runtimes.press(player, key);
         if (runtimes.again(player, talent)) return true;
         long wait = remaining(player, id);
         if (wait > 0) { player.sendMessage("§c" + talent.name() + " 冷卻中，還要 " + (wait + 999) / 1000 + " 秒。"); return false; }
         var mana = plugin.getManaManager();
-        if (!mana.hasMana(player, talent.mana())) { player.sendMessage("§c魔力不足，需要 " + (int) Math.ceil(talent.mana()) + "。"); return false; }
+        double price = talent.mana() * runtimes.price(player, talent), pace = runtimes.cooling(player, talent);
+        if (!mana.hasMana(player, price)) { player.sendMessage("§c魔力不足，需要 " + (int) Math.ceil(price) + "。"); return false; }
         if (!runtimes.cast(player, talent, rank)) return false;
-        mana.consumeMana(player, talent.mana());
-        ready.computeIfAbsent(player.getUniqueId(), key -> new HashMap<>()).put(id, clock.getAsLong() + Math.round(talent.cooldown() * 1000));
+        mana.consumeMana(player, price);
+        ready.computeIfAbsent(player.getUniqueId(), one -> new HashMap<>()).put(id, clock.getAsLong() + Math.round(talent.cooldown() * pace * 1000));
         return true;
     }
     /** Milliseconds until a skill can be used again. */

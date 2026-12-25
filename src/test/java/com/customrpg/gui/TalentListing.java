@@ -23,13 +23,13 @@ class TalentListing {
             TalentTree tree = TalentCatalog.parse(branch, YamlConfiguration.loadConfiguration(file));
             skills += tree.talents().size();
             body.append("\n## ").append(branch.getDisplayName()).append("\n\n**").append(tree.signature().name()).append("**：")
-                    .append(tree.signature().lines().stream().map(TalentListing::plain).collect(Collectors.joining(""))).append("\n\n| 天賦 | 類型 | 冷卻 | 魔力 | 威力 | 說明 |\n|---|---|---|---|---|---|\n");
+                    .append(tree.signature().lines().stream().map(TalentListing::plain).collect(Collectors.joining(""))).append("\n\n| 天賦 | 類型 | 打法 | 冷卻 | 魔力 | 威力 | 說明 |\n|---|---|---|---|---|---|---|\n");
             for (Talent talent : tree.talents().values()) {
                 boolean cast = talent.type().castable();
                 double power = talent.power(talent.maxRank());
                 String text = TalentLore.describe(talent, talent.maxRank()).stream().skip(1).limit(talent.text().size()).map(TalentListing::plain).collect(Collectors.joining(""));
                 body.append("| ").append(talent.name()).append(" | ").append(switch (talent.type()) { case ACTIVE -> "主動"; case ULTIMATE -> "大絕"; case PASSIVE -> "被動"; })
-                        .append(" | ").append(cast ? TalentLore.number(talent.cooldown()) + " 秒" : "").append(" | ").append(cast ? TalentLore.number(talent.mana()) : "")
+                        .append(" | ").append(talent.kind()).append(" | ").append(cast ? TalentLore.number(talent.cooldown()) + " 秒" : "").append(" | ").append(cast ? TalentLore.number(talent.mana()) : "")
                         .append(" | ").append(cast && power > 0 ? TalentLore.percent(power) : "").append(" | ").append(text).append(" |\n");
             }
         }

@@ -67,7 +67,7 @@ final class BloodVfx {
         for (int i = 0; i < count; i++) c.point(Layer.BODY, Paint.dust(i % 2 == 0 ? MIST : BRIGHT, 1f), at.add(scatter(c.seed() + count, i).mul(spread)));
     }
 
-    /** One pool on the ground. Four slots; the drop that makes it falls first, then it spreads out. */
+    /** One pool on the ground. Four slots, eight while it is the way out of a dive; the drop that makes it falls first, then it spreads out. */
     static void pool(Canvas c, MarkField.Spot spot, int age) {
         int t = spot.since;
         double lean = noise(spot.seed, 1) * 6.28;
@@ -84,6 +84,14 @@ final class BloodVfx {
         // A wet shine that wanders along the rim.
         double a = lean + Math.sin(age * .05 + lean) * .7;
         c.model(3, HOT, VfxMath.polar(size * .3, a, .05), new V(.2 * grow, .012, .045), Quat.axis(V.UP, a));
+        if (spot.count > 1) {
+            // An open door: a hot rim, and drops that climb out of it.
+            for (int i = 0; i < 3; i++) {
+                double u = (age * .06 + i / 3.0) % 1;
+                bead(c, 4 + i, i == 1 ? GLASS : RED, VfxMath.polar(.32, lean + i * 2.1 + u, .08 + .85 * u), V.UP, .17 * swell(u), 2.2);
+            }
+            c.model(7, STONE, up(.012), new V(size * 1.3, .03, size * 1.3), turn.mul(Quat.axis(V.UP, age * .04)));
+        }
         if (t == 4) { c.sound(Layer.DECORATION, "entity.slime.squish_small", .35f, .7f); wave(c, Layer.DECORATION, ParticleKind.CRIMSON_SPORE, up(.1), 4, .05); }
     }
 
@@ -163,47 +171,6 @@ final class BloodVfx {
     }
 
     private static V winding(int i, int age, double skin) { double a = i * 2.2 - age * 1.1; return new V(Math.cos(a), Math.sin(a), 0).mul(skin * .55); }
-
-    // ---- 血潮
-
-    /** A low tide in a half circle: a curling lip that runs out, breaks at the end and leaves a wet floor behind. */
-    static final class Tide implements Effect {
-        static final int ROLL = 16;
-        private static final int PARTS = 13;
-        private final double range;
-        Tide(double range) { this.range = range; }
-        static double front(double age, double range) { return .5 + (range - .5) * (.45 * out(span(age, 0, ROLL)) + .55 * span(age, 0, ROLL)); }
-        @Override public int duration() { return 32; }
-        @Override public double extent() { return range + 5; }
-        @Override public int modelBudget() { return 60; }
-        @Override public void frame(int age, Canvas c) {
-            double head = front(age, range), rise = pop(span(age, 0, 5)), fall = span(age, ROLL - 1, ROLL + 8), dry = in(span(age, ROLL + 2, 31));
-            for (int i = 0; i < PARTS; i++) {
-                double a = -Math.PI / 2 + Math.PI * i / (PARTS - 1), n = noise(c.seed(), i), edge = .45 + .55 * Math.sin(Math.PI * (i + .5) / PARTS);
-                double tall = (1.15 + .5 * n + .32 * Math.sin(age * .55 + i * 1.15)) * rise * edge * (1 - in(fall)), wide = Math.PI * head / PARTS * 1.1;
-                Quat face = Quat.axis(V.UP, a + .12 * jitter(c.seed(), i + 40));
-                V foot = VfxMath.polar(head - .35 * n, a, 0);
-                if (tall > .04) {
-                    // A back that leans forward, a clear lip that hangs over, and foam on its edge.
-                    c.model(i, RED, foot.add(face.rotate(new V(0, tall * .38, -.18))), new V(wide, tall * .95, .42), face.mul(Quat.axis(LEFT, .42 + .6 * fall)));
-                    c.model(20 + i, GLASS, foot.add(face.rotate(new V(0, tall * .9, .3 + .35 * fall))), new V(wide * .98, .24, .85 * (1 - .4 * fall)), face.mul(Quat.axis(LEFT, .5 + 1.1 * fall + .15 * Math.sin(age * .6 + i))));
-                    if (i % 2 == 0) c.model(40 + i / 2, HOT, foot.add(face.rotate(new V(.2 * jitter(c.seed(), i + 60), tall * .76, .68 + .3 * fall))), new V(wide * (.25 + .4 * n), .06, .09), face);
-                }
-                // The wet floor is dragged along behind the crest and dries from the back.
-                if (i % 2 == 1) {
-                    double from = Math.max(.5, head - 2.6 * (1 - dry) - .9 * n), to = head - .1;
-                    if (to - from > .1 && dry < .97) c.model(50 + i / 2, i % 4 == 1 ? RED : GLASS, VfxMath.polar((from + to) / 2, a, .03 + .003 * i), new V(wide * 1.5 * (1 - dry), .03, to - from), face);
-                }
-                if (age < ROLL && (age + i) % 3 == 0) c.point(Layer.OUTLINE, Paint.dust(BRIGHT, 1.1f), foot.add(face.rotate(new V(0, tall, .5))));
-            }
-            if (age == 0) { c.sound(Layer.IMPACT, "entity.generic.splash", .8f, .6f); c.sound(Layer.BODY, "block.honey_block.break", .8f, .5f); }
-            if (age == 4) c.sound(Layer.BODY, "item.trident.riptide_2", .4f, .6f);
-            if (age == ROLL) {
-                c.sound(Layer.IMPACT, "entity.generic.splash", .7f, .9f);
-                for (int i = 0; i < 14; i++) c.point(Layer.BODY, Paint.moving(ParticleKind.CRIMSON_SPORE, VfxMath.polar(1, -1.6 + i * .23, .4), .2), VfxMath.polar(range, -1.6 + i * .23, .4));
-            }
-        }
-    }
 
     // ---- 血星
 
@@ -462,143 +429,245 @@ final class BloodVfx {
         }
     }
 
-    // ---- 血海無涯
+    // ---- 血遁
 
-    /** Where crystals are about to rise, in world places. */
-    static final class Sea {
-        record Rise(V at, int tick) {}
-        private final List<Rise> rises = new ArrayList<>();
-        void rise(List<V> places, int tick) { for (V at : places) rises.add(new Rise(at, tick)); }
+    /** The caster turns to blood, sinks, and runs over the ground as a red fin with a wet wake behind it. */
+    static final class Sink implements Effect {
+        static final int UNDER = 12;
+        private static final int WAKE = 10;
+        private final List<V> way; private final V mouth, look;
+        /** Places in the world. The way begins at the caster's feet; the mouth is the pool that takes them in. */
+        Sink(List<V> way, V mouth, V look) { this.way = List.copyOf(way); this.mouth = mouth; this.look = look; }
+        @Override public int duration() { return UNDER + 14; }
+        @Override public double extent() { return 32; }
+        @Override public void frame(int age, Canvas c) {
+            VfxMath.Frame f = VfxMath.Frame.facing(way.getFirst(), look, 0);
+            List<V> path = way.stream().map(f::local).toList();
+            // A body of blood that melts from the feet up. It is gone before it could stand in the caster's view.
+            double melt = in(span(age, 0, 6)), tall = 1.35 * (1 - melt), wide = .5 + .5 * melt;
+            if (tall > .06) {
+                c.model(0, RED, up(tall * .32), new V(wide * .8, tall * .62, wide * .62), Quat.axis(V.UP, age * .35));
+                c.model(1, GLASS, up(tall * .5), new V(wide * 1.15, tall, wide * .9), Quat.axis(V.UP, age * .35 + .2));
+                c.model(2, DEEP, up(tall * .86), new V(.42, .3 * (1 - melt), .42), Quat.axis(V.UP, age * .35 + .5));
+            }
+            double lake = pop(span(age, 1, 7)) * (1 - in(span(age, 12, 24)));
+            if (lake > .03) for (int i = 0; i < 2; i++) c.model(3 + i, i == 0 ? DEEP : RED, up(.03 + .015 * i), new V((2.3 - .6 * i) * lake, .035, (1.7 - .3 * i) * lake), Quat.axis(V.UP, i * .7 + .3));
+            if (age >= 2 && age < 11) ring(c, 30, i(age) ? GLASS : RED, up(.08), V.UP, .5 + 1.2 * out(span(age, 2, 11)), 8, .13 * (1 - span(age, 2, 11)), age * .1);
+            V pool = f.local(mouth);
+            if (pool.length() > .5 && age < 6) ribbon(c, 40, u -> VfxMath.bezier(pool, pool.add(up(1)), up(.9), up(.15), u), in(span(age, 1, 6)), out(span(age, 0, 3)), 4, .2, age);
+            double head = smooth(span(age, 2, UNDER)), tail = in(span(age, 7, UNDER + 11));
+            for (int i = 0; i < WAKE; i++) {
+                double a = Math.max(tail, i / (double) WAKE), b = Math.min(head, (i + 1) / (double) WAKE);
+                if (b - a < .004) continue;
+                V from = at(path, a).add(up(.035)), to = at(path, b).add(up(.035)), step = to.sub(from);
+                c.model(5 + i, i % 3 == 1 ? DEEP : RED, from.lerp(to, .5), new V(.5 - .12 * Math.sin(i * 2.3), .04, step.length() + .15), Quat.look(step));
+            }
+            if (head > 0 && head < 1) {
+                V at = at(path, head), step = at(path, Math.min(1, head + .05)).sub(at(path, head - .05)).unit();
+                double big = swell(.15 + .7 * head);
+                // The fin: a tall blade that leans back, with a bow wave to both sides.
+                c.model(20, GLASS, at.add(up(.42 * big)), new V(.2, 1 * big, .95), Quat.look(step).mul(Quat.axis(LEFT, -.62)));
+                c.model(21, RED, at.add(up(.3 * big)), new V(.28, .72 * big, .6), Quat.look(step).mul(Quat.axis(LEFT, -.62)));
+                V side = step.cross(V.UP).unit();
+                for (int s = -1; s <= 1; s += 2) c.beam(s < 0 ? 22 : 23, RED, at.add(step.mul(.45)).add(up(.12)), at.sub(step.mul(.7)).add(side.mul(.62 * s)).add(up(.26)), .16);
+                c.point(Layer.OUTLINE, Paint.dust(BRIGHT, 1.2f), at.add(up(.5)));
+                for (int s = -1; s <= 1; s += 2) c.point(Layer.BODY, Paint.dust(MIST, 1f), at.sub(step.mul(.6)).add(side.mul(.6 * s)).add(up(.4)));
+            }
+            // The way out boils before anybody comes up.
+            double boil = span(age, 4, UNDER) * (1 - span(age, UNDER, UNDER + 3));
+            for (int i = 0; i < 4 && boil > 0; i++) {
+                double u = (age * .17 + i * .25) % 1;
+                bead(c, 24 + i, i % 2 == 0 ? GLASS : RED, path.getLast().add(VfxMath.polar(.35 + .5 * noise(c.seed(), i), i * 1.7, .1 + .5 * u)), V.UP, .34 * swell(u) * boil, 1.4);
+            }
+            if (age == 0) { c.sound(Layer.IMPACT, "entity.generic.splash", .6f, .7f); c.sound(Layer.IMPACT, "block.honey_block.slide", .8f, .7f); }
+            if (age == 5) c.soundAt(Layer.BODY, at(path, head), "block.bubble_column.whirlpool_inside", .5f, 1.5f);
+        }
+        private static boolean i(int age) { return age % 4 < 2; }
+        private static V at(List<V> path, double u) {
+            double place = Math.clamp(u, 0, 1) * (path.size() - 1); int i = Math.min(path.size() - 2, (int) place);
+            return path.get(i).lerp(path.get(i + 1), place - i);
+        }
     }
-    /** A drop as large as a house forms, falls and floods the field; crystals stab upward; then the whole sea goes home. */
-    static final class Moon extends TrackedEffect {
-        static final int FALL = 28, WARN = 10, SURGES = 5, DRAIN = FALL + 26 + SURGES * 20, HOME = DRAIN + 20, LENGTH = HOME + 22;
-        static int surge(int index) { return FALL + 26 + index * 20; }
-        private static final int SPOTS = 5, EACH = 6;
-        private final Anchor body; private final Sea sea; private final double radius;
-        Moon(Anchor middle, Anchor body, Sea sea, double radius) { super(middle, LENGTH, 8); this.body = body; this.sea = sea; this.radius = radius; }
+    /** Thorns of hard blood break out around whoever comes up. Their points stay below the eyes. */
+    static final class Spikes implements Effect {
+        private static final int COUNT = 9;
+        private final double radius;
+        Spikes(double radius) { this.radius = radius; }
+        @Override public int duration() { return 18; }
+        @Override public void frame(int age, Canvas c) {
+            for (int i = 0; i < COUNT; i++) {
+                double n = noise(c.seed(), i), a = i * Math.PI * 2 / COUNT + .2 * jitter(c.seed(), i + 20), late = i % 3;
+                double grow = pop(span(age, -1 + late * .7, 3 + late)) * (1 - in(span(age, 9 + late, 17)));
+                if (grow < .04) continue;
+                // What stands between the caster and the enemies stays low.
+                boolean front = Math.cos(a) > .45, high = i % 2 == 0 && !front;
+                V foot = VfxMath.polar(high ? .7 : 1.1, a, -.12), tip = VfxMath.polar(radius * (high ? .72 : 1), a + .1 * jitter(c.seed(), i + 40), high ? 1.55 : front ? .3 + .2 * n : .75 + .35 * n), way = tip.sub(foot);
+                spike(c, i * 3, i % 3 == 0 ? DEEP : age < 3 ? STONE : i % 3 == 1 ? RED : GLASS, foot, way, way.length() * grow, (high ? .5 : .38) * Math.min(1, grow));
+            }
+            double t = (age + 1) / 14.0;
+            crown(c, 40, 8, V.ZERO, V.UP, 1.5, .9, t, .26);
+            double lake = pop(span(age, 0, 4)) * (1 - in(span(age, 7, 17)));
+            if (lake > .03) for (int i = 0; i < 2; i++) c.model(50 + i, i == 0 ? DEEP : RED, up(.03 + .012 * i), new V(radius * (1.25 - .3 * i) * lake, .035, radius * (1.25 - .3 * i) * lake), Quat.axis(V.UP, .4 + i * .78));
+            if (age == 0) {
+                c.sound(Layer.IMPACT, "entity.generic.splash", .7f, 1.1f); c.sound(Layer.IMPACT, "block.amethyst_cluster.break", .9f, .7f); c.sound(Layer.IMPACT, "item.trident.hit_ground", .6f, .8f);
+                for (int i = 0; i < 12; i++) c.point(Layer.IMPACT, Paint.dust(i % 2 == 0 ? MIST : BRIGHT, 1.2f), VfxMath.polar(radius * .9, i * .52, .5));
+            }
+        }
+    }
+
+    // ---- 血債血償
+
+    /** What the combat side knows about the rope. The foe is where the enemy stands in the world. */
+    static final class Bond {
+        V foe = V.ZERO; double width = .6, height = 1.8;
+        /** The share of health the caster shows, and whether the stream has turned. */
+        double left = 1; boolean turned;
+        /** They count up whenever it happens: blood poured in, a deadly blow survived, a leap to another enemy. */
+        int pours, saved, jumps;
+    }
+    /**
+     * A rope of blood between two hearts. First it runs the wrong way and drips. It stops. Then it is pulled tight and
+     * every throb tears a clot out of the enemy, who turns pale from the head down while the caster fills up.
+     */
+    static final class Rope extends TrackedEffect {
+        /** Ticks the stream stands still, and the ticks after that when a clot comes off. */
+        static final int STILL = 5, FLIGHT = 4;
+        private static final int[] BEATS = {0, 4, 8, 13};
+        /** From the end of the rope's time until the first clot has arrived. */
+        static final int FILL = STILL + FLIGHT;
+        static int throb(int index) { return STILL + BEATS[index]; }
+        private static final int LAST = STILL + BEATS[BEATS.length - 1], REST = 16, PARTS = 10;
+        private static final Look PALE = Look.block("white_stained_glass");
+        private final Bond bond;
+        private int turned = -1, pours, saved, jumps, poured = -100, flash = -100, jumped; private double level = 1;
+        Rope(Anchor caster, Bond bond, int ticks) { super(caster, ticks + LAST + REST + 4, 4); this.bond = bond; level = 1; }
         @Override public double extent() { return 32; }
         @Override public int modelBudget() { return 64; }
         @Override protected void draw(int age, double closing, Canvas c) {
-            if (age < FALL) { gathering(age, 1 - closing, c); return; }
-            int t = age - FALL, d = age - DRAIN;
-            if (t < 22) {
-                splash((t + 1) / 21.0, c);
-                debris(c, 30, RED, 8, up(1), .34, .62, t, .5 * (1 - span(t, 12, 22)) + .01);
-            }
-            if (t == 0) {
-                c.shake(14);
-                c.sound(Layer.IMPACT, "entity.generic.splash", 1f, .5f); c.sound(Layer.IMPACT, "entity.generic.explode", .6f, .6f); c.sound(Layer.IMPACT, "item.trident.riptide_3", .7f, .5f);
-                wave(c, Layer.IMPACT, ParticleKind.CRIMSON_SPORE, up(.3), 30, .5); burst(c, Layer.IMPACT, ParticleKind.CRIMSON_SPORE, up(1.5), 30, .4);
-            }
-            flood(age, t, d, 1 - closing, c);
-            if (d < 4) for (int i = Math.max(0, sea.rises.size() - SPOTS * 2), slot; i < sea.rises.size(); i++) {
-                Sea.Rise rise = sea.rises.get(i);
-                slot = 70 + i % SPOTS * EACH;
-                int s = age - rise.tick;
-                // Slots are shared by places five apart, so the old one must be gone before the new one shows.
-                if (s < -WARN || s > 9) continue;
-                crystal(c, slot, seat(anchor).local(rise.at), s, i, 1 - closing);
-            }
-            if (d >= 0) homeward(d, 1 - closing, c);
-        }
-        /** The crown of the fallen drop: thick feet, thin fingers that bend outward, all rising and falling together. */
-        private void splash(double t, Canvas c) {
-            if (t >= 1) return;
-            double open = out(t), tall = 5.4 * swell(Math.pow(t, .62));
-            for (int i = 0; i < 14; i++) {
-                double a = Math.PI * 2 * i / 14 + .15 * jitter(c.seed(), i), reach = radius * (.2 + .55 * open), high = tall * (.6 + .5 * noise(c.seed(), i + 30));
-                V foot = VfxMath.polar(reach, a, -.1), way = VfxMath.polar(.25 + .5 * t, a, 1).unit(), bend = VfxMath.polar(.7 + 1.1 * t, a, 1).unit();
-                column(c, i, i % 2 == 0 ? RED : DEEP, foot, way, high * .62, 1.15 * (1 - .55 * t), a);
-                column(c, 14 + i, i % 2 == 0 ? GLASS : RED, foot.add(way.mul(high * .55)), bend, high * .6, .58 * (1 - .5 * t), a + .4);
-            }
-        }
-        private void gathering(int age, double life, Canvas c) {
-            double drop = in(span(age, 18, FALL)), size = 3.1 * pop(span(age, 2, 16)) * life, high = 6.6 + .15 * Math.sin(age * .5) - 5.4 * drop;
-            V at = up(high);
-            double tall = 1 + .55 * drop, thin = 1 - .18 * drop;
-            if (size > .05) {
-                for (int i = 0; i < 3; i++) c.model(i, GLASS, at, new V(size * thin, size * tall, size * thin).mul(1 - .04 * i), Quat.axis(i == 0 ? V.UP : i == 1 ? new V(.6 * (1 - drop), 1, 0) : new V(0, 1, -.6 * (1 - drop)), age * .06 + i * .52));
-                for (int i = 0; i < 2; i++) c.model(3 + i, i == 0 ? RED : DEEP, at, new V(size * thin, size * tall, size * thin).mul(.8 - .04 * i), Quat.axis(V.UP, -age * .09 + i * .78));
-                c.model(5, HOT, at.add(new V(size * .3, size * .5 * tall, -size * .3)), new V(.5, .16, .5).mul(size * .32), Quat.axis(V.UP, .5));
-                // The neck it still hangs from, until it tears.
-                if (drop < .3) column(c, 6, GLASS, at.add(up(size * .3)), V.UP, size * (.7 + 2.4 * drop), size * .3 * (1 - 3 * drop), age * .1);
-            }
-            for (int i = 0; i < 6; i++) for (int j = 0; j < 3 && age < 24; j++) {
-                double u = (age * .075 + j / 3.0 + i * .06) % 1, a = i * Math.PI / 3 + u * 2.6;
-                V spot = VfxMath.polar(radius * .9 * (1 - u * u), a, high * Math.pow(u, 1.6)), next = VfxMath.polar(radius * .9 * (1 - (u + .03) * (u + .03)), a + .078, high * Math.pow(u + .03, 1.6));
-                bead(c, 10 + i * 3 + j, j == 2 ? GLASS : RED, spot, next.sub(spot), .34 * swell(u) * life, 3.2);
-            }
-            ring(c, 30, STONE, up(.06), V.UP, radius * out(span(age, 0, 10)) + .05, 18, .13 * life, age * .015);
-            ring(c, 50, RED, up(.05), V.UP, radius * (1 - .75 * span(age, 6, FALL)), 10, .1 * life, -age * .03);
-            if (age == 0) { c.sound(Layer.WARNING, "block.respawn_anchor.deplete", .8f, .5f); c.sound(Layer.WARNING, "block.honey_block.slide", .9f, .5f); }
-            if (age == 4 || age == 13 || age == 20) c.sound(Layer.WARNING, "entity.warden.heartbeat", 1f, .6f + age * .02f);
-            if (age == 18) c.sound(Layer.WARNING, "item.trident.riptide_1", .6f, .5f);
-        }
-        private void flood(int age, int t, int d, double life, Canvas c) {
-            double full = out(span(t, 0, 16)) * (d < 0 ? 1 : 1 - in(span(d, 0, 18))) * life, wide = radius * full;
-            if (wide < .1) return;
-            // Three squares and a broad shore make a round surface that lies still.
-            for (int i = 0; i < 3; i++) c.model(40 + i, RED, up(.03 + .012 * i), new V(1.34 * wide, .03, 1.34 * wide), Quat.axis(V.UP, i * Math.PI / 6));
-            for (int i = 0; i < 12; i++) {
-                double a = i * Math.PI / 6, lap = Math.sin(age * .2 + i * 1.9);
-                c.model(43 + i, RED, VfxMath.polar(wide * (.84 + .015 * lap), a, .07 + .006 * (i % 2)), new V(wide * .52, .05 + .03 * (lap + 1) * full, wide * .32), Quat.axis(V.UP, a));
-            }
-            // Long ripples run from the middle to the shore.
-            for (int w = 0; w < 3; w++) {
-                double u = (age * .022 + w / 3.0) % 1;
-                crescent(c, 56 + w * 4, w == 1 ? HOT : DEEP, up(.155 + .012 * w), V.UP, VfxMath.polar(1, w * 2.1 + age * .006, 0), wide * (.12 + .74 * u), w == 1 ? 80 : 130, 4, (w == 1 ? .14 : .7) * swell(u) * full);
-            }
-            if (age % 4 == 0 && d < 0) c.point(Layer.BODY, Paint.moving(ParticleKind.CRIMSON_SPORE, V.UP, .04), VfxMath.polar(wide * Math.sqrt(noise(c.seed(), age)), age * 1.7, .2));
-            if (t > 10 && t % 26 == 0 && d < 0) c.sound(Layer.DECORATION, "block.water.ambient", .6f, .6f);
-        }
-        /** Six slots. The surface bulges, then a tall crystal with two smaller ones stabs through and sinks again. */
-        private void crystal(Canvas c, int slot, V at, int s, int index, double life) {
-            if (s < 0) {
-                double bulge = smooth(span(s, -WARN, 0));
-                c.model(slot, RED, at.add(up(.04)), new V(1.5 * bulge, .34 * bulge * (1 + .2 * Math.sin(s * 1.6)), 1.5 * bulge).mul(life), Quat.axis(V.UP, index + s * .08));
-                c.model(slot + 1, GLASS, at.add(up(.05)), new V(1 * bulge, .5 * bulge, 1 * bulge).mul(life), Quat.axis(V.UP, index + .8 - s * .08));
-                if (s == -WARN) c.soundAt(Layer.WARNING, at, "block.bubble_column.upwards_inside", .5f, .6f);
-                return;
-            }
-            double grow = (s < 5 ? pop(span(s + 1.5, 0, 5)) : 1 - in(span(s, 5, 10))) * life, lean = .16;
-            if (grow < .03) return;
-            V way = VfxMath.polar(lean, index * 2.1, 1);
-            // Two crossed shards make one pointed crystal; two slimmer ones lean away from it.
-            V root = at.sub(up(.15)), face = VfxMath.polar(1, index * 2.1 + .5, 0);
-            for (int i = 0; i < 2; i++) shard(c, slot + i * 2, i == 0 ? DEEP : RED, s < 6 ? HOT : GLASS, root, way, i == 0 ? face : face.cross(V.UP), (4.4 - .4 * i) * grow, (.92 - .14 * i) * grow);
-            for (int i = 0; i < 2; i++) column(c, slot + 4 + i, i == 0 ? GLASS : DEEP, root.add(VfxMath.polar(.25, index * 2.1 + 1 + i * 2.6, 0)), VfxMath.polar(.7, index * 2.1 + 1 + i * 2.6, 1), (2.3 - .5 * i) * grow, .3 * grow, i);
-            if (s == 0) { c.soundAt(Layer.IMPACT, at, "block.amethyst_cluster.break", .8f, .6f); c.soundAt(Layer.IMPACT, at, "item.trident.hit_ground", .6f, .7f); mist(c, at.add(up(.6)), 6, .7); }
-        }
-        private void homeward(int d, double life, Canvas c) {
-            if (d == 0) { c.sound(Layer.IMPACT, "block.bubble_column.whirlpool_inside", 1f, .5f); c.sound(Layer.IMPACT, "entity.generic.splash", .8f, .7f); }
-            // Walls of blood close in on the middle ...
-            double in = in(span(d, 0, 13));
-            if (d < 16) for (int i = 0; i < 12; i++) {
-                double a = i * Math.PI / 6 + d * .09, r = radius * .86 * (1 - in) + .4, tall = (1.6 + 2.2 * in) * swell(span(d, 0, 17)) * life;
-                column(c, i, i % 3 == 1 ? GLASS : RED, VfxMath.polar(r, a, -.1), VfxMath.polar(-.45, a + .5, 1), tall, (radius * .22 * (1 - in) + .42) * out(span(d, 0, 4)), a);
-            }
-            // ... and leave as one twisted rope that ends in the caster.
-            V chest = seat(anchor).local(body.at()).add(up(1)), from = up(1.2), flat = new V(chest.x(), 0, chest.z());
-            double head = smooth(span(d, 5, 20)), tail = in(span(d, 12, 32)), high = 4.5 + flat.length() * .15;
-            V a = from.add(up(high)), b = chest.lerp(from, .35).add(up(high * .7));
-            V side = flat.length() < .1 ? LEFT : flat.cross(V.UP).unit();
-            if (head > tail + .01) for (int strand = 0; strand < 2; strand++) {
+            if (bond.turned && turned < 0) turned = age;
+            if (bond.pours != pours) { pours = bond.pours; poured = age; c.sound(Layer.IMPACT, "block.honey_block.break", .9f, .6f); c.sound(Layer.IMPACT, "entity.generic.splash", .5f, .8f); }
+            if (bond.saved != saved) { saved = bond.saved; flash = age; c.sound(Layer.IMPACT, "item.totem.use", .35f, .6f); c.sound(Layer.IMPACT, "entity.warden.heartbeat", 1f, .5f); }
+            if (bond.jumps != jumps) { jumps = bond.jumps; jumped = age; c.sound(Layer.IMPACT, "entity.slime.jump", .7f, .7f); }
+            int t = turned < 0 ? -1 : age - turned;
+            VfxMath.Frame f = seat(anchor);
+            V foot = f.local(bond.foe), heart = foot.add(up(bond.height * .6)), hand = new V(-.44, .92, .34);
+            V toward = heart.sub(hand).unit(), goal = heart.sub(toward.mul(bond.width * .5));
+            double far = goal.sub(hand).length(), reach = out(span(age, jumped, jumped + (jumped == 0 ? 6 : 4)));
+            boolean still = t >= 0 && t < STILL;
+            double taut = t < 0 ? 0 : out(span(t, 0, 3)), rest = t < 0 ? 0 : out(span(t, LAST + 1, LAST + 9));
+            double sag = Math.min(1.1, .25 + far * .07) * (1 - taut) + (still ? 0 : .05 * taut * Math.sin(age * 2.6)), sway = still ? 0 : .22 * Math.sin(age * .37) * (1 - taut);
+            V side = toward.cross(V.UP).unit(), a = hand.lerp(goal, .33).add(up(-sag)).add(side.mul(sway)), b = hand.lerp(goal, .7).add(up(-sag * .8)).add(side.mul(-sway));
+            java.util.function.DoubleFunction<V> way = u -> VfxMath.bezier(hand, a, b, goal, u);
+            // Two strands wound around each other. At the end they tear off the enemy and whip home.
+            double end = reach * (1 - rest), twist = still ? turned * .16 : t < 0 ? age * .16 : (turned - t * 2.2) * .16;
+            if (end > .03) for (int strand = 0; strand < 2; strand++) {
                 V before = null;
-                for (int i = 0; i <= 8; i++) {
-                    double u = tail + (head - tail) * i / 8, twist = u * 11 - d * .6 + strand * Math.PI, w = .42 * swell(.12 + .8 * u);
-                    V at = VfxMath.bezier(from, a, b, chest, u).add(side.mul(Math.cos(twist) * w)).add(up(Math.sin(twist) * w));
-                    if (before != null) c.beam(12 + strand * 8 + i - 1, strand == 0 ? RED : GLASS, before, at.add(at.sub(before).unit().mul(.1)), (.62 - .42 * u) * life);
+                for (int i = 0; i <= PARTS; i++) {
+                    double u = end * i / PARTS, bump = bump(age, t, u), turn = u * Math.min(16, 3 + far) - twist + strand * Math.PI, w = (.1 - .035 * taut + .16 * bump) * swell(.08 + .84 * i / PARTS);
+                    V at = way.apply(u).add(side.mul(Math.cos(turn) * w)).add(up(Math.sin(turn) * w));
+                    if (before != null) { V over = at.sub(before).unit().mul(.04); c.beam(strand * PARTS + i - 1, strand == 1 ? GLASS : t >= STILL && bump > .5 ? STONE : RED, before.sub(over), at.add(over), (strand == 0 ? .1 : .15) + .16 * bump); }
                     before = at;
                 }
             }
-            int g = d - (HOME - DRAIN);
-            if (g >= 0 && g < 16) {
-                double open = out(g / 16.0);
-                crown(c, 28, 10, chest.sub(up(1)), V.UP, 1.7, 1.5, (g + 1) / 17.0, .3);
-                ring(c, 0, RED, chest.sub(up(.9 - .5 * (1 - open))), V.UP, .9 + 1.8 * open, 12, .14 * (1 - open) + .01, g * .05);
-                if (g == 0) { c.soundAt(Layer.IMPACT, chest, "entity.generic.drink", 1f, .5f); c.soundAt(Layer.IMPACT, chest, "entity.warden.heartbeat", 1f, .7f); c.soundAt(Layer.IMPACT, chest, "entity.generic.splash", .6f, 1.2f); }
+            clots(c, age, t, end, way);
+            heart(c, age, t, hand, toward);
+            foe(c, age, t, foot, toward);
+            self(c, age, t, closing);
+            sounds(c, age, t, heart);
+        }
+        /** How thick the rope is at a place, because something runs through it there. */
+        private double bump(int age, int t, double u) {
+            double most = 0;
+            if (t < 0) for (int j = 0; j < 2; j++) most = Math.max(most, .5 * near(u, (age * .055 + j * .5) % 1));
+            if (t < STILL && age - poured < 9) most = Math.max(most, 1.3 * near(u, (age - poured) / 8.0));
+            if (t >= STILL) for (int beat : BEATS) most = Math.max(most, 1.2 * near(u, 1 - (t - STILL - beat) / (double) FLIGHT));
+            return most;
+        }
+        private static double near(double u, double at) { return at < -.1 || at > 1.1 ? 0 : Math.exp(-(u - at) * (u - at) * 90); }
+        private void clots(Canvas c, int age, int t, double end, java.util.function.DoubleFunction<V> way) {
+            // The caster bleeds: drops fall off the rope while it runs the wrong way, and hang in the air when it stops.
+            if (t < STILL) for (int i = 0; i < 5; i++) {
+                int clock = t < 0 ? age : turned;
+                double u = (i * .21 + .1 + .06 * (clock / 9)) % 1, fall = (clock * .11 + i * .37) % 1;
+                if (u < end) bead(c, 20 + i, RED, way.apply(u).sub(up(.08 + .8 * fall * fall)), V.UP, .12 * (1 - .4 * fall), 1.7);
             }
+            if (t < STILL && age - poured < 9) ball(c, 26, way.apply(out((age - poured) / 8.0)), .42, age);
+            if (t >= STILL) for (int i = 0; i < BEATS.length; i++) {
+                double u = 1 - (t - STILL - BEATS[i]) / (double) FLIGHT;
+                if (u < 0 || u > 1) continue;
+                // Small near the caster, so that it never fills the view.
+                ball(c, 26, way.apply(u), (i == BEATS.length - 1 ? 1.1 : .75) * (.3 + .7 * u), age);
+                break;
+            }
+        }
+        /** 4 slots. The caster's own beating heart, held out in the hand. The rope grows out of it. */
+        private void heart(Canvas c, int age, int t, V hand, V toward) {
+            double beat = 0;
+            if (t < 0) beat = Math.exp(-((age * (1 + age * .02)) % 9) * .45);
+            else if (t >= STILL) for (int b : BEATS) if (t >= STILL + b + FLIGHT) beat = Math.exp(-(t - STILL - b - FLIGHT) * .4);
+            double size = .34 * pop(span(age, 0, 6)) * (1 + .4 * beat) * (t < 0 ? 1 : 1 - in(span(t, LAST + 9, LAST + REST)));
+            if (size < .03) return;
+            Quat turn = Quat.axis(V.UP, .3), tilt = turn.mul(Quat.axis(V.FORWARD, Math.PI / 4));
+            c.model(46, RED, hand, new V(size, size, size * .8), tilt);
+            c.model(47, DEEP, hand.add(turn.rotate(new V(-.42 * size, .42 * size, 0))), new V(size * .8, size * .8, size * .72), tilt);
+            c.model(48, RED, hand.add(turn.rotate(new V(.42 * size, .42 * size, 0))), new V(size * .8, size * .8, size * .72), tilt);
+            c.model(49, STONE, hand.add(turn.rotate(new V(.1 * size, .95 * size, 0))), new V(.34, .5, .34).mul(size), turn);
+        }
+        /** A barb in the chest, two bands across the body, and the level of its blood: pale above, red below. */
+        private void foe(Canvas c, int age, int t, V foot, V toward) {
+            double wide = bond.width * .5, tall = bond.height, wind = out(span(age, jumped + 4, jumped + 10)), paid = 0, jerk = 0;
+            if (t >= STILL) for (int i = 0; i < BEATS.length; i++) {
+                int since = t - STILL - BEATS[i];
+                paid += (i == BEATS.length - 1 ? .4 : .2) * out(span(since, 0, 3));
+                if (since >= 0 && since < 4) jerk = 1 - since / 4.0;
+            }
+            double fade = t < 0 ? 1 : 1 - in(span(t, LAST + 6, LAST + REST));
+            V flat = new V(toward.x(), 0, toward.z()), chest = foot.add(up(tall * .6)).sub(toward.mul(jerk * .25));
+            if (wind > 0 && t < LAST) {
+                for (int n = 0; n < 2; n++)
+                    ring(c, 30 + n * 6, jerk > .4 ? HOT : n == 0 ? RED : GLASS, chest, VfxMath.rotate(V.UP, flat, n == 0 ? .62 : -.62), (wide * 1.12 + .2 + (1 - wind)) * (1 - .14 * jerk), 6, (n == 0 ? .11 : .15) * wind * Math.max(1, tall / 2.4), .5);
+                for (int i = 0; i < 3; i++) {
+                    V base = chest.sub(toward.mul(wide + .12)), way = around(V.ZERO, toward, .75, i * 2.09 + .4).sub(toward);
+                    column(c, 50 + i, i == 0 ? STONE : DEEP, base, way, .5 * wind, .11, i);
+                }
+            }
+            if (paid > .02 && fade > .05) {
+                double top = tall * paid, girth = bond.width + .14 + .22 * jerk;
+                Quat turn = Quat.look(flat);
+                c.model(42, PALE, foot.add(up(tall + .08 - top / 2)), new V(girth, top, girth * .85), turn);
+                if (t < LAST + 4) c.model(43, STONE, foot.add(up(tall * (1 - paid) + .03)), new V(girth + .16, .09, girth * .85 + .16), turn);
+                if (age % 2 == 0) c.point(Layer.BODY, Paint.of(ParticleKind.WHITE_ASH), foot.add(up(tall)).add(scatter(c.seed() + age, 3).mul(.4)));
+            }
+            if (t >= LAST) crown(c, 56, 10, foot.add(up(tall * .5)), toward.mul(-1).add(up(.6)), wide + .7, 1.5 + .3 * tall, (t - LAST + 1) / 12.0, .3);
+        }
+        /** The caster is a vessel: clear red up to the share of health that is left. It sinks, and at the end it is filled again. */
+        private void self(Canvas c, int age, int t, double closing) {
+            level += (bond.left - level) * .3;
+            double grow = out(span(age, 0, 5)) * (t < 0 ? 1 : 1 - in(span(t, LAST + 8, LAST + REST))) * (1 - closing), high = .1 + 1.15 * level, hot = Math.max(0, 1 - (age - flash) / 8.0);
+            if (grow < .05) return;
+            double beat = 0;
+            if (t >= STILL) for (int b : BEATS) if (t >= STILL + b + FLIGHT) beat = Math.exp(-(t - STILL - b - FLIGHT) * .4);
+            double girth = (.7 + .12 * beat + .25 * hot) * grow;
+            c.model(44, GLASS, new V(0, high / 2, -.06), new V(girth, high, girth * .72), Quat.IDENTITY);
+            c.model(45, hot > .3 ? HOT : RED, new V(0, high, -.06), new V(girth + .04, .04 + .05 * beat, girth * .72 + .04), Quat.IDENTITY);
+            // What does not fit runs over: the last clot splashes low around the feet.
+            if (t >= LAST + FLIGHT) crown(c, 66, 8, V.ZERO, V.UP, 1.15, .85, (t - LAST - FLIGHT + 1) / 11.0, .24);
+        }
+        private void sounds(Canvas c, int age, int t, V heart) {
+            if (age == 0) { c.sound(Layer.WARNING, "block.honey_block.slide", 1f, .5f); c.sound(Layer.WARNING, "item.trident.throw", .5f, .7f); mist(c, new V(-.44, .9, .4), 8, .3); }
+            if (age == 6) { c.soundAt(Layer.BODY, heart, "entity.slime.attack", .8f, .6f); }
+            if (t < 0 && (age == 8 || age == 16 || age == 22 || age == 27)) c.sound(Layer.WARNING, "entity.warden.heartbeat", .9f, .7f + age * .015f);
+            if (t == 0) c.sound(Layer.WARNING, "block.respawn_anchor.deplete", .5f, 1.6f);
+            if (t < STILL) return;
+            for (int i = 0; i < BEATS.length; i++) if (t == STILL + BEATS[i]) {
+                boolean last = i == BEATS.length - 1;
+                c.sound(Layer.IMPACT, "entity.warden.heartbeat", 1f, last ? .5f : .9f + i * .1f);
+                c.soundAt(Layer.IMPACT, heart, last ? "item.trident.riptide_1" : "entity.slime.squish", last ? .8f : .9f, last ? .8f : .6f + i * .1f);
+                mist(c, heart, last ? 16 : 7, last ? .9 : .5);
+                if (last) { c.shake(14); c.soundAt(Layer.IMPACT, heart, "entity.generic.splash", .8f, .6f); burst(c, Layer.IMPACT, ParticleKind.CRIMSON_SPORE, heart, 20, .3); }
+            }
+            if (t == FILL) c.sound(Layer.IMPACT, "entity.generic.drink", .8f, .6f);
+            if (t == LAST + FLIGHT) c.sound(Layer.IMPACT, "entity.generic.drink", 1f, .5f);
         }
     }
 }

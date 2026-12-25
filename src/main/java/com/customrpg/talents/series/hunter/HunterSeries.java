@@ -21,12 +21,19 @@ import java.util.*;
 public final class HunterSeries extends SeriesRuntime {
     /** Where the three steps begin: wrapped, trained, hardened. */
     private static final double FULL = 100, WRAP = 10, TRAIN = 40, HARD = 90;
-    private static final double GATHER = 1.8, BLOW = 8, SCATTER = 12, LOW = .4, SLAM = 2.2;
+    private static final double GATHER = 1.8, BLOW = 8, SCATTER = 12, LOW = .4;
     /** What a technique is worth without trained aura, with it, and with hardened aura. */
     private static final double[] MIGHT = {.7, 1, 1.4};
     /** Ticks: a swing interrupts gathering, a technique too, and aura nobody uses stops being shown. */
     private static final int SWING = 10, SPENT = 12, SHOWN = 200;
-    private static final NamespacedKey SWIFT = new NamespacedKey("customrpg", "nen_godspeed"), HEAVY = new NamespacedKey("customrpg", "nen_ko");
+    private static final NamespacedKey SWIFT = new NamespacedKey("customrpg", "nen_godspeed"), HEAVY = new NamespacedKey("customrpg", "nen_ko"), SERENE = new NamespacedKey("customrpg", "nen_kannon");
+    /**
+     * The ultimate, as shares of its power with hardened aura and every palm: all palms together, and the last blow.
+     * Ticks: between two palms of a player who clicks, the rest after which both hands strike together, between two palms of one who only
+     * watches, and how long the last blow waits for somebody to hit.
+     */
+    private static final double PALMS = .54, ZERO = .54;
+    private static final int CLICK = 4, REST = 9, IDLE = 14, WAIT = 40;
 
     private final Gauge air = store(FULL, 100, 15);
     private final Marks felt = marks(HunterVfx::felt);
@@ -45,11 +52,20 @@ public final class HunterSeries extends SeriesRuntime {
     private static final class Bond { final Cast cast; final int form; final Anchor body; final Map<BondVfx.Strand, LivingEntity> held = new LinkedHashMap<>(); BondVfx.Gum gum; boolean snapped; Bond(Cast cast, int form, Anchor body) { this.cast = cast; this.form = form; this.body = body; } }
     private static final class Quick { final Cast cast; final Anchor body; final long until; int left; long next; Quick(Cast cast, Anchor body, long until, int left) { this.cast = cast; this.body = body; this.until = until; this.left = left; } }
     private static final class Judged { final Cast cast; final LivingEntity target; final Anchor nail; final long until; long next; int stabs; Judged(Cast cast, LivingEntity target, Anchor nail, long until) { this.cast = cast; this.target = target; this.nail = nail; this.until = until; } }
+    private static final class Kannon {
+        final Cast cast; final Mode mode; final Anchor body; final int form; final long from, until;
+        long last; int thrown, waited;
+        LivingEntity target;
+        /** The last blow: when it began, on whom, how much of it is left. Without a target it meets only air. */
+        long closing = -1; LivingEntity held; Anchor grip; double share;
+        Kannon(Cast cast, Mode mode, Anchor body, int form, long from, long until) { this.cast = cast; this.mode = mode; this.body = body; this.form = form; this.from = from; this.until = until; last = from - IDLE + CLICK; }
+    }
     private record Charge(Cast cast, Anchor body) {}
     private final Map<UUID, Flow> flows = new HashMap<>();
     private final Map<UUID, Bond> bonds = new HashMap<>();
     private final Map<UUID, Quick> quick = new HashMap<>();
     private final Map<UUID, Charge> charges = new HashMap<>();
+    private final Map<UUID, Kannon> statues = new HashMap<>();
     private final List<Judged> judged = new ArrayList<>();
 
     public HunterSeries(TalentRuntimes hub) {
@@ -61,7 +77,7 @@ public final class HunterSeries extends SeriesRuntime {
         active("nen_chain", this::chain).value("range", 6, 18).value("hold", 1, 2.5).value("weaken", 0, .3).value("judge", 2, 12);
         active("nen_ko", this::ko).value("charge", .8, 2).value("open", 0, .5).value("reach", 3, 8);
         active("nen_godspeed", this::godspeed).value("range", 4, 14).value("duration", 2, 10).value("speed", 0, .5);
-        ultimate("nen_kannon", this::kannon).value("range", 6, 16).value("radius", 3, 7);
+        ultimate("nen_kannon", this::kannon).value("palms", 8, 30).value("seconds", 4, 10).value("range", 8, 20);
         passive("nen_ten").value("guard", 0, .08);
         passive("nen_zetsu").value("wait", 1, 5).value("heal", 0, .04);
         passive("nen_vow").value("haste", 0, 1.5);
@@ -495,54 +511,120 @@ public final class HunterSeries extends SeriesRuntime {
 
     private boolean kannon(Cast cast) {
         Player p = cast.source;
-        Location aimed = targeting.aimGround(p, cast.value("range"));
-        if (aimed == null) return noGround(p);
-        double radius = cast.value("radius");
-        Vector way = aimed.toVector().subtract(cast.origin.toVector()).setY(0);
-        double far = way.length();
-        Vector flat = far < .5 ? Targeting.flat(p) : way.normalize();
-        // The great hand must come down in front of the caster, not on them.
-        Location ahead = far >= radius + .6 ? null : targeting.ground(cast.origin.clone().add(flat.clone().multiply(radius + .6)), 2, 4);
-        Location zone = ahead != null && !targeting.protectedAt(ahead) && targeting.clear(cast.origin.clone().add(0, 1.2, 0), ahead.clone().add(0, 1.2, 0)) ? ahead : aimed;
-        int strikes = new int[]{9, 12, 15}[release(cast)];
-        Flow flow = flow(p);
-        flow.veiled = now() + KannonVfx.END - 10; flow.busy = now() + KannonVfx.CRUSH;
-        V center = VfxMath.Frame.facing(v(cast.origin), v(flat), 0).local(v(zone));
-        int[] blows = new int[strikes];
-        for (int i = 0; i < strikes; i++) blows[i] = KannonVfx.strike(i, strikes);
-        var aims = new KannonVfx.Aims(strikes);
-        show(cast, cast.origin, flat, new KannonVfx.Prayer(false));
-        show(cast, cast.origin, flat, new KannonVfx.Statue(center, radius, blows, false));
-        show(cast, cast.origin, flat, new KannonVfx.Arms(center, radius, strikes, aims, false));
-        show(cast, cast.origin, flat, new KannonVfx.Slams(SLAM, blows, aims, false));
-        LivingEntity[] chosen = new LivingEntity[strikes];
-        Location[] places = new Location[strikes];
-        for (int i = 0; i < strikes; i++) {
-            int blow = i;
-            later(cast, blows[i] - 5, () -> {
-                List<LivingEntity> in = targeting.around(p, zone, radius, 7);
-                chosen[blow] = in.isEmpty() ? null : in.get(blow % in.size());
-                V spot = VfxMath.polar(radius * .75 * Math.sqrt(VfxShapes.noise(cast.seed, blow)), blow * 2.4, 0);
-                places[blow] = chosen[blow] != null ? chosen[blow].getLocation() : zone.clone().add(spot.x(), 0, spot.z());
-                aims.at[blow] = v(places[blow]);
-            });
-            later(cast, blows[i], () -> {
-                LivingEntity target = chosen[blow];
-                Location at = places[blow];
-                // The hand follows its target until the last moment, but no farther than a hand is wide.
-                if (target != null && !target.isDead() && target.getWorld().equals(at.getWorld()) && target.getLocation().distance(at) < SLAM) aims.at[blow] = v(at = target.getLocation());
-                List<LivingEntity> met = targeting.around(p, at, SLAM, 4);
-                if (met.contains(target)) met = first(target, met);
-                hitAll(cast, met, cast.power() * .6 / strikes);
-            });
-        }
-        later(cast, KannonVfx.CRUSH, () -> {
-            for (LivingEntity struck : hitAll(cast, targeting.around(p, zone, radius, 7), cast.power() * .4)) {
-                controls.stun(p, struck, 25);
-                shove(cast, struck, zone, .5, .4);
-            }
+        int form = release(cast), ticks = cast.ticks("seconds"), whole = KannonVfx.RISE + ticks;
+        // The last blow ends it. The time given here is only what it can take at most.
+        Mode mode = enter(cast, whole + WAIT + 2 * KannonVfx.Zero.STROKE);
+        Kannon state = new Kannon(cast, mode, body(cast), form, now() + KannonVfx.RISE, now() + whole);
+        statues.put(p.getUniqueId(), state);
+        // Its own aura would only stand in the way. The end of the state brings it back.
+        flow(p).veiled = Long.MAX_VALUE;
+        pace(p, SERENE, -.35);
+        show(cast, new KannonVfx.Prayer());
+        show(cast, new KannonVfx.Statue(state.body, 1200));
+        offer(state);
+        mode.each(age -> pray(state)).onEnd(how -> {
+            statues.remove(p.getUniqueId(), state);
+            close(cast); pace(p, SERENE, 0); state.body.end();
+            if (state.grip != null && how == Mode.End.BROKEN) state.grip.end();
+            Flow flow = flows.get(p.getUniqueId());
+            if (flow != null) flow.veiled = now() + 10;
         });
         return true;
+    }
+    /** Pressed again, the last blow comes early. */
+    private void offer(Kannon state) {
+        again(state.cast, state.mode.left(), () -> {
+            if (now() >= state.from && state.closing < 0) {
+                state.held = last(state);
+                if (state.held != null) { finish(state); return; }
+                refuse(state.cast.source, "零式要有個對象。附近沒有敵人。");
+            }
+            offer(state);
+        });
+    }
+    private void pray(Kannon state) {
+        Player p = state.cast.source;
+        long now = now();
+        if (state.closing >= 0) { close(state); return; }
+        if (now >= state.until || state.thrown >= state.cast.count("palms")) {
+            // The last palm is let go before the great hands come.
+            if (now - state.last < KannonVfx.Palm.LIFE - 2) return;
+            state.held = last(state);
+            if (state.held != null || state.waited++ >= WAIT) finish(state);
+            return;
+        }
+        if (now < state.from || now - state.last < IDLE) return;
+        LivingEntity target = targeting.aim(p, state.cast.value("range"));
+        if (target == null) target = reachable(state, state.target) ? state.target : prey(p, state.cast.value("range"));
+        if (target != null) palm(state, target, 1); else state.last = now - IDLE + CLICK;
+    }
+    /**
+     * One click, one palm; after a short rest it is two. So the rhythm of a sword is worth as much as wild clicking, which would only cost
+     * the blows of the weapon their strength. Without anybody at the crosshair nothing is thrown and nothing is lost.
+     */
+    private void click(Kannon state) {
+        long rest = now() - state.last;
+        if (now() < state.from || now() >= state.until || state.closing >= 0 || rest < CLICK) return;
+        LivingEntity target = targeting.aim(state.cast.source, state.cast.value("range"));
+        if (target != null) palm(state, target, rest >= REST ? 2 : 1);
+    }
+    private void palm(Kannon state, LivingEntity target, int most) {
+        Cast cast = state.cast;
+        int palms = cast.count("palms"), hands = Math.min(most, palms - state.thrown);
+        if (hands <= 0) return;
+        state.last = now(); state.target = target;
+        Anchor goal = follow(cast, target, target.getHeight() * .55).move(v(Targeting.chest(target)));
+        show(cast, new KannonVfx.Palm(goal, state.thrown, hands, state.form, target.getWidth(), false));
+        state.thrown += hands; state.body.value += hands;
+        later(cast, KannonVfx.Palm.HIT, () -> {
+            goal.end();
+            // Somebody else was faster: those palms may be thrown again.
+            if (!reachable(state, target)) { state.thrown -= hands; return; }
+            hit(cast, target, weight(state) * PALMS * hands / palms);
+        });
+    }
+    /** The power of the whole, by the same steps as every other technique; hardened aura makes it full. */
+    private static double weight(Kannon state) { return state.cast.power() * MIGHT[state.form] / MIGHT[2]; }
+    private boolean reachable(Kannon state, LivingEntity target) {
+        Player p = state.cast.source;
+        return target != null && within(p, target, state.cast.value("range") + 6) && targeting.enemy(p, target);
+    }
+    /** Whom the last blow is for: the one struck last, else the one at the crosshair, else the nearest. */
+    private LivingEntity last(Kannon state) {
+        Player p = state.cast.source;
+        double range = state.cast.value("range");
+        if (reachable(state, state.target) && targeting.clear(p.getEyeLocation(), Targeting.chest(state.target))) return state.target;
+        LivingEntity aimed = targeting.aim(p, range);
+        return aimed != null ? aimed : targeting.around(p, p.getLocation(), range).stream().findFirst().orElse(null);
+    }
+    private void finish(Kannon state) {
+        close(state.cast);
+        // Called early, it is worth as much as was fought for: by the time that passed or by the palms thrown.
+        if (state.share == 0) state.share = Math.clamp(Math.max((now() - state.from) / (double) (state.until - state.from), state.thrown / (double) state.cast.count("palms")), .05, 1);
+        grasp(state);
+    }
+    private void grasp(Kannon state) {
+        Cast cast = state.cast; Player p = cast.source;
+        LivingEntity held = state.held;
+        state.closing = now();
+        state.mode.extend(Math.max(0, KannonVfx.Zero.STROKE + 2 - state.mode.left()));
+        state.body.phase = KannonVfx.Statue.CLOSING;
+        Location at = held != null ? held.getLocation() : p.getLocation().add(Targeting.flat(p).multiply(4));
+        state.grip = held != null ? follow(cast, held, 0) : new Anchor(v(at));
+        show(cast, at, Targeting.flat(p), new KannonVfx.Zero(state.grip, state.form, held == null ? .6 : held.getWidth(), held == null ? 1.8 : held.getHeight(), state.share, false));
+        if (held != null) controls.root(p, held, KannonVfx.Zero.STROKE);
+    }
+    private void close(Kannon state) {
+        if (state.held != null && !reachable(state, state.held)) {
+            // The hands closed around nobody. They look for the next one, and the blow keeps its strength.
+            LivingEntity next = last(state);
+            if (next != null) { state.grip.end(); state.held = next; grasp(state); return; }
+            state.held = null;
+        }
+        if (now() - state.closing < KannonVfx.Zero.STROKE) return;
+        state.body.phase = KannonVfx.Statue.STRUCK;
+        if (state.held != null) hit(state.cast, state.held, weight(state) * ZERO * state.share);
+        state.mode.stop();
     }
 
     // ---- what happens by itself
@@ -556,6 +638,8 @@ public final class HunterSeries extends SeriesRuntime {
         Flow flow = flow(source);
         flow.busy = Math.max(flow.busy, now() + SWING); flow.still = now();
         if (flow.breath.hushed) hub.stealth().reveal(source);
+        Kannon state = statues.get(source.getUniqueId());
+        if (state != null) click(state);
     }
     @Override public void crouched(Player source, boolean down) {
         if (!invested(source)) return;
@@ -597,6 +681,8 @@ public final class HunterSeries extends SeriesRuntime {
     }
     @Override public String gauge(Player player) {
         if (!invested(player)) return null;
+        Kannon state = statues.get(player.getUniqueId());
+        if (state != null) return state.closing >= 0 ? "§f§l零式" : "§6觀音 " + (Math.max(0, state.until - now()) + 19) / 20 + " §e剩 " + (state.cast.count("palms") - state.thrown) + " 掌";
         int aura = (int) aura(player);
         return aura == 0 ? null : new String[]{"§7氣 ", "§a氣・纏 ", "§e氣・練 ", "§f§l氣・硬 "}[step(player)] + aura;
     }

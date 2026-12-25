@@ -1,4 +1,4 @@
-package com.customrpg.races;
+package com.customrpg.talents.runtime;
 
 import com.customrpg.CustomRPG;
 import org.bukkit.*;
@@ -17,8 +17,9 @@ import java.util.function.LongSupplier;
 /**
  * Flight lent to a player for a while, and a soft landing when it ends in the air. Both are written on the player,
  * so a crash or a quit in mid-air neither leaves anybody flying nor kills them. Flight a player already had is left alone.
+ * Several skills may lend it at once; the last one takes it back.
  */
-final class LentFlight implements Listener {
+public final class LentFlight implements Listener {
     static final NamespacedKey LENT = new NamespacedKey("customrpg", "racial_flight_granted");
     static final NamespacedKey LANDING = new NamespacedKey("customrpg", "racial_landing_until");
     private static final long GRACE = 60_000;
@@ -26,6 +27,7 @@ final class LentFlight implements Listener {
     private final CustomRPG plugin;
     private final LongSupplier clock;
     private final Map<UUID, Long> landing = new HashMap<>();
+    private final Map<UUID, Set<String>> lenders = new HashMap<>();
     private BukkitTask task;
 
     LentFlight(CustomRPG plugin, LongSupplier clock) { this.plugin = plugin; this.clock = clock; }
@@ -44,15 +46,21 @@ final class LentFlight implements Listener {
         }
         landing.clear();
     }
-    /** Allows a player to fly. Does nothing when they could anyway. */
-    void lend(Player player) {
-        if (player.getAllowFlight()) return;
+    /** Allows a player to fly in the name of a skill. Does nothing when they could anyway. */
+    public void lend(Player player, String skill) {
+        if (!lent(player) && player.getAllowFlight()) return;
+        lenders.computeIfAbsent(player.getUniqueId(), id -> new HashSet<>()).add(skill);
         player.getPersistentDataContainer().set(LENT, PersistentDataType.BYTE, (byte) 1);
         player.setAllowFlight(true);
     }
-    boolean lent(Player player) { return player.getPersistentDataContainer().has(LENT, PersistentDataType.BYTE); }
-    /** Takes back what was lent. Who is in the air then sinks slowly and is spared the fall. */
-    void end(Player player) {
+    public boolean lent(Player player) { return player.getPersistentDataContainer().has(LENT, PersistentDataType.BYTE); }
+    /** Takes back what this skill lent. Who is in the air when nobody lends any more sinks slowly and is spared the fall. */
+    public void end(Player player, String skill) {
+        Set<String> own = lenders.get(player.getUniqueId());
+        if (own != null && own.remove(skill) && own.isEmpty()) end(player);
+    }
+    private void end(Player player) {
+        lenders.remove(player.getUniqueId());
         if (!lent(player)) return;
         player.getPersistentDataContainer().remove(LENT);
         if (player.getGameMode() == GameMode.CREATIVE || player.getGameMode() == GameMode.SPECTATOR) return;

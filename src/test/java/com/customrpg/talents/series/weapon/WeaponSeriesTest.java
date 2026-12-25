@@ -31,12 +31,12 @@ class WeaponSeriesTest {
             for (int t = 0, next = 0; t < 600; t++) {
                 arena.lookAt(foe);
                 if (foe.at.distance(arena.hero.at) > 2.8) arena.hero.velocity.add(foe.at.toVector().subtract(arena.hero.at.toVector()).setY(0).normalize().multiply(.2));
-                if (t % 12 == 0) arena.basic(foe);
+                if (t % 12 == 0) arena.strike(foe);
                 if (t % 20 == 10) strike(arena, foe);
                 if (arena.open("weapon_shield") && t % 10 == 0) arena.again("weapon_shield");
                 int out = gauge(arena).contains("兵器") ? Integer.parseInt(gauge(arena).replaceAll(".*兵器 (\\d).*", "$1")) : 0;
-                if (t >= next) for (String id : List.of("weapon_rain", "weapon_recall", "weapon_hammer", "weapon_twin", "weapon_shield", "weapon_bolts", "weapon_axe", "weapon_spear")) {
-                    if (ready.getOrDefault(id, id.equals("weapon_rain") ? 300 : 0) > t || id.equals("weapon_recall") && out < 4 || !arena.cast(id)) continue;
+                if (t >= next) for (String id : List.of("weapon_host", "weapon_recall", "weapon_hammer", "weapon_twin", "weapon_shield", "weapon_bolts", "weapon_axe", "weapon_spear")) {
+                    if (ready.getOrDefault(id, id.equals("weapon_host") ? 300 : 0) > t || id.equals("weapon_recall") && out < 4 || !arena.cast(id)) continue;
                     used.merge(id, 1, Integer::sum);
                     ready.put(id, t + (int) (arena.tree.talent(id).cooldown() * 20)); next = t + 15;
                     break;
@@ -152,7 +152,8 @@ class WeaponSeriesTest {
         assertTrue(boss.taken() > twin * .75 && boss.taken() <= twin + LITTLE, "blades " + boss.taken());
         assertEquals(0, away.taken(), LITTLE);
 
-        arena.look(0, 35); use(arena, "weapon_rain", 150);
+        use(arena, "weapon_host", 250);
+        assertEquals(6, standing(arena));
         boss.hits.clear();
         arena.look(0, 0); use(arena, "weapon_recall", 80);
         double recall = power(arena, "weapon_recall", 3) * (1 + 5 * value(arena, "weapon_recall", "variety"));
@@ -266,20 +267,196 @@ class WeaponSeriesTest {
         unharmed(arena);
     }
 
-    @Test void theRainLeavesOneWeaponOfEveryKind() {
+    // ---- the host
+
+    private static final double HOST = 5.6;
+    private static final List<String> TURNS = List.of("長槍", "巨斧", "雙刃", "連弩", "戰錘", "塔盾");
+    /** The six have risen and wait for the first swing. */
+    private static Arena host(Arena arena) { use(arena, "weapon_host", 14); return arena; }
+    private static void swing(Arena arena, int times, int gap) { for (int i = 0; i < times; i++) { arena.swing(); arena.tick(gap); } }
+    private static Fighter boss(Arena arena, double x, double z) { Fighter foe = arena.foe(x, z); foe.boss = true; return foe; }
+
+    @Test void sixWeaponsAnswerOneByOneAndThenAllAtOnce() {
+        Arena arena = host(arena());
+        Fighter foe = boss(arena, 0, 4);
+        int[] blows = {1, 1, 2, 3, 1, 1};
+        for (int i = 0; i < 6; i++) {
+            assertTrue(gauge(arena).contains("下一把：" + TURNS.get(i) + " §7" + i + "/6"), gauge(arena));
+            foe.hits.clear(); arena.lookAt(foe);
+            arena.strike(foe); arena.tick(13);
+            assertEquals(blows[i], foe.hits.size(), TURNS.get(i));
+            // The first swing was saved up while they rose.
+            assertEquals(HOST * (i == 0 ? 14 : 13) / 200 * .6, foe.taken(), LITTLE, TURNS.get(i));
+        }
+        assertTrue(gauge(arena).contains("合擊"), gauge(arena));
+        foe.hits.clear();
+        arena.strike(foe); arena.tick(13);
+        assertEquals(1, foe.hits.size(), "one moment");
+        assertEquals(HOST * (.4 * (14 + 5 * 13) + 13) / 200, foe.taken(), LITTLE);
+        assertTrue(gauge(arena).contains("長槍 §70/6"), "the wheel begins again");
+        unharmed(arena);
+    }
+
+    @Test void everyPaceEarnsTheSame() {
+        for (int gap : new int[]{1, 8, 12, 25}) {
+            Arena arena = arena();
+            Fighter foe = boss(arena, 0, 4);
+            use(arena, "weapon_host", 1);
+            for (int t = 0; t < 280; t++) { arena.lookAt(foe); if (t % gap == 0) arena.strike(foe); arena.tick(1); }
+            double taken = foe.taken(com.customrpg.balance.DamagePool.ULTIMATE);
+            assertTrue(taken > HOST * .85 && taken < HOST * 1.1, "every " + gap + " ticks: " + taken);
+        }
+    }
+
+    /** The straight way home leads through the eyes of the owner, and so would the shaft of the hammer, which is longer than a sword reaches. */
+    @Test void theHostFliesAroundItsOwner() {
+        for (double far : new double[]{2.5, 6, 14}) {
+            Arena arena = host(arena());
+            Fighter foe = boss(arena, 0, far);
+            arena.keepFrames = true;
+            var eye = arena.hero.at.toVector().setY(Arena.FLOOR + 1.62);
+            for (int t = 0; t < 230; t++) {
+                arena.lookAt(foe); if (t % 9 == 0) arena.strike(foe); arena.tick(1);
+                for (var body : arena.frames.getLast().bodies()) for (double along = -.5; along <= .5; along += .125) {
+                    var at = body.at().add(body.rotation().rotate(new com.customrpg.vfx.VfxMath.V(0, body.scale().y() * along, 0)));
+                    var to = new org.bukkit.util.Vector(at.x(), at.y(), at.z()).subtract(eye);
+                    if (to.length() < .9 && to.angle(arena.hero.at.getDirection()) < Math.toRadians(45)) fail("enemy at " + far + ", tick " + t + ": " + body.look().id() + " is " + to + " from the eye");
+                }
+            }
+        }
+    }
+
+    @Test void aSwingAndItsHitAreOneBlowAndAnArrowIsOneToo() {
+        Arena arena = host(arena());
+        Fighter foe = boss(arena, 0, 4);
+        arena.swing(); arena.basic(foe); arena.tick(3); arena.swing(); arena.tick(4);
+        assertTrue(gauge(arena).contains("1/6"), gauge(arena));
+        arena.tick(4);
+        for (TalentRuntime runtime : arena.hub.all()) for (int i = 0; i < 3; i++) runtime.shot(arena.player, org.mockito.Mockito.mock(org.bukkit.entity.Arrow.class));
+        arena.tick(1);
+        assertTrue(gauge(arena).contains("2/6"), gauge(arena));
+    }
+
+    @Test void theCrosshairChoosesAndWithoutAnEnemyNothingIsLost() {
+        Arena arena = host(arena());
+        swing(arena, 4, 10);
+        assertTrue(gauge(arena).contains("長槍 §70/6"), "the air takes no turn");
+        Fighter near = arena.foe(2, 0), far = arena.foe(0, 12), away = arena.foe(0, -19);
+        arena.lookAt(far); swing(arena, 1, 14);
+        assertTrue(far.taken() > 0); assertEquals(0, near.taken(), LITTLE);
+        arena.look(180, -60); swing(arena, 1, 14);
+        assertTrue(near.taken() > 0, "nobody in sight, so the nearest"); assertEquals(0, away.taken(), LITTLE);
+        unharmed(arena);
+    }
+
+    @Test void theSpearPiercesALineAndTheBoltsSpread() {
+        Arena arena = host(arena());
+        Fighter first = arena.foe(0, 4), second = arena.foe(0, 7), third = arena.foe(0, 10), aside = arena.foe(5, 5);
+        arena.lookAt(first); swing(arena, 1, 12);
+        assertTrue(first.taken() > 0); assertEquals(first.taken(), second.taken(), LITTLE); assertEquals(first.taken(), third.taken(), LITTLE);
+        assertEquals(0, aside.taken(), LITTLE);
+        swing(arena, 2, 14);
+        List.of(first, second, third, aside).forEach(foe -> foe.hits.clear());
+        arena.lookAt(first); swing(arena, 1, 14);
+        assertEquals(3, java.util.stream.Stream.of(first, second, third, aside).filter(foe -> foe.hits.size() == 1).count(), "three bolts, three enemies");
+    }
+
+    @Test void theShieldTakesHalfOfOneBlow() {
+        Arena arena = arena(); host(arena);
+        Fighter foe = boss(arena, 0, 4);
+        swing(arena, 5, 12);
+        assertEquals(10, blow(arena, foe), LITTLE, "it hangs on the wheel");
+        swing(arena, 1, 12);
+        assertTrue(gauge(arena).contains("盾"));
+        assertEquals(5, blow(arena, foe), LITTLE);
+        assertEquals(10, blow(arena, foe), LITTLE, "only once");
+
+        Arena late = host(arena());
+        Fighter slow = boss(late, 0, 4);
+        swing(late, 6, 12); late.tick(60);
+        assertEquals(10, blow(late, slow), LITTLE, "it does not wait for ever");
+        unharmed(arena);
+    }
+
+    @Test void theKeyCallsForTheStrikeOfAllBeforeItsTime() {
+        Arena arena = host(arena());
+        Fighter foe = boss(arena, 0, 4);
+        swing(arena, 1, 12); foe.hits.clear();
+        assertTrue(arena.again("weapon_host")); arena.tick(13);
+        assertEquals(0, foe.taken(), LITTLE, "one weapon is no company");
+        assertTrue(arena.open("weapon_host"));
+        swing(arena, 2, 12); foe.hits.clear();
+        assertTrue(arena.again("weapon_host"));
+        assertTrue(arena.open("weapon_host"), "the key stays taken"); arena.again("weapon_host");
+        arena.tick(14);
+        assertEquals(1, foe.hits.size());
+        double saved = HOST * .4 * (14 + 25 + 12) / 200;
+        assertEquals(saved * .66, foe.taken(), .02);
+        assertTrue(gauge(arena).contains("長槍 §70/6"));
+        unharmed(arena);
+    }
+
+    @Test void aKeyPressedWhileTheWeaponsAreBusyIsNotForgotten() {
+        Arena arena = host(arena());
+        Fighter foe = boss(arena, 0, 4);
+        swing(arena, 2, 9); arena.swing(); arena.tick(2); foe.hits.clear();
+        assertTrue(arena.again("weapon_host"));
+        for (int i = 0; i < 20; i++) { arena.swing(); arena.tick(1); }
+        assertTrue(foe.hits.stream().anyMatch(hit -> hit.k() > HOST * .4 * 20 / 200 * .66), String.valueOf(foe.hits));
+        assertTrue(gauge(arena).contains("1/6"), gauge(arena));
+        unharmed(arena);
+    }
+
+    @Test void aStrikeThatComesTooLateIsSavedForTheNextEnemy() {
+        Arena arena = host(arena());
+        Fighter foe = boss(arena, 0, 4);
+        swing(arena, 2, 12); assertTrue(arena.again("weapon_host")); arena.tick(3);
+        arena.kill(foe); arena.tick(12);
+        Fighter next = boss(arena, 0, 4);
+        swing(arena, 1, 12); next.hits.clear(); swing(arena, 1, 12); next.hits.clear();
+        arena.again("weapon_host"); arena.tick(14);
+        assertTrue(next.taken() > HOST * .4 * (12 + 12 + 24 * .66) / 200 * .66, "" + next.taken());
+        unharmed(arena);
+    }
+
+    @Test void whatStandsJoinsAndInTheEndAllSixStand() {
         Arena arena = arena();
-        Fighter boss = arena.foe(0, 9);
-        boss.boss = true;
-        arena.lookAt(boss);
-        for (int i = 0; i < 4; i++) use(arena, "weapon_spear", 15);
-        boss.hits.clear();
-        // The change of weapons adds nothing to an ultimate: one target cannot take more than six.
-        double force = 6;
-        use(arena, "weapon_rain", WeaponVfx.Rain.STRIKE);
-        assertEquals(force * .4, boss.taken(), .01, "four waves");
-        arena.tick(45);
-        assertEquals(force, boss.taken(), .01);
-        assertEquals(7, standing(arena), "six new ones, and the rack keeps one spear");
+        Fighter foe = boss(arena, 0, 6);
+        for (int i = 0; i < 3; i++) use(arena, "weapon_spear", 15);
+        use(arena, "weapon_axe", 40);
+        assertEquals(4, standing(arena));
+        host(arena);
+        assertEquals(0, standing(arena), "all of them came along");
+        // What is planted meanwhile stands until the six need the room; the rack keeps one more.
+        for (int i = 0; i < 3; i++) use(arena, "weapon_spear", 15);
+        assertEquals(3, standing(arena));
+        arena.tick(143); swing(arena, 3, 9);
+        arena.tick(12);
+        assertFalse(gauge(arena).contains("隨行")); assertFalse(arena.open("weapon_host"));
+        foe.hits.clear(); arena.tick(6);
+        arena.tick(30);
+        assertEquals(7, standing(arena));
+        arena.lookAt(foe); foe.hits.clear();
+        use(arena, "weapon_recall", 80);
+        assertEquals(0, standing(arena));
+        assertTrue(foe.taken() > power(arena, "weapon_recall", 3) * .8, "they stood around it: " + foe.taken());
+        unharmed(arena);
+    }
+
+    @Test void twoHostsServeTwoOwners() {
+        Arena arena = host(arena());
+        Player second = (Player) arena.friend(6, 0).body;
+        arena.talents.getPlayerTalents(second).setTalentLevel("weapon_host", 1);
+        assertTrue(arena.hub.cast(second, arena.tree.talent("weapon_host"), 1)); arena.tick(14);
+        Fighter foe = boss(arena, 3, 4);
+        swing(arena, 2, 12);
+        assertTrue(gauge(arena).contains("2/6")); assertTrue(gauge(arena, second).contains("0/6"));
+        arena.hub.cancel(arena.player); foe.hits.clear();
+        swing(arena, 2, 12);
+        assertEquals("null", gauge(arena)); assertEquals(0, foe.taken(), LITTLE);
+        for (TalentRuntime runtime : arena.hub.all()) runtime.swung(second);
+        arena.tick(12);
+        assertTrue(foe.taken() > 0); assertTrue(gauge(arena, second).contains("1/6"));
         unharmed(arena);
     }
 
@@ -302,16 +479,16 @@ class WeaponSeriesTest {
     }
 
     @Test void friendsStayUnharmedAndNothingOutlivesItsOwner() {
-        for (String id : arena().tree.talents().keySet()) for (int wait : new int[]{1, 9, 30}) {
+        for (String id : arena().tree.talents().keySet()) for (int wait : new int[]{1, 9, 30, 120}) {
             Arena arena = arena();
             Fighter foe = arena.foe(0, 3), friend = arena.friend(.8, 3);
             if (arena.tree.talent(id).power(3) <= 0) continue;
             use(arena, "weapon_spear", 20); use(arena, "weapon_axe", 40);
             arena.lookAt(foe);
-            arena.cast(id); arena.tick(wait); arena.basic(foe); arena.tick(2);
+            arena.cast(id); for (int i = 0; i < wait; i++) { if (i % 9 == 8) arena.strike(foe); arena.tick(1); } arena.basic(foe); arena.tick(2);
             arena.hub.cancel(arena.player); arena.tick(1);
             double taken = foe.taken();
-            arena.basic(foe); arena.tick(120);
+            arena.strike(foe); arena.tick(120);
             assertEquals(taken, foe.taken(), LITTLE, id + " goes on after " + wait);
             assertEquals(0, friend.taken() + arena.hero.taken(), LITTLE, id);
             assertEquals("null", gauge(arena));

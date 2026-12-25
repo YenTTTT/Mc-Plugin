@@ -8,7 +8,7 @@ import java.util.*;
 
 import static com.customrpg.vfx.VfxShapes.*;
 
-/** The skills in which magnets do the work, built of the two blocks of the stele: green copper and yellow tile. */
+/** The skill in which a magnet does the work, built of the two blocks of the stele: green copper and yellow tile. */
 final class MagnetVfx {
     private MagnetVfx() {}
 
@@ -59,71 +59,5 @@ final class MagnetVfx {
     private static void part(Canvas c, int slot, Look look, V at, Quat turn, V from, V to, double width) {
         V a = at.add(turn.rotate(from)), b = at.add(turn.rotate(to)), along = b.sub(a);
         c.model(slot, look, a.lerp(b, .5), new V(width, width, along.length() + width * .35), Quat.look(along, turn.rotate(V.UP)));
-    }
-
-    /**
-     * Two magnetic poles, and filings that lie along the lines between them: yellow near plus, cyan near minus. With every
-     * beat a current jumps the gap and pushes each filing one place further; at the end the poles slam together.
-     */
-    static final class Field implements Effect {
-        static final int RISE = 10, SLAM = 8, BEAT = 20;
-        /** Lines from pole to pole, like meridians: how far each bulges, as a share of the radius, and how many filings lie on it. */
-        private static final double[] BULGE = {-1, -.5, 0, .5, 1};
-        private static final int[] COUNT = {6, 4, 4, 4, 6};
-        private final double radius; private final int life;
-        Field(double radius, int life) { this.radius = radius; this.life = life; }
-        @Override public int duration() { return RISE + life + 20; }
-        @Override public int modelBudget() { return 60; }
-        @Override public void frame(int age, Canvas c) {
-            int t = age - RISE - life, beat = age < RISE ? 99 : (age - RISE) % BEAT;
-            double apart = radius * (1 - in(span(t, -SLAM, 0)));
-            poles(c, age, t, beat, apart);
-            if (t < 0) filings(c, age, beat, apart);
-            if (t < 0 && beat < 10) spark(c, beat, apart, c.seed() + age - beat);
-            if (t >= 0) {
-                Volt.scar(c, 50, V.ZERO, radius * .8, 6, .13, t, 20, Pole.PLUS, c.seed());
-                Volt.star(c, 70, new V(0, 1.2, 0), 1.3, 6, t / 8.0, Pole.MINUS.bright, c.seed());
-            }
-            if (age == 0) { c.sound(Layer.WARNING, "block.copper.place", .9f, .5f); c.sound(Layer.WARNING, "block.beacon.activate", .4f, 1.5f); }
-            if (t < 0 && beat == 0) { c.sound(Layer.BODY, "block.copper_bulb.turn_on", .6f, .6f); c.sound(Layer.BODY, "entity.lightning_bolt.impact", .25f, 1.8f); }
-            if (t != 0) return;
-            burst(c, Layer.IMPACT, ParticleKind.ELECTRIC, new V(0, .8, 0), 30, .6); wave(c, Layer.IMPACT, ParticleKind.CLOUD, new V(0, .1, 0), 18, .28);
-            c.sound(Layer.IMPACT, "block.anvil.land", .6f, .7f); c.sound(Layer.IMPACT, "entity.lightning_bolt.impact", .7f, .8f);
-        }
-        private void poles(Canvas c, int age, int t, int beat, double apart) {
-            double up = pop(span(age, 0, RISE)), gone = in(span(t, 6, 20)), kick = beat < 6 ? .16 * (1 - beat / 6.0) : 0;
-            for (int side = -1; side <= 1; side += 2) {
-                Pole pole = side > 0 ? Pole.PLUS : Pole.MINUS;
-                V at = new V(side * (apart + .42), -1 + 1.55 * up - 1.8 * gone, 0);
-                Quat lean = t < 0 ? Quat.axis(V.FORWARD, side * (.1 + .04 * Math.sin(age * .7))) : Quat.IDENTITY;
-                int own = side > 0 ? 0 : 4;
-                c.model(own, pole.metal, at, new V(.72, 1.3, .72), lean);
-                // Colours change on even ticks only: a part that changes on an odd one would slide a step behind the rest.
-                c.model(own + 1, beat < 4 ? Volt.WHITE : pole.bright, at.add(lean.rotate(new V(0, .74 + kick, 0))), new V(.94, .2, .94), lean);
-                Volt.plate(c, own + 2, at.add(new V(0, 1.42 + kick * 1.6, 0)), pole, .55 * up * (1 - gone), Quat.axis(V.UP, age * .06), pole.bright);
-            }
-        }
-        /** The spark between the poles keeps the colours of its two ends. */
-        private static void spark(Canvas c, int t, double apart, long seed) {
-            Volt.Beat beat = Volt.beat(t, 10);
-            List<V> gap = Volt.path(new V(apart, 1.1, 0), new V(-apart, 1.1, 0), 8, .65, .5, seed + beat.shape());
-            Volt.bolt(c, 80 + beat.shape() * 18, gap, 1, .14, 0, Pole.PLUS, Pole.MINUS, beat, true, seed);
-        }
-        private void filings(Canvas c, int age, int beat, double apart) {
-            int slot = 10, beats = Math.max(0, (age - RISE) / BEAT);
-            for (int line = 0; line < BULGE.length; line++) for (int i = 0; i < COUNT[line]; i++, slot++) {
-                int all = COUNT[line], place = (i + beats) % all;
-                // The current needs six ticks from plus to minus. What it touches hops one place on; what has reached the end starts again.
-                double wait = 6.0 * place / all, hop = beat > 20 ? 0 : span(beat, wait, wait + 3), s = (place + .5 + smooth(hop)) / all;
-                if (s >= 1) { if (beat < 14) continue; s -= 1; }
-                double a = Math.PI * s, wide = BULGE[line] * radius, lift = swell(hop);
-                V at = new V(Math.cos(a) * apart, .07 + .5 * lift, Math.sin(a) * wide * (.35 + .65 * apart / radius)), along = new V(-Math.sin(a) * apart, 0, Math.cos(a) * wide).unit();
-                // Freshly scattered they lie in any direction, then they snap into line.
-                double born = pop(span(age, 1 + 6 * s, 6 + 6 * s)), stray = 1 - smooth(span(age, RISE - 3, RISE + 1));
-                V way = along.lerp(scatter(c.seed(), slot).scale(new V(1, 0, 1)), stray * .9).add(new V(0, lift * .8, 0)).unit();
-                Pole pole = s < .5 ? Pole.PLUS : Pole.MINUS;
-                c.model(slot, age < RISE ? Volt.IRON : lift > .15 ? pole.bright : pole.calm, at, new V(.1, .1, .62 * born * (1 + .35 * lift)), Quat.look(way));
-            }
-        }
     }
 }

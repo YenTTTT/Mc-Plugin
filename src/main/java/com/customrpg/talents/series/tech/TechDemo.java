@@ -25,9 +25,22 @@ final class TechDemo {
                     if (t > 25 && t < 88 && t % 12 == 0) turret.fire(List.of(at));
                 });
             }
-            case "tech_tesla" -> {
-                TechDemo demo = new TechDemo(120); Rig tesla = demo.put(0, Kind.TESLA, V.ZERO, 6, 110);
-                yield demo.run(t -> { if (t < 92) load(tesla, t, 22, List.of(new V(3, 1, 2), new V(-2.6, .9, 2.4), new V(.5, 1.1, -3))); });
+            case "tech_hook" -> {
+                TechDemo demo = new TechDemo(130); V from = new V(0, 0, -5), floor = new V(0, .5, -5);
+                Rig turret = demo.put(0, Kind.TURRET, new V(0, 0, 4), 0, 122), end = new Rig(Kind.TURRET, V.ZERO, 0, new Anchor(turret.anchor.at()).turn(V.FORWARD));
+                Anchor hand = new Anchor(from), tip = new Anchor(turret.plug());
+                TechVfx.Line line = new TechVfx.Line(hand, tip);
+                demo.line.add(22, new TechVfx.Hook(line, from, V.FORWARD, 5), from, V.FORWARD);
+                demo.wires.anchor = new Anchor(V.ZERO).turn(V.FORWARD); demo.line.add(0, new TechVfx.Cables(demo.wires), V.ZERO);
+                yield new Preview(demo.line.each(t -> {
+                    demo.wires.tick();
+                    if (t == 27) line.caught = true;
+                    // The one who hangs on the cable is only an anchor here.
+                    if (t > 27 && t <= 34) hand.move(from.lerp(new V(0, 0, 2.6), (t - 27) / 7.0));
+                    if (t == 35) { line.over = true; line.landed = hand.at(); demo.wires.stretch(Rig.peg(new Anchor(floor)), end, 100); }
+                    if (t > 44 && t < 104 && t % 20 == 4) for (Wire wire : demo.wires.list) { wire.spark = new V(.35, 1, -2 + t * .02); wire.sparkedAt = wire.age + 1; }
+                    if (t == 112) for (Wire wire : demo.wires.list) wire.cut = wire.age;
+                }), Stand.AHEAD);
             }
             case "tech_drone" -> {
                 TechDemo demo = new TechDemo(130); Rig drone = demo.put(0, Kind.DRONE, new V(-.4, 1.2, .4), 0, 124); V foe = new V(1.5, 0, 6);
@@ -68,17 +81,7 @@ final class TechDemo {
                     }
                 });
             }
-            case "tech_orbital" -> {
-                Anchor beam = new Anchor(V.ZERO).turn(V.FORWARD); int burn = 80;
-                TechVfx.Orbital sky = new TechVfx.Orbital(beam, 3, burn);
-                yield new Preview(Timeline.of(TechVfx.Orbital.STRIKE + burn + 28).each(t -> {
-                    int s = t - TechVfx.Orbital.STRIKE;
-                    if (s > 4 && s < burn) beam.move(new V(Math.sin(s * .045) * 2.4, 0, Math.min(3.5, s * .05)));
-                    if (s == 14) sky.side(0, new V(-3.5, 0, 1));
-                    if (s == 30) sky.side(1, new V(3, 0, -2.5));
-                    if (s == 46) sky.side(2, new V(-1.5, 0, -3));
-                }).add(0, sky), Stand.AHEAD);
-            }
+            case "tech_mech" -> mech();
             // The passives show the grid itself.
             case "tech_rack" -> {
                 TechDemo demo = new TechDemo(130); demo.base(126); demo.put(30, Kind.MINE, new V(0, 0, -3), 3, 96);
@@ -96,18 +99,46 @@ final class TechDemo {
             default -> null;
         };
     }
+    /** The whole life of a walker: it is put together, walks, shoots, uses its four keys and blows up without its pilot. */
+    private static Preview mech() {
+        int length = 236, left = 204;
+        Walker walker = new Walker(Walker.FULL); Anchor stand = new Anchor(V.ZERO).turn(V.FORWARD);
+        Rig rig = new Rig(walker, stand);
+        V foe = new V(-1, 1, 9), second = new V(3, 1, 8);
+        WalkerVfx.Salvo flock = new WalkerVfx.Salvo(V.ZERO, V.FORWARD, 6);
+        V[] from = new V[6];
+        return new Preview(Timeline.of(length).each(t -> {
+            walker.tick();
+            if (t > 28 && t < 56) stand.move(new V(0, 0, (t - 28) * .08));
+            boolean shooting = t > 24 && t < 62 || t > 82 && t < 96 || t > 142 && t < 150;
+            rig.look = shooting ? foe : null;
+            walker.aim = foe.sub(stand.at().add(new V(0, 2.1, 0))).unit();
+            if (shooting && t % 5 == 0) rig.fire(List.of(foe));
+            if (t == 62) walker.start(Walker.SALVO);
+            for (int i = 0; i < 6; i++) {
+                int own = t - 63 - i * 2;
+                if (own == 0) { from[i] = stand.at().add(new V(.62, 2.3, -.3)); flock.rockets[i] = new Anchor(from[i]); }
+                if (own > 0 && own <= 15) flock.rockets[i].move(VfxMath.bezier(from[i], from[i].add(new V((i - 2.5) * .7, 4, 1.5)), new V((i - 2.5) * .8, 5, 6), i % 2 == 0 ? foe : second, own / 15.0));
+                if (own == 15) flock.rockets[i].end();
+            }
+            if (t == 98) walker.start(Walker.FLAME);
+            if (t > 98 && t < 130) walker.aim = new V(Math.sin((t - 98) * .1) * .5, -.12, 1).unit();
+            if (t == 132) walker.start(Walker.DRILL);
+            if (t > 132 && t <= 140) stand.move(new V(0, 0, 2.16 + (t - 132) * .6));
+            if (t == 152) walker.start(Walker.FIELD);
+            if (t == 164 || t == 178) { walker.sparks++; walker.spark = stand.at().add(new V(t == 164 ? 2.6 : -2.2, 1, 1.6)); }
+            if (t > 160) walker.shield = Math.max(0, 1 - (t - 160) / 30.0);
+            if (t == left) { rig.critical = true; stand.value = Walker.EXIT; }
+            if (t == left + Walker.EXIT) { rig.blown = true; stand.end(); }
+        }).add(0, TechVfx.machine(rig, length), V.ZERO).add(62, flock), Stand.AHEAD);
+    }
     /** Three machines in a triangle. */
-    private void base(int length) { put(0, Kind.TURRET, new V(-2.8, 0, -1), 0, length); put(3, Kind.TESLA, new V(0, 0, 2.4), 6, length - 3); put(6, Kind.TURRET, new V(2.8, 0, -.6), 0, length - 6); }
+    private void base(int length) { put(0, Kind.TURRET, new V(-2.8, 0, -1), 0, length); put(3, Kind.TURRET, new V(0, 0, 2.4), 0, length - 3); put(6, Kind.TURRET, new V(2.8, 0, -.6), 0, length - 6); }
     private Rig put(int at, Kind kind, V place, double radius, int length) {
         Rig rig = new Rig(kind, kind == Kind.DRONE ? place : FROM, radius, new Anchor(place).turn(V.FORWARD));
         line.add(at, TechVfx.machine(rig, length), place);
         rigs.add(rig); started.put(rig, at);
         return rig;
-    }
-    private static void load(Rig rig, int t, int every, List<V> struck) {
-        if (t < 24) return;
-        rig.charge = (t - 24) % every / (double) every;
-        if (t > 24 && (t - 24) % every == 0) rig.fire(struck);
     }
     private int standing(Rig rig) { return started.get(rig) + rig.kind.ready; }
     /** Wires up what has unfolded and lets it shoot now and then. */
@@ -116,8 +147,7 @@ final class TechDemo {
         if (t >= until) return;
         for (Rig rig : rigs) {
             int own = t - started.get(rig);
-            if (rig.kind == Kind.TESLA) load(rig, own, 22, List.of(new V(1.5, 1, 5.5), new V(-2, 1, 5)));
-            else if (own > 20) { rig.look = new V(-.5, 1, 6); if (own % 14 == 0) rig.fire(List.of(rig.look)); }
+            if (own > 20) { rig.look = new V(-.5, 1, 6); if (own % 14 == 0) rig.fire(List.of(rig.look)); }
         }
     }
     private Preview run(IntConsumer script) {

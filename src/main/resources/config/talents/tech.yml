@@ -3,7 +3,7 @@
 # 機器的威力是「站完整段時間、每次都打中」的總和；連上電網會更快，所以實際可以再高一些。
 # 說明 text 可以寫 {數值名稱}；加 % 會顯示成百分比。清單就是每一級各一個數字。
 branch: TECH
-version: 1
+version: 2
 focus: COPPER_INGOT
 signature:
   name: 電網
@@ -17,6 +17,7 @@ talents:
   tech_turret:
     name: 迷你砲塔
     type: ACTIVE
+    kind: 佈置
     icon: DISPENSER
     slot: 11
     max-rank: 3
@@ -33,6 +34,7 @@ talents:
   tech_gun:
     name: 電擊槍
     type: ACTIVE
+    kind: 貫穿
     icon: LIGHTNING_ROD
     slot: 13
     max-rank: 3
@@ -50,6 +52,7 @@ talents:
   tech_overload:
     name: 超載核心
     type: ACTIVE
+    kind: 引爆
     icon: TNT
     slot: 15
     max-rank: 3
@@ -78,28 +81,29 @@ talents:
     values:
       slots: 1
       life: [0.08, 0.16, 0.24]
-  tech_tesla:
-    name: 電磁塔
+  tech_hook:
+    name: 滑索
     type: ACTIVE
-    icon: COPPER_BULB
+    kind: 位移
+    icon: TRIPWIRE_HOOK
     slot: 22
     max-rank: 3
     points: 3
     after: [tech_turret]
-    cooldown: 12
-    mana: 12
-    power: [1.00, 1.15, 1.30]
+    cooldown: 9
+    mana: 8
+    power: [0.85, 0.97, 1.10]
     text:
-      - '架起銅線圈高塔，約每秒放電一次，維持 {life} 秒。'
-      - '同時電擊 {reach} 格內的 {arcs} 名敵人，並讓他們變慢。'
+      - '射出 {range} 格的鉤索。小隻的拉過來，大隻的拉你過去。'
+      - '勾方塊或自己的機器，也是你過去。撞上的都會痛。'
+      - '電纜留在原地 {life} 秒，誰碰到誰觸電。'
     values:
-      range: 12
-      reach: [5.5, 6, 6.5]
-      arcs: [2, 3, 3]
-      life: 12
+      range: 18
+      life: 6
   tech_mine:
     name: 感應地雷
     type: ACTIVE
+    kind: 佈置
     icon: STONE_PRESSURE_PLATE
     slot: 24
     max-rank: 3
@@ -118,6 +122,7 @@ talents:
   tech_shield:
     name: 能量護盾
     type: ACTIVE
+    kind: 防護
     icon: HEAVY_CORE
     slot: 29
     max-rank: 3
@@ -140,11 +145,12 @@ talents:
   tech_drone:
     name: 追蹤無人機
     type: ACTIVE
+    kind: 召喚
     icon: OBSERVER
     slot: 31
     max-rank: 3
     points: 8
-    after: [tech_tesla]
+    after: [tech_hook]
     cooldown: 15
     mana: 10
     power: [0.80, 0.92, 1.05]
@@ -170,25 +176,28 @@ talents:
       bonus: [0.4, 0.7, 1.0]
       slow: [0.3, 0.35, 0.4]
       expose: [0.04, 0.06, 0.08]
-  tech_orbital:
-    name: 軌道轟炸
+  tech_mech:
+    name: 鐵偶機甲
     type: ULTIMATE
-    icon: SPYGLASS
+    kind: 駕駛
+    icon: COPPER_CHESTPLATE
     slot: 40
     max-rank: 1
     points: 15
     after: [tech_drone]
-    cooldown: 110
+    cooldown: 120
     mana: 60
-    power: 6.0
+    power: 5.8
     text:
-      - '呼叫高空的砲台。三道導引光束合攏後，光柱落下。'
-      - '光柱會朝敵人移動，燒灼 {radius} 格，持續 {burn} 秒。'
-      - '場上每台機器多引來一道副光束。'
+      - '開 {life} 秒的銅機甲。準星對著誰，機槍就掃誰。'
+      - '1 飛彈、2 鑽頭、3 力場反彈、4 噴火，F 照舊。'
+      - '少受 {cut%} 傷害，附 {guard%} 護盾，也接得上電網。'
+      - '再按一次提早跳機。空機甲會在原地爆炸。'
     values:
-      range: 24
-      radius: 3
-      burn: 4
+      life: 12
+      reach: 16
+      cut: 0.2
+      guard: 0.2
   tech_scrap:
     name: 廢料回收
     type: PASSIVE

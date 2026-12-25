@@ -19,7 +19,7 @@ final class Current implements Effect {
     /** Slots of one wire: two shapes of 26, then the star, two crawls of 8 and the scar. */
     private static final int PLACES = 12, SLOTS = 82, STAR = 52, CRAWL = 57, SCAR = 73;
     private enum Kind {
-        LEAP(TRAVEL + 14), SNAP(16), FALL(26), EARTH(24), APART(9);
+        LEAP(TRAVEL + 14), SNAP(16), EARTH(24), APART(9);
         final int life;
         Kind(int life) { this.life = life; }
     }
@@ -29,7 +29,7 @@ final class Current implements Effect {
         Wire(Kind kind, Anchor from, Anchor to, Pole start, Pole end, double strength) { this.kind = kind; this.from = from; this.to = to; this.start = start; this.end = end; this.strength = strength; }
         /** Models it cannot do without. */
         int least() { return kind == Kind.APART ? 10 : steps; }
-        int most(double far) { return (int) switch (kind) { case LEAP -> Math.clamp(Math.round(far * 1.3) + 2, 5, 10); case SNAP -> Math.clamp(Math.round(far * 1.4) + 3, 5, 10); case FALL -> Math.clamp(Math.round(far * .9) + 1, 4, 9); case EARTH -> 4; case APART -> 3; }; }
+        int most(double far) { return (int) switch (kind) { case LEAP -> Math.clamp(Math.round(far * 1.3) + 2, 5, 10); case SNAP -> Math.clamp(Math.round(far * 1.4) + 3, 5, 10); case EARTH -> 4; case APART -> 3; }; }
     }
     private final List<Wire> wires = new ArrayList<>();
     private final BitSet taken = new BitSet(PLACES);
@@ -50,8 +50,6 @@ final class Current implements Effect {
     void leap(Anchor from, Anchor to, Pole pole) { wires.add(new Wire(Kind.LEAP, from, to, pole, pole, 1)); }
     /** The same arc from the hand of the caster: it starts as a thread, so it does not cover the caster's own view. */
     void cast(Anchor hand, Anchor to, Pole pole) { wires.add(new Wire(Kind.LEAP, hand, to, pole, pole, 0)); }
-    /** A bolt out of a cloud, in the colour of the sign it brings. */
-    void fall(Anchor cloud, Anchor to, Pole pole, double strength) { wires.add(new Wire(Kind.FALL, cloud, to, pole, pole, strength)); }
     /** Two opposite charges meet. Strength is how much charge is in it. */
     void snap(Anchor from, Anchor to, Pole start, double strength) { wires.add(new Wire(Kind.SNAP, from, to, start, start.other(), strength)); }
     /** A charge finds no partner and goes into the ground. */
@@ -80,7 +78,6 @@ final class Current implements Effect {
             switch (wire.kind) {
                 case LEAP -> leap(c, wire, a, b, t - TRAVEL, slot, loud);
                 case SNAP -> snap(c, wire, a, b, t, slot, loud);
-                case FALL -> fall(c, wire, a, b, t, slot, loud);
                 case EARTH -> earth(c, wire, a, b, t, slot, loud);
                 case APART -> apart(c, wire, a, b, t, slot, loud);
             }
@@ -175,21 +172,6 @@ final class Current implements Effect {
             V ray = side.mul(Math.cos(a)).add(new V(0, Math.sin(a), 0)).add(along.mul((i % 2 == 0 ? -.7 : .7) + .2 * jitter(wire.seed, i + 410))).unit();
             c.beam(slot + i, progress < .25 ? Volt.WHITE : (i % 2 == 0 ? wire.start : wire.end).bright, at.add(ray.mul(.35 + .9 * out(progress))), at.add(ray.mul(far)), .13 * (1 - progress));
         }
-    }
-
-    private void fall(Canvas c, Wire wire, V a, V b, int t, int slot, boolean loud) {
-        Pole pole = wire.start;
-        double power = .7 + .3 * wire.strength / 3;
-        Volt.Beat beat = Volt.beat(t, 17);
-        channel(c, wire, slot, Volt.path(a, b, wire.steps, .7, 0, wire.seed + beat.shape()), 1, .17 * power, .25, beat, 2);
-        if (t < 6 && pay(5)) Volt.star(c, slot + STAR, b, .8 * power, 5, t / 6.0, pole.bright, wire.seed);
-        if (pay(9)) Volt.scar(c, slot + SCAR, feet(wire.to, b), 1.5 * power, 3, .13 * power, t, 26, pole, wire.seed);
-        if (t < 8 && pay(4)) Volt.crawl(c, slot + CRAWL + t / 2 % 2 * 4, feet(wire.to, b), tall(wire.to), tall(wire.to) * .2, t / 8.0, pole.bright, wire.seed + t / 2);
-        if (t > 0) return;
-        sparks(c, b, pole, 6);
-        if (!loud) return;
-        c.soundAt(Layer.IMPACT, b, "entity.lightning_bolt.impact", .6f, 1.1f);
-        c.soundAt(Layer.BODY, b, "item.trident.thunder", .3f, 1.5f);
     }
 
     private void earth(Canvas c, Wire wire, V a, V b, int t, int slot, boolean loud) {

@@ -1,14 +1,18 @@
 package com.customrpg.talents.series.sukuna;
 
+import com.customrpg.balance.DamagePool;
 import com.customrpg.talents.TalentBranch;
 import com.customrpg.talents.runtime.Arena;
 import com.customrpg.talents.runtime.Arena.*;
 import org.bukkit.entity.*;
+import org.bukkit.event.entity.*;
 import org.junit.jupiter.api.*;
 
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.*;
+import static org.mockito.Mockito.*;
 
 /** Cuts that sleep, what wakes them, and what they are worth when they open. One basic hit hides .04, a full body opens 1.2 times as deep. */
 class SukunaSeriesTest {
@@ -116,18 +120,180 @@ class SukunaSeriesTest {
         cut(foe, 7); arena.tick(30);
         assertEquals(10.3, arena.hero.healed, EPS, "seven threads are all there are");
     }
-    @Test void theShrineOpensEverythingWithItsLastCut() {
-        Fighter first = arena.foe(0, 8), second = arena.foe(2, 10), outside = arena.foe(0, 25);
-        assertTrue(cast("sukuna_shrine", first));
-        int last = SukunaVfx.Shrine.RISE + 120 + SukunaVfx.Shrine.STILL + SukunaVfx.Shrine.PART;
-        arena.tick(60); arena.basic(first); arena.tick(last - 60);
-        double power = arena.tree.talent("sukuna_shrine").power(1);
-        assertEquals(power / 2, first.taken(), EPS, "half of it while the blades fall"); assertEquals(7, lines(first)); assertTrue(lastTick(first) < arena.now() - 10, "then silence");
-        arena.tick(2);
-        assertEquals(power / 2 + TOUCH * 1.3, takenAt(first, lastTick(first)), EPS, "the other half with the last cut, and all that slept");
-        assertEquals(lastTick(first), lastTick(second)); assertEquals(power * .6, second.taken(), EPS); assertTrue(outside.hits.isEmpty());
+
+    // ---- the domain
+
+    private static final int OPENS = 120 + ShrineVfx.PART;
+    private double shrine() { return arena.tree.talent("sukuna_shrine").power(1); }
+    private double crowd(int n) { return 1 + arena.tree.talent("sukuna_shrine").value("crowd", 1) * (n - 1); }
+    private double middle(Fighter foe) { return Math.hypot(foe.at.getX(), foe.at.getZ() - 5); }
+    /** A domain whose middle is at 0,5. */
+    private void close(Fighter aimed) {
+        aimed.at.setX(0); aimed.at.setZ(5);
+        assertTrue(cast("sukuna_shrine", aimed), () -> String.valueOf(arena.messages));
+    }
+    private void clean() {
         arena.settle(200);
         assertEquals(0, arena.recorder.models()); assertTrue(arena.recorder.failures.isEmpty(), () -> arena.recorder.failures.toString());
+    }
+
+    @Test void oneAloneTakesEveryCutAndAllOpenWithTheLastOne() {
+        Fighter foe = arena.foe(0, 5), outside = arena.foe(0, 20);
+        close(foe); arena.tick(110);
+        assertEquals(shrine() * .2, foe.taken(), EPS, "only scratches while it is closed"); assertEquals(7, lines(foe));
+        assertTrue(series.gauge(arena.player).contains("21/21"), series.gauge(arena.player));
+        arena.tick(OPENS - 111);
+        long before = foe.hits.getLast().tick();
+        arena.tick(2);
+        assertTrue(before < lastTick(foe) - 10, "silence before the last cut");
+        assertEquals(shrine() * .8, takenAt(foe, lastTick(foe)), EPS, "one blow"); assertEquals(shrine(), foe.taken(DamagePool.ULTIMATE), EPS);
+        assertEquals(0, lines(foe)); assertTrue(outside.hits.isEmpty()); assertNull(series.gauge(arena.player));
+        clean();
+    }
+    @Test void aCrowdSharesTheSameCuts() {
+        List<Fighter> foes = List.of(arena.foe(0, 5), arena.foe(3, 5), arena.foe(-3, 7), arena.foe(1, 9));
+        Fighter friend = arena.friend(1, 4);
+        close(foes.getFirst()); arena.tick(OPENS + 2);
+        for (Fighter foe : foes) { assertEquals(shrine() * crowd(4) / 4, foe.taken(), EPS); assertEquals(lastTick(foes.getFirst()), lastTick(foe)); }
+        assertTrue(friend.hits.isEmpty()); clean();
+    }
+    @Test void nobodyHostileGetsOutOrIn() {
+        Fighter foe = arena.foe(0, 5), out = arena.foe(3, 5).walking(.2, .1), in = arena.foe(0, 22).walking(0, -.2), boss = arena.monster(Warden.class, EntityType.WARDEN, -3, 5).walking(-.2, 0);
+        close(foe);
+        for (int i = 0; i < 118; i++) {
+            arena.tick(1);
+            assertTrue(middle(out) < 8.6 && middle(boss) < 9, "caught: " + middle(out) + " " + middle(boss)); assertTrue(middle(in) > 7.2, "kept out: " + middle(in));
+        }
+        assertTrue(middle(out) > 6 && middle(in) < 11, "they did try"); assertTrue(in.hits.isEmpty());
+        arena.tick(60);
+        assertTrue(middle(out) > 10 && middle(in) < 5, "and the border is gone with the domain");
+    }
+    @Test void whoLeapsOutKeepsTheWoundsAndLeavesTheRestToTheOthers() {
+        Fighter foe = arena.foe(0, 5), boss = arena.monster(Warden.class, EntityType.WARDEN, 3, 5);
+        close(foe); arena.tick(ShrineVfx.RISE + 10 * 4);
+        boss.at.setX(30);
+        arena.tick(SukunaSeries.DORMANT + 8);
+        double tenth = shrine() / 21 * 10 * crowd(2) / 2;
+        assertEquals(tenth * .8, boss.taken(), .25, "what it had opens in its own time"); assertEquals(0, lines(boss)); assertEquals(7, lines(foe), "inside nothing opens");
+        double taken = boss.taken();
+        arena.tick(80);
+        assertEquals(taken, boss.taken(), EPS);
+        assertEquals(shrine() / 21 * (10 * crowd(2) / 2 * .8 + 11 * .8) + shrine() * .2, foe.taken(), .25);
+    }
+    @Test void theDeadLeaveTheirCutsToTheLivingButNobodyGetsMoreThanOneAloneWould() {
+        Fighter foe = arena.foe(0, 5), weak = arena.foe(2, 5), other = arena.foe(-2, 5);
+        close(foe); arena.tick(80);
+        arena.kill(weak); arena.kill(other); arena.tick(OPENS - 78);
+        assertTrue(foe.taken() > shrine() * .85, "worth " + foe.taken()); assertTrue(foe.taken() <= shrine() + EPS, "worth " + foe.taken());
+    }
+    @Test void aSecondPressEndsItWithTheCutsMadeSoFar() {
+        Fighter foe = arena.foe(0, 5);
+        close(foe); arena.tick(ShrineVfx.RISE - 2);
+        assertFalse(arena.open("sukuna_shrine"), "there is nothing to open yet");
+        arena.tick(2 + 9 * 4 + 1);
+        assertTrue(arena.again("sukuna_shrine")); arena.tick(ShrineVfx.PART + 2);
+        assertEquals(shrine() * 10 / 21, foe.taken(), EPS); assertFalse(arena.open("sukuna_shrine"));
+        arena.tick(150);
+        assertEquals(shrine() * 10 / 21, foe.taken(), EPS); clean();
+    }
+    @Test void itEndsWhenItsMakerWalksOut() {
+        Fighter foe = arena.foe(0, 5);
+        close(foe); arena.tick(ShrineVfx.RISE + 20);
+        arena.hero.at.setZ(-4); arena.tick(ShrineVfx.PART + 2);
+        assertEquals(0, lines(foe)); assertEquals(shrine() * 6 / 21, foe.taken(), shrine() / 21 + EPS); assertNull(series.gauge(arena.player));
+    }
+    @Test void aCancelledDomainVanishesWithoutAWound() {
+        Fighter foe = arena.foe(0, 5);
+        close(foe); arena.tick(60);
+        arena.hub.cancel(arena.player); foe.hits.clear();
+        foe.walking(.2, 0); arena.tick(80);
+        assertTrue(foe.hits.isEmpty()); assertEquals(0, lines(foe)); assertTrue(middle(foe) > 12); clean();
+    }
+    @Test void fireBurnsInsideButOpensNothing() {
+        Fighter foe = arena.foe(0, 5);
+        close(foe); arena.tick(60);
+        assertTrue(cast("sukuna_flame", foe)); arena.tick(SukunaVfx.Nock.DRAW + 12);
+        assertEquals(7, lines(foe)); assertEquals(arena.tree.talent("sukuna_flame").power(3), foe.taken(DamagePool.TALENT), EPS);
+        arena.tick(60);
+        assertEquals(shrine(), foe.taken(DamagePool.ULTIMATE), EPS);
+    }
+    @Test void ofTwoDomainsOnlyOnePushes() {
+        Fighter foe = arena.foe(0, 5), friend = arena.friend(16, 5);
+        Player other = (Player) friend.body;
+        close(foe);
+        friend.at.setYaw(90); friend.at.setPitch(12);
+        assertTrue(arena.hub.cast(other, arena.tree.talent("sukuna_shrine"), 1), () -> String.valueOf(arena.messages));
+        // It stands where the first one pushes inward and the second one would push it away.
+        Fighter torn = arena.foe(3, 5).walking(.2, 0);
+        double turns = 0, last = 0;
+        for (int i = 0; i < 110; i++) {
+            arena.tick(1);
+            assertTrue(middle(torn) < 8.6);
+            if (Math.signum(torn.velocity.getX()) * last < 0) turns++;
+            if (Math.abs(torn.velocity.getX()) > .1) last = Math.signum(torn.velocity.getX());
+        }
+        assertEquals(0, turns, "always pushed the same way");
+        arena.tick(20);
+        assertTrue(foe.taken() <= shrine()); assertTrue(torn.taken() > shrine() * crowd(2) / 2 + 1, "both cut it: " + torn.taken()); clean();
+    }
+
+    // ---- the parry
+
+    private record Blow(EntityDamageEvent event, boolean[] cancelled, double[] damage, Projectile missile) {}
+    private Blow blow(Fighter from, boolean flying, EntityDamageEvent.DamageCause cause) {
+        EntityDamageByEntityEvent event = mock(EntityDamageByEntityEvent.class);
+        boolean[] cancelled = {false}; double[] damage = {10};
+        Projectile missile = flying ? mock(Arrow.class) : null;
+        when(event.getDamager()).thenReturn(flying ? missile : from.body); when(event.getCause()).thenReturn(cause);
+        when(event.getDamage()).thenAnswer(call -> damage[0]); when(event.isCancelled()).thenAnswer(call -> cancelled[0]);
+        doAnswer(call -> { damage[0] = call.getArgument(0); return null; }).when(event).setDamage(anyDouble());
+        doAnswer(call -> { cancelled[0] = call.getArgument(0); return null; }).when(event).setCancelled(anyBoolean());
+        arena.hub.mitigate(event, arena.player, from.body, 10);
+        return new Blow(event, cancelled, damage, missile);
+    }
+    private Blow blow(Fighter from) { return blow(from, false, EntityDamageEvent.DamageCause.ENTITY_ATTACK); }
+
+    @Test void theNextBlowIsCutDownAndAnswered() {
+        Fighter foe = arena.foe(0, 3);
+        assertTrue(arena.cast("sukuna_parry")); arena.tick(10);
+        assertFalse(blow(foe, false, EntityDamageEvent.DamageCause.POISON).cancelled[0], "poison has no edge"); arena.tick(1);
+        assertTrue(blow(foe).cancelled[0]); assertTrue(blow(foe).cancelled[0], "the same blow in two hits");
+        arena.tick(2);
+        double power = arena.tree.talent("sukuna_parry").power(3);
+        assertEquals(4, lines(foe)); assertEquals(power * .25, foe.taken(), EPS);
+        assertFalse(blow(foe).cancelled[0], "only one blow");
+        arena.tick(SukunaSeries.DORMANT + 20);
+        assertEquals(power * (.25 + .75 * .85), foe.taken(), EPS, "and no sweep afterwards"); clean();
+    }
+    @Test void aMissileIsGoneAndOnlyWhoIsNearEnoughPaysForIt() {
+        Fighter near = arena.foe(0, 14), far = arena.foe(0, 24);
+        assertTrue(arena.cast("sukuna_parry")); arena.tick(3);
+        Blow shot = blow(far, true, EntityDamageEvent.DamageCause.PROJECTILE);
+        assertTrue(shot.cancelled[0]); verify(shot.missile).remove(); arena.tick(3);
+        assertEquals(0, lines(far)); assertEquals(0, lines(near));
+        assertTrue(arena.cast("sukuna_parry")); arena.tick(3);
+        assertTrue(blow(near, true, EntityDamageEvent.DamageCause.PROJECTILE).cancelled[0]); arena.tick(3);
+        assertEquals(4, lines(near)); clean();
+    }
+    @Test void aBossStillGetsThroughWithLess() {
+        Fighter boss = arena.monster(Warden.class, EntityType.WARDEN, 0, 3);
+        assertTrue(arena.cast("sukuna_parry")); arena.tick(3);
+        Blow blow = blow(boss);
+        assertFalse(blow.cancelled[0]); assertEquals(4, blow.damage[0], EPS); arena.tick(2);
+        assertEquals(4, lines(boss));
+    }
+    @Test void withoutABlowTheBladeFallsByItself() {
+        Fighter front = arena.foe(0, 3), back = arena.foe(0, -3);
+        assertTrue(arena.cast("sukuna_parry")); arena.tick(22);
+        assertEquals(0, lines(front)); arena.tick(4);
+        assertEquals(2, lines(front)); assertEquals(0, lines(back)); assertFalse(blow(front).cancelled[0]);
+        clean();
+    }
+    @Test void aCancelledStanceStopsNothing() {
+        Fighter foe = arena.foe(0, 3);
+        assertTrue(arena.cast("sukuna_parry")); arena.tick(5); arena.hub.cancel(arena.player);
+        assertFalse(blow(foe).cancelled[0]); arena.tick(40);
+        assertTrue(foe.hits.isEmpty()); clean();
     }
     @Test void everyPlayerHasCutsOfTheirOwn() {
         Fighter foe = arena.foe(0, 4), friend = arena.friend(1, 0);

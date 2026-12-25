@@ -15,33 +15,33 @@ import static com.customrpg.vfx.VfxShapes.*;
 final class SukunaVfx {
     private SukunaVfx() {}
     static final V BACK = new V(0, 0, -1);
-    private static final V LEFT = new V(1, 0, 0);
-    private static final Look WHITE = Look.block("snow_block"), RED = Look.block("fire_coral_block"), SLIT = Look.block("black_concrete"),
+    static final V LEFT = new V(1, 0, 0);
+    static final Look WHITE = Look.block("snow_block"), RED = Look.block("fire_coral_block"), SLIT = Look.block("black_concrete"),
             BRICK = Look.block("nether_bricks"), CRIMSON = Look.block("red_nether_bricks"), BONE = Look.block("bone_block[axis=y]"),
             WART = Look.block("nether_wart_block"), WOOD = Look.block("dark_oak_planks"), STEEL = Look.block("polished_blackstone");
 
     // ---- the line
 
     /** 2 slots. The sign of this branch: a white core that reaches beyond its red rim. Its flat side shows toward the face. */
-    private static void stroke(Canvas c, int slot, V at, V way, V face, double length, double width) {
+    static void stroke(Canvas c, int slot, V at, V way, V face, double length, double width) {
         if (length < .04 || width < .004) return;
         Quat turn = Quat.look(way, face);
         c.model(slot, WHITE, at, new V(width, width * .8, length), turn);
         c.model(slot + 1, RED, at, new V(width * 2.9, width * .4, length * .86), turn);
     }
     /** 2 slots. A cut that is there at once and then leaves along its own direction. */
-    private static void flash(Canvas c, int slot, V at, V way, V face, double length, double width, double t, double life) {
+    static void flash(Canvas c, int slot, V at, V way, V face, double length, double width, double t, double life) {
         if (t < 0 || t >= life) return;
         double gone = in(span(t, life * .2, life));
         stroke(c, slot, at.add(way.mul(length * gone / 2)), way, face, length * (1 - gone), width * (1 - .5 * t / life));
     }
     /** 1 slot. A flat plate across a cut: the line runs along the way, the plate reaches deep along the face. */
-    private static void plate(Canvas c, int slot, Look look, V at, V way, V face, double length, double deep, double thick) {
+    static void plate(Canvas c, int slot, Look look, V at, V way, V face, double length, double deep, double thick) {
         if (length < .03 || thick < .003) return;
         c.model(slot, look, at, new V(thick, deep, length), Quat.look(way, face));
     }
     /** 1 slot, two entities. A translucent plane between two lines. */
-    private static void veil(Canvas c, int slot, Look look, V middle, V across, V along, double wide, double length) {
+    static void veil(Canvas c, int slot, Look look, V middle, V across, V along, double wide, double length) {
         if (wide < .02 || length < .02) return;
         c.model(slot, look, middle, new V(wide, length, 1), Quat.look(across.cross(along), along));
     }
@@ -372,45 +372,88 @@ final class SukunaVfx {
         }
     }
 
-    /** The floor around the palm is cut into a web. The slabs between the threads tip over and sink. */
-    static final class Web implements Effect {
-        static final int PALM = 4, RUN = 6;
-        private static final int SPOKES = 8;
-        private final double radius; private final int hold;
-        Web(double radius, int hold) { this.radius = radius; this.hold = hold; }
-        @Override public int duration() { return PALM + hold + 14; }
-        @Override public int modelBudget() { return 60; }
-        @Override public void frame(int age, Canvas c) {
-            int t = age - PALM, end = PALM + hold;
-            double front = radius * out(span(t, 0, RUN)), close = 1 - in(span(age, end, end + 12));
-            // Every second the web tightens once more.
-            int pulse = t > 10 ? (t - 0) % 20 : 20;
-            double tight = t > 10 && age < end + 4 ? 1 - span(pulse, 0, 5) : 0;
-            for (int i = 0; i < SPOKES; i++) {
-                double a = angle(c.seed(), i), far = radius * (.9 + .1 * noise(c.seed(), i + 60));
-                if (t < 0) { c.beam(i, RED, VfxMath.polar(.25, a, .02), VfxMath.polar(.25 + .5 * out(age / (double) PALM), a, .02), .02); continue; }
-                double r = Math.min(front, far);
-                V from = VfxMath.polar(.35, a, .02), to = VfxMath.polar(Math.max(.4, r * close), a, .02);
-                c.beam(i, tight > .2 || t < 4 ? WHITE : RED, from, to, .024 + .03 * tight);
-                c.beam(10 + i, SLIT, from.sub(new V(0, .012, 0)), to.sub(new V(0, .012, 0)), .075);
-                for (int k = 0; k < 2; k++) {
-                    double ring = radius * (k == 0 ? .48 : .86), next = angle(c.seed(), i + 1) + (i == SPOKES - 1 ? Math.PI * 2 : 0);
-                    if (front < ring) continue;
-                    double grow = out(span(t, 2 + k * 2, 6 + k * 2)) * close;
-                    V left = VfxMath.polar(ring * (1 + .05 * jitter(c.seed(), i + k * 20)), a, .025), right = VfxMath.polar(ring * (1 + .05 * jitter(c.seed(), (i + 1) % SPOKES + k * 20)), next, .025), mid = left.lerp(right, .5);
-                    c.beam(20 + i + k * 10, tight > .2 ? WHITE : RED, mid.lerp(left, grow), mid.lerp(right, grow), .026 + .03 * tight);
-                    if (k == 0 && i % 3 == 2) continue;
-                    double hit = t - 2 - k * 3, drop = in(span(age, end + i * .6, end + 8 + i * .6)), tip = (i % 2 == 0 ? 1 : -1) * (.14 + .16 * noise(c.seed(), i + k * 9)) * pop(span(hit, 0, 6)) * (1 + .5 * tight);
-                    if (hit < 0) continue;
-                    double out = radius * (k == 0 ? .3 : .67), middle = (a + next) / 2, wide = out * (next - a) * .78;
-                    c.model(40 + i + k * 10, (i + k) % 3 == 0 ? CRIMSON : BRICK, VfxMath.polar(out, middle, .02 - .16 * drop - .03 * tight), new V(wide, .14, radius * .28), Quat.axis(V.UP, middle).mul(Quat.axis(LEFT, tip * (1 - drop))).mul(Quat.axis(V.FORWARD, tip * .6)));
-                }
+    /** A long blade held across the body. Four corners hang at the edge of the holder's sight and close in while the time runs out. */
+    static final class Stance extends TrackedEffect {
+        private static final int LEAVE = 6;
+        private final int window;
+        /** The anchor stands at the feet; its value is how far the holder looks down, its phase 1 once the blade has met a blow. */
+        Stance(Anchor body, int window) { super(body, window + Parried.STILL + LEAVE + 2, LEAVE); this.window = window; }
+        @Override protected void draw(int age, double closing, Canvas c) {
+            boolean met = anchor.phase > 0;
+            double up = pop(span(age, 0, 4)), gone = in(closing);
+            // From the right hip over the left shoulder, so close to the chest that the holder looks over it. The blow turns it level.
+            V hip = met ? new V(-1, 1.04, .6) : new V(-.62, .15 + .3 * up, .44), way = (met ? new V(1, .04, 0) : new V(.75, .15 + .72 * up, -.18)).unit(), face = new V(0, .25, 1);
+            blade(c, 0, hip.add(way.mul(1.2 * gone)), way, face, 2 * out(span(age, -1, 3)) * (1 - gone));
+            if (met || closing > 0) return;
+            double wait = span(age, 0, window), wide = 1.42 - .2 * wait, high = .86 - .14 * wait, arm = .3 * out(span(age, 1, 5));
+            for (int i = 0; i < 4; i++) {
+                double x = i % 2 == 0 ? 1 : -1, y = i < 2 ? 1 : -1;
+                c.beam(8 + i * 2, WHITE, eye(x * wide, y * high), eye(x * (wide - arm), y * high), .011);
+                c.beam(9 + i * 2, WHITE, eye(x * wide, y * high), eye(x * wide, y * (high - arm)), .011);
             }
-            if (age == 0) c.sound(Layer.WARNING, "item.mace.smash_ground", .5f, 1.4f);
-            if (t == 0) { c.sound(Layer.IMPACT, "block.nether_bricks.break", 1f, .6f); c.sound(Layer.IMPACT, "entity.player.attack.sweep", .9f, .7f); c.sound(Layer.BODY, "block.glass.break", .4f, .7f); }
-            if (t > 10 && pulse == 0 && age <= end) { c.sound(Layer.BODY, "item.shears.snip", .9f, .8f); c.sound(Layer.BODY, "block.nether_bricks.place", .7f, .7f); }
+            if (age == 0) { c.sound(Layer.WARNING, "item.trident.return", .7f, 1.2f); c.sound(Layer.WARNING, "item.axe.strip", .5f, .6f); }
         }
-        private static double angle(long seed, int i) { return (i % SPOKES + .28 * jitter(seed, i % SPOKES + 80)) * Math.PI * 2 / SPOKES; }
+        /** A point of the frame, on the pane the eyes look through. */
+        private V eye(double x, double y) { return VfxMath.rotate(new V(x, y, 1.65), LEFT, anchor.value).add(new V(0, 1.62, 0)); }
+        /** 5 slots. */
+        private static void blade(Canvas c, int slot, V grip, V way, V face, double length) {
+            if (length < .1) return;
+            V edge = way.cross(face).unit();
+            plate(c, slot, STEEL, grip.add(way.mul(.32 + length * .42)), way, edge, length * .84, .035, .17);
+            plate(c, slot + 1, WHITE, grip.add(way.mul(.36 + length * .44)).add(edge.cross(way).mul(.095)), way, edge, length * .9, .04, .035);
+            plate(c, slot + 2, CRIMSON, grip.add(way.mul(.3)), way, edge, .07, .1, .3);
+            plate(c, slot + 3, WART, grip.add(way.mul(.12)), way, edge, .34, .07, .07);
+        }
+    }
+    /** One flash where the blow was met. Then nothing moves for half a second, and only after that everything slides off its line. */
+    static final class Parried implements Effect {
+        static final int STILL = 10;
+        static final double HEIGHT = 1.12;
+        private static final double[] TURN = {.7, -.55, 1.35, .1};
+        private final double distance; private final int cuts; private final boolean missile;
+        /** It looks from the chest of whoever parried toward the attacker. */
+        Parried(double distance, int cuts, boolean missile) { this.distance = distance; this.cuts = cuts; this.missile = missile; }
+        @Override public int duration() { return STILL + 10; }
+        @Override public double extent() { return Math.min(32, distance + 6); }
+        @Override public void frame(int age, Canvas c) {
+            double gone = in(span(age, STILL, STILL + 9)), bright = age < 2 ? 2.4 : 1;
+            V met = new V(0, 0, Math.min(1.1, distance * .5));
+            for (int k = 0; k < 2; k++) {
+                V way = VfxMath.rotate(LEFT, V.FORWARD, k == 0 ? .5 : 2.25);
+                double length = (k == 0 ? 3 : 2) * (1 - gone);
+                stroke(c, k * 2, met.add(way.mul((3 - length) * .5 * (k == 0 ? 1 : -1) * gone)), way, BACK, length, .018 * bright * (1 - .5 * gone));
+            }
+            // The cuts are already where they belong; their way there hangs in the air as a hair.
+            if (cuts > 0 && distance > 1.4) for (int i = 0; i < Math.min(cuts, TURN.length); i++) {
+                V side = VfxMath.rotate(LEFT, V.FORWARD, TURN[i]), goal = new V(.12 * TURN[i] - .1, .42 - .26 * i, distance - .4), from = met.lerp(goal, .12 + .85 * gone);
+                c.beam(4 + i, age < 2 ? WHITE : RED, from.add(side.mul(.12 * (i + 1))), goal, .014);
+                stroke(c, 10 + i * 2, new V(.12 * TURN[i] - .1, .42 - .26 * i, distance - .4), side, BACK, 1.9 * (1 - gone), .022 * bright);
+            }
+            // What was flying is in two halves.
+            if (missile) for (int k = 0; k < 2; k++) {
+                double s = k == 0 ? 1 : -1, drop = span(age, STILL, STILL + 9);
+                V at = met.add(new V(s * (.13 + .5 * drop), s * .05 - 1.1 * in(drop), .25));
+                c.model(20 + k, WOOD, at, new V(.05, .05, .5), Quat.axis(V.UP, s * (.35 + 1.4 * drop)));
+            }
+            if (age == 0) { for (int i = 0; i < 6; i++) c.point(Layer.IMPACT, Paint.spark(VfxMath.polar(1, i * 1.05, .3)), met); c.sound(Layer.IMPACT, "item.trident.hit_ground", 1f, 1.8f); }
+            if (age == STILL) c.sound(Layer.BODY, "item.shears.snip", .5f, 1f);
+        }
+    }
+    /** Nobody struck, so the blade falls: two level cuts, one behind the other, as far as an arm and a blade reach. */
+    static final class Sweep implements Effect {
+        static final double REACH = 4;
+        @Override public int duration() { return 16; }
+        @Override public void frame(int age, Canvas c) {
+            for (int i = 0; i < 2; i++) {
+                double t = age - i * 3, side = i == 0 ? 1 : -1, far = REACH - .4 - i * 1.3, past = span(t, 1, 9);
+                if (t < 0 || t > 9) continue;
+                V way = new V(side, .16, 0).unit(), at = new V(0, 1.05 - .15 * i, far);
+                flash(c, i * 5, at, way, V.UP, 6.2 - i * 1.6, .05, t, 9);
+                veil(c, i * 5 + 2, Look.panel((int) (0x40 * (1 - past)) << 24 | 0xFF3347), new V(0, at.y() - .1, far * .62), way, V.FORWARD, (4.6 - i) * (1 - .4 * past), far * .72);
+            }
+            if (age == 0) c.sound(Layer.IMPACT, "entity.player.attack.sweep", .9f, .9f);
+            if (age == 3) c.sound(Layer.IMPACT, "entity.player.attack.sweep", .8f, 1.3f);
+        }
     }
 
     /** A bow that is only a bent cut, and an arrow that begins to burn while it is drawn. */
@@ -558,260 +601,22 @@ final class SukunaVfx {
     /** Lines that have no body left jump to the next ones. */
     static final class Spread implements Effect {
         static final int REACH = 5;
-        private final V heart; private final List<V> goals;
-        Spread(V heart, List<V> goals) { this.heart = heart; this.goals = goals; }
+        private final List<V> goals;
+        /** Seen from the heart of the dead body. */
+        Spread(List<V> goals) { this.goals = goals; }
         @Override public int duration() { return REACH + 8; }
         @Override public void frame(int age, Canvas c) {
             for (int i = 0; i < goals.size(); i++) {
-                V way = goals.get(i).sub(heart);
+                V way = goals.get(i);
                 // Stretched to the next body at once; then its end is pulled in after it.
                 double head = out(span(age, -1, 2)), tail = in(span(age, 1, REACH + 3));
-                V from = heart.lerp(goals.get(i), tail), to = heart.lerp(goals.get(i), Math.max(head, tail));
+                V from = way.mul(tail), to = way.mul(Math.max(head, tail));
                 stroke(c, i * 4, from.lerp(to, .5), way, V.UP, to.sub(from).length(), .05 - .02 * tail);
                 if (age >= REACH) stroke(c, i * 4 + 2, goals.get(i), VfxMath.rotate(V.UP.cross(way).unit(), way, .5 - i * .4), way.mul(-1), 1.5 * (1 - in(span(age, REACH, REACH + 8))), .05);
             }
             if (age == 1) c.sound(Layer.IMPACT, "item.trident.throw", .6f, 1.7f);
             if (age == REACH) c.sound(Layer.IMPACT, "item.shears.snip", .9f, 1.1f);
         }
-    }
-
-    // ---- the shrine
-
-    /** Tells the area effect whom the blades of this beat have struck. */
-    static final class Beat {
-        private List<V> struck = List.of();
-        void strike(List<V> bodies) { struck = bodies; }
-    }
-    /**
-     * A shrine of nether brick, bone and black wood behind the area: a steep roof under two crossed cleavers, broken
-     * teeth along the lintel, one white slit behind the doors. The last cut goes through it as well.
-     */
-    static final class Shrine implements Effect {
-        /** Ticks until the first blade falls, of silence before the last cut, and from that cut until everything comes apart. */
-        static final int RISE = 30, STILL = 12, PART = 4;
-        private static final int FALL = 38;
-        /** How far behind the border it stands, and where the last cut goes through it. */
-        static final double REAR = 2.8, SPLIT = 2.6;
-        private static final double[] TOOTH = {1.05, .55, 1.3, .4, 1.15, .8};
-        private final double radius, lift; private final int last;
-        private Canvas c; private int slot; private double age;
-        /** Lift is the height of the ground it stands on, seen from the middle of the area. */
-        Shrine(double radius, double lift, int last) { this.radius = radius; this.lift = lift; this.last = last; }
-        static int duration(int last) { return last + PART + FALL; }
-        @Override public int duration() { return duration(last); }
-        @Override public double extent() { return 32; }
-        @Override public int modelBudget() { return 42; }
-        @Override public void frame(int now, Canvas canvas) {
-            c = canvas.child(0, new V(0, lift, radius + REAR), BACK); slot = 0; age = now;
-            boolean whole = now < last + PART;
-            double door = 1.75 * smooth(span(now, RISE, RISE + 24)) * (1 - .85 * smooth(span(now, last - STILL, last - 2)));
-            // From the ground.
-            rise(0, BRICK, new V(0, .25, 0), new V(7.6, .5, 4.6), Quat.IDENTITY);
-            rise(3, CRIMSON, new V(0, .72, 0), new V(6.4, .45, 3.8), Quat.IDENTITY);
-            for (int s = -1; s <= 1; s += 2) rise(6, CRIMSON, new V(s * 2.35, 2.75, 1.25), new V(.55, 3.6, .55), Quat.IDENTITY);
-            rise(9, SLIT, new V(0, 2.65, -.45), new V(4.1, 3.4, 2.4), Quat.IDENTITY);
-            for (int s = -1; s <= 1; s += 2) {
-                V hinge = new V(s * 1.62, 2.55, .82), leaf = VfxMath.rotate(new V(-s * .76, 0, 0), V.UP, s * door);
-                rise(10, WOOD, hinge.add(leaf), new V(1.5, 3.15, .12), Quat.axis(V.UP, s * door));
-            }
-            double glow = now < RISE ? 0 : .05 + .07 * span(now, RISE, RISE + 24) + (now >= last - STILL ? .16 * in(span(now, last - STILL, last)) : .05 * Math.max(0, 1 - (now - RISE) % Domain.BEAT / 2.0));
-            piece(whole && now >= RISE - 4, WHITE, new V(0, 2.55, .78), new V(glow + .004, 2.7, .05), Quat.IDENTITY);
-            // From above.
-            drop(13, BRICK, new V(0, 4.85, 1.25), new V(6.6, .55, .7), Quat.IDENTITY);
-            drop(14, CRIMSON, new V(0, 5.2, 1.3), new V(7, .16, .84), Quat.IDENTITY);
-            for (int i = 0; i < TOOTH.length; i++) {
-                double length = TOOTH[i] * pop(span(now, 18 + i, 23 + i));
-                piece(now > 18 + i, BONE, new V((i - 2.5) * .74, 4.6 - length / 2, 1.35), new V(.28, length, .28), Quat.axis(V.UP, .78).mul(Quat.axis(V.FORWARD, .08 * jitter(7, i))));
-            }
-            for (int s = -1; s <= 1; s += 2) {
-                slope(16, s, new V(0, 9.1, 0), new V(s * 2.35, 6.35, 0), 4.8, .32);
-                slope(18, s, new V(s * 2.2, 6.45, 0), new V(s * 4.5, 5.25, 0), 5.3, .28);
-                double horn = 1.3 * pop(span(now, 22, 28));
-                piece(now > 22, BONE, new V(s * (4.45 + .12 * horn), 5.2 + horn * .45, 2.5), new V(.22, horn, .22), Quat.axis(V.FORWARD, -s * .5).mul(Quat.axis(V.UP, .78)));
-            }
-            // One square on its corner fills the steep gable, a board the space below it.
-            drop(17, SLIT, new V(0, 6.65, 1.34), new V(3.2, 3.2, .3), Quat.axis(V.FORWARD, Math.PI / 4));
-            drop(17, SLIT, new V(0, 5.75, 1.32), new V(5.7, 1, .3), Quat.IDENTITY);
-            // Two cleavers cross over the gable.
-            for (int s = -1; s <= 1; s += 2) {
-                double swing = 1 - out(span(now, 21, 26)), lean = s * (.62 + 1.5 * swing);
-                V axis = new V(Math.sin(lean), Math.cos(lean), 0), at = new V(0, 8.7, 2.5 + s * .07).add(axis.mul(.75));
-                piece(now >= 21, STEEL, at, new V(.62, 3.6, .09), Quat.axis(V.FORWARD, -lean));
-                piece(now >= 21, WHITE, at.add(new V(Math.cos(lean), -Math.sin(lean), 0).mul(s * .34)), new V(.07, 3.5, .1), Quat.axis(V.FORWARD, -lean));
-            }
-            // Two more hang on chains under the eaves and never quite come to rest.
-            for (int s = -1; s <= 1; s += 2) {
-                double hang = out(span(now, 23, 29)), swing = .16 * Math.sin(now * .13 + s) + .3 * Math.exp(-Math.max(0, now - 23) * .08) * Math.sin(now * .35);
-                V top = new V(s * 4, 5.2, 2.2), way = new V(Math.sin(swing), -Math.cos(swing), 0);
-                piece(whole && now > 23, Look.block("iron_chain[axis=y]"), top.add(way.mul(.7 * hang)), new V(.5, 1.4 * hang, .5), Quat.axis(V.FORWARD, swing));
-                piece(now > 23, STEEL, top.add(way.mul(1.75 * hang)), new V(.56, .9 * hang, .07), Quat.axis(V.FORWARD, swing));
-            }
-            double fallen = now - last - PART;
-            if (fallen == 22) for (int i = 0; i < 16; i++) canvas.point(Layer.BODY, Paint.moving(ParticleKind.DUST_PLUME, VfxMath.polar(1, i * .39, .3), .12 + .1 * noise(c.seed(), i)), new V(-5 + 4 * jitter(c.seed(), i), lift + .2, radius + 1 + 2 * noise(c.seed(), i + 20)));
-            sounds(now, canvas);
-        }
-        private void sounds(int now, Canvas canvas) {
-            V at = new V(0, lift + 2, radius + REAR);
-            int apart = last + PART;
-            if (now == 13) canvas.soundAt(Layer.BODY, at, "block.nether_bricks.place", 1f, .5f);
-            if (now == 19) { canvas.soundAt(Layer.IMPACT, at, "block.anvil.land", .5f, .5f); canvas.soundAt(Layer.IMPACT, at, "block.nether_bricks.break", 1f, .5f); }
-            if (now == 26) { canvas.soundAt(Layer.IMPACT, at, "item.trident.hit", .8f, .6f); canvas.soundAt(Layer.IMPACT, at, "block.bell.use", 1f, .5f); }
-            if (now == last - STILL) canvas.soundAt(Layer.BODY, at, "block.bell.resonate", .8f, .5f);
-            if (now == apart + 14) canvas.soundAt(Layer.BODY, at, "block.nether_bricks.break", 1f, .5f);
-            if (now == apart + 21) { canvas.soundAt(Layer.BODY, at, "block.bone_block.break", 1f, .5f); canvas.soundAt(Layer.BODY, at, "block.nether_bricks.fall", 1f, .5f); }
-        }
-        /** A part that pushes up out of the ground. */
-        private void rise(double from, Look look, V at, V scale, Quat turn) {
-            double up = pop(span(age, from, from + 7));
-            piece(age >= from, look, new V(at.x(), at.y() - (scale.y() + at.y() * .5) * (1 - up), at.z()), scale, turn);
-        }
-        /** A part that comes down from above and slams into its place. */
-        private void drop(double from, Look look, V at, V scale, Quat turn) { piece(age >= from, look, at.add(new V(0, 6 * (1 - in(span(age, from, from + 5))), 0)), scale, turn); }
-        /** 2 slots. Half a roof from its ridge to its edge, with a red board along the front. */
-        private void slope(double from, int side, V ridge, V edge, double deep, double thick) {
-            V way = edge.sub(ridge), middle = ridge.lerp(edge, .5);
-            Quat turn = Quat.axis(V.FORWARD, Math.atan2(way.y(), way.x()));
-            drop(from, BRICK, middle, new V(way.length() * 1.04, thick, deep), turn);
-            drop(from, CRIMSON, middle.add(new V(0, -.02, deep / 2 + .06)), new V(way.length() * 1.04, thick * 1.35, .16), turn);
-        }
-        /** Two slots, the second for what stays below the cut. Everything above it slides off sideways and topples, everything below sinks. */
-        private void piece(boolean there, Look look, V at, V scale, Quat turn) {
-            int own = slot; slot += 2;
-            if (!there) return;
-            double t = age - last - PART;
-            if (t < 0) { c.model(own, look, at, scale, turn); return; }
-            double gone = in(span(t, FALL - 12, FALL));
-            if (gone >= 1) return;
-            V size = scale.mul(1 - gone);
-            boolean upright = scale.y() > 2 && Math.abs(at.y() - SPLIT) < scale.y() / 2;
-            if (upright) {
-                double foot = at.y() - scale.y() / 2, head = at.y() + scale.y() / 2;
-                c.model(own + 1, look, new V(at.x(), (foot + SPLIT) / 2 - sunk(t), at.z()), new V(size.x(), SPLIT - foot, size.z()), turn);
-                topple(own, look, new V(at.x(), (head + SPLIT) / 2, at.z()), new V(size.x(), head - SPLIT, size.z()), turn, t);
-            } else if (at.y() > SPLIT) topple(own, look, at, size, turn, t);
-            else c.model(own, look, at.sub(new V(0, sunk(t), 0)), size, turn);
-        }
-        private static double sunk(double t) { return 3.2 * in(span(t, 12, FALL)); }
-        private void topple(int own, Look look, V at, V scale, Quat turn, double t) {
-            double slide = 2.1 * out(span(t, 0, 12)), tip = 1.15 * in(span(t, 6, 28)), loose = in(span(t, 12, FALL));
-            V pivot = new V(2.4, SPLIT, 0), arm = VfxMath.rotate(at.sub(pivot), V.FORWARD, -tip);
-            V to = pivot.add(arm).add(new V(slide + loose * 1.2 * jitter(11, own), -4.2 * in(span(t, 8, FALL)), loose * 1.4 * jitter(12, own)));
-            c.model(own, look, to, scale, Quat.axis(V.FORWARD, -tip).mul(turn));
-        }
-    }
-
-    /**
-     * Eight chops draw the border, and inside it cuts fall without pause. Each of them runs from border to border, so
-     * that one sees the room they fill. The cuts of one beat are parallel; the next beat crosses them.
-     */
-    static final class Domain implements Effect {
-        static final int BEAT = 4;
-        private static final int SIDES = 8, CHOP = 3, AIMED = 2, LIFE = 6, GROOVES = 5, CROWD = 4;
-        private final double radius; private final int stop; private final Beat beat; private final Anchor eye; private final boolean rich;
-        private final List<List<V>> struck = new ArrayList<>(List.of(List.of(), List.of()));
-        /** Nothing is drawn close to the eye. Rich means more cuts and grooves in the floor, for which a demonstration has no models left. */
-        Domain(double radius, int stop, Beat beat, Anchor eye, boolean rich) { this.radius = radius; this.stop = stop; this.beat = beat; this.eye = eye; this.rich = rich; }
-        @Override public int duration() { return stop + Shrine.STILL + Shrine.PART; }
-        @Override public double extent() { return radius + 8; }
-        @Override public void frame(int age, Canvas c) {
-            double still = span(age, stop, stop + Shrine.STILL);
-            for (int i = 0; i < SIDES; i++) {
-                // The first lies in front of the caster, the last one closes before the shrine.
-                int step = Math.min(i, SIDES - i);
-                double t = age - 1 - step * CHOP, a = Math.PI + i * Math.PI * 2 / SIDES, half = radius * Math.tan(Math.PI / SIDES) + .7;
-                if (t < 0) continue;
-                V middle = VfxMath.polar(radius, a, .045), along = VfxMath.polar(1, a + Math.PI / 2, 0);
-                double glint = Math.max(1 - span(t, 4, 9), in(still));
-                c.model(i, glint > .3 ? WHITE : RED, middle, new V(.045 + .03 * glint, .08 + .04 * glint, half * 2), Quat.look(along));
-                if (t == 0 && i <= SIDES / 2) { c.soundAt(Layer.WARNING, middle, "item.axe.strip", .9f, .55f + .08f * step); c.soundAt(Layer.WARNING, middle, "item.shears.snip", .8f, .6f); }
-            }
-            if (age == 0) c.sound(Layer.WARNING, "block.respawn_anchor.deplete", .8f, .5f);
-            int t = age - Shrine.RISE;
-            if (t < 0 || age >= stop + LIFE) return;
-            int now = t / BEAT;
-            if (t % BEAT == 0 && age < stop) { struck.set(now % 2, beat.struck); sound(c, now); }
-            // The cuts of the beat before are still leaving while the next ones fall.
-            for (int b = Math.max(0, now - 1); b <= now; b++) if (b * BEAT + Shrine.RISE < stop) fall(c, b, t - b * BEAT);
-            if (rich) for (int b = Math.max(0, now - GROOVES + 1); b <= now; b++) if (b * BEAT + Shrine.RISE < stop) {
-                long seed = c.seed() + b * 57L;
-                double a = noise(seed, 62) * Math.PI, shut = 1 - in(span(t - b * BEAT, BEAT * (GROOVES - 2), BEAT * GROOVES));
-                V spot = VfxMath.polar(radius * .8 * Math.sqrt(noise(seed, 60)), noise(seed, 61) * Math.PI * 2, .012), way = VfxMath.polar((.7 + .9 * noise(seed, 63)) * shut, a, 0);
-                c.beam(50 + b % GROOVES, SLIT, spot.sub(way), spot.add(way), .06);
-            }
-        }
-        private void fall(Canvas c, int b, int t) {
-            if (t > LIFE) return;
-            long seed = c.seed() + b * 31L;
-            int base = 10 + b % 2 * 20;
-            // Seen from the caster, every beat leans the other way than the one before.
-            double lean = (b % 2 == 0 ? 1 : -1) * (.12 + .5 * noise(seed, 1)), turn = 1.1 * jitter(seed, 2);
-            V way = VfxMath.rotate(LEFT.mul(Math.cos(lean)).add(V.UP.mul(Math.sin(lean))), V.UP, turn), across = VfxMath.rotate(V.FORWARD, V.UP, turn);
-            V watcher = rich ? c.local(eye.at()) : eye.at(); // on the stage of a demonstration places are local already
-            List<V> bodies = struck.get(b % 2);
-            // Many bodies carry many lines of their own.
-            int bars = rich && bodies.size() < CROWD ? 5 : 3;
-            for (int i = 0; i < bars; i++) {
-                V at = across.mul(radius * .85 * ((i + .5 + .6 * jitter(seed, i + 5)) * 2 / bars - 1)).add(new V(0, 1 + 1.5 * noise(seed, i + 12), 0));
-                // From border to border, but never into the ground or far above everybody.
-                double flat = way.x() * way.x() + way.z() * way.z(), p = (at.x() * way.x() + at.z() * way.z()) / flat, room = p * p - (at.x() * at.x() + at.z() * at.z() - radius * radius) / flat;
-                if (room <= 0) continue;
-                double low = (.06 - at.y()) / way.y(), high = (4.6 - at.y()) / way.y(), from = Math.max(-p - Math.sqrt(room), Math.min(low, high)), to = Math.min(-p + Math.sqrt(room), Math.max(low, high));
-                V a = at.add(way.mul(from)), z = at.add(way.mul(to));
-                if (to - from < 1 || far(watcher, a, z) < 1.5) continue;
-                flash(c, base + i * 2, a.lerp(z, .5), i % 2 == 0 ? way : way.mul(-1), across.mul(-1), to - from, .055, t, LIFE);
-            }
-            for (int i = 0; i < Math.min(AIMED, bodies.size()); i++) {
-                V face = new V(0, 0, -1), body = bodies.get((i + b * AIMED) % bodies.size()).add(new V(0, .5 * jitter(seed, i + 40), -.4));
-                flash(c, base + 12 + i * 2, body, VfxMath.rotate(LEFT, face, (b % 2 == 0 ? .7 : 2.3) + .5 * jitter(seed, i + 44)), face, 2.6, .075, t, LIFE);
-            }
-        }
-        /** Distance from a point to a segment. */
-        private static double far(V point, V a, V b) { V way = b.sub(a); return point.sub(a.lerp(b, Math.clamp(point.sub(a).dot(way) / way.dot(way), 0, 1))).length(); }
-        /** A knife on a board: three, three, two. */
-        private void sound(Canvas c, int beat) {
-            int n = beat % 8;
-            boolean heavy = n == 0 || n == 3 || n == 6;
-            c.sound(Layer.BODY, heavy ? "entity.player.attack.sweep" : "item.shears.snip", heavy ? .6f : .45f, (float) ((heavy ? .95 : 1.4) + .2 * noise(c.seed(), beat)));
-            if (heavy) c.sound(Layer.BODY, "item.axe.strip", .45f, 1.1f);
-            if (n == 6) c.sound(Layer.BODY, "item.trident.hit", .45f, 1.5f);
-        }
-    }
-
-    /**
-     * One cut through everything inside the border. It rises from the ground before the caster, through every chest, to
-     * the pillars of the shrine. For a moment nothing happens; then what is above it slides away.
-     */
-    static final class Verdict implements Effect {
-        private static final double WAIST = 1;
-        private final double radius, rise;
-        Verdict(double radius, double lift) { this.radius = radius; rise = (Shrine.SPLIT + lift - WAIST) / (radius + Shrine.REAR); }
-        @Override public int duration() { return 34; }
-        @Override public double extent() { return 32; }
-        @Override public int modelBudget() { return 12; }
-        @Override public void frame(int age, Canvas c) {
-            double t = age - Shrine.PART, life = 1 - in(span(t, 0, 10)), slide = out(span(t, 0, 12)), wide = Math.min(24, 2 * radius + 8);
-            V deep = new V(0, rise, 1), slid = new V(-2.1 * slide, .35 * slide, 0);
-            if (life > 0) {
-                // The plane is a flash and gone; what hangs in the air are its edges.
-                double z = (Shrine.REAR - .5) / 2, flash = Math.pow(.62, age);
-                veil(c, 0, Look.panel((int) ((0xC0 * flash + 0x16) * life) << 24 | 0xFFFFFF), at(z).add(slid), LEFT, deep.unit(), wide * .94, 2 * radius + 2);
-                veil(c, 1, Look.panel((int) ((0x60 * flash + 0x20) * life) << 24 | 0xFF3347), at(z).sub(new V(0, .03 + .25 * slide, 0)), LEFT, deep.unit(), wide * .9, 2 * radius + 2);
-                // Through the shrine, through the middle, and close by.
-                double[] place = {radius + Shrine.REAR - 2.2, radius * .45, -radius * .05, -radius * .5}, thick = {.17, .1, .08, .06};
-                for (int i = 0; i < place.length; i++)
-                    stroke(c, 2 + i * 2, at(place[i]).add(slid.mul(i % 2 == 0 ? 1 : -.5)), LEFT.mul(i % 2 == 0 ? 1 : -1), new V(0, .4, -1), wide * (1 - .1 * i) * (1 - in(span(t, 1, 10))), thick[i] * (age < 2 ? 1.6 : 1) * life);
-            }
-            // Where it left the ground.
-            double z = -WAIST / rise, half = Math.sqrt(Math.max(1, radius * radius - z * z)) + 1.2, groove = half * (1 - in(span(age, 20, 34)));
-            c.beam(10, SLIT, new V(-groove, .012, z), new V(groove, .012, z), .13);
-            c.beam(11, age < 8 ? WHITE : RED, new V(-groove, .03, z), new V(groove, .03, z), .05 * (1 - .7 * span(age, 8, 30)));
-            if (age == 0) { c.sound(Layer.IMPACT, "item.trident.hit", 1f, 1.9f); c.sound(Layer.IMPACT, "entity.player.attack.sweep", 1f, .5f); c.sound(Layer.IMPACT, "block.glass.break", .5f, 2f); }
-            if (t == 0) {
-                c.shake(16);
-                c.sound(Layer.IMPACT, "item.mace.smash_ground_heavy", 1f, .7f); c.sound(Layer.IMPACT, "item.trident.thunder", .6f, 1.2f); c.sound(Layer.IMPACT, "block.bell.use", 1f, .5f);
-            }
-        }
-        private V at(double z) { return new V(0, WAIST + rise * z, z); }
     }
 
     // ---- demonstrations

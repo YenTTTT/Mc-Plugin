@@ -110,13 +110,18 @@ final class DarkShow {
                 show.line.each(t -> { if (t == 34) a.phase++; if (t == 78) a.end(); }).add(0, new Shadows.Echo(a, 92), spot).add(39, new DarkVfx.Rend(way, true), spot);
                 yield show.hit(45, 0).sew(46, 0).from(Stand.FEET);
             }
-            case "dark_eclipse" -> {
-                DarkShow show = new DarkShow(Eclipse.FALL + 48, new V(-2.2, 0, .8), new V(2, 0, 1.6), new V(.2, 0, -2));
-                List<Anchor> threads = new ArrayList<>();
-                show.line.add(0, new Eclipse(V.ZERO, new V(0, 0, 6.5 * Eclipse.BEHIND), new V(0, 0, -1), 6.5, Eclipse.HIGH, threads, true));
-                for (int i = 0; i < 3; i++) { int n = i; show.at(Eclipse.CATCH + i, () -> threads.add(show.dolls.get(n))).sew(Eclipse.CATCH + i, i); }
-                for (int beat : Eclipse.BEATS) show.hit(beat, 0);
-                yield show.hit(Eclipse.FALL, 1).from(Stand.AHEAD);
+            case "dark_night" -> {
+                V[] spots = {new V(-2.6, 0, 5.2), new V(2.8, 0, 6.4), new V(-.8, 0, 9.4)};
+                int dusk = 100;
+                DarkShow show = new DarkShow(dusk + Night.LEAD + Night.SWEEP + Night.REST + 4, spots); show.web.night = true;
+                Night.Sky sky = new Night.Sky(a, new V(0, 0, 7), V.FORWARD, 13, 10);
+                show.line.each(t -> { sky.left = Math.max(1, dusk - t); sky.dawn = t >= dusk; }).add(0, new Night(sky, () -> show.web, dusk));
+                for (int i = 0; i < spots.length; i++) {
+                    int n = i; double far = spots[i].length();
+                    int caught = 0; while (sky.edge(caught) < far && caught < Night.RUN) caught++;
+                    show.sew(caught, i).at(dusk + sky.reached(spots[i]), () -> { show.web.loosen(show.knots[n]); show.dolls.get(n).phase++; });
+                }
+                yield show.hit(34, 0).hit(50, 1).hit(66, 0).hit(82, 2).from(Stand.FEET);
             }
             case "dark_thread" -> {
                 V[] spots = {new V(-2.4, 0, -.6), new V(-.9, 0, 1.2), new V(.9, 0, -.9), new V(2.5, 0, .8)};

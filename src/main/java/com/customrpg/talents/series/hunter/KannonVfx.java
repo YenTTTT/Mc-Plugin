@@ -1,6 +1,6 @@
 package com.customrpg.talents.series.hunter;
 
-import com.customrpg.vfx.VfxMath;
+import com.customrpg.vfx.*;
 import com.customrpg.vfx.VfxMath.*;
 import com.customrpg.vfx.VfxRuntime.*;
 
@@ -8,222 +8,188 @@ import static com.customrpg.talents.series.hunter.HunterVfx.*;
 import static com.customrpg.vfx.VfxShapes.*;
 
 /**
- * The ultimate: hands pressed together, and behind the caster rises a golden shape without a head, only a seat of
- * petals, a body, a floating jewel and arms. The arms strike one after the other, faster and faster; the last blow is
- * one hand made of all of them. Everything is drawn from where the caster stood, looking at the place that is struck.
+ * The ultimate: hands pressed together, and behind the caster rises a thin golden shape without a head, only a body, a
+ * floating jewel, a halo and arms. It walks with them. Every click throws one palm at one enemy; in the end two great
+ * hands close around the last one.
  */
 final class KannonVfx {
     private KannonVfx() {}
-    /** The first and last of the single blows, the great one, and when everything is gone. */
-    static final int RISE = 12, FIRST = 40, LAST = 88, CRUSH = 106, END = 140;
-    private static final double BACK = 3.7;
+    /** Until the first palm can be thrown. */
+    static final int RISE = 12;
+    private static final double BACK = 3.6;
     private static final int SHINE = 0xFFD75A;
-    /** The tick of one blow; the pauses between them shrink to a third. */
-    static int strike(int i, int strikes) {
-        double x = strikes < 2 ? 0 : i / (strikes - 1.0);
-        return FIRST + (int) Math.round((LAST - FIRST) * x * (1.5 - .5 * x));
-    }
+    /** By aura: brittle light, gold, white heat. */
+    private static final Look[] PALM = {AMBER, GOLD, SUN}, FINGER = {GOLD, SUN, GOLD};
 
     /** Two hands meet in front of the chest; the moment they touch, it begins. */
     static final class Prayer implements Effect {
-        private static final int CLAP = 8;
-        private final boolean lean;
-        /** A demonstration is one effect with room for 64 models, so there everything is built from fewer parts. */
-        Prayer(boolean lean) { this.lean = lean; }
-        @Override public int duration() { return lean ? 26 : 34; }
+        private static final int CLAP = 6, END = 15;
+        @Override public int duration() { return END; }
         @Override public void frame(int age, Canvas c) {
-            double apart = 1.15 * (1 - in(span(age, 1, CLAP))) + .085, size = .82 * pop(span(age, 0, 6)) * (1 - in(span(age, duration() - 10, duration() - 1))), high = .86 + .3 * smooth(span(age, duration() - 12, duration() - 1)) + .012 * Math.sin(age * .6);
-            var skin = new Hand.Skin(GOLD, SUN, GOLD, EMERALD);
-            for (int s = -1; s <= 1; s += 2)
-                if (lean) Hand.plain(c, s < 0 ? 0 : 12, GOLD, SUN, new V(s * apart, high, 1.3), new V(-s * .05, 1, .12), new V(-s, 0, 0), size, .02, .03, -s);
-                else Hand.draw(c, s < 0 ? 0 : 12, skin, new V(s * apart, high, 1.3), new V(-s * .05, 1, .12), new V(-s, 0, 0), size, .02, .03, -s);
+            double apart = 1.15 * (1 - in(span(age, 0, CLAP))) + .085, size = .82 * pop(span(age, -1, 4)) * (1 - in(span(age, END - 5, END - 1))), high = .86 + .3 * smooth(span(age, END - 10, END - 1));
+            for (int s = -1; s <= 1; s += 2) Hand.plain(c, s < 0 ? 0 : 6, GOLD, SUN, new V(s * apart, high, 1.3), new V(-s * .05, 1, .12), new V(-s, 0, 0), size, .02, .03, -s);
             int t = age - CLAP;
-            if (t >= 0 && t < 12) {
-                ring(c, 24, SUN, new V(0, high + .1, 1.3), V.FORWARD, .45 + 2.6 * out(t / 11.0), 12, .1 * (1 - t / 12.0) + .004, 0);
-                if (!lean) ring(c, 36, GOLD, new V(0, .07, 0), V.UP, .8 + 3.4 * out(t / 11.0), 12, .12 * (1 - t / 12.0) + .004, .2);
-            }
-            if (age == 0) c.sound(Layer.WARNING, "block.beacon.activate", .8f, .7f);
+            if (t >= 0 && t < 10) ring(c, 12, SUN, new V(0, high + .1, 1.3), V.FORWARD, .45 + 2.4 * out(t / 9.0), 10, .1 * (1 - t / 10.0) + .004, 0);
+            if (age == 0) c.sound(Layer.WARNING, "block.beacon.activate", .8f, .8f);
             if (t == 0) {
-                c.sound(Layer.IMPACT, "block.bell.use", 1, .5f); c.sound(Layer.IMPACT, "block.bell.resonate", 1, .7f); c.sound(Layer.IMPACT, "block.conduit.activate", 1, .7f);
-                for (int i = 0; i < 24; i++) c.point(Layer.IMPACT, Paint.trail(SHINE, VfxMath.polar(2.4, i * .262, .4 * noise(c.seed(), i)), 14), new V(0, high + .2, 1.3));
+                c.sound(Layer.IMPACT, "block.bell.use", 1, .5f); c.sound(Layer.IMPACT, "block.bell.resonate", .9f, .7f); c.sound(Layer.IMPACT, "block.conduit.activate", 1, .7f);
+                for (int i = 0; i < 20; i++) c.point(Layer.IMPACT, Paint.trail(SHINE, VfxMath.polar(2.4, i * .314, .4 * noise(c.seed(), i)), 14), new V(0, high + .2, 1.3));
             }
         }
     }
 
-    /** Seat, body, jewel and halo, and the ring that marks where the hands will land. */
-    static final class Statue implements Effect {
-        private static final int HANDS = 6;
-        private final V zone; private final double radius; private final int[] blows; private final boolean lean;
-        /** The zone in local space; the ticks of all blows. */
-        Statue(V zone, double radius, int[] blows, boolean lean) { this.zone = zone; this.radius = radius; this.blows = blows; this.lean = lean; }
+    /**
+     * What stands behind the caster. The anchor is their body: its value counts the palms thrown, its phase becomes
+     * {@link #CLOSING} when the last blow begins and {@link #STRUCK} when it lands.
+     */
+    static final class Statue extends TrackedEffect {
+        static final int CLOSING = 1, STRUCK = 2;
+        private static final int TAIL = 24, ARMS = 6, PETALS = 6;
+        private final int[] thrown = new int[ARMS];
+        private int count, closing = -1, struck = -100, beat = -100;
+        Statue(Anchor body, int ticks) { super(body, ticks + TAIL, TAIL); java.util.Arrays.fill(thrown, -100); }
         @Override public int modelBudget() { return 64; }
-        @Override public int duration() { return END; }
-        @Override public double extent() { return 32; }
-        @Override public void frame(int age, Canvas c) {
-            double gone = in(span(age, CRUSH + 8, END - 2)), float_ = .07 * Math.sin(age * .12) + 2.2 * gone, seat = out(span(age, RISE, RISE + 8)) * (1 - gone);
-            V root = new V(0, float_, -BACK);
-            if (seat > .02) c.model(0, DARK, root.add(new V(0, .35, 0)), new V(2.3, .5, 2.3).mul(seat), Quat.axis(V.UP, .785));
-            int outer = lean ? 6 : 8;
-            for (int i = 0; i < outer; i++) petal(c, 1 + i, EMERALD, root, (i + .5) * Math.PI * 2 / outer, 1.25, span(age, RISE + i * .7, RISE + 16 + i * .7), 1.0, 1.9, 9.6 / outer, gone);
-            if (!lean) for (int i = 0; i < 4; i++) petal(c, 9 + i, GOLD, root.add(new V(0, .25, 0)), (i - 1.5) * .8, .85, span(age, RISE + 4 + i * .7, RISE + 18 + i * .7), .62, 1.75, .95, gone);
-            // The body is pushed up out of the flower, block by block.
-            part(c, 15, ORE, root, 1.75, new V(1.5, 1.7, 1.1), age, RISE + 6, gone);
-            part(c, 16, GOLD, root, 3.2, new V(2.25, 1.5, 1.35), age, RISE + 9, gone);
-            part(c, 17, ORE, root, 4.25, new V(3.3, .75, 1.25), age, RISE + 12, gone);
-            double gem = pop(span(age, RISE + 16, RISE + 24)) * (1 - gone), heat = 0;
-            for (int blow : blows) if (age >= blow) heat = Math.max(heat, 1 - (age - blow) / 5.0);
-            if (!lean) c.model(18, EMERALD, root.add(new V(0, 3.25, .68)), new V(.62, .62, .16).mul(gem * (1 + .2 * heat)), Quat.axis(V.FORWARD, .785));
-            c.model(19, SUN, root.add(new V(0, 5.75 + .12 * Math.sin(age * .15), 0)), .95 * gem * (1 + .15 * heat) + .004, Quat.axis(V.UP, age * .07).mul(Quat.axis(new V(1, 0, 1), .955)));
-            V halo = root.add(new V(0, 5.6, -.85));
-            double wheel = out(span(age, RISE + 14, RISE + 24)) * (1 - gone);
-            if (wheel > .02) ring(c, 21, GOLD, halo, V.FORWARD, 2.7 * wheel, lean ? 8 : 10, .24 * wheel, age * .012);
-            // Lesser hands stand around the halo like rays. Every blow runs through them, and in the end they give themselves to the great one.
-            double given = in(span(age, LAST - 2, LAST + 4));
-            for (int i = 0; i < HANDS; i++) {
-                double off = i - (HANDS - 1) / 2.0, grown = pop(span(age, RISE + 14 + Math.abs(off) * 1.6, RISE + 24 + Math.abs(off) * 1.6)) * (1 - given) * (1 - gone), a = off * .56 + .03 * Math.sin(age * .09 + i);
-                if (grown < .03) continue;
-                V out = new V(Math.sin(a), Math.cos(a), 0), wrist = halo.add(out.mul((3.6 + .45 * heat + .12 * Math.sin(age * .13 + i * 2)) * grown));
-                int slot = 64 + i * 5;
-                c.beam(slot, ORE, halo.add(out.mul(1.6)), wrist, .36 * grown);
-                if (lean) c.model(slot + 1, GOLD, wrist.add(out.mul(.5)), new V(.66, 1.15, .22).mul(grown), orient(out, V.FORWARD));
-                else lesser(c, slot + 1, wrist.add(out.mul(.3)), out, grown);
+        @Override protected void draw(int age, double leaving, Canvas c) {
+            for (; count < (int) anchor.value; count++) { int way = Palm.way(count), arm = count / 2 % 3; beat = age; thrown[way == Palm.RIGHT ? 2 - arm : 3 + arm] = age; }
+            if (anchor.phase >= CLOSING && closing < 0) closing = age;
+            if (anchor.phase < CLOSING) closing = -1;
+            if (anchor.phase == STRUCK && struck < 0) struck = age;
+            double gone = in(leaving), folded = closing < 0 ? 0 : smooth(span(age, closing, closing + 6)), heat = Math.max(1 - (age - beat) / 5.0, 1 - (age - struck) / 10.0);
+            heat = Math.clamp(heat, 0, 1);
+            V root = new V(0, .07 * Math.sin(age * .12) + 2.4 * gone, -BACK);
+            // A flower opens, lets it out and closes again: nothing of it stays.
+            double shut = in(span(age, RISE - 2, RISE + 5));
+            for (int i = 0; i < PETALS && shut < 1; i++) petal(c, 20 + i, i % 2 == 0 ? EMERALD : GOLD, new V(0, 0, -BACK), (i + .5) * Math.PI * 2 / PETALS, span(age, i * .4, 11 + i * .4), shut);
+            part(c, 0, ORE, root, 2.5, new V(.8, 2.3, .5), age, 3, gone);
+            part(c, 1, GOLD, root, 3.9, new V(2.3, .42, .55), age, 5, gone);
+            double jewel = pop(span(age, 7, 14)) * (1 - gone);
+            c.model(2, SUN, root.add(new V(0, 4.95 + .1 * Math.sin(age * .15), 0)), .6 * jewel * (1 + .25 * heat) + .004, Quat.axis(V.UP, age * .07).mul(Quat.axis(new V(1, 0, 1), .955)));
+            V halo = root.add(new V(0, 4.95, -.45));
+            double wheel = out(span(age, 6, 14)) * (1 - gone);
+            if (wheel > .02) ring(c, 3, GOLD, halo, V.FORWARD, (1.35 + .2 * heat) * wheel, 6, .13 * wheel, age * .014);
+            // The two hands of the body stay folded. Behind them stand the ones that strike.
+            for (int s = -1; s <= 1; s += 2) {
+                double grown = pop(span(age, 8, 15)) * (1 - gone);
+                V hand = root.add(new V(s * (.12 + .9 * (1 - Math.min(1, grown))), 3.3, .85));
+                if (grown > .03) { c.beam(s < 0 ? 11 : 12, GOLD, root.add(new V(s * 1.05, 3.8, .1)), hand.add(new V(s * .1, -.4, 0)), .22 * grown); c.model(s < 0 ? 13 : 14, SUN, hand, new V(.17, 1.05, .52).mul(grown), Quat.axis(V.FORWARD, s * .1)); }
             }
-            double marked = out(span(age, RISE, RISE + 10)) * (1 - in(span(age, CRUSH, CRUSH + 8)));
-            if (marked > .02) ring(c, 40, SUN, zone.add(new V(0, .07, 0)), V.UP, radius * marked, lean ? 8 : 12, .08 + .12 * heat + .1 * in(span(age, LAST, CRUSH)), age * .01);
-            if (age == RISE) c.sound(Layer.WARNING, "block.respawn_anchor.charge", 1, .5f);
-            if (age == RISE + 9 || age == RISE + 14) c.sound(Layer.WARNING, "entity.iron_golem.repair", .9f, .5f + .02f * (age - RISE));
-            if (age == RISE + 18) { c.sound(Layer.WARNING, "block.beacon.power_select", 1, .55f); c.sound(Layer.WARNING, "block.bell.resonate", .8f, 1); }
-            if (age > RISE + 4 && age < CRUSH && age % 3 == 0) c.point(Layer.BODY, Paint.of(ParticleKind.WAX_ON), root.add(new V(jitter(age, 1) * 3, 1 + 6 * noise(age, 2), jitter(age, 3) * 1.5)));
-            if (age > CRUSH + 8 && age % 2 == 0) for (int i = 0; i < 3; i++) c.point(Layer.BODY, Paint.trail(SHINE, new V(0, 2.5, 0), 24), root.add(new V(jitter(age, i) * 2.4, 1 + 5 * noise(age, i + 5), jitter(age, i + 9) * 1.2)));
+            for (int i = 0; i < ARMS; i++) {
+                double off = i - (ARMS - 1) / 2.0, grown = pop(span(age, 7 + Math.abs(off) * 1.3, 15 + Math.abs(off) * 1.3)) * (1 - gone) * (1 - .97 * folded);
+                if (grown < .05) continue;
+                int t = age - thrown[i];
+                double lunge = t < 8 ? 1 - smooth(span(t, 2, 8)) : 0, a = -off * .6 + .03 * Math.sin(age * .09 + i);
+                V out = new V(-Math.sin(a), Math.cos(a) * .9 + .1, 0).unit(), shoulder = root.add(new V(-off * .42, 4.1, -.25)), way = out.lerp(new V(out.x() * .5, .1, 1), .85 * lunge).unit(), wrist = shoulder.add(way.mul((3.1 - .18 * Math.abs(off)) * grown));
+                // A palm that is out there is missing here for a moment.
+                double open = grown * (1 - .9 * lunge);
+                c.beam(26 + i * 3, ORE, shoulder, wrist.add(way.mul(.2 * open)), .17 * grown);
+                V face = way.cross(new V(way.y(), -way.x(), 0)).length() < .05 ? V.UP : V.FORWARD, across = face.cross(way).unit();
+                for (int f = 0; f < 2; f++) { V finger = way.add(across.mul((f * 2 - 1) * .13)).unit(); c.model(27 + i * 3 + f, f == 0 ? GOLD : SUN, wrist.add(across.mul((f * 2 - 1) * .13 * open)).add(finger.mul(.5 * open)), new V(.27, 1, .17).mul(open), orient(finger, face)); }
+            }
+            if (age == 2) c.sound(Layer.WARNING, "block.respawn_anchor.charge", 1, .5f);
+            if (age == RISE) c.sound(Layer.WARNING, "block.beacon.power_select", .9f, .6f);
+            if (leaving > 0 && age % 2 == 0) for (int i = 0; i < 3; i++) c.point(Layer.BODY, Paint.trail(SHINE, new V(0, 2.5, 0), 24), root.add(new V(jitter(age, i) * 2, 1.5 + 4 * noise(age, i + 5), jitter(age, i + 9))));
+            else if (age % 5 == 0) c.point(Layer.BODY, Paint.of(ParticleKind.WAX_ON), root.add(new V(jitter(age, 1) * 2.4, 2 + 4 * noise(age, 2), 0)));
         }
-        /** 3 slots. An open hand seen from far away. */
-        private static void lesser(Canvas c, int slot, V at, V out, double size) {
-            c.model(slot, GOLD, at, new V(.74, .68, .24).mul(size), orient(out, V.FORWARD));
-            V across = V.FORWARD.cross(out);
-            for (int s = -1; s <= 1; s += 2) { V way = out.add(across.mul(s * .2)).unit(); c.model(slot + (s < 0 ? 1 : 2), SUN, at.add(across.mul(s * .21 * size)).add(way.mul(.6 * size)), new V(.28, .68, .18).mul(size), orient(way, V.FORWARD)); }
-        }
-        private static void petal(Canvas c, int slot, Look look, V root, double a, double foot, double open, double lean, double tall, double wide, double gone) {
-            double grown = out(span(open, 0, .55)) * (1 - gone), tilt = lean * pop(span(open, .3, 1)) + gone * .5;
+        private static void petal(Canvas c, int slot, Look look, V root, double a, double open, double shut) {
+            double grown = out(span(open, 0, .55)) * (1 - shut), tilt = 1.0 * pop(span(open, .3, 1));
             if (grown < .02) return;
             V out = VfxMath.polar(1, a, 0), way = V.UP.mul(Math.cos(tilt)).add(out.mul(Math.sin(tilt)));
-            c.model(slot, look, root.add(out.mul(foot)).add(new V(0, .3, 0)).add(way.mul(tall * grown / 2)), new V(wide * grown, tall * grown, .17), orient(way, out));
+            c.model(slot, look, root.add(out.mul(.8)).add(new V(0, .1, 0)).add(way.mul(1.1 * grown)), new V(1.25 * grown, 2.2 * grown, .16), orient(way, out));
         }
         private static void part(Canvas c, int slot, Look look, V root, double high, V size, int age, int from, double gone) {
-            double up = pop(span(age, from, from + 9)), big = up * (1 - gone);
+            double up = pop(span(age, from, from + 8)), big = up * (1 - gone);
             if (big > .02) c.model(slot, look, root.add(new V(0, high - 1.6 * (1 - up), 0)), size.mul(big), Quat.IDENTITY);
         }
     }
 
-    /** What the series tells the arms: the place of every blow, as soon as it is chosen. World space, or local in a demonstration. */
-    static final class Aims { final V[] at; Aims(int strikes) { at = new V[strikes]; } }
-
-    /** Six arms that take turns, and the hand they become. */
-    static final class Arms implements Effect {
-        private static final double[][] REST = {{2.5, 8.4}, {4.5, 6.4}, {4.5, 3.9}};
-        private static final int REACH = 2, RAISE = 5, HOLD = 2, BACKWARD = 9;
-        private static final int[] ORDER = {1, 4, 0, 5, 2, 3}, FEWER = {0, 3, 1, 2};
-        private final V zone; private final double radius; private final int strikes; private final Aims aims; private final boolean staged;
-        Arms(V zone, double radius, int strikes, Aims aims, boolean staged) { this.zone = zone; this.radius = radius; this.strikes = strikes; this.aims = aims; this.staged = staged; }
-        @Override public int duration() { return END; }
+    /**
+     * One palm. Shown at the caster's feet; it comes in from the edge of their view and stops at the side of the enemy
+     * it hits, so the enemy stays visible. The anchor is the middle of that enemy.
+     */
+    static final class Palm implements Effect {
+        /** The blow lands this many ticks after the click. The client needs two ticks for the way, so the hand is sent at once. */
+        static final int HIT = 3;
+        static final int LEFT = 0, RIGHT = 1, ABOVE = 2, BOTH = 3;
+        static final int LIFE = 8;
+        private static final int[] ORDER = {LEFT, RIGHT, ABOVE, RIGHT, LEFT, ABOVE};
+        private static final double[] SIZE = {1.25, 1.6, 2.0};
+        private final Anchor goal; private final int number, hands, form; private final double width; private final boolean staged;
+        /** The first of its palms has this number. Two hands strike together, from the left and from the right. */
+        Palm(Anchor goal, int number, int hands, int form, double width, boolean staged) { this.goal = goal; this.number = number; this.hands = hands; this.form = form; this.width = width; this.staged = staged; }
+        static int way(int number) { return ORDER[number % ORDER.length]; }
+        @Override public int duration() { return LIFE; }
         @Override public double extent() { return 32; }
-        @Override public int modelBudget() { return 64; }
         @Override public void frame(int age, Canvas c) {
-            if (age < LAST + 12) for (int k = 0; k < order().length; k++) arm(c, k, age);
-            if (age >= LAST + 4) hand(c, age);
-        }
-        private int[] order() { return staged ? FEWER : ORDER; }
-        private V aim(Canvas c, int i) {
-            V at = aims.at[i];
-            return (at == null ? zone.add(VfxMath.polar(radius * .6 * Math.sqrt(noise(c.seed(), i)), i * 2.4, 0)) : seen(c, staged, at)).add(new V(0, .32, 0));
-        }
-        private void arm(Canvas c, int k, int age) {
-            int half = order().length / 2, side = k < half ? -1 : 1, level = k % half;
-            double born = pop(span(age, RISE + 12 + level * 2 + (side + 1) / 2, RISE + 23 + level * 2));
-            if (born < .02) return;
-            V shoulder = new V(side * 1.5, 4.3 - .35 * level, -BACK), fold = new V(side * .8, 3.6, 1.1 - BACK);
-            V rest = fold.lerp(new V(side * REST[level][0], REST[level][1] + .12 * Math.sin(age * .11 + k), .7 - BACK), born);
-            V at = rest; double down = 0, raised = 0;
-            for (int i = 0; i < strikes; i++) if (order()[i % order().length] == k) {
-                int blow = strike(i, strikes);
-                if (age >= blow) {
-                    double back = smooth(span(age, blow + HOLD, blow + BACKWARD));
-                    V hit = aim(c, i);
-                    at = VfxMath.bezier(hit, hit.add(new V(0, 3.5, 0)), rest.add(new V(0, 1.5, 2)), rest, back); down = 1 - back; raised = 0;
-                } else {
-                    // Raised first, then thrown over the caster's head.
-                    double lift = smooth(span(age, blow - RAISE - REACH, blow - REACH)), thrown = in(span(age, blow - REACH, blow));
-                    V high = at.lerp(rest.add(new V(0, 1.6, -.9)), lift), hit = aim(c, i);
-                    at = thrown <= 0 ? high : VfxMath.bezier(high, high.add(new V(0, 1.5, 3)), hit.add(new V(0, 4, -1.5)), hit, thrown);
-                    down = Math.max(down * (1 - lift), thrown); raised = lift;
-                    break;
-                }
+            V at = seen(c, staged, goal.at()), eye = new V(0, 1.62, 0), view = at.sub(eye);
+            double far = view.length();
+            V ahead = far < .1 ? V.FORWARD : view.unit(), left = V.UP.cross(ahead);
+            left = left.length() < .05 ? HunterVfx.LEFT : left.unit();
+            double near = Math.max(1.6, far - 6), wide = Math.clamp(near, 2.4, 5), size = (SIZE[form] + .3 * Math.clamp(width - .6, 0, 3)) * (.75 + .25 * span(age, 0, 2)) * (1 - in(span(age, 5, LIFE)));
+            int way = hands > 1 ? BOTH : way(number);
+            V contact = at;
+            for (int i = 0; i < (way == BOTH ? 2 : 1); i++) {
+                int side = way == RIGHT || i == 1 ? -1 : 1;
+                boolean above = way == ABOVE;
+                V blow = above ? new V(0, -.85, 0).add(ahead.mul(.5)).unit() : left.mul(-side).add(ahead.mul(.4)).unit();
+                V start = eye.add(ahead.mul(near)).add(above ? new V(0, wide * .75, 0) : left.mul(side * wide).add(new V(0, .5 * jitter(c.seed(), 3), 0)));
+                contact = at.add(new V(0, above ? .7 : .25 * jitter(c.seed(), 4), 0)).sub(blow.mul(width / 2 + .2 * size));
+                V hand = start.lerp(contact, in(span(age, 0, 2))).sub(blow.mul(.45 * smooth(span(age, 5, LIFE))));
+                V flat = new V(ahead.x(), 0, ahead.z()), fingers = (above ? flat.length() < .05 ? V.FORWARD : flat.unit() : V.UP.add(ahead.mul(.25)).add(left.mul(side * .25 * jitter(c.seed(), 5 + i)))).unit();
+                Hand.plain(c, i * 7, PALM[form], FINGER[form], hand, fingers, blow, size, .04, .2, side);
+                V wrist = hand.sub(fingers.mul(.34 * size));
+                double arm = 1 - span(age, 3, 7);
+                if (arm > .02) c.beam(i * 7 + 6, form == 0 ? AMBER : ORE, wrist, wrist.sub(blow.mul(2.2 * size * arm)).sub(fingers.mul(.3 * size)), .2 * size * arm + .01);
             }
-            // In the end all of them reach for the sky above the zone and melt together.
-            double join = smooth(span(age, LAST + 3, LAST + 11)), size = (1.75 + .95 * down + .2 * raised) * born * (1 - in(join) * .9);
-            if (join > 0) { at = at.lerp(zone.add(new V(side * .6, 13, 0)), join); down = Math.max(0, down - join); }
-            if (join >= 1) return;
-            V fingers = new V(side * -.12, 1, .05).lerp(new V(0, .1, 1), down).unit(), palm = V.FORWARD.lerp(new V(0, -1, .12), down).unit(), wrist = at.sub(fingers.mul(size * .34));
-            V elbow = shoulder.lerp(wrist, .46).add(new V(side * .55, .5 + 1.3 * down, -.3));
-            double thick = born * (1 - .7 * join);
-            c.beam(k * 8, ORE, shoulder, elbow, .66 * thick); c.beam(k * 8 + 1, GOLD, elbow, wrist, .5 * thick);
-            if (staged) Hand.small(c, k * 8 + 2, GOLD, SUN, at, fingers, palm, size, .12 + .12 * down, -side);
-            else Hand.plain(c, k * 8 + 2, GOLD, SUN, at, fingers, palm, size, .1 - .16 * down, .1 + .12 * down, -side);
-        }
-        /** The great hand gathers high above, waits, and falls. */
-        private void hand(Canvas c, int age) {
-            double size = radius * 1.72 * pop(span(age, LAST + 5, LAST + 13)), fall = in(span(age, CRUSH - 4, CRUSH)), sink = in(span(age, CRUSH + 12, CRUSH + 24)), flat = .12 * size;
-            V high = zone.add(new V(0, 12.5 + .8 * smooth(span(age, LAST + 8, CRUSH - 4)), 0)), at = high.lerp(zone.add(new V(0, flat, 0)), fall).sub(new V(0, sink * (flat + .12 * size), 0));
-            if (age > CRUSH && age < CRUSH + 6) at = at.add(new V(.06 * jitter(age, 1), 0, .06 * jitter(age, 2)));
-            if (sink < 1) Hand.draw(c, 48, new Hand.Skin(GOLD, SUN, GOLD, EMERALD), at, V.FORWARD, DOWN, size, -.05 - .05 * fall, .1 + .1 * fall, 1);
-            int t = age - CRUSH;
-            if (age == LAST + 5) { c.soundAt(Layer.WARNING, zone, "entity.evoker.prepare_summon", .8f, .6f); c.soundAt(Layer.WARNING, zone, "block.bell.resonate", 1, .5f); }
-            if (age == CRUSH - 4) c.soundAt(Layer.WARNING, zone, "item.mace.smash_air", 1, .5f);
-            if (t < 0) return;
-            ring(c, 0, SUN, zone.add(new V(0, .12, 0)), V.UP, radius * (.7 + 1.1 * out(span(t, 0, 12))), staged ? 10 : 16, .5 * (1 - span(t, 1, 13)) + .004, 0);
-            int stones = staged ? 7 : 12;
-            for (int i = 0; i < stones; i++) {
-                double a = i * Math.PI * 2 / stones + .2 * jitter(c.seed(), i), up = pop(span(t, 0, 4)) * (1 - in(span(t, 16, 28)));
-                if (up > .02) column(c, 16 + i, i % 3 == 0 ? EMERALD : DARK, zone.add(VfxMath.polar(radius * (.96 + .12 * noise(c.seed(), i + 20)), a, -.2)), VfxMath.polar(.8, a, 1), (1.1 + 1.3 * noise(c.seed(), i)) * up, .8, i);
+            if (way != BOTH && age >= 2 && age < 7) ring(c, 14, SUN, contact, at.sub(contact).length() < .05 ? V.FORWARD : at.sub(contact), size * (.4 + .35 * out(span(age, 2, 7))), 6, .06 * size * (1 - span(age, 2, 7)) + .004, .3 * number);
+            if (age == 0) c.soundAt(Layer.BODY, at, "entity.player.attack.sweep", .35f, .7f + .02f * number);
+            if (age == HIT) {
+                float rise = Math.min(20, number) / 20f;
+                burst(c, Layer.IMPACT, ParticleKind.WAX_ON, contact, 5 + 2 * form, .5); burst(c, Layer.IMPACT, ParticleKind.CRIT, contact, 6, .35);
+                c.soundAt(Layer.IMPACT, at, "item.mace.smash_ground", .75f, 1.15f - .2f * form + .5f * rise); c.soundAt(Layer.IMPACT, at, "entity.iron_golem.attack", .6f, 1.0f - .12f * form + .4f * rise); c.soundAt(Layer.IMPACT, at, "block.bell.use", way == BOTH ? .4f : .22f, .8f + rise);
             }
-            debris(c, 30, GOLD, staged ? 5 : 12, zone.add(new V(0, .4, 0)), .3, .55, t, .34 * (1 - span(t, 14, 22)) + .01);
+        }
+    }
+
+    /** The last blow. Two great hands stand open, close around the enemy, nothing happens, and then everything does. The anchor is the enemy's feet. */
+    static final class Zero extends TrackedEffect {
+        static final int CLASP = 7, STROKE = 18;
+        private static final int TAIL = 12;
+        private static final double[] SIZE = {2.6, 3.3, 4};
+        private final int form; private final double width, height; private final boolean staged;
+        /** The strength is what is left for this blow, from 0 to 1. */
+        private final double strength;
+        Zero(Anchor feet, int form, double width, double height, double strength, boolean staged) {
+            super(feet, STROKE + 26, TAIL); this.form = form; this.width = width; this.height = height; this.strength = strength; this.staged = staged;
+        }
+        /** It is shown where the enemy stood when it began, so the effect itself moves with the anchor. */
+        @Override public V offset() { return staged ? V.ZERO : anchor.offset(); }
+        @Override public V direction() { return null; }
+        @Override public double extent() { return 32; }
+        @Override protected void draw(int age, double closing, Canvas c) {
+            int t = age - STROKE;
+            boolean lost = t < 0 && closing > 0;
+            double size = (SIZE[form] + .55 * Math.clamp(width - .6, 0, 3)) * (.75 + .25 * strength), close = in(span(age, 3, CLASP)), open = out(span(t, 0, 5)), fade = lost ? in(closing) : in(span(t, 3, 12));
+            V heart = new V(0, Math.max(height * .5, .42 * size), 0);
+            double apart = 3.4 + width / 2;
+            for (int s = -1; s <= 1; s += 2) {
+                double gap = apart + (width / 2 + .1 * size - apart) * close + 2.2 * open, still = t < 0 && age > CLASP ? .012 * (age - CLASP) : 0;
+                V way = new V(-s, 0, 0), at = heart.add(new V(s * (gap - still), .5 * open, 0));
+                Hand.draw(c, s < 0 ? 0 : 12, new Hand.Skin(PALM[form], FINGER[form], form == 0 ? AMBER : GOLD, EMERALD), at, new V(-s * (.12 - .5 * open), 1, .1).unit(), way, size * pop(span(age, -1, 4)) * (1 - fade), .04 + .1 * close * (1 - open), .16 * (1 - close) + .3 * open, -s);
+            }
+            if (age >= CLASP && age < CLASP + 5) ring(c, 24, GOLD, heart, new V(1, 0, 0), size * (.4 + .5 * out(span(age, CLASP, CLASP + 5))), 8, .14 * (1 - span(age, CLASP, CLASP + 5)) + .004, 0);
+            if (t >= 0) {
+                double thin = 1 - in(span(t, 1, 11)), tall = (6 + 5 * strength) * out(span(t, -1, 3));
+                // Light squeezed out between two palms: a blade, not a circle, for only one enemy is meant.
+                if (thin > .02) for (int i = 0; i < 2; i++) c.model(32 + i, i == 0 ? SUN : AMBER, new V(0, tall * (i == 0 ? .5 : .4), 0), new V((.1 + .16 * i) * size * thin, tall * (1 - .2 * i), (.34 + .3 * i) * size * (.4 + .6 * out(span(t, 0, 4))) * Math.sqrt(thin)), Quat.IDENTITY);
+                if (t < 9) ring(c, 34, SUN, new V(0, .12, 0), V.UP, width / 2 + .5 + 1.2 * out(span(t, 0, 8)), 8, .22 * (1 - span(t, 0, 9)) + .004, 0);
+                debris(c, 42, GOLD, 8, heart, .22, .4, t, .24 * (1 - span(t, 12, 20)) + .01);
+            }
+            if (age == 0) c.sound(Layer.WARNING, "entity.evoker.prepare_summon", .6f, .7f);
+            if (age == CLASP && !lost) { c.sound(Layer.WARNING, "block.bell.use", .8f, .5f); c.sound(Layer.WARNING, "block.beacon.deactivate", .5f, .6f); }
             if (t == 0) {
                 c.shake(12);
-                for (int i = 0; i < 3; i++) wave(c, Layer.IMPACT, ParticleKind.CLOUD, zone.add(new V(0, .15 + i * .3, 0)), 30, .35 + .12 * i);
-                burst(c, Layer.IMPACT, ParticleKind.FIREWORK, zone.add(new V(0, 1, 0)), 40, .6);
-                c.soundAt(Layer.IMPACT, zone, "item.mace.smash_ground_heavy", 1, .5f); c.soundAt(Layer.IMPACT, zone, "entity.generic.explode", 1, .6f); c.soundAt(Layer.IMPACT, zone, "block.bell.use", 1, .5f);
-            }
-            if (t < 30) print(c, 44, zone, size, t < 12 ? 0xE0FFD75A : t < 20 ? 0xA0FFC83A : 0x58E0A020);
-        }
-    }
-    /** 3 slots. The print a hand leaves on the ground. */
-    private static void print(Canvas c, int slot, V at, double size, int argb) {
-        Look gold = Look.sheet(argb);
-        c.model(slot, gold, at.add(new V(0, .05, 0)), new V(.56 * size, .5 * size, 1), flat(0));
-        c.model(slot + 1, gold, at.add(new V(0, .055, .46 * size)), new V(.5 * size, .42 * size, 1), flat(0));
-        c.model(slot + 2, gold, at.add(new V(.34 * size, .06, -.02 * size)), new V(.14 * size, .4 * size, 1), flat(.5));
-    }
-    /** Where the many hands land, each a little higher in pitch than the one before. One effect for all of them. */
-    static final class Slams implements Effect {
-        private static final int LIFE = 9, SIDES = 6;
-        private final double size; private final int[] blows; private final Aims aims; private final boolean staged;
-        Slams(double size, int[] blows, Aims aims, boolean staged) { this.size = size; this.blows = blows; this.aims = aims; this.staged = staged; }
-        @Override public int duration() { return LAST + LIFE; }
-        @Override public double extent() { return 32; }
-        @Override public void frame(int age, Canvas c) {
-            for (int i = 0; i < blows.length; i++) {
-                int t = age - blows[i];
-                if (t < 0 || t >= LIFE || aims.at[i] == null) continue;
-                V at = seen(c, staged, aims.at[i]);
-                float rise = i / (float) blows.length;
-                if (!staged) {
-                    int slot = i * (SIDES + 3);
-                    if (t < 6) ring(c, slot, SUN, at.add(new V(0, .1, 0)), V.UP, size * (.35 + .65 * out(span(t, 0, 5))), SIDES, .2 * (1 - span(t, 0, 6)) + .004, .4);
-                    else print(c, slot + SIDES, at, size * 1.15, 0x70FFC020);
-                }
-                if (t == 0) {
-                    wave(c, Layer.IMPACT, ParticleKind.CLOUD, at.add(new V(0, .15, 0)), 10, .22); burst(c, Layer.IMPACT, ParticleKind.WAX_ON, at.add(new V(0, .4, 0)), 8, .6);
-                    c.soundAt(Layer.IMPACT, at, "item.mace.smash_ground", .9f, .7f + .6f * rise); c.soundAt(Layer.IMPACT, at, "entity.iron_golem.attack", .6f, .7f + .5f * rise); c.soundAt(Layer.IMPACT, at, "block.bell.use", .25f, .8f + rise);
-                }
+                wave(c, Layer.IMPACT, ParticleKind.CLOUD, new V(0, .2, 0), 14, .18); burst(c, Layer.IMPACT, ParticleKind.FIREWORK, heart, 30, .5);
+                c.sound(Layer.IMPACT, "item.mace.smash_ground_heavy", 1, .5f); c.sound(Layer.IMPACT, "entity.generic.explode", .9f, .7f); c.sound(Layer.IMPACT, "block.bell.resonate", 1, .5f);
             }
         }
     }

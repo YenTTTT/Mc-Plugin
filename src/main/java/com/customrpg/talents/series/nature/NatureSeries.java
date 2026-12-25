@@ -45,6 +45,31 @@ public final class NatureSeries extends SeriesRuntime {
     });
     private final Placed<Double> rains = placed(), caps = placed();
     private final Map<UUID, Garden> gardens = new HashMap<>();
+
+    /** Ticks the seed swells in the hand, how long it must grow before a harvest, blossoms before it falls by itself, looks for a host on the ground, and has left at least after a leap. */
+    static final int WINDUP = 4, PATIENT = 40, RIPE = 30, WITHER = 80, FAREWELL = 60;
+    /** Stages a second when the host loses exactly one second of the gardener's normal attack in every second. */
+    private static final double THIRST = .46;
+    private static final int FRUIT = 240;
+    /** The seed of the world tree of one player: in a host, on its way to the next, or on the ground. */
+    private static final class Seed {
+        final Cast cast; Mode mode; double growth, flow; int ripe, lent, side; boolean open;
+        LivingEntity host; Tally tally; WorldSeed.Growth tree;
+        LivingEntity next; Location at, from, rest; Anchor pip; int way, left, idle;
+        Seed(Cast cast, Location at) { this.cast = cast; this.at = at; }
+        int stage() { return Math.min(WorldSeed.STAGES, 1 + (int) (growth + 1e-9)); }
+    }
+    private final Map<UUID, Seed> seeds = new HashMap<>();
+    private final Placed<Double> fruits = this.<Double>placed().onTick(item -> {
+        if (now() - item.born < WorldSeed.Fruit.FALL || now() % 4 != 0) return;
+        for (Player friend : targeting.allies(item.cast.source, item.at, 1.5)) {
+            if (friend.getHealth() >= friend.getMaxHealth()) continue;
+            heal(item.cast, friend, item.data);
+            item.anchor.phase = 1; eaten(item);
+            return;
+        }
+    });
+    private void eaten(Placed.Item<Double> fruit) { fruits.remove(fruit); }
     /** Players thrown by a mushroom. Not tied to a cast, so nobody falls to death because the caster died meanwhile. */
     private record Flight(Player player, long since, long until) {}
     private final Map<UUID, Flight> flights = new HashMap<>();
@@ -58,7 +83,7 @@ public final class NatureSeries extends SeriesRuntime {
         active("nature_rain", this::rain).value("range", 6, 24).value("radius", 2, 7).value("duration", 2, 12).value("heal", 0, .02).value("slow", 0, .5).value("boost", 1, 5);
         active("nature_mushroom", this::mushroom).value("range", 6, 24).value("radius", 1, 4);
         active("nature_wind", this::wind).value("duration", 2, 7).value("pull", 1, 6);
-        ultimate("nature_tree", this::tree).value("range", 8, 28).value("radius", 4, 9).value("heal", 0, .03);
+        ultimate("nature_worldseed", this::worldseed).value("range", 6, 24).value("duration", 6, 15).value("least", .1, 1).value("heal", 0, .1).value("bounty", 0, .15).value("reach", 3, 12).value("leap", 3, 14).value("fruit", 0, .1);
         passive("nature_growth").value("speed", 0, 1).value("plots", 0, 2);
         passive("nature_reseed").value("share", 0, .6);
         passive("nature_shelter").value("shield", 0, .15).value("duration", 1, 10);
@@ -329,36 +354,152 @@ public final class NatureSeries extends SeriesRuntime {
         hitAll(cast, touched, cast.power() * .8 / pulses);
         for (LivingEntity target : touched) if (met.add(target.getUniqueId()) && riding(cast.source, target) == null) sow(cast, target, cast.power() * .2, anchor.phase);
     }
-    private boolean tree(Cast cast) {
-        Location aimed = targeting.aimGround(cast.source, cast.value("range"));
-        if (aimed == null) return noGround(cast.source);
-        // Behind the aimed place, so the trunk does not hide the enemy it was meant for.
-        Location behind = targeting.ground(aimed.clone().add(Targeting.flat(cast.source).multiply(2.6)));
-        Location at = behind != null && !targeting.protectedAt(behind) && targeting.clear(aimed.clone().add(0, .9, 0), behind.clone().add(0, .9, 0)) ? behind : aimed;
-        double radius = cast.value("radius"), k = cast.power();
-        show(cast, at, Targeting.flat(cast.source), new NatureVfx.Tree(radius));
-        later(cast, NatureVfx.Tree.ROOTS, () -> {
-            for (LivingEntity target : hitAll(cast, targeting.around(cast.source, at, radius, 6), k * .08)) controls.root(cast.source, target, 40);
-        });
-        later(cast, NatureVfx.Tree.TRUNK, () -> {
-            for (LivingEntity target : hitAll(cast, targeting.around(cast.source, at, radius, 6), k * .2)) {
-                if (target.getLocation().distance(at) < 2.4) shove(cast, target, at, .5, .3);
-                sow(cast, target, k * .05, 1);
-            }
-        });
-        later(cast, NatureVfx.Tree.CROWN, () -> {
-            List<Plant> all = new ArrayList<>(garden(cast.source).riding.values());
-            plots.of(cast.source).forEach(item -> all.add(item.data));
-            for (Plant plant : all) if (plant.place().getWorld().equals(at.getWorld()) && plant.place().distance(at) <= radius + 1) { plant.growth = Math.max(plant.growth, STAGE * 2); plant.ripe = true; }
-        });
-        every(cast, NatureVfx.Tree.LASH, NatureVfx.Tree.BEAT, NatureVfx.Tree.LASHES, i -> {
-            for (LivingEntity target : hitAll(cast, targeting.around(cast.source, at, radius, 6), k * .07)) sow(cast, target, k * .05, 1);
-            for (Player friend : targeting.allies(cast.source, at, radius)) heal(cast, friend, cast.value("heal"));
-        });
-        later(cast, NatureVfx.Tree.FALL, () -> {
-            for (LivingEntity target : hitAll(cast, targeting.around(cast.source, at, radius, 6), k * .2)) controls.slow(cast.source, target, .4, 40);
-        });
+
+    // ---- the ultimate
+
+    private boolean worldseed(Cast cast) {
+        Player source = cast.source;
+        LivingEntity target = targeting.aim(source, cast.value("range"));
+        if (target == null) return noTarget(source);
+        Vector way = Targeting.flat(source);
+        Location hand = cast.origin.clone().add(way.clone().multiply(1.1)).add(-way.getZ() * .7, 1.05, way.getX() * .7);
+        Seed seed = new Seed(cast, hand);
+        send(seed, target, WINDUP);
+        int lead = seed.left;
+        // A second seed breaks the first one off, so its state has to begin before this one is written down.
+        seed.mode = enter(cast, lead + cast.ticks("duration")).each(age -> live(seed)).onEnd(how -> end(seed, how));
+        seeds.put(source.getUniqueId(), seed);
+        later(cast, lead + PATIENT, () -> { seed.open = true; offer(seed); });
         return true;
+    }
+    /** The second press. One that could only waste the harvest is refused and stays open. */
+    private void offer(Seed seed) {
+        if (seed.mode.over()) return;
+        again(seed.cast, seed.mode.left() + 1, () -> {
+            if (seed.host != null && targeting.enemy(seed.cast.source, seed.host)) { seed.mode.stop(); return; }
+            refuse(seed.cast.source, seed.host == null ? "種子還在找宿主。" : "現在傷不到宿主，先別收。");
+            offer(seed);
+        });
+    }
+    private static boolean lost(Seed seed, LivingEntity host) { return host.isDead() || !host.isValid() || !host.getWorld().equals(seed.cast.origin.getWorld()); }
+    private void live(Seed seed) {
+        if (seed.host != null) {
+            if (lost(seed, seed.host)) leave(seed); else drink(seed);
+        } else if (seed.left > 0) fly(seed);
+        else {
+            if (seed.idle % 5 == 0) { LivingEntity next = heir(seed); if (next != null) { send(seed, next, 0); return; } }
+            if (++seed.idle >= WITHER) seed.mode.stop();
+        }
+    }
+
+    /** The seed sets out for an enemy, or for the ground when there is none. */
+    private void send(Seed seed, LivingEntity next, int wait) {
+        Location goal = next == null ? Objects.requireNonNullElse(targeting.ground(seed.at, 1, 20), seed.at) : Targeting.chest(next);
+        seed.next = next; seed.from = seed.at.clone(); seed.rest = goal; seed.idle = 0;
+        seed.way = Math.clamp(Math.round(goal.distance(seed.at) * .7), 5, 12); seed.left = seed.way + wait;
+        if (seed.pip == null || seed.pip.ended()) {
+            seed.pip = new Anchor(v(seed.at));
+            show(seed.cast, seed.at, Targeting.flat(seed.cast.source), new WorldSeed.Pip(seed.pip, seed.stage(), 400));
+        }
+        seed.pip.phase = 0;
+    }
+    private void fly(Seed seed) {
+        if (seed.next != null) { if (lost(seed, seed.next)) seed.next = null; else seed.rest = Targeting.chest(seed.next); }
+        seed.left--;
+        double u = 1 - Math.min(1, seed.left / (double) seed.way);
+        seed.at = seed.from.clone().add(seed.rest.toVector().subtract(seed.from.toVector()).multiply(u)).add(0, 4 * (.35 + .12 * seed.way) * u * (1 - u), 0);
+        seed.pip.move(v(seed.at));
+        if (seed.left > 0) return;
+        if (seed.next != null && targeting.enemy(seed.cast.source, seed.next)) { settle(seed, seed.next); return; }
+        if (targeting.ground(seed.at, 0, 1) == null) { send(seed, null, 0); return; }
+        seed.pip.phase = 1;
+    }
+    private void settle(Seed seed, LivingEntity host) {
+        seed.pip.end();
+        // Trees of several gardeners on one host lean to different sides.
+        Set<Integer> taken = new HashSet<>();
+        for (Seed other : seeds.values()) if (other != seed && host.equals(other.host)) taken.add(other.side);
+        seed.side = 0; while (taken.contains(seed.side)) seed.side++;
+        seed.host = host; seed.next = null; seed.tally = new Tally(host); seed.flow = 0;
+        Anchor anchor = new Anchor(v(host.getLocation())).turn(v(back(seed)));
+        seed.tree = new WorldSeed.Growth(anchor, host.getWidth(), host.getHeight(), seed.stage(), seed.side == 0);
+        show(seed.cast, host.getLocation(), back(seed), new WorldSeed.Tree(seed.tree, 600));
+    }
+    /** Away from the back of the host; the second tree stands at its left side, the third at its right. */
+    private static Vector back(Seed seed) {
+        double yaw = Math.toRadians(seed.host.getBodyYaw()) + (seed.side + 1) / 2 * (seed.side % 2 == 0 ? -1 : 1) * Math.PI / 2;
+        return new Vector(Math.sin(yaw), 0, -Math.cos(yaw));
+    }
+    /** What the host loses in a second counts by its root, so five friends fill the seed about twice as fast as one, not five times. */
+    private void drink(Seed seed) {
+        Location at = seed.host.getLocation();
+        seed.at = Targeting.chest(seed.host);
+        seed.flow = seed.flow * .95 + seed.tally.take() / Math.max(1, dps(seed.cast.source));
+        if (seed.flow < .02) seed.flow = 0;
+        seed.growth = Math.min(WorldSeed.STAGES - 1, seed.growth + THIRST * Math.sqrt(seed.flow) / 20);
+        WorldSeed.Growth tree = seed.tree;
+        V heading = tree.anchor.direction().lerp(v(back(seed)), .25);
+        tree.anchor.move(v(at));
+        if (heading.length() > .1) tree.anchor.turn(heading);
+        tree.since++;
+        tree.sap = Math.min(1, seed.flow);
+        tree.lift += ((targeting.ground(at, 0, 1) == null ? 1 : 0) - tree.lift) * .2;
+        if (seed.stage() > tree.stage) tree.rise(seed.stage());
+        if (tree.stage == WorldSeed.STAGES && ++seed.ripe >= RIPE && targeting.enemy(seed.cast.source, seed.host)) seed.mode.stop();
+    }
+    /** The host is gone. A dead one leaves two fruits, and the seed looks for the next. */
+    private void leave(Seed seed) {
+        LivingEntity host = seed.host;
+        seed.host = null; seed.ripe = 0; seed.tree.anchor.end();
+        if (host.isDead()) for (int i = 0; i < 2; i++) {
+            Vector side = back(seed.tree).rotateAroundY(Math.PI * (i + .5)).multiply(1.1);
+            Location hole = targeting.ground(seed.at.clone().add(side), 1, 20);
+            if (hole == null || !targeting.clear(seed.at, hole.clone().add(0, .5, 0))) hole = targeting.ground(seed.at, 1, 20);
+            if (hole == null || targeting.protectedAt(hole)) continue;
+            var fruit = fruits.add(seed.cast, hole, seed.cast.value("fruit"), 4, FRUIT);
+            show(seed.cast, hole, new Vector(0, 0, 1), new WorldSeed.Fruit(fruit.anchor, v(seed.at.clone().subtract(hole)), FRUIT + 10));
+        }
+        send(seed, heir(seed), WorldSeed.Tree.TAIL - 2);
+        // Time enough to arrive and to drink, but not without end when one host after the other falls.
+        int more = Math.min(FAREWELL - seed.mode.left(), FAREWELL - seed.lent);
+        if (more > 0) { seed.lent += more; seed.mode.extend(more); if (seed.open) offer(seed); }
+    }
+    private static Vector back(WorldSeed.Growth tree) { V way = tree.anchor.direction(); return new Vector(way.x(), 0, way.z()); }
+    private LivingEntity heir(Seed seed) { return targeting.around(seed.cast.source, seed.at, seed.cast.value("leap"), 6).stream().findFirst().orElse(null); }
+
+    private void end(Seed seed, Mode.End how) {
+        seeds.remove(seed.cast.source.getUniqueId(), seed);
+        close(seed.cast);
+        if (seed.pip != null) seed.pip.end();
+        if (seed.host == null) return;
+        seed.tree.anchor.end();
+        if (how != Mode.End.BROKEN) reap(seed);
+    }
+    /** From the share of a fresh seed to the full power, steeper toward the end: waiting pays. */
+    private static double worth(Cast cast, int stage) { double least = cast.value("least"); return least + (1 - least) * Math.pow((stage - 1) / (WorldSeed.STAGES - 1.0), 1.35); }
+    private void reap(Seed seed) {
+        Cast cast = seed.cast; Player source = cast.source; LivingEntity host = seed.host;
+        int stage = seed.stage(); double reach = cast.value("reach");
+        Location[] at = {host.getLocation()};
+        Vector way = at[0].toVector().subtract(source.getLocation().toVector()).setY(0);
+        if (way.lengthSquared() < .01) way = Targeting.flat(source);
+        Anchor anchor = new Anchor(v(at[0]));
+        var frame = VfxMath.Frame.facing(v(at[0]), v(way.normalize()), 0);
+        show(cast, at[0], way, new WorldSeed.Harvest(anchor, seed.tree, reach, targeting.allies(source, at[0], reach).stream().map(friend -> frame.local(v(friend.getLocation()))).toArray(V[]::new)));
+        every(cast, 1, 1, WorldSeed.Harvest.GATHER, i -> { if (!lost(seed, host)) { at[0] = host.getLocation(); anchor.move(v(at[0])); } });
+        later(cast, WorldSeed.Harvest.GATHER, () -> {
+            // Whoever stands closest pays for a host that fell in the very last moment.
+            LivingEntity payer = lost(seed, host) ? targeting.around(source, at[0], 3).stream().findFirst().orElse(null) : host;
+            if (payer != null) hit(cast, payer, cast.power() * worth(cast, stage));
+            // Its pollen opens everything the gardener has planted around it.
+            List<Plant> all = new ArrayList<>(garden(source).riding.values());
+            plots.of(source).forEach(item -> all.add(item.data));
+            for (Plant plant : all) if (plant.place().getWorld().equals(at[0].getWorld()) && plant.place().distance(at[0]) <= reach) { plant.growth = Math.max(plant.growth, STAGE * 2); plant.ripe = true; }
+        });
+        later(cast, WorldSeed.Harvest.RAIN, () -> {
+            double least = cast.value("heal"), share = least + (cast.value("bounty") - least) * (stage - 1) / (WorldSeed.STAGES - 1);
+            for (Player friend : targeting.allies(source, at[0], reach)) heal(cast, friend, share);
+        });
     }
 
     // ---- what happens by itself
@@ -393,6 +534,12 @@ public final class NatureSeries extends SeriesRuntime {
         }
     }
     @Override public String gauge(Player player) {
+        String plants = plants(player);
+        Seed seed = seeds.get(player.getUniqueId());
+        if (seed == null) return plants;
+        return seed.mode.bar((seed.host == null ? "§7世界樹 " : "§d世界樹 ") + seed.stage() + "/" + WorldSeed.STAGES) + (plants == null ? "" : " " + plants);
+    }
+    private String plants(Player player) {
         Garden garden = gardens.get(player.getUniqueId());
         if (garden == null) return null;
         List<Plant> all = new ArrayList<>(garden.riding.values());
@@ -471,7 +618,23 @@ public final class NatureSeries extends SeriesRuntime {
                 a.phase = t < 30 ? 1 : t < 50 ? 2 : 3;
                 if (t < 80) a.move(new V(Math.sin(t * .07) * 1.6, 0, -2.5 + t * .085)); else a.end();
             }).add(0, new NatureVfx.Whirl(a, 94)), Stand.AHEAD);
-            case "nature_tree" -> new Preview(new NatureVfx.Tree(7), Stand.AHEAD);
+            case "nature_worldseed" -> {
+                List<V> beds = List.of(new V(2.6, 0, -.6));
+                int planted = WINDUP + 8, reap = planted + 128, burst = reap + WorldSeed.Harvest.GATHER;
+                var tree = new WorldSeed.Growth(new Anchor(V.ZERO).turn(V.FORWARD), .6, 1.9, 1, true);
+                V hand = new V(-.5, 1.15, -5.3), chest = new V(0, 1.1, 0);
+                a.move(hand);
+                yield new Preview(Timeline.of(burst + 46).each(t -> {
+                    if (t <= planted) { double u = Math.max(0, t - WINDUP) / 8.0; a.move(hand.lerp(chest, u).add(new V(0, 4 * u * (1 - u), 0))); }
+                    if (t == planted) a.end();
+                    int grown = t - planted;
+                    tree.since++; tree.sap = grown > 8 ? .8 : 0;
+                    if (grown > 0 && grown % 25 == 0 && tree.stage < WorldSeed.STAGES) tree.rise(tree.stage + 1);
+                    if (t == reap) tree.anchor.end();
+                }).add(0, new WorldSeed.Straw(burst + 40), V.ZERO, new V(0, 0, -1)).add(0, new WorldSeed.Pip(a, 1, 60))
+                        .add(planted, new WorldSeed.Tree(tree, 300)).add(reap, new WorldSeed.Harvest(new Anchor(V.ZERO), tree, 6))
+                        .add(planted, new NatureVfx.Bed(beds, burst - planted, 10, 50, 90)).add(burst, new NatureVfx.Blossoms(buds(beds, 3), REACH, false)), Stand.AHEAD);
+            }
             case "nature_growth" -> new Preview(new NatureVfx.Bed(trio, 100, 0, 30, 60), Stand.AHEAD);
             case "nature_reseed" -> new Preview(Timeline.of(110).add(0, new NatureVfx.Bed(one, 12, -60, -30, -20)).add(12, new NatureVfx.Blossoms(buds(one, 3), REACH, false)).add(18, new NatureVfx.Bed(one, 88, 0, 30, 60)), Stand.AHEAD);
             default -> null;

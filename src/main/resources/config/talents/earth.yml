@@ -2,7 +2,7 @@
 # 威力 power：整招全部命中一個目標時，相當於幾秒的普攻傷害（1.0 = 一秒）。大絕上限 8，一般技能上限 2.5。
 # 地壓滿分 100。一般技能每次最多用掉 30 點，威力從 0.85 倍升到 1.2 倍，招式也跟著變大。
 branch: EARTH
-version: 1
+version: 2
 focus: MUD_BRICKS
 signature:
   name: 地壓
@@ -11,11 +11,12 @@ signature:
     - '挨打、替人擋傷害都會累積地壓，普攻也有一點，滿分 100。'
     - '一般技能最多用掉 30 點，用得越多，招式越大越痛。'
     - '立石站 10 秒，最多 4 根。敵人隔著它打你，傷害少 15%。'
-    - '用別的技能撞碎立石，石塊砸向 9 格內最多 3 個敵人。'
+    - '重擊和滾石會撞碎立石，石塊砸向 9 格內最多 3 個敵人。'
 talents:
   earth_shockwave:
     name: 斷岩重擊
     type: ACTIVE
+    kind: 貫穿
     icon: MACE
     slot: 11
     max-rank: 3
@@ -31,6 +32,7 @@ talents:
   earth_guard:
     name: 山紋壁盾
     type: ACTIVE
+    kind: 防護
     icon: SHIELD
     slot: 13
     max-rank: 3
@@ -47,6 +49,7 @@ talents:
   earth_reprisal:
     name: 岩心反震
     type: ACTIVE
+    kind: 環身
     icon: HEAVY_CORE
     slot: 15
     max-rank: 3
@@ -75,6 +78,7 @@ talents:
   earth_grasp:
     name: 地脈牽引
     type: ACTIVE
+    kind: 牽引
     icon: TUFF
     slot: 22
     max-rank: 3
@@ -93,6 +97,7 @@ talents:
   earth_rush:
     name: 震步援護
     type: ACTIVE
+    kind: 突進
     icon: COBBLESTONE
     slot: 24
     max-rank: 3
@@ -111,6 +116,7 @@ talents:
   earth_oath:
     name: 守護岩契
     type: ACTIVE
+    kind: 防護
     icon: CHISELED_TUFF
     slot: 29
     max-rank: 3
@@ -128,25 +134,29 @@ talents:
       share: [0.25, 0.30, 0.35]
       alone: [0.12, 0.15, 0.18]
       shield: [0.04, 0.05, 0.06]
-  earth_bastion:
-    name: 沉岩陷域
+  earth_taunt:
+    name: 踏山怒喝
     type: ACTIVE
-    icon: MUD
+    kind: 嘲諷
+    icon: GOAT_HORN
     slot: 31
     max-rank: 3
     points: 8
     after: [earth_grasp]
-    cooldown: 12
-    mana: 12
-    power: [1.10, 1.28, 1.45]
+    cooldown: 14
+    mana: 8
+    power: [0.46, 0.53, 0.60]
     text:
-      - '半徑 {radius} 格的地面變成流沙，敵人越陷越慢，持續掉血。'
-      - '{sink} 秒後四周的岩牙一口咬合，把敵人夾在原地 1 秒。'
-      - '咬合會撞碎 2 根立石。地壓讓流沙最多大 1 格。'
+      - '跺腳怒喝，{range} 格內的怪物只打你 {duration} 秒，首領減半。'
+      - '來一隻加 {points} 地壓。護盾 {shield%} 起，一隻多 {each%}。'
+      - '最多算 5 隻，護盾撐 5 秒。這招不花地壓。'
+      - '20 格內的立石也會喊，它旁邊 4 格都聽得到。'
     values:
-      range: 14
-      radius: [2.6, 2.8, 3.0]
-      sink: [2, 3, 3]
+      range: [7, 8, 9]
+      duration: [3, 3.5, 4]
+      points: [6, 7, 8]
+      shield: [0.03, 0.03, 0.03]
+      each: [0.01, 0.01, 0.02]
   earth_monolith:
     name: 磐石長存
     type: PASSIVE
@@ -161,25 +171,29 @@ talents:
     values:
       linger: [2, 4, 6]
       cover: [0.03, 0.06, 0.09]
-  earth_titan:
-    name: 泰坦鎮界
+  earth_avatar:
+    name: 泰坦化身
     type: ULTIMATE
+    kind: 巨大化
     icon: DEEPSLATE_BRICKS
     slot: 40
     max-rank: 1
     points: 15
-    after: [earth_bastion]
-    cooldown: 110
+    after: [earth_taunt]
+    cooldown: 120
     mana: 60
-    power: 6.0
+    power: 5.4
     text:
-      - '石巨人從你背後站起，往前連砸三拳，每拳 {radius} 格。'
-      - '最後一拳 {last} 格，震暈敵人，升起一圈山。'
-      - '圈裡的敵人變慢 4 秒。其中 4 座山留下來當立石。'
-      - '砸完，你的地壓直接全滿。'
+      - '長成 {size} 倍大 {duration} 秒，少受 {guard%} 傷害。蹲下就縮小。'
+      - '普攻變重拳，砸 {slam} 格；跳起落地震 {quake} 格，2 秒一次。'
+      - '怪物會一直轉頭打你，首領只聽一半。挨打存地壓，重拳更重。'
+      - '時間到或再按一次，石殼連地壓一起炸開，留下 4 根立石。'
     values:
-      radius: 5
-      last: 7
+      duration: 12
+      size: 1.75
+      guard: 0.30
+      slam: 2.5
+      quake: 4
   earth_root:
     name: 不動如山
     type: PASSIVE

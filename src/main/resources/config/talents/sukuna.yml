@@ -3,7 +3,7 @@
 # 威力 power 以滿 7 道切口計算；切口越少，裂開時越淺。單位是幾秒的普攻傷害。
 # 說明 text 可以寫 {數值名稱}；加 % 會顯示成百分比。清單就是每一級各一個數字。
 branch: SUKUNA
-version: 1
+version: 2
 focus: NETHER_BRICK
 signature:
   name: 遲斬
@@ -17,6 +17,7 @@ talents:
   sukuna_dismantle:
     name: 解
     type: ACTIVE
+    kind: 投射
     icon: IRON_SWORD
     slot: 11
     max-rank: 3
@@ -32,6 +33,7 @@ talents:
   sukuna_cleave:
     name: 捌
     type: ACTIVE
+    kind: 近身
     icon: NETHERITE_AXE
     slot: 13
     max-rank: 3
@@ -49,6 +51,7 @@ talents:
   sukuna_flame:
     name: 開・火矢
     type: ACTIVE
+    kind: 引導
     icon: FIRE_CHARGE
     slot: 15
     max-rank: 3
@@ -79,6 +82,7 @@ talents:
   sukuna_pierce:
     name: 貫穿斬
     type: ACTIVE
+    kind: 貫穿
     icon: IRON_BARS
     slot: 22
     max-rank: 3
@@ -98,6 +102,7 @@ talents:
   sukuna_rush:
     name: 疾斬
     type: ACTIVE
+    kind: 突進
     icon: FEATHER
     slot: 24
     max-rank: 3
@@ -115,6 +120,7 @@ talents:
   sukuna_reverse:
     name: 反轉術式
     type: ACTIVE
+    kind: 治療
     icon: BONE_MEAL
     slot: 29
     max-rank: 3
@@ -133,25 +139,30 @@ talents:
       low: [0.02, 0.025, 0.03]
       thread: [0.003, 0.0035, 0.004]
       window: 4
-  sukuna_web:
-    name: 蛛網解
+  sukuna_parry:
+    name: 斬落
     type: ACTIVE
-    icon: COBWEB
+    kind: 格檔
+    icon: SHIELD
     slot: 31
     max-rank: 3
     points: 8
     after: [sukuna_pierce]
-    cooldown: 12
-    mana: 12
-    power: [1.15, 1.32, 1.50]
+    cooldown: 10
+    mana: 8
+    power: [1.00, 1.15, 1.30]
     text:
-      - '手掌按地，{radius} 格內的地面裂成蛛網，敵人站不穩。'
-      - '各留下 {lines} 道切口，網子再撐 {hold} 秒：'
-      - '站在上面的敵人每秒添 1 道，走不快。'
+      - '橫刀等 {window} 秒，把下一次打中你的攻擊斬掉。'
+      - '出手的人在 {reach} 格內就挨 {cuts} 刀，冷卻還你 {back} 秒。'
+      - '首領那一下只斬掉 {guard%}；摔傷、火和毒斬不到。'
+      - '沒人打你，就往前掃 {sweep} 刀，冷卻不還。'
     values:
-      radius: [4, 4.5, 5]
-      lines: [1, 1, 2]
-      hold: [2, 3, 3]
+      window: [1.0, 1.1, 1.2]
+      cuts: 4
+      sweep: 2
+      reach: 16
+      back: [3, 3.5, 4]
+      guard: 0.6
   sukuna_spread:
     name: 如土委地
     type: PASSIVE
@@ -169,22 +180,26 @@ talents:
   sukuna_shrine:
     name: 伏魔御廚子
     type: ULTIMATE
+    kind: 領域
     icon: NETHER_BRICKS
     slot: 40
     max-rank: 1
     points: 15
-    after: [sukuna_web]
-    cooldown: 110
-    mana: 60
+    after: [sukuna_parry]
+    cooldown: 120
+    mana: 70
     power: 6.0
     text:
-      - '劃出 {radius} 格的界線，一座神龕從後方升起。'
-      - '{duration} 秒內，界線裡的敵人不停挨刀，切口不會先裂開。'
-      - '最後一刀橫過整個領域，所有切口一起裂開，神龕也不例外。'
+      - '把 {radius} 格內的敵人關起來，{duration} 秒誰都進不來出不去。'
+      - '一共 {cuts} 刀，裡面的人平分：只關一個，他就全拿。'
+      - '多關一個，總傷害加 {crowd%}。切口到最後才一起裂開。'
+      - '再按一次，或你走出界線，就提早收刀，砍幾刀算幾刀。'
     values:
-      range: 18
-      radius: 7
+      range: 6
+      radius: 8
       duration: 6
+      cuts: 21
+      crowd: 0.35
   sukuna_ease:
     name: 遊刃有餘
     type: PASSIVE

@@ -231,19 +231,155 @@ class LightSeriesTest {
         arena.tick(2); sound(arena);
     }
 
-    @Test void dawnGivesALoneBossTheWholePowerAndHoldsFriendsUp() {
-        Arena arena = beginner("light_lance", "light_sanctuary");
-        Fighter friend = arena.friend(1, 5), boss = arena.foe(0, 8);
-        sigil(arena, -4, 5); sigil(arena, 4, 5);
-        arena.lookAt(boss); arena.tick(1); boss.hits.clear();
-        friend.health = 50;
-        assertTrue(arena.cast("light_sanctuary")); arena.tick(LightVfx.Dawn.RISE + 1);
-        assertEquals(12, friend.absorption, CLOSE); assertEquals("§e§l黎明", gauge(arena));
-        assertFalse(falls(arena, friend)); assertTrue(falls(arena, friend), "everybody only once");
-        arena.tick(170);
-        assertEquals(6, boss.taken(DamagePool.ULTIMATE), .01);
-        assertEquals("§e§l聖域 3", gauge(arena), "it leaves a triangle behind");
+    private static final int SAFE = 50, LIGHT = 160;
+    private static Arena sunrise(String... more) {
+        List<String> known = new ArrayList<>(List.of("light_daybreak")); known.addAll(List.of(more));
+        return beginner(known.toArray(String[]::new));
+    }
+    private static void swings(Arena arena, Fighter who, Fighter foe, int times, int pause) { for (int i = 0; i < times; i++) { arena.hub.basicHit((Player) who.body, foe.body, 20); arena.tick(pause); } }
+
+    @Test void whoFellStandsUpBesideTheCasterAndIsSafeForAMoment() {
+        Arena arena = sunrise();
+        Fighter one = arena.friend(6, 0), two = arena.friend(-3, 9), far = arena.friend(40, 0), foe = arena.foe(0, 3);
+        for (Fighter friend : List.of(one, two, far)) arena.fall(friend);
+        assertTrue(arena.cast("light_daybreak")); arena.tick(LightVfx.Sunrise.RISE + 6);
+        for (Fighter friend : List.of(one, two)) {
+            assertFalse(friend.dead()); assertEquals(40, friend.health, CLOSE);
+            assertTrue(friend.at.distance(arena.hero.at) < 4, "beside the caster: " + friend.at);
+            assertEquals(0, struck(arena, (Player) friend.body, foe, 30), CLOSE);
+        }
+        assertTrue(one.at.distance(two.at) > 1, "everybody has a place of their own");
+        assertTrue(far.dead());
+        arena.tick(SAFE);
+        assertEquals(30, struck(arena, (Player) one.body, foe, 30), CLOSE);
+        assertEquals("§e光刃 6", arena.hub.of(TalentBranch.LIGHT).gauge((Player) one.body), "the raised carry light as well");
+        sound(arena);
+    }
+
+    @Test void whoIsAtAWaystoneAlreadyComesByCrouchingAndIsSafeFromThen() {
+        Arena arena = sunrise();
+        Fighter friend = arena.friend(6, 0), foe = arena.foe(0, 3); Player body = (Player) friend.body;
+        arena.fall(friend); body.spigot().respawn();
+        assertTrue(arena.cast("light_daybreak")); arena.tick(90);
+        assertTrue(friend.at.distance(arena.hero.at) > 100, "nobody is dragged back");
+        assertEquals(30, struck(arena, body, foe, 30), CLOSE);
+        var crouch = mock(org.bukkit.event.player.PlayerToggleSneakEvent.class);
+        when(crouch.isSneaking()).thenReturn(true); when(crouch.getPlayer()).thenReturn(body);
+        arena.hub.onCrouch(crouch); arena.tick(1);
+        assertTrue(friend.at.distance(arena.hero.at) < 4);
+        assertEquals(0, struck(arena, body, foe, 30), CLOSE);
+        // Even after the light itself has gone out, the promise is kept to its end.
+        arena.tick(SAFE + 1); assertEquals(30, struck(arena, body, foe, 30), CLOSE);
+        sound(arena);
+    }
+
+    @Test void everybodyIsMendedCleanedAndUntouchableAtOnce() {
+        Arena arena = sunrise("light_overflow");
+        Fighter friend = arena.friend(3, 3), far = arena.friend(30, 0), foe = arena.foe(0, 3);
+        // The healing a fight allows is used up already; this one does not ask for it.
+        doReturn(0.0).when(arena.balance).heal(any(), anyDouble());
+        var bad = mock(org.bukkit.potion.PotionEffectType.class); when(bad.getEffectCategory()).thenReturn(org.bukkit.potion.PotionEffectType.Category.HARMFUL);
+        var good = mock(org.bukkit.potion.PotionEffectType.class); when(good.getEffectCategory()).thenReturn(org.bukkit.potion.PotionEffectType.Category.BENEFICIAL);
+        var poison = mock(org.bukkit.potion.PotionEffect.class); when(poison.getType()).thenReturn(bad);
+        var speed = mock(org.bukkit.potion.PotionEffect.class); when(speed.getType()).thenReturn(good);
+        friend.memory.put("ActivePotionEffects", List.of(poison, speed)); friend.potions.put(bad, 999L); friend.potions.put(good, 999L);
+        arena.hub.controls().slow(null, friend.body, .4, 200);
+        friend.health = 30; far.health = 30; arena.hero.health = 80;
+        assertTrue(arena.cast("light_daybreak"));
+        assertEquals(70, friend.health, CLOSE); assertEquals(100, arena.hero.health, CLOSE); assertEquals(30, far.health, CLOSE);
+        assertEquals(20, arena.hero.absorption, CLOSE, "what was too much stays as a shield"); assertEquals(0, friend.absorption, CLOSE);
+        assertFalse(friend.potions.containsKey(bad)); assertTrue(friend.potions.containsKey(good));
+        assertEquals(0, arena.hub.controls().slowed(friend.body), CLOSE);
+        arena.tick(SAFE - 1);
+        for (Fighter each : List.of(arena.hero, friend)) assertEquals(0, struck(arena, (Player) each.body, foe, 500), CLOSE);
+        assertEquals(500, struck(arena, (Player) far.body, foe, 500), CLOSE);
+        arena.tick(2);
+        assertEquals(500, struck(arena, (Player) friend.body, foe, 500), CLOSE);
+        sound(arena);
+    }
+
+    @Test void aLonePlayerCutsABossWithLightWhateverTheWeapon() {
+        for (int pause : new int[]{8, 12, 20}) {
+            Arena arena = sunrise();
+            Fighter boss = arena.foe(0, 3); boss.boss = true;
+            assertTrue(arena.cast("light_daybreak")); arena.tick(4);
+            assertEquals(0, boss.taken(), CLOSE, "the sunrise itself burns nobody");
+            swings(arena, arena.hero, boss, 200 / pause, pause);
+            double light = boss.taken(DamagePool.ULTIMATE);
+            assertTrue(light > 2.7 && light <= 3 + CLOSE, "every " + pause + " ticks a blow: " + light);
+            sound(arena);
+        }
+    }
+
+    @Test void friendsCutAsWellButTheCasterPaysForAll() {
+        Arena arena = sunrise();
+        Fighter friend = arena.friend(2, 1), stranger = arena.friend(40, 1), boss = arena.foe(0, 3), other = arena.foe(1.5, 3);
+        assertTrue(arena.cast("light_daybreak")); arena.tick(12);
+        swings(arena, stranger, other, 3, 2); assertEquals(0, other.taken(DamagePool.ULTIMATE), CLOSE);
+        swings(arena, friend, other, 1, 2); assertEquals(.44, other.taken(DamagePool.ULTIMATE), CLOSE, "a first blow is a heavy one");
+        for (int i = 0; i < 14; i++) { arena.hub.basicHit(arena.player, boss.body, 20); arena.hub.basicHit((Player) friend.body, boss.body, 20); arena.tick(10); }
+        assertEquals(3, boss.taken(DamagePool.ULTIMATE), CLOSE, "one sunrise, one budget for each enemy");
         assertTrue(friend.hits.isEmpty());
+        sound(arena);
+    }
+
+    @Test void itsEndSetsTheSigilsAroundTheFight() {
+        Arena arena = sunrise("light_lance");
+        sigil(arena, 0, 24);
+        Fighter boss = arena.foe(0, 3);
+        assertTrue(arena.cast("light_daybreak")); arena.tick(4);
+        assertEquals("§e§l拂曉 9", gauge(arena));
+        // The blows light sigils of their own; this one is about those that are missing at the end.
+        arena.tick(LIGHT - 20); arena.basic(boss); arena.tick(40);
+        assertEquals("§e§l聖域 3", gauge(arena), "the far sigil gave way to three that enclose something");
+        boss.hits.clear(); arena.tick(60);
+        assertTrue(boss.taken(DamagePool.DOT) > 0, "and the boss stands inside");
+        boss.hits.clear(); arena.basic(boss); arena.tick(2); assertEquals(0, boss.taken(DamagePool.ULTIMATE), CLOSE);
+        Arena grown = sunrise("light_fourth");
+        assertTrue(grown.cast("light_daybreak")); grown.tick(LIGHT + 40); assertEquals("§e§l聖域 4", gauge(grown), "whoever may light four gets four");
+        sound(arena); sound(grown);
+    }
+
+    @Test void pressingAgainEndsItEarlyAndRaisesWhoFellMeanwhile() {
+        Arena arena = sunrise();
+        Fighter friend = arena.friend(3, 3), boss = arena.foe(0, 9); friend.health = 90;
+        assertTrue(arena.cast("light_daybreak")); arena.tick(70);
+        arena.fall(friend); arena.tick(10); assertTrue(friend.dead());
+        arena.lookAt(boss);
+        assertTrue(arena.open("light_daybreak")); assertTrue(arena.again("light_daybreak"));
+        arena.tick(6); assertEquals(40, friend.health, CLOSE); assertEquals(0, struck(arena, (Player) friend.body, boss, 30), CLOSE);
+        assertFalse(arena.open("light_daybreak")); arena.tick(24);
+        assertEquals("§e§l聖域 3", gauge(arena));
+        boss.hits.clear(); arena.tick(30); assertTrue(boss.taken(DamagePool.DOT) > 0, "the sigils stand where the caster looked");
+        arena.basic(boss); arena.tick(2); assertEquals(0, boss.taken(DamagePool.ULTIMATE), CLOSE, "the light is spent");
+        arena.tick(40); assertEquals(30, struck(arena, (Player) friend.body, arena.foe(20, 20), 30), CLOSE);
+        sound(arena);
+    }
+
+    @Test void aSunriseInACaveOrCutOffLeavesNothing() {
+        Arena arena = sunrise();
+        arena.wall(-30, -3, 30, -2, 10);
+        Fighter friend = arena.friend(2, 1), foe = arena.foe(0, 3);
+        assertTrue(arena.cast("light_daybreak")); arena.tick(20);
+        arena.hub.cancel(arena.player);
+        assertEquals(30, struck(arena, (Player) friend.body, foe, 30), CLOSE);
+        swings(arena, friend, foe, 2, 5); arena.tick(LIGHT + 40);
+        assertEquals(0, foe.taken(), CLOSE); assertEquals("null", gauge(arena)); assertEquals(0, arena.recorder.models());
+        sound(arena);
+    }
+
+    @Test void twoSunsShineSideBySide() {
+        Arena arena = sunrise();
+        Fighter other = arena.friend(2, 0), boss = arena.foe(0, 3); Player second = (Player) other.body;
+        arena.talents.getPlayerTalents(second).setTalentLevel("light_daybreak", 1);
+        assertTrue(arena.cast("light_daybreak")); assertTrue(arena.hub.cast(second, arena.tree.talent("light_daybreak"), 1)); arena.tick(12);
+        arena.basic(boss); arena.tick(2);
+        assertEquals(.88, boss.taken(DamagePool.ULTIMATE), CLOSE, "one blade from each");
+        arena.hub.cancel(arena.player);
+        assertEquals(0, struck(arena, second, boss, 30), CLOSE, "the other sun still protects its own caster");
+        boss.hits.clear(); arena.basic(boss); arena.tick(2);
+        assertEquals(0, boss.taken(DamagePool.ULTIMATE), CLOSE, "but who cancelled everything carries no light");
+        arena.tick(LIGHT + 60); assertEquals("null", gauge(arena));
         sound(arena);
     }
 

@@ -1,6 +1,6 @@
 package com.customrpg.talents.series.storm;
 
-import com.customrpg.talents.TalentBranch;
+import com.customrpg.talents.*;
 import com.customrpg.talents.runtime.*;
 import com.customrpg.vfx.*;
 import com.customrpg.vfx.VfxMath.V;
@@ -25,6 +25,9 @@ public final class StormSeries extends SeriesRuntime {
     private static final int MODELS = 120;
     /** Ticks until a new rod draws its first bolt. */
     private static final int FIRST_BOLT = 22;
+    /** Ticks between two strokes of the ball, and the share of its power that is kept for the end. */
+    static final int BEAT = 10;
+    static final double BURST = .4;
     private static final NamespacedKey SWIFT = new NamespacedKey("customrpg", "storm_footwork");
 
     private static final class Rod { Pole next; long ready; Rod(Pole next, long ready) { this.next = next; this.ready = ready; } }
@@ -38,6 +41,7 @@ public final class StormSeries extends SeriesRuntime {
     private final Map<UUID, Pole> hands = new HashMap<>();
     private final Map<UUID, Haste> hastes = new HashMap<>();
     private final Map<UUID, Long> rewarded = new HashMap<>();
+    private final Map<UUID, Ball> balls = new HashMap<>();
     /** Wires tell themselves how many models they use; other effects reserve a number. */
     private record Need(Current wires, int models, long until) {}
     private final Map<UUID, List<Need>> needs = new HashMap<>();
@@ -50,9 +54,9 @@ public final class StormSeries extends SeriesRuntime {
         active("storm_gust", turning(this::gust)).value("range", 3, 10).value("angle", 30, 180).value("slow", 0, .5);
         active("storm_rod", turning(this::rod)).value("range", 6, 24).value("radius", 2, 6).value("interval", 1, 6).value("life", 4, 24).value("rods", 1, 3);
         active("storm_dash", turning(this::dash)).value("distance", 3, 12).value("wire", 6, 24).value("charge", 1, 3);
-        active("storm_field", turning(this::field)).value("range", 6, 24).value("radius", 2, 6).value("duration", 2, 8);
+        active("storm_ball", turning(this::ball)).value("life", 2, 8).value("speed", 1, 6).value("reach", 2, 6).value("split", 1, 5).value("burst", 1.5, 4);
         active("storm_flip", turning(this::flip)).value("range", 6, 28);
-        ultimate("storm_tempest", turning(this::tempest)).value("radius", 4, 14).value("duration", 4, 12);
+        ultimate("storm_unity", turning(this::unity)).value("range", 12, 28).value("empty", .2, 1).value("each", 0, .1).value("most", 0, .5);
         passive("storm_conductor").value("links", 1, 4);
         passive("storm_footwork").value("speed", 0, .3).value("time", 1, 6).value("mana", 0, 6);
         passive("storm_attunement").value("seconds", .2, 2);
@@ -201,9 +205,11 @@ public final class StormSeries extends SeriesRuntime {
     private void leap(Cast cast, Current current, Anchor from, LivingEntity to, Pole pole, int left, Set<UUID> met, boolean returned) {
         Anchor end = body(cast, to);
         boolean first = met.isEmpty();
+        // Noted at once: after a split two arcs are on their way and must not choose the same body.
+        met.add(to.getUniqueId());
         if (first) current.cast(from, end, pole); else current.leap(from, end, pole);
+        split(cast, current, from.at(), end.at(), pole, left, met);
         later(cast, Current.TRAVEL + 1, () -> {
-            met.add(to.getUniqueId());
             if (hit(cast, to, cast.power() * (first ? 1 : SECONDARY))) charge(cast, current, to, pole, 1, cast.power() * .15);
             if (left <= 1) return;
             LivingEntity next = onward(cast, Targeting.chest(to), cast.value("leap"), pole.other(), met);
@@ -217,6 +223,19 @@ public final class StormSeries extends SeriesRuntime {
             LivingEntity goal = beyond == null ? to : beyond;
             later(cast, Current.TRAVEL, () -> { if (!goal.isDead()) leap(cast, current, top, goal, pole.other(), beyond == null ? 1 : left - 1, met, true); });
         });
+    }
+    /** An arc that passes the caster's own ball divides there. The new one has as many jumps left as the old one. */
+    private void split(Cast cast, Current current, V from, V to, Pole pole, int left, Set<UUID> met) {
+        Ball ball = balls.get(cast.source.getUniqueId());
+        if (ball == null || met.contains(ball.id) || left <= 1) return;
+        V way = to.sub(from), at = v(ball.at);
+        double along = way.length() < 1e-6 ? 0 : Math.clamp(at.sub(from).dot(way) / way.dot(way), 0, 1);
+        if (at.sub(from.add(way.mul(along))).length() > ball.cast.value("split")) return;
+        LivingEntity next = onward(cast, ball.at, cast.value("leap"), pole, met);
+        if (next == null) return;
+        met.add(ball.id);
+        ball.anchor.phase++;
+        leap(cast, current, new Anchor(at), next, pole, left - 1, met, true);
     }
     /** The next body for an arc: opposite charges first, then whoever is closest. */
     private LivingEntity onward(Cast cast, Location from, double reach, Pole arriving, Set<UUID> met) {
@@ -344,53 +363,99 @@ public final class StormSeries extends SeriesRuntime {
         return best;
     }
 
-    private boolean field(Cast cast) {
-        Location at = targeting.aimGround(cast.source, cast.value("range"));
-        if (at == null) return noGround(cast.source);
-        double radius = cast.value("radius");
-        int life = cast.ticks("duration"), beats = Math.max(1, life / 20), meet = MagnetVfx.Field.RISE + life;
-        show(cast, at, Targeting.flat(cast.source), new MagnetVfx.Field(radius, life));
-        Current current = current(cast, at, 50);
-        reserve(cast, 42, meet + 10);
-        every(cast, MagnetVfx.Field.RISE + 1, 2, life / 2, i -> {
-            List<LivingEntity> inside = targeting.around(cast.source, at, radius, 3);
-            if (i % 10 == 0) beat(cast, current, inside, cast.power() * .5 / beats);
-            gather(cast, current, inside);
+    // ---- ball lightning
+
+    /** It goes where its owner looks, so it can be led round a fight or parked on one enemy. */
+    private static final class Ball {
+        /** Stands among the enemies an arc has met, so each arc splits here only once. */
+        final UUID id = UUID.randomUUID();
+        final Cast cast; final Anchor anchor; final long until;
+        Location at, goal;
+        Ball(Cast cast, Location at, long until) { this.cast = cast; this.at = at; goal = at; this.until = until; anchor = new Anchor(v(at)); }
+    }
+    private boolean ball(Cast cast) {
+        Player source = cast.source;
+        Location eye = source.getEyeLocation().subtract(0, .5, 0);
+        Vector look = eye.getDirection();
+        Location at = eye.clone().add(look.clone().multiply(Math.max(0, Math.min(1.6, targeting.reach(eye, look, 2.2) - .6))));
+        int life = cast.ticks("life");
+        end(balls.get(source.getUniqueId()));
+        Ball ball = new Ball(cast, at, now() + life);
+        balls.put(source.getUniqueId(), ball);
+        show(cast, at, Targeting.flat(source), new BallVfx.Plasma(ball.anchor, life + 20));
+        reserve(cast, BallVfx.Plasma.MODELS, life);
+        Current current = current(cast, at, BEAT + 4);
+        every(cast, 1, 1, life, i -> {
+            if (balls.get(source.getUniqueId()) != ball) return;
+            if (i % 4 == 0) ball.goal = wanted(source);
+            drift(ball, cast.value("speed") / 20);
+            if (i % BEAT == BEAT - 1) spark(ball, current, cast.power() * (1 - BURST) * BEAT / life);
         });
-        later(cast, meet - MagnetVfx.Field.SLAM + 2, () -> { for (LivingEntity target : targeting.around(cast.source, at, radius, 3)) toward(target, at, .2, .12); });
-        later(cast, meet + 1, () -> { for (LivingEntity target : hitAll(cast, targeting.around(cast.source, at, radius, 3), cast.power() * .3)) toward(target, at, .16, .3); });
+        later(cast, life + 1, () -> end(ball));
+        again(cast, life, () -> jump(ball));
         return true;
     }
-    /** Once a second the field touches everyone: who carries nothing gets the rarer sign, who finds no partner goes off alone. */
-    private void beat(Cast cast, Current current, List<LivingEntity> inside, double k) {
-        int balance = 0;
-        for (LivingEntity target : inside) { Pole pole = charges.sign(cast.source, target); balance += pole == Pole.PLUS ? 1 : pole == Pole.MINUS ? -1 : 0; }
-        for (int i = 0; i < inside.size(); i++) {
-            LivingEntity target = inside.get(i);
-            if (!hit(cast, target, i == 0 ? k : k * SECONDARY)) continue;
-            Pole carried = charges.sign(cast.source, target);
-            if (carried == null) {
-                Pole given = balance > 0 ? Pole.MINUS : Pole.PLUS;
-                balance += given == Pole.PLUS ? 1 : -1;
-                charges.add(cast.source, target, given, 1);
-            } else if (nearest(cast.source, target, carried.other(), JUMP, Set.of()) == null) discharge(cast, current, target, cast.power() * .08);
+    /** Next to the enemy the owner looks at, on their right, so it hides neither the body nor its sign; else the place where the view ends. */
+    private Location wanted(Player source) {
+        LivingEntity enemy = targeting.aim(source, 18);
+        if (enemy != null) {
+            Vector look = Targeting.flat(source);
+            return Targeting.chest(enemy).add(new Vector(-look.getZ(), 0, look.getX()).multiply(enemy.getWidth() / 2 + 1.2));
         }
+        Location eye = source.getEyeLocation();
+        return eye.clone().add(eye.getDirection().multiply(targeting.reach(eye, eye.getDirection(), 18)));
     }
-    /** Opposites slide together and spark when they touch. */
-    private void gather(Cast cast, Current current, List<LivingEntity> inside) {
-        for (LivingEntity target : inside) {
-            Pole pole = charges.sign(cast.source, target);
-            if (pole == null) continue;
-            LivingEntity other = inside.stream().filter(t -> charges.sign(cast.source, t) == pole.other()).min(Comparator.comparingDouble(t -> t.getLocation().distanceSquared(target.getLocation()))).orElse(null);
-            if (other == null) continue;
-            if (target.getLocation().distance(other.getLocation()) <= 1.7) discharge(cast, current, target, cast.power() * .08);
-            else toward(target, other.getLocation(), .19, Math.min(0, target.getVelocity().getY()));
+    /** One tick of its way. It keeps a little above the ground and out of the sky, and a wall stops it. */
+    private void drift(Ball ball, double speed) {
+        Vector way = ball.goal.toVector().subtract(ball.at.toVector());
+        if (way.length() > speed) way.normalize().multiply(speed);
+        Location next = ball.at.clone().add(way);
+        Location floor = targeting.ground(next, 1, 6);
+        if (floor != null) {
+            double y = Math.clamp(next.getY(), floor.getY() + .9, floor.getY() + 2.6);
+            next.setY(ball.at.getY() + Math.clamp(y - ball.at.getY(), -speed * 1.5, speed * 1.5));
         }
+        Vector step = next.toVector().subtract(ball.at.toVector());
+        if (step.length() < 1e-4 || targeting.reach(ball.at, step, step.length() + .4) < step.length() + .39 || targeting.protectedAt(next)) return;
+        ball.at = next; ball.anchor.move(v(next));
     }
-    private void toward(LivingEntity target, Location goal, double strength, double lift) {
-        Vector way = goal.toVector().subtract(target.getLocation().toVector()).setY(0);
-        double far = way.length();
-        if (far > .4) controls.push(target, way.multiply(Math.min(strength, far * .3) / far).setY(lift));
+    /** Strikes the closest enemy and turns its sign over. One without a sign takes the caster's. */
+    private void spark(Ball ball, Current current, double k) {
+        Cast cast = ball.cast;
+        List<LivingEntity> near = targeting.around(cast.source, ball.at.clone().subtract(0, .6, 0), cast.value("reach"), 4);
+        if (near.isEmpty()) return;
+        LivingEntity target = near.getFirst();
+        ball.anchor.phase++;
+        current.leap(new Anchor(v(ball.at)), body(cast, target), turned(cast.source, target));
+        later(cast, Current.TRAVEL, () -> { if (hit(cast, target, k)) turn(cast.source, target); });
+    }
+    private Pole turned(Player source, LivingEntity target) { Pole pole = charges.sign(source, target); return pole == null ? sign(source) : pole.other(); }
+    private void turn(Player source, LivingEntity target) {
+        Pole pole = turned(source, target);
+        charges.add(source, target, pole, Math.max(1, charges.take(source, target)));
+    }
+    /** The owner takes the place of the ball, and it goes off around them. While they cannot get there it floats on and the key stays open. */
+    private void jump(Ball ball) {
+        Cast cast = ball.cast;
+        Player source = cast.source;
+        if (balls.get(source.getUniqueId()) != ball) return;
+        Location from = source.getLocation(), to = targeting.clear(source.getEyeLocation(), ball.at) ? targeting.landing(source, ball.at) : null;
+        if (to == null || !targeting.clear(ball.at, to.clone().add(0, 1, 0)) || !blink(cast, to)) {
+            refuse(source, "跳不到球那裡。");
+            again(cast, (int) (ball.until - now()), () -> jump(ball));
+            return;
+        }
+        end(ball);
+        Vector way = to.toVector().subtract(from.toVector());
+        double far = way.length(), radius = cast.value("burst");
+        reserve(cast, 45, 15);
+        show(cast, to, far < .1 ? Targeting.flat(source) : way, new BallVfx.Burst(far, radius));
+        for (LivingEntity target : hitAll(cast, targeting.around(source, to, radius, 3), cast.power() * BURST)) turn(source, target);
+    }
+    private void end(Ball ball) {
+        if (ball == null) return;
+        balls.remove(ball.cast.source.getUniqueId(), ball);
+        ball.anchor.end();
     }
 
     private boolean flip(Cast cast) {
@@ -436,50 +501,76 @@ public final class StormSeries extends SeriesRuntime {
         return new SignVfx.Coin(head, before, count, late);
     }
 
-    private boolean tempest(Cast cast) {
-        int life = cast.ticks("duration"), volleys = life / Cloud.GAP, release = Cloud.GATHER + life;
-        double radius = cast.value("radius");
+    // ---- everything into one
+
+    /** What the skill is worth against a target, as a share of its power. */
+    private double worth(Talent talent, int own, int others) {
+        double empty = talent.value("empty", 1);
+        return empty + (1 - empty) * own / FULL + Math.min(talent.value("most", 1), talent.value("each", 1) * others);
+    }
+    /** Everybody else whose charge would come, the strongest first. */
+    private List<LivingEntity> givers(Player source, LivingEntity target, double range) {
+        return charges.targets(source, null).stream().filter(t -> !t.equals(target) && targeting.enemy(source, t) && t.getLocation().distance(source.getLocation()) <= range)
+                .sorted(Comparator.<LivingEntity>comparingInt(t -> -charges.count(source, t))).toList();
+    }
+    /** The enemy that is meant. It changes when the first one dies or gets away. */
+    private static final class Focus { LivingEntity target; Focus(LivingEntity target) { this.target = target; } }
+    private boolean unity(Cast cast) {
         Player source = cast.source;
-        Pole[] sign = {sign(source)};
-        Anchor cloud = new Anchor(v(source.getLocation()));
-        cloud.value = height(source);
-        // It hangs on the caster like a kite: it follows, but a little late. What it burns at the end stays where it is.
-        every(cast, 1, 1, release, i -> { cloud.move(cloud.at().lerp(v(source.getLocation()), .16)); cloud.value += (height(source) - cloud.value) * .1; });
-        show(cast, source.getLocation(), Targeting.flat(source), new Cloud(cloud, sign[0], radius, release));
-        Current current = current(cast, 60);
-        reserve(cast, 56, release + 14);
-        Map<UUID, Long> struck = new HashMap<>();
-        every(cast, Cloud.GATHER + 1, Cloud.GAP, volleys, i -> {
-            List<LivingEntity> near = new ArrayList<>(below(source, cloud, radius));
-            if (near.isEmpty()) return;
-            near.sort(Comparator.<LivingEntity>comparingLong(t -> struck.getOrDefault(t.getUniqueId(), -1L)).thenComparingInt(t -> charges.sign(source, t) == null ? 1 : 0));
-            cloud.turn(v(near.getFirst().getLocation()).sub(cloud.at()).scale(new V(1, 0, 1)));
-            cloud.phase++;
-            for (int j = 0; j < Math.min(2, near.size()); j++) {
-                LivingEntity target = near.get(j);
-                struck.put(target.getUniqueId(), now());
-                current.fall(base(cloud, target), body(cast, target), sign[0], 2);
-                if (hit(cast, target, cast.power() * .6 / volleys * (j == 0 ? 1 : SECONDARY))) charge(cast, current, target, sign[0], 1, cast.power() * .015);
+        double range = cast.value("range");
+        LivingEntity first = targeting.aim(source, range);
+        if (first == null) return noTarget(source);
+        Focus focus = new Focus(first);
+        Pole own = charges.sign(source, first);
+        int count = charges.take(source, first), others = 0;
+        List<UnityVfx.Runner> runners = new ArrayList<>();
+        for (LivingEntity giver : givers(source, first, range)) {
+            Pole pole = charges.sign(source, giver);
+            int given = charges.take(source, giver);
+            others += given;
+            runners.add(new UnityVfx.Runner(v(giver.getLocation()), pole, given));
+        }
+        double worth = worth(cast.talent, count, others);
+        boolean charged = count + others > 0;
+        // An own anchor and no follower: it has to survive its target.
+        Anchor feet = new Anchor(v(first.getLocation()));
+        feet.value = first.getHeight(); feet.phase = UnityVfx.GATHER;
+        reserve(cast, 40, UnityVfx.GATHER);
+        show(cast, new UnityVfx.Gathering(feet, own, count, runners, sky(first.getLocation(), UnityVfx.THREAD), false));
+        Mode mode = enter(cast, UnityVfx.GATHER);
+        mode.each(age -> {
+            if (focus.target != null && !held(source, focus.target, range)) {
+                LivingEntity next = heir(source, feet, focus.target);
+                if (next != null) {
+                    current(cast, 4).leap(new Anchor(feet.at().add(new V(0, feet.value + .9, 0))), body(cast, next), own == null ? sign(source) : own);
+                    // The stroke waits until the eye has followed the jump.
+                    if (mode.left() < UnityVfx.QUIET) mode.extend(UnityVfx.QUIET - mode.left());
+                }
+                focus.target = next;
             }
-            sign[0] = sign[0].other();
+            if (focus.target != null) { feet.move(v(focus.target.getLocation())); feet.value = focus.target.getHeight(); }
+            feet.phase = mode.left();
         });
-        later(cast, release + 1, () -> {
-            List<LivingEntity> all = hitAll(cast, below(source, cloud, radius), cast.power() * .35);
-            for (int i = 0; i < all.size(); i++) {
-                LivingEntity target = all.get(i);
-                controls.stun(source, target, 20);
-                charges.take(source, target);
-                if (i < 10) current.fall(base(cloud, target), body(cast, target), i % 2 == 0 ? Pole.PLUS : Pole.MINUS, 3);
-            }
+        mode.onEnd(how -> {
+            feet.end();
+            if (how == Mode.End.BROKEN) return;
+            LivingEntity target = focus.target != null && held(source, focus.target, range) ? focus.target : null;
+            if (target != null) feet.move(v(target.getLocation()));
+            Location at = new Location(source.getWorld(), feet.at().x(), feet.at().y(), feet.at().z());
+            double force = target == null ? .6 : .45 + .55 * worth;
+            reserve(cast, 75, 16);
+            show(cast, at, Targeting.flat(source), new UnityVfx.Stroke(sky(at, UnityVfx.SKY), force));
+            show(cast, at, Targeting.flat(source), new UnityVfx.Scorch(force, target != null));
+            if (target != null && hit(cast, target, cast.power() * worth) && charged) reward(source);
         });
         return true;
     }
-    private double height(Player source) { return Math.clamp(targeting.reach(source.getEyeLocation(), new Vector(0, 1, 0), 6) + .4, 2.8, 5.2); }
-    private List<LivingEntity> below(Player source, Anchor cloud, double radius) { return targeting.around(source, new Location(source.getWorld(), cloud.at().x(), source.getLocation().getY(), cloud.at().z()), radius, 7); }
-    /** A bolt leaves the cloud at the edge next to its target, so it does not cross the view of the caster below. */
-    private static Anchor base(Anchor cloud, LivingEntity target) {
-        V way = v(target.getLocation()).sub(cloud.at()).scale(new V(1, 0, 1));
-        return new Anchor(cloud.at().add(way.length() < Cloud.RIM ? way : way.unit().mul(Cloud.RIM)).add(new V(0, cloud.value + .3, 0)));
+    /** Walls do not matter any more once it is chosen, only distance. */
+    private boolean held(Player source, LivingEntity target, double range) { return targeting.enemy(source, target) && target.getLocation().distance(source.getLocation()) <= range + 6; }
+    /** Who takes over the charge of a target that is gone. */
+    private LivingEntity heir(Player source, Anchor feet, LivingEntity gone) {
+        Location at = new Location(source.getWorld(), feet.at().x(), feet.at().y(), feet.at().z());
+        return targeting.around(source, at, JUMP, 4).stream().filter(t -> !t.equals(gone)).findFirst().orElse(null);
     }
 
     // ---- what happens by itself
@@ -492,7 +583,20 @@ public final class StormSeries extends SeriesRuntime {
         boolean meets = charges.sign(source, target) == pole.other();
         charge(cast, meets ? current(cast, 6) : null, target, pole, 1, SPARK);
     }
-    @Override public String gauge(Player player) { return invested(player) ? "§7下一擊 " + sign(player).text : null; }
+    @Override public String gauge(Player player) { 
+        if (!invested(player)) return null;
+        String text = "§7下一擊 " + sign(player).text;
+        Ball ball = balls.get(player.getUniqueId());
+        if (ball != null) text += " §7球 §f" + (ball.until - now() + 19) / 20;
+        Mode mode = mode(player);
+        if (mode != null) return text + " " + mode.bar("§f歸一");
+        // How much the ultimate would be worth against the enemy in the crosshair.
+        Talent unity = knows(player, "storm_unity") ? plugin.getTalentManager().findTalent("storm_unity") : null;
+        LivingEntity target = unity == null ? null : targeting.aim(player, unity.value("range", 1));
+        if (target == null) return text;
+        int others = givers(player, target, unity.value("range", 1)).stream().mapToInt(t -> charges.count(player, t)).sum();
+        return text + " §7歸一 §f" + Math.round(100 * worth(unity, charges.count(player, target), others)) + "%";
+    }
     @Override protected void onTick(long now) {
         charges.tick(now);
         hastes.values().removeIf(haste -> {
@@ -504,18 +608,18 @@ public final class StormSeries extends SeriesRuntime {
         if (now % 200 == 0) { rewarded.values().removeIf(at -> at <= now); needs.values().removeIf(List::isEmpty); }
     }
     @Override protected void onCancel(Player player) {
-        charges.cancel(player); hands.remove(player.getUniqueId()); needs.remove(player.getUniqueId());
+        charges.cancel(player); hands.remove(player.getUniqueId()); end(balls.get(player.getUniqueId())); needs.remove(player.getUniqueId());
         Haste haste = hastes.remove(player.getUniqueId());
         if (haste != null) slowDown(haste);
     }
     @Override protected void onForget(LivingEntity target) { charges.forget(target); }
-    @Override protected void onClear() { charges.clear(); hastes.values().forEach(StormSeries::slowDown); hastes.clear(); hands.clear(); rewarded.clear(); needs.clear(); }
+    @Override protected void onClear() { charges.clear(); balls.values().forEach(ball -> ball.anchor.end()); balls.clear(); hastes.values().forEach(StormSeries::slowDown); hastes.clear(); hands.clear(); rewarded.clear(); needs.clear(); }
 
     // ---- demonstrations
 
     @Override public Preview preview(String skill, long seed) {
         Anchor a = new Anchor(V.ZERO);
-        Current wires = Current.staged(skill.equals("storm_tempest") ? 28 : skill.equals("storm_flip") ? 34 : skill.equals("storm_attunement") ? 48 : 60);
+        Current wires = Current.staged(skill.equals("storm_flip") ? 34 : skill.equals("storm_attunement") ? 48 : 60);
         return switch (skill) {
             case "storm_arc" -> {
                 V[] stops = {new V(-.4, 1.05, .9), new V(-1.6, 1, 4.6), new V(2.4, 1, 4), new V(.4, 1, 7.8), new V(4.4, 1, 7)};
@@ -525,23 +629,26 @@ public final class StormSeries extends SeriesRuntime {
             case "storm_gust" -> new Preview(new MagnetVfx.Gust(Pole.PLUS, 7, 100), Stand.FEET);
             case "storm_rod" -> new Preview(Timeline.of(130).each(t -> { a.value = Math.clamp((t < 20 ? t + 40 : (t - 20) % 60) / 60.0, 0, 1); a.phase = t < 20 ? 0 : 1 + (t - 20) / 60; }).add(0, new StormVfx.Stake(a, Pole.PLUS, 3.5, 11, 110)), Stand.AHEAD);
             case "storm_dash" -> new Preview(new StormVfx.Dash(8, 4, Pole.PLUS), Stand.FEET);
-            case "storm_field" -> new Preview(new MagnetVfx.Field(4, 80), Stand.AHEAD);
+            case "storm_ball" -> {
+                Anchor foe = new Anchor(new V(1.6, 1, 6.2)), other = new Anchor(new V(-2.2, 1, 5)); foe.value = other.value = 1.8;
+                a.move(new V(0, 1.1, 1.6));
+                yield new Preview(Timeline.of(100).each(t -> {
+                    if (t < 70) a.move(new V(0, 1.1 + .1 * Math.sin(t * .1), 1.6 + .05 * t));
+                    if (t >= 20 && t < 60 && t % BEAT == 0) { a.phase++; wires.leap(new Anchor(a.at()), t % 20 == 0 ? foe : other, t % 20 == 0 ? Pole.PLUS : Pole.MINUS); }
+                    if (t == 70) a.end();
+                }).add(0, new BallVfx.Plasma(a, 90)).add(0, wires).add(70, new BallVfx.Burst(5, 2.5), new V(0, 0, 5.1)), Stand.FEET);
+            }
             case "storm_flip" -> {
                 Anchor[] heads = {new Anchor(new V(3, 1.8, 4)), new Anchor(new V(-2, 1.8, 5)), new Anchor(new V(.5, 1.8, 7)), new Anchor(new V(-3.5, 1.8, 8))};
                 yield new Preview(Timeline.of(40).each(t -> { if (t == SignVfx.Flip.TURN) { wires.snap(low(heads[0]), low(heads[2]), Pole.MINUS, 3); wires.snap(low(heads[1]), low(heads[3]), Pole.MINUS, 3); } })
                         .add(0, new SignVfx.Flip(List.of(new SignVfx.Coin(heads[0], Pole.PLUS, 3, 0), new SignVfx.Coin(heads[1], Pole.PLUS, 2, 0), new SignVfx.Coin(heads[2], Pole.PLUS, 3, 4), new SignVfx.Coin(heads[3], Pole.PLUS, 1, 4)), true)).add(0, wires), Stand.FEET);
             }
-            case "storm_tempest" -> {
-                V[] targets = {new V(4, 1, 5), new V(-3.5, 1, 6), new V(0, 1, 8)};
-                yield new Preview(Timeline.of(156).each(t -> {
-                    a.value = 5.2;
-                    if (t >= Cloud.GATHER && t < 120 && (t - Cloud.GATHER) % Cloud.GAP == 0) {
-                        Pole pole = a.phase++ % 2 == 0 ? Pole.PLUS : Pole.MINUS;
-                        a.turn(targets[a.phase % 3].scale(new V(1, 0, 1)));
-                        for (int i = 0; i < 2; i++) wires.fall(edge(targets[(a.phase + i) % 3]), new Anchor(targets[(a.phase + i) % 3]), pole, 2);
-                    }
-                    if (t == 120) for (int i = 0; i < 3; i++) wires.fall(edge(targets[i]), new Anchor(targets[i]), i % 2 == 0 ? Pole.PLUS : Pole.MINUS, 3);
-                }).add(0, Cloud.small(a, Pole.PLUS, 10, 120)).add(0, wires), Stand.FEET);
+            case "storm_unity" -> {
+                V target = new V(0, 0, 7);
+                a.move(target); a.value = 1.8;
+                List<UnityVfx.Runner> runners = List.of(new UnityVfx.Runner(new V(6, 0, 5), Pole.MINUS, 2), new UnityVfx.Runner(new V(-7, 0, 9), Pole.PLUS, 2), new UnityVfx.Runner(new V(4, 0, 14), Pole.PLUS, 1), new UnityVfx.Runner(new V(-4, 0, 3), Pole.MINUS, 1));
+                yield new Preview(Timeline.of(UnityVfx.GATHER + 48).each(t -> { a.phase = UnityVfx.GATHER - t; if (t == UnityVfx.GATHER) a.end(); })
+                        .add(0, new UnityVfx.Gathering(a, Pole.PLUS, 3, runners, UnityVfx.THREAD, true)).add(UnityVfx.GATHER, new UnityVfx.Stroke(18, 1), target).add(UnityVfx.GATHER, new UnityVfx.Scorch(1, false), target), Stand.FEET);
             }
             case "storm_conductor" -> new Preview(Timeline.of(30).each(t -> { V[] s = {new V(-3, 1, 0), new V(-1, 1, 1.5), new V(1, 1, -.5), new V(3, 1, 1)}; if (t % 2 == 0 && t < 6) wires.snap(new Anchor(s[t / 2]), new Anchor(s[t / 2 + 1]), t / 2 % 2 == 0 ? Pole.PLUS : Pole.MINUS, 2); }).add(0, wires), Stand.AHEAD);
             case "storm_attunement" -> {
@@ -556,6 +663,5 @@ public final class StormSeries extends SeriesRuntime {
             default -> null;
         };
     }
-    private static Anchor edge(V target) { return new Anchor(target.scale(new V(1, 0, 1)).unit().mul(Cloud.RIM).add(new V(0, 5.5, 0))); }
     private static Anchor low(Anchor head) { return new Anchor(head.at().add(new V(0, -.8, 0))); }
 }

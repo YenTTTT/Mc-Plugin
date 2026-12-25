@@ -3,7 +3,7 @@
 # 說明 text 可以寫 {數值名稱}，例如 {range}；加 % 會顯示成百分比，例如 {guard%}。
 # 一個數字代表每一級都相同；寫成清單就是每一級各一個。
 branch: FIRE
-version: 1
+version: 2
 focus: BLAZE_POWDER
 signature:
   name: 餘燼
@@ -16,6 +16,7 @@ talents:
   fire_spark:
     name: 火種彈
     type: ACTIVE
+    kind: 投射
     icon: FIRE_CHARGE
     slot: 11
     max-rank: 3
@@ -31,6 +32,7 @@ talents:
   fire_wave:
     name: 焰浪
     type: ACTIVE
+    kind: 掃蕩
     icon: BLAZE_POWDER
     slot: 13
     max-rank: 3
@@ -47,6 +49,7 @@ talents:
   fire_detonate:
     name: 引爆
     type: ACTIVE
+    kind: 引爆
     icon: TNT
     slot: 15
     max-rank: 3
@@ -72,9 +75,10 @@ talents:
     values:
       cap: [1, 2, 3]
       linger: [1, 2, 3]
-  fire_geyser:
-    name: 地火
+  fire_starfall:
+    name: 墜星
     type: ACTIVE
+    kind: 操控
     icon: MAGMA_BLOCK
     slot: 22
     max-rank: 3
@@ -82,17 +86,20 @@ talents:
     after: [fire_spark]
     cooldown: 9
     mana: 10
-    power: [1.20, 1.38, 1.56]
+    power: [1.15, 1.32, 1.50]
     text:
-      - '地面裂開，片刻後噴出火柱，把敵人掀上天。'
-      - '火柱留下 2 層餘燼，地面再燒 {burn} 秒。'
+      - '叫下一顆隕石，落地前跟著你的準星走。'
+      - '砸飛 {radius} 格內的敵人，留下 {embers} 層餘燼。'
+      - '焚心時一次落下 {stars} 顆，威力和餘燼平分。'
     values:
-      range: 16
-      radius: [2.2, 2.5, 2.8]
-      burn: [3, 4, 4]
+      range: 18
+      radius: 3
+      embers: 2
+      stars: 3
   fire_rush:
     name: 踏焰
     type: ACTIVE
+    kind: 突進
     icon: GOLDEN_BOOTS
     slot: 24
     max-rank: 3
@@ -110,6 +117,7 @@ talents:
   fire_armor:
     name: 炎甲
     type: ACTIVE
+    kind: 防護
     icon: NETHERITE_CHESTPLATE
     slot: 29
     max-rank: 3
@@ -128,11 +136,12 @@ talents:
   fire_serpent:
     name: 火蛇
     type: ACTIVE
+    kind: 追獵
     icon: BLAZE_ROD
     slot: 31
     max-rank: 3
     points: 8
-    after: [fire_geyser]
+    after: [fire_starfall]
     cooldown: 12
     mana: 14
     power: [1.00, 1.15, 1.30]
@@ -155,23 +164,28 @@ talents:
       - '帶著餘燼的敵人死掉時，餘燼跳到 {radius} 格內的其他敵人身上。'
     values:
       radius: [4, 5, 6]
-  fire_meteor:
-    name: 墜星
+  fire_heart:
+    name: 焚心
     type: ULTIMATE
-    icon: NETHERITE_BLOCK
+    kind: 爆發
+    icon: SHROOMLIGHT
     slot: 40
     max-rank: 1
     points: 15
     after: [fire_serpent]
-    cooldown: 110
-    mana: 60
+    cooldown: 100
+    mana: 50
     power: 6.0
     text:
-      - '叫下一顆隕石，砸在 {radius} 格範圍內，震暈敵人。'
-      - '敵人的餘燼直接滿層，一秒多後全部引爆。'
+      - '{seconds} 秒內盡量放火系技能：不耗魔力，冷卻減半。'
+      - '施放時火系技能全部就緒，命中多留 1 層餘燼。'
+      - '滿 5 層的敵人自己爆開，燒到旁邊，最多 {times} 次。'
+      - '再按一次把心丟出去，剩越久越痛。'
     values:
-      range: 24
-      radius: 5
+      seconds: 10
+      times: 6
+      spread: 3
+      thrown: 0.6
   fire_rebirth:
     name: 浴火
     type: PASSIVE

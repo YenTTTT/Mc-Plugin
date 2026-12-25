@@ -10,9 +10,11 @@ import org.bukkit.*;
 import org.bukkit.attribute.*;
 import org.bukkit.entity.*;
 import org.bukkit.event.entity.EntityDamageEvent;
+import org.bukkit.util.BoundingBox;
 import org.bukkit.util.Vector;
 
 import java.util.*;
+import java.util.function.Supplier;
 
 /**
  * The player leads a pack. Basic hits say whom it hunts, every bite colours the paw print over that enemy, and a
@@ -21,7 +23,7 @@ import java.util.*;
 public final class BeastSeries extends SeriesRuntime {
     /** Four toes and a pad: how much blood the print over the prey can show. */
     static final int FULL = 5;
-    private static final String WOLVES = "wolf";
+    private static final String WOLVES = "wolf", KING = "king";
     private static final int SCENT = 240, RED = 80, GATE = 10, BITE = 40, BITES = 30, BLEED = 60, SPRING = 30;
     private static final double LEAP = .25, SPLASH = .4, LOST = 28;
     private static final NamespacedKey SPEED = new NamespacedKey("customrpg", "beast_form_speed"), FIRM = new NamespacedKey("customrpg", "beast_form_firmness");
@@ -36,9 +38,26 @@ public final class BeastSeries extends SeriesRuntime {
         /** The fox slips out of one blow. The anchor holds it, so the effect shows it too. */
         boolean nimble() { return shape == Shape.FOX && anchor.value > .5; }
     }
+    /** The great wolf of one player, from the first tremble of the ground until its time is over, also when it falls earlier. */
+    private static final class King {
+        final Cast cast; final double size; final Anchor anchor; final KingVfx.Mane mane; final Mode mode;
+        /** Null until it breaks out of the grass. */
+        Summon summon;
+        Shape shape; Vector heading; Location last; double health;
+        /** Where a leap goes. It does not look back at its prey on the way. */
+        Vector course;
+        /** When it may strike again, until when it is in the air or in the middle of a blow, and when it last made room for the leader. */
+        long next, busy, moved = -60;
+        boolean leaving, fallen;
+        /** Who bleeds from its teeth: when the wound opens again, and for how long. */
+        final Map<LivingEntity, long[]> wounds = new HashMap<>();
+        King(Cast cast, double size, Anchor anchor, KingVfx.Mane mane, Mode mode, Vector heading) { this.cast = cast; this.size = size; this.anchor = anchor; this.mane = mane; this.mode = mode; this.heading = heading; }
+        boolean stands() { return summon != null && !summon.gone() && !mode.over(); }
+        Location at() { return summon.body.getLocation(); }
+    }
     /** Everything this branch remembers about one player. */
     private static final class Pack {
-        final Player leader; LivingEntity prey; Form form;
+        final Player leader; LivingEntity prey; Form form; King king;
         /** Until when the print is closed: full and waiting, or about to be spent. Zero while it can take blood. */
         long closed;
         long struck = -1, stained = -GATE, frenzy;
@@ -59,7 +78,7 @@ public final class BeastSeries extends SeriesRuntime {
         active("beast_bear", this::bear).value("radius", 1.5, 5).value("stun", 0, 1.5).value("duration", 4, 20).value("guard", 0, .3).value("swipe", 0, .3);
         active("beast_roar", this::roar).value("range", 4, 12).value("weaken", 0, .3).value("time", 1, 8).value("frenzy", 1, 12);
         active("beast_fox", this::fox).value("fires", 1, 8).value("distance", 4, 12).value("duration", 4, 20).value("wisp", 0, .3);
-        ultimate("beast_king", this::king).value("length", 10, 26).value("width", 5, 12);
+        ultimate("beast_sovereign", this::sovereign).value("stay", 10, 30).value("health", 1, 5).value("leap", 2, 10).value("radius", 1, 3);
         passive("beast_pack").value("wolves", 0, 2).value("bite", 0, .5);
         passive("beast_bond").value("heal", 0, .08);
         passive("beast_trail").value("radius", 3, 14).value("blood", 0, 5).value("refund", 0, 5);
@@ -107,7 +126,7 @@ public final class BeastSeries extends SeriesRuntime {
         if (!knows(leader, "beast_bond")) return;
         Cast cast = proc(leader, "beast_bond");
         heal(cast, leader, cast.value("heal"));
-        for (Summon wolf : hub.summons().of(leader, WOLVES)) {
+        for (Summon wolf : hub.summons().of(leader)) {
             double most = health(wolf.body);
             wolf.body.setHealth(Math.min(most, wolf.body.getHealth() + most * cast.value("heal") * 2));
         }
@@ -157,7 +176,7 @@ public final class BeastSeries extends SeriesRuntime {
         int coat = 0;
         while (contains(wolves, coat)) coat++;
         int chosen = coat;
-        double k = cast.power() / BITES * (1 + passive(leader, "beast_pack", "bite", 0));
+        double k = cast.power() * (cast.ultimate() ? HEIR : 1.0 / BITES) * (1 + passive(leader, "beast_pack", "bite", 0));
         Summon wolf = hub.summons().call(cast, Wolf.class, bush, new Nature(WOLVES, .4, k, BITE, 2.1, 1.35, stay), body -> dress(body, chosen));
         if (wolf == null) return;
         // The anchor keeps what the runtime does not tell: when the wolf goes, and which coat it wears.
@@ -217,10 +236,12 @@ public final class BeastSeries extends SeriesRuntime {
         // Nothing may change the print while everybody is in the air.
         pack(leader).closed = now() + BeastVfx.Hunt.STRIKE + 1;
         pack(leader).hush(now() + BeastVfx.Hunt.STRIKE + 6);
+        King king = king(leader, victim);
         Vector way = victim.getLocation().toVector().subtract(leader.getLocation().toVector()).setY(0);
         Vector ahead = way.lengthSquared() < .01 ? Targeting.flat(leader) : way.clone().normalize();
-        show(cast, victim.getLocation(), ahead, new BeastVfx.Hunt(follow(cast, victim, 0), wolves(leader, victim).size() < 2, victim.getHeight(), victim.getWidth()));
+        show(cast, victim.getLocation(), ahead, new BeastVfx.Hunt(follow(cast, victim, 0), wolves(leader, victim).size() < 2 && king == null, victim.getHeight(), victim.getWidth()));
         boolean flying = pounce(cast, victim, ahead, way.length());
+        if (king != null) heed(king, victim);
         later(cast, BeastVfx.Hunt.STRIKE - 7, () -> wolves(leader, victim).forEach(wolf -> spring(wolf.body, victim)));
         later(cast, BeastVfx.Hunt.STRIKE, () -> {
             if (flying) leader.setVelocity(new Vector(0, 0, 0));
@@ -289,8 +310,8 @@ public final class BeastSeries extends SeriesRuntime {
         adjust(pack.leader, Attribute.MOVEMENT_SPEED, SPEED, 0, AttributeModifier.Operation.MULTIPLY_SCALAR_1);
         adjust(pack.leader, Attribute.KNOCKBACK_RESISTANCE, FIRM, 0, AttributeModifier.Operation.ADD_NUMBER);
     }
-    private static void adjust(Player player, Attribute attribute, NamespacedKey key, double amount, AttributeModifier.Operation operation) {
-        AttributeInstance value = player.getAttribute(attribute);
+    private static void adjust(LivingEntity body, Attribute attribute, NamespacedKey key, double amount, AttributeModifier.Operation operation) {
+        AttributeInstance value = body.getAttribute(attribute);
         if (value == null) return;
         value.removeModifier(key);
         if (amount > 0) value.addTransientModifier(new AttributeModifier(key, amount, operation));
@@ -476,78 +497,323 @@ public final class BeastSeries extends SeriesRuntime {
         return true;
     }
 
-    // ---- 萬獸奔騰
+    // ---- 獸王降臨
 
-    private boolean king(Cast cast) {
-        Player source = cast.source;
-        Vector way = Targeting.flat(source);
-        KingVfx.Lane lane = lane(source, way, cast.value("length"), cast.value("width"));
-        if (lane.length() < 6) return refuse(source, "前面沒有夠長的路給獸群跑。");
-        pack(source).hush(now() + KingVfx.START[2] + KingVfx.SLAM + KingVfx.TEAR);
-        show(cast, new KingVfx.Herald(lane));
-        List<LivingEntity> trampled = new ArrayList<>();
-        for (int wave = 0; wave < KingVfx.START.length; wave++) { int number = wave; later(cast, KingVfx.START[wave], () -> run(cast, way, lane, number, trampled)); }
-        // The wolves of the pack run with the first wave.
-        every(cast, KingVfx.START[0] + 3, 2, 7, i -> { for (Summon wolf : hub.summons().of(source, WOLVES)) wolf.body.setVelocity(way.clone().multiply(.8).setY(i % 3 == 0 ? .25 : -.05)); });
-        later(cast, KingVfx.START[2] + KingVfx.SLAM + KingVfx.TEAR + 3, () -> {
-            if (prey(source) == null) trampled.stream().filter(target -> targeting.enemy(source, target)).findFirst().ifPresent(target -> track(source, target));
-            LivingEntity prey = prey(source);
-            if (prey != null) stain(source, prey, FULL);
-        });
+    /** As high as a house, and smaller where the ceiling is low. */
+    private static final double[] GROWN = {2.6, 2, 1.4};
+    private static final double[][] BEDS = {{35, 4.5}, {-35, 4.5}, {0, 5}, {80, 4}, {-80, 4}, {180, 3.5}, {0, 2.5}};
+    /** Shares of the power: the arrival, one bite, two snaps, a wound each second, one paw, one fox fire, one leap, its part in the hunt, and a bite of the wolves that take its place. */
+    private static final double ARRIVAL = .06, CRUNCH = .05, SNAP = .015, WOUND = .006, SWIPE = .064, FIRE = .028, LANDING = .064, HUNT = .055, HEIR = .018;
+    private static final int CRUNCHES = 28, SNAPS = 18, SWIPES = 36, FIRES = 24, CROUCH = 5;
+    private static final double SEEN = 18, REACH = 2.9, CIRCLE = 5.5, PAWS = .6;
+    private static final NamespacedKey SWIFT = new NamespacedKey("customrpg", "beast_king_speed");
+
+    private boolean sovereign(Cast cast) {
+        Player leader = cast.source;
+        double size = GROWN[GROWN.length - 1]; Location bed = null;
+        for (int i = 0; i < GROWN.length && bed == null; i++) { bed = bed(leader, GROWN[i], cast.seed % 2 == 0 ? 1 : -1); if (bed != null) size = GROWN[i]; }
+        Location grass = bed == null ? leader.getLocation() : bed;
+        Vector heading = leader.getLocation().toVector().subtract(grass.toVector()).setY(0);
+        heading = heading.lengthSquared() < .01 ? Targeting.flat(leader) : heading.normalize();
+        int ticks = KingVfx.BURST + cast.ticks("stay");
+        Anchor anchor = new Anchor(v(grass)).turn(v(heading));
+        Mode mode = enter(cast, ticks);
+        King king = new King(cast, size, anchor, new KingVfx.Mane(anchor, size, ticks + 8), mode, heading);
+        pack(leader).king = king;
+        mode.each(age -> reign(king)).onEnd(end -> retire(king, end));
+        show(cast, grass, heading, new KingVfx.Coming(size));
+        later(cast, KingVfx.BURST, () -> arrive(king, grass));
         return true;
     }
-    private void run(Cast cast, Vector way, KingVfx.Lane lane, int wave, List<LivingEntity> trampled) {
-        double slam = slam(cast, way, lane);
-        show(cast, cast.origin, way, wave < 2 ? new KingVfx.Herd(wave, lane) : new KingVfx.Bear(lane, slam));
-        Set<LivingEntity> seen = new HashSet<>();
-        double[] reached = {0};
-        every(cast, 1, 1, KingVfx.lasts(wave), i -> {
-            double front = KingVfx.front(wave, i + 1, lane.length(), slam);
-            if (front <= 0) return;
-            for (LivingEntity target : between(cast, way, lane, reached[0], front, wave < 2 ? KingVfx.WEDGE : 0)) {
-                if (!seen.add(target)) continue;
-                if (!trampled.contains(target)) trampled.add(target);
-                hit(cast, target, cast.power() * KingVfx.SHARE[wave] * (seen.size() == 1 || target.equals(prey(cast.source)) ? 1 : SECONDARY));
-                Vector off = target.getLocation().toVector().subtract(cast.origin.toVector());
-                double aside = off.getX() * way.getZ() - off.getZ() * way.getX(), room = Math.clamp((lane.length() - off.dot(way) - 1.5) / 6, 0, 1);
-                // Nobody is thrown off the lane before the bear has come: the wolves drive them on, the horns toss them to the middle.
-                controls.push(target, switch (wave) {
-                    case 0 -> way.clone().multiply(.45 * room).setY(.25);
-                    case 1 -> new Vector(way.getZ(), 0, -way.getX()).multiply(-Math.signum(aside) * Math.clamp((Math.abs(aside) - 1) / 8.7, 0, .45)).add(way.clone().multiply(.3 * room)).setY(.6);
-                    default -> way.clone().multiply(.35).setY(.65);
-                });
-                if (wave == 2) controls.stun(cast.source, target, 20);
-            }
-            reached[0] = front;
+    /** Open ground near the leader where a body of this size fits, before their eyes if there is any. */
+    private Location bed(Player leader, double size, int side) {
+        Vector ahead = Targeting.flat(leader);
+        for (double[] bed : BEDS) {
+            Location at = targeting.landing(leader, leader.getLocation().add(ahead.clone().rotateAroundY(Math.toRadians(bed[0] * side)).multiply(bed[1])));
+            if (at != null && room(at, size) && targeting.clear(leader.getEyeLocation(), at.clone().add(0, 1.2, 0))) return at;
+        }
+        return null;
+    }
+    /** Small steps in the ground do not matter to it. */
+    private static boolean room(Location at, double size) {
+        double wide = .3 * size;
+        return !at.getWorld().hasCollisionsIn(new BoundingBox(at.getX() - wide, at.getY() + .6, at.getZ() - wide, at.getX() + wide, at.getY() + .85 * size, at.getZ() + wide));
+    }
+    private void arrive(King king, Location grass) {
+        Cast cast = king.cast;
+        king.summon = hub.summons().call(cast, Wolf.class, grass, new Nature(KING, cast.value("health"), 0, 20, REACH * king.size / GROWN[0], 1.35, king.mode.left() + 20), body -> crown(body, king.size));
+        // Too many creatures in the world: at least the pack comes.
+        if (king.summon == null) { fall(king, grass); return; }
+        king.summon.brave().onAttack((summon, target) -> {}).onEnd(summon -> { if (summon.gone() && !king.mode.over() && alive(cast)) fall(king, summon.body.getLocation()); });
+        king.last = grass; king.health = king.summon.body.getHealth();
+        show(cast, grass, king.heading, king.mane);
+        LivingEntity prey = prey(cast.source);
+        Vector way = prey == null ? king.heading.clone().multiply(-1) : prey.getLocation().toVector().subtract(grass.toVector()).setY(0);
+        king.heading = way.lengthSquared() < .01 ? king.heading : way.clone().normalize();
+        Location goal = targeting.ground(grass.clone().add(king.heading.clone().multiply(prey == null ? 2 : Math.clamp(way.length() - PAWS * king.size - .8, 0, 3))), 1, 2);
+        fly(king, () -> goal == null ? grass : goal, 1.7, KingVfx.LANDS, () -> {
+            land(king, 3, ARRIVAL, true);
+            king.busy = now() + 14;
+            offer(king, 16);
         });
     }
-    /** How far down the lane the bear comes down: on the prey, else a little way ahead. */
-    private double slam(Cast cast, Vector way, KingVfx.Lane lane) {
-        double near = Math.min(6.2, lane.length() - 2), far = Math.max(near, lane.length() - 5);
-        LivingEntity prey = prey(cast.source);
-        return Math.clamp(prey == null ? 9 : prey.getLocation().toVector().subtract(cast.origin.toVector()).dot(way), near, far);
+    private static void crown(Wolf wolf, double size) {
+        wolf.setVariant(Wolf.Variant.SNOWY); wolf.setAngry(true);
+        // It neither shoves its leader around nor is it shoved.
+        wolf.setCollidable(false);
+        var firm = wolf.getAttribute(Attribute.KNOCKBACK_RESISTANCE);
+        if (firm != null) firm.setBaseValue(.8);
+        var scale = wolf.getAttribute(Attribute.SCALE);
+        if (scale != null) scale.setBaseValue(size);
+        var step = wolf.getAttribute(Attribute.STEP_HEIGHT);
+        if (step != null) step.setBaseValue(1.1);
     }
-    /** Enemies on the lane whom a wave has run over since its head was at the first distance. */
-    private List<LivingEntity> between(Cast cast, Vector way, KingVfx.Lane lane, double from, double to, double wedge) {
-        double half = lane.width() / 2, back = from - 1.5 - wedge * half, middle = (back + to) / 2;
-        Location center = cast.origin.clone().add(way.clone().multiply(middle)).add(0, lane.rise(middle), 0);
-        return targeting.around(cast.source, center, Math.hypot(half, (to - back) / 2) + .5, 4).stream().filter(target -> {
-            Vector off = target.getLocation().toVector().subtract(cast.origin.toVector());
-            double along = off.dot(way), across = Math.abs(off.getX() * way.getZ() - off.getZ() * way.getX()), behind = wedge * across, body = target.getWidth() / 2;
-            return along >= Math.max(0, from - behind) - 1.5 && along <= Math.min(lane.length(), to - behind) + body && across <= half + body;
-        }).toList();
+    private King king(Player leader) { Pack pack = packs.get(leader.getUniqueId()); return pack == null || pack.king == null || !pack.king.stands() ? null : pack.king; }
+    /** The king, if it can take part in a hunt right now. */
+    private King king(Player leader, LivingEntity victim) {
+        King king = king(leader);
+        return king == null || king.leaving || king.busy > now() || king.at().distance(victim.getLocation()) > 14 ? null : king;
     }
-    /** Follows the ground ahead block by block until a wall, a drop or a town ends it. */
-    private KingVfx.Lane lane(Player source, Vector way, double length, double width) {
-        Location last = source.getLocation();
-        double start = last.getY();
-        List<Double> floor = new ArrayList<>(List.of(0.0));
-        while (floor.size() <= length) {
-            Location next = targeting.ground(last.clone().add(way), 2, 4);
-            if (next == null || targeting.protectedAt(next) || !targeting.clear(last.clone().add(0, 1.4, 0), next.clone().add(0, 1.4, 0))) break;
-            floor.add(next.getY() - start); last = next;
+
+    /** One tick of its life. */
+    private void reign(King king) {
+        if (!king.stands()) return;
+        Mob body = king.summon.body;
+        Player leader = king.cast.source;
+        if (!king.leaving && king.mode.left() <= KingVfx.HOWL) leave(king);
+        LivingEntity target = king.summon.target != null && targeting.enemy(leader, king.summon.target) ? king.summon.target : null;
+        face(king, target);
+        Form form = form(leader);
+        Shape shape = form == null ? null : form.shape;
+        if (shape != king.shape) { king.shape = shape; king.mane.wear(shape); adjust(body, Attribute.MOVEMENT_SPEED, SWIFT, shape == Shape.WOLF ? .3 : 0, AttributeModifier.Operation.MULTIPLY_SCALAR_1); }
+        if (body.getHealth() < king.health - .5) king.mane.hurt();
+        king.health = body.getHealth();
+        king.wounds.entrySet().removeIf(wound -> {
+            if (wound.getValue()[0] > now()) return false;
+            hit(king.cast, wound.getKey(), king.cast.power() * WOUND);
+            return (wound.getValue()[0] += 20) > wound.getValue()[1] || wound.getKey().isDead();
+        });
+        if (king.leaving || king.busy > now() || target == null || controls.stunned(body)) return;
+        double gap = king.at().distance(target.getLocation()) - target.getWidth() / 2;
+        // A fox does not walk up to its prey; it stays on the circle.
+        if (shape == Shape.FOX && gap <= CIRCLE + 3) body.getPathfinder().stopPathfinding();
+        if (king.next > now() || gap > (shape == Shape.FOX ? CIRCLE + 3 : king.summon.nature.reach() + .3) || !targeting.clear(body.getEyeLocation(), Targeting.chest(target))) return;
+        if (shape != Shape.FOX && aside(king, target)) return;
+        if (shape == null) crunch(king, target);
+        else switch (shape) { case WOLF -> snaps(king, target); case BEAR -> swipe(king, target); case FOX -> circle(king, target); }
+    }
+    private void face(King king, LivingEntity target) {
+        Location at = king.at();
+        Vector moved = at.toVector().subtract(king.last.toVector()).setY(0), to = target == null ? null : target.getLocation().toVector().subtract(at.toVector()).setY(0);
+        Vector wanted = king.course != null ? king.course : moved.length() > .06 && king.busy <= now() ? moved.normalize() : to != null && to.length() > .5 && to.length() < 10 ? to.normalize() : king.heading;
+        Vector turned = king.heading.clone().multiply(.6).add(wanted.clone().multiply(.4));
+        king.heading = turned.lengthSquared() < .01 ? wanted.clone() : turned.normalize();
+        king.last = at;
+        king.anchor.move(v(at)).turn(v(king.heading));
+    }
+    /** Turns to the target at once and throws its weight forward, which also turns the body the players see. */
+    private Vector lunge(King king, LivingEntity target, double strength, double lift, int busy) {
+        Mob body = king.summon.body;
+        Vector way = target.getLocation().toVector().subtract(king.at().toVector()).setY(0);
+        double far = way.length();
+        way = far < .1 ? king.heading.clone() : way.normalize();
+        body.setRotation((float) Math.toDegrees(Math.atan2(-way.getX(), way.getZ())), 0);
+        double gap = far - target.getWidth() / 2;
+        // Bite after bite it would end up on top of its prey.
+        body.setVelocity(way.clone().multiply(gap > 2.3 ? strength : gap < 1.4 ? -.2 : .02).setY(lift));
+        king.heading = way.clone(); king.busy = now() + busy; king.mane.strike(); pack(king.cast.source).hush(king.busy);
+        return way;
+    }
+    private boolean near(King king, LivingEntity target, double range) { return king.stands() && targeting.enemy(king.cast.source, target) && king.at().distance(target.getLocation()) <= range + target.getWidth() / 2; }
+    /** Damage in the name of the ultimate. Whoever it hurts first is the prey from then on, and the prey loses blood. */
+    private boolean strike(King king, LivingEntity target, double share) {
+        Player leader = king.cast.source;
+        if (!king.stands() || !hub.summons().strike(king.summon, target, king.cast.power() * share)) return false;
+        if (prey(leader) == null) track(leader, target);
+        stain(leader, target, 1);
+        return true;
+    }
+
+    /** A body like this between the leader and the prey would catch every blow of the leader, so it springs to the flank. */
+    private boolean aside(King king, LivingEntity target) {
+        if (king.moved > now() - 60) return false;
+        Location middle = target.getLocation();
+        Vector leader = king.cast.source.getLocation().toVector().subtract(middle.toVector()).setY(0), own = king.at().toVector().subtract(middle.toVector()).setY(0);
+        double far = leader.length();
+        if (far < .5 || far > 7 || own.length() < .1 || own.dot(leader) < .6 * far * own.length()) return false;
+        double side = own.getX() * leader.getZ() - own.getZ() * leader.getX() > 0 ? 1 : -1;
+        for (double angle : new double[]{105 * side, -105 * side}) {
+            Location goal = targeting.ground(middle.clone().add(leader.clone().normalize().rotateAroundY(Math.toRadians(angle)).multiply(target.getWidth() / 2 + .8 * king.size)), 2, 3);
+            if (goal == null || goal.getBlock().isLiquid() || targeting.protectedAt(goal) || !room(goal, king.size) || !targeting.clear(Targeting.chest(target), goal.clone().add(0, 1.2, 0))) continue;
+            king.moved = now();
+            fly(king, () -> goal, 1, 8, () -> {});
+            return true;
         }
-        return new KingVfx.Lane(floor.size() - 1, width, floor.stream().mapToDouble(Double::doubleValue).toArray());
+        return false;
+    }
+    private void crunch(King king, LivingEntity target) {
+        king.next = now() + CRUNCHES;
+        Vector way = lunge(king, target, .5, .16, KingVfx.Crunch.SHUT + 4);
+        show(king.cast, Targeting.chest(target), way, new KingVfx.Crunch(Math.clamp(.7 + target.getWidth() * .5, 1, 1.9)));
+        later(king.cast, KingVfx.Crunch.SHUT, () -> { if (near(king, target, 5)) strike(king, target, CRUNCH); });
+    }
+    /** Two quick snaps from two sides; the wound bleeds on. */
+    private void snaps(King king, LivingEntity target) {
+        king.next = now() + SNAPS;
+        Vector way = lunge(king, target, .55, .12, 8);
+        show(king.cast, Targeting.chest(target), way, new BeastVfx.Rend(3, 2, 1.45, king.next % 4 < 2 ? .7 : Math.PI - .7, 4, target.getWidth() / 2));
+        for (int i = 0; i < 2; i++) later(king.cast, 1 + i * BeastVfx.Rend.AGAIN, () -> {
+            if (near(king, target, 5) && strike(king, target, SNAP)) king.wounds.computeIfAbsent(target, prey -> new long[]{now() + 20, 0})[1] = now() + BLEED;
+        });
+    }
+    /** Everybody before it goes down, and everybody around forgets about the leader. */
+    private void swipe(King king, LivingEntity target) {
+        king.next = now() + SWIPES;
+        Vector way = lunge(king, target, .3, .1, KingVfx.Swipe.STRIKE + 5);
+        show(king.cast, king.at(), way, new KingVfx.Swipe(king.size));
+        later(king.cast, KingVfx.Swipe.STRIKE, () -> {
+            if (!king.stands()) return;
+            Player leader = king.cast.source;
+            Location at = king.at();
+            if (near(king, target, KingVfx.Swipe.REACH + 1) && strike(king, target, SWIPE)) topple(king, target, way);
+            for (LivingEntity other : targeting.cone(leader, at.clone().add(0, 1, 0), way, KingVfx.Swipe.REACH, KingVfx.Swipe.ANGLE)) if (!other.equals(target) && strike(king, other, SWIPE * SECONDARY)) topple(king, other, way);
+            for (LivingEntity other : targeting.around(leader, at, 8, 4)) hub.taunts().draw(other, king.summon.body, 80);
+        });
+    }
+    private void topple(King king, LivingEntity target, Vector way) { controls.stun(king.cast.source, target, 14); controls.push(target, way.clone().multiply(.25).setY(.38)); }
+    /** It springs along a circle around its prey, and two of its flames stay behind and follow. */
+    private void circle(King king, LivingEntity target) {
+        king.next = now() + FIRES;
+        Location at = king.at(), middle = target.getLocation();
+        Vector out = at.toVector().subtract(middle.toVector()).setY(0);
+        out = out.lengthSquared() < .1 ? king.heading.clone().multiply(-1) : out.normalize();
+        ignite(king, out);
+        king.mane.strike();
+        double turn = king.cast.seed % 2 == 0 ? 1 : -1;
+        for (double angle : new double[]{55, -55, 30}) {
+            Location goal = targeting.ground(middle.clone().add(out.clone().rotateAroundY(Math.toRadians(angle * turn)).multiply(CIRCLE + target.getWidth() / 2)), 2, 3);
+            if (goal == null || goal.getBlock().isLiquid() || targeting.protectedAt(goal) || !room(goal, king.size) || !targeting.clear(at.clone().add(0, 1.2, 0), goal.clone().add(0, 1.2, 0))) continue;
+            fly(king, () -> goal, 1.1, 10, () -> {});
+            return;
+        }
+        king.busy = now() + 4;
+    }
+
+    private void ignite(King king, Vector way) {
+        List<Location> flames = new ArrayList<>();
+        for (int i = -1; i <= 1; i += 2) flames.add(king.at().add(new Vector(way.getZ(), 0, -way.getX()).multiply(i * .5 * king.size)).add(0, .95 * king.size, 0));
+        flames(king.cast, flames, 9, king.cast.power() * FIRE);
+    }
+
+    /** Carries the king through the air in an arc. The goal may move until half of the way is done. */
+    private void fly(King king, Supplier<Location> goal, double height, int air, Runnable landed) {
+        Mob body = king.summon.body;
+        Location from = king.at(); Location[] to = {goal.get()};
+        king.busy = now() + air + 2; pack(king.cast.source).hush(king.busy + 6);
+        body.getPathfinder().stopPathfinding(); body.setAware(false); king.mane.fly(true);
+        every(king.cast, 1, 1, air + 1, i -> {
+            if (!king.stands()) return;
+            if (i == air) {
+                body.setVelocity(new Vector(0, 0, 0)); body.setFallDistance(0); body.setAware(!controls.stunned(body)); king.mane.fly(false);
+                landed.run();
+                return;
+            }
+            if (i < air / 2) to[0] = goal.get();
+            double q = (i + 1) / (double) air;
+            Vector step = from.toVector().multiply(1 - q).add(to[0].toVector().multiply(q)).add(new Vector(0, 4 * height * q * (1 - q), 0)).subtract(king.at().toVector());
+            if (step.length() > 2.8) step.normalize().multiply(2.8);
+            body.setVelocity(step); body.setFallDistance(0);
+        });
+    }
+    /** Both paws come down in front of it. Only what they meet is hurt. */
+    private void land(King king, double radius, double share, boolean first) {
+        Location paws = king.at().add(king.heading.clone().multiply(PAWS * king.size)), ground = targeting.ground(paws, 1, 2), spot = ground == null ? king.at() : ground;
+        show(king.cast, spot, king.heading, new KingVfx.Landing(king.size, radius, first));
+        List<LivingEntity> under = targeting.around(king.cast.source, spot, radius, 2.5);
+        for (int i = 0; i < under.size(); i++) if (strike(king, under.get(i), share * (i == 0 ? 1 : SECONDARY))) controls.push(under.get(i), new Vector(0, .3, 0));
+    }
+    /** Holds out the second press, again and again, as long as there is time for a leap. */
+    private void offer(King king, int wait) {
+        later(king.cast, wait, () -> {
+            int left = king.mode.left() - KingVfx.HOWL - CROUCH - 17;
+            if (king.stands() && left > 0) again(king.cast, left, () -> leap(king));
+        });
+    }
+    private void leap(King king) {
+        Player leader = king.cast.source;
+        if (!king.stands()) return;
+        LivingEntity aimed = targeting.aim(leader, SEEN);
+        Location spot = targeting.aimGround(leader, SEEN);
+        if (spot == null || spot.distance(king.at()) > SEEN + 10) { noGround(leader); offer(king, 1); return; }
+        offer(king, king.cast.ticks("leap"));
+        // The enemy one points at is an order: that one.
+        if (aimed != null) track(leader, aimed);
+        later(king.cast, (int) Math.max(1, king.busy - now()), () -> leap(king, aimed, spot));
+    }
+    private void leap(King king, LivingEntity aimed, Location spot) {
+        if (!king.stands() || king.leaving) return;
+        Supplier<Location> goal = () -> {
+            Location under = aimed == null || !targeting.enemy(king.cast.source, aimed) ? null : targeting.ground(aimed.getLocation(), 1, 6);
+            if (under != null && under.distance(spot) < 5) { spot.setX(under.getX()); spot.setY(under.getY()); spot.setZ(under.getZ()); }
+            return spot;
+        };
+        double far = spot.distance(king.at()), radius = king.cast.value("radius");
+        int air = (int) Math.clamp(Math.round(8 + far * .45), 9, 17);
+        Vector way = spot.toVector().subtract(king.at().toVector()).setY(0);
+        king.course = way.length() > 1 ? way.normalize() : king.heading.clone();
+        king.heading = king.course.clone();
+        king.busy = now() + CROUCH + air + 2; king.next = Math.max(king.next, king.busy + 4);
+        king.summon.body.getPathfinder().stopPathfinding();
+        king.mane.strike();
+        if (king.shape == Shape.FOX) ignite(king, king.course);
+        Anchor shadow = new Anchor(v(spot));
+        show(king.cast, spot, king.heading, new KingVfx.Shadow(shadow, radius, CROUCH + air));
+        later(king.cast, CROUCH, () -> {
+            if (!king.stands() || king.leaving) { shadow.end(); king.course = null; return; }
+            // The paws meet the spot, the body stays behind them.
+            Vector back = king.course.clone().multiply(-PAWS * king.size);
+            fly(king, () -> {
+                goal.get(); shadow.move(v(spot));
+                Location stand = targeting.ground(spot.clone().add(back), 1, 2);
+                return stand != null && room(stand, king.size) ? stand : spot;
+            }, 2 + far * .2, air, () -> { shadow.end(); land(king, radius, LANDING, false); king.course = null; });
+        });
+    }
+    /** It answers the order of the leader: it springs with the others and bites at the same moment. */
+    private void heed(King king, LivingEntity victim) {
+        int strike = BeastVfx.Hunt.STRIKE;
+        king.busy = now() + strike + 4;
+        later(king.cast, strike - 7, () -> { if (king.stands()) { spring(king.summon.body, victim); king.mane.strike(); } });
+        later(king.cast, strike - KingVfx.Crunch.SHUT, () -> { if (king.stands()) show(king.cast, Targeting.chest(victim), king.heading, new KingVfx.Crunch(Math.clamp(.9 + victim.getWidth() * .5, 1.2, 2))); });
+        later(king.cast, strike, () -> { if (near(king, victim, 7)) strike(king, victim, HUNT); });
+    }
+
+    private void leave(King king) {
+        king.leaving = true; king.busy = Long.MAX_VALUE;
+        close(king.cast);
+        Mob body = king.summon.body;
+        body.getPathfinder().stopPathfinding(); body.setAware(false); body.setVelocity(new Vector(0, 0, 0));
+        ((Wolf) body).setSitting(true);
+        king.mane.fly(false); king.mane.strike();
+        show(king.cast, king.at(), king.heading, new KingVfx.Leaving(king.size));
+    }
+    /** It died early. Its cry drives the pack wild for the rest of its time, and brings two wolves to those who have none. */
+    private void fall(King king, Location at) {
+        Player leader = king.cast.source;
+        king.fallen = true; king.anchor.end();
+        close(king.cast);
+        int left = king.mode.left();
+        Pack pack = pack(leader);
+        pack.frenzy = Math.max(pack.frenzy, now() + left);
+        show(king.cast, at, king.heading, new KingVfx.Fallen(king.size));
+        for (int i = 0; i < 2 && left > 40; i++) later(king.cast, KingVfx.Fallen.CRY + 2 + i * 4, () -> summon(king.cast, at, 3, king.mode.left()));
+    }
+    private void retire(King king, Mode.End end) {
+        close(king.cast); king.anchor.end();
+        Pack pack = packs.get(king.cast.source.getUniqueId());
+        if (pack != null && pack.king == king) pack.king = null;
+        if (king.summon != null) hub.summons().dismiss(king.summon);
+        if (end == Mode.End.BROKEN) king.cast.stop();
     }
 
     // ---- what happens by itself
@@ -620,13 +886,16 @@ public final class BeastSeries extends SeriesRuntime {
         if (form.shape == Shape.BEAR) TalentMitigation.reduce(event, form.cast.value("guard"));
         if (!form.nimble() || event.isCancelled()) return;
         form.anchor.value = 0;
-        event.setDamage(0); event.setCancelled(true);
+        avert(event);
         show(form.cast, new FormVfx.Dodge(form.cast.seed % 2 == 0 ? 1 : -1));
     }
     @Override public String gauge(Player player) {
         List<String> parts = new ArrayList<>();
         Form form = form(player);
         if (form != null) parts.add("§e" + form.shape.title + " " + (form.until - now() + 19) / 20);
+        Pack pack = packs.get(player.getUniqueId());
+        King king = pack == null ? null : pack.king;
+        if (king != null) parts.add(king.fallen ? king.mode.bar("§c狼群狂暴") : king.mode.bar("§6獸王") + (king.stands() ? " §c♥" + (int) Math.ceil(100 * king.summon.body.getHealth() / health(king.summon.body)) + "%" : ""));
         int wolves = hub.summons().of(player, WOLVES).size(), blood = blood(player);
         if (wolves > 0) parts.add("§7狼 " + wolves);
         if (prey(player) != null) parts.add(blood >= FULL ? "§c爪印全紅" : "§c爪印 " + blood + "/" + FULL);
@@ -646,7 +915,7 @@ public final class BeastSeries extends SeriesRuntime {
                 else if (pack.closed != 0 && pack.closed <= now) wash(pack);
                 if (pack.prey != null && now % 5 == 0 && pack.prey.getLocation().distance(pack.leader.getLocation()) <= 20) hub.summons().order(pack.leader, pack.prey, 8);
             }
-            if (pack.prey == null && pack.form == null && Math.max(pack.frenzy, pack.quiet) <= now) packs.remove(pack.leader.getUniqueId());
+            if (pack.prey == null && pack.form == null && pack.king == null && Math.max(pack.frenzy, pack.quiet) <= now) packs.remove(pack.leader.getUniqueId());
         }
     }
     @Override protected void onCancel(Player player) { Pack pack = packs.remove(player.getUniqueId()); if (pack != null) shed(pack); }
@@ -689,11 +958,7 @@ public final class BeastSeries extends SeriesRuntime {
                 }).add(0, new BeastVfx.Nest(a)).add(11, new BeastVfx.Crack(), new V(0, 0, 6)).add(11, new BeastVfx.Swarm(V.FORWARD, swarm, 85), host), Stand.FEET);
             }
             case "beast_roar" -> new Preview(new FormVfx.Roar(null, 9), Stand.FEET);
-            case "beast_king" -> {
-                KingVfx.Lane lane = KingVfx.Lane.flat(22, 9);
-                yield new Preview(Timeline.of(KingVfx.START[2] + KingVfx.SLAM + 30).add(0, new KingVfx.Herald(lane)).add(KingVfx.START[0], new KingVfx.Herd(0, lane)).add(KingVfx.START[1], new KingVfx.Herd(1, lane))
-                        .add(KingVfx.START[2], new KingVfx.Bear(lane, 9)), Stand.FEET);
-            }
+            case "beast_sovereign" -> new Preview(audience(), Stand.FEET);
             case "beast_pack" -> {
                 // The signature in short: every bite colours a toe, and a full print sends them all.
                 MarkField.Spot spot = new MarkField.Spot(V.ZERO, seed);
@@ -710,4 +975,33 @@ public final class BeastSeries extends SeriesRuntime {
             default -> null;
         };
     }
+    /** The whole audience of the king: it comes, bites, strikes as a bear, leaps where it is told, and goes. */
+    private static VfxRuntime.Effect audience() {
+        int lands = KingVfx.BURST + KingVfx.LANDS, bite = 70, paw = 98, leap = 130, air = 14, ends = 170;
+        double size = GROWN[0];
+        V bed = new V(3, 0, 5), first = new V(1.6, 0, 6.2), foe = new V(0, 0, 9.4), second = new V(.6, 0, 7.6), third = new V(-3.4, 0, 6.6), paws = new V(-4.4, 0, 6);
+        Anchor king = new Anchor(bed).turn(new V(-.6, 0, 1)), spot = new Anchor(paws);
+        KingVfx.Mane mane = new KingVfx.Mane(king, size, ends + KingVfx.HOWL - KingVfx.BURST);
+        KingVfx.Likeness wolf = new KingVfx.Likeness(king, size, ends + KingVfx.HOWL - KingVfx.BURST);
+        return Timeline.of(ends + KingVfx.HOWL + 30).each(t -> {
+            V last = king.at();
+            if (t <= lands) king.move(arc(bed, first, VfxShapes.span(t, KingVfx.BURST, lands), 1.7));
+            else if (t < leap) king.move(first.lerp(second, VfxShapes.smooth(VfxShapes.span(t, bite - 8, bite + 4))));
+            else king.move(arc(second, third, VfxShapes.span(t, leap, leap + air), 3));
+            boolean flies = t >= KingVfx.BURST && t < lands || t > leap && t < leap + air;
+            V to = t > leap - CROUCH ? paws.sub(second) : foe.sub(king.at());
+            king.turn(king.direction().lerp(to.unit(), .35));
+            mane.fly(flies); wolf.fly(flies);
+            if (t == bite || t == paw || t == leap - CROUCH || t == ends + 3) mane.strike();
+            if (t == paw - 12) mane.wear(Shape.BEAR);
+            if (t == leap + air + 6) mane.wear(null);
+            if (t == leap + air) spot.end();
+            king.value = t < lands + 4 ? .2 : t < lands + 16 ? 1 : t > bite - 2 && t < bite + 4 || t > ends + 2 ? 1 : .15;
+        }).add(0, new KingVfx.Coming(size), bed, bed.mul(-1)).add(KingVfx.BURST, wolf, bed).add(KingVfx.BURST, mane, bed)
+                .add(lands, new KingVfx.Landing(size, 3, true), first.add(new V(-.2, 0, 1)), new V(-.4, 0, 1))
+                .add(bite, new KingVfx.Crunch(1.2), foe.add(new V(0, 1, 0)), foe.sub(second)).add(paw, new KingVfx.Swipe(size), second, foe.sub(second))
+                .add(leap - CROUCH, new KingVfx.Shadow(spot, 2, CROUCH + air), paws, paws.sub(second)).add(leap + air, new KingVfx.Landing(size, 2, false), paws, paws.sub(second))
+                .add(ends, new KingVfx.Leaving(size), third, paws.sub(second));
+    }
+    private static V arc(V from, V to, double q, double height) { return from.lerp(to, q).add(new V(0, 4 * height * q * (1 - q), 0)); }
 }

@@ -179,20 +179,242 @@ class ChickenSeriesTest {
         unharmed(pair);
     }
 
+    // ---- the capsule machine
+
+    private static final String GACHA = "chicken_gacha";
+    /** Puts a coin in and stops the reel by hand on this egg. The last few ticks before it opens are still to come. */
+    private static void turn(Arena arena, Prize wanted) {
+        assertTrue(arena.cast(GACHA));
+        arena.tick(GachaVfx.Machine.LAND + 1);
+        for (int i = 0; i < GachaVfx.Machine.SLOT * 5 && series(arena).shown(arena.player) != wanted; i++) arena.tick(1);
+        assertEquals(wanted, series(arena).shown(arena.player), "every egg comes by once");
+        arena.tick(2);
+        assertTrue(arena.again(GACHA));
+        assertEquals(wanted, series(arena).shown(arena.player), "it stops on what was to be seen");
+        assertFalse(arena.open(GACHA), "one press is enough");
+    }
+    private static void draw(Arena arena, Prize wanted) { turn(arena, wanted); arena.tick(GachaVfx.Machine.HATCH); }
+    private static Fighter boss(Arena arena, double x, double z) { Fighter boss = arena.foe(x, z); boss.boss = true; boss.width = 2; boss.height = 3.5; return boss; }
+    /** Nothing is left of any prize: no state, no machine, no crazy hens. */
+    private static void over(Arena arena) {
+        assertNull(series(arena).shown(arena.player));
+        assertNull(flock(arena).rampage);
+        String bar = series(arena).gauge(arena.player);
+        assertTrue(bar == null || !bar.contains("蛋") && !bar.contains("辣") && !bar.contains("暴走"), bar);
+        unharmed(arena);
+    }
+
+    @Test void theMachineNeverRepeatsItselfAndIsFairAfterAQuietEgg() {
+        assertEquals(5, Prize.reel(null).size());
+        for (Prize last : Prize.values()) assertFalse(Prize.reel(last).contains(last));
+        for (Prize quiet : List.of(Prize.GOLD, Prize.DUD)) assertEquals(List.of(Prize.DIVE, Prize.CHILI, Prize.RAMPAGE), Prize.reel(quiet));
+        Map<Prize, Integer> drawn = new EnumMap<>(Prize.class);
+        for (int i = 0; i < 1000; i++) drawn.merge(Prize.draw(Prize.reel(null), i / 1000.0), 1, Integer::sum);
+        assertEquals(Map.of(Prize.DIVE, 250, Prize.CHILI, 250, Prize.GOLD, 250, Prize.RAMPAGE, 150, Prize.DUD, 100), drawn);
+
+        Arena arena = arena();
+        arena.look(0, 10);
+        Prize last = null; Set<Prize> seen = EnumSet.noneOf(Prize.class);
+        for (int i = 0; i < 14; i++) {
+            List<Prize> allowed = Prize.reel(last);
+            assertTrue(arena.cast(GACHA));
+            Prize shown = null;
+            for (int t = 0; t < GachaVfx.Machine.LAND + GachaVfx.Machine.SLOT * GachaVfx.Machine.SLOTS + 2; t++) {
+                shown = series(arena).shown(arena.player);
+                assertTrue(allowed.contains(shown), shown + " after " + last);
+                arena.tick(1);
+            }
+            assertFalse(arena.open(GACHA), "it stopped by itself");
+            last = shown; seen.add(shown);
+            // Neither death nor a town makes her forget.
+            arena.hub.cancel(arena.player); arena.tick(2);
+        }
+        assertTrue(seen.size() >= 4, "only " + seen);
+        over(arena);
+    }
+
     @Test void theDivineHenHurtsTwiceAndLeavesChicks() {
         Arena arena = arena();
-        Fighter boss = arena.foe(0, 8); boss.boss = true; boss.width = 2; boss.height = 3.5;
+        Fighter boss = boss(arena, 0, 8);
         arena.look(0, 11);
-        assertTrue(arena.cast("chicken_god"));
+        draw(arena, Prize.DIVE);
         arena.tick(ChickenVfx.Descent.LAND - 2);
         assertEquals(0, boss.taken(), LITTLE, "first only a shadow");
         arena.tick(4);
-        assertEquals(power(arena, "chicken_god") * .6, boss.taken(), .01);
+        assertEquals(power(arena, GACHA) * .6, boss.taken(), .01);
         boss.at = new Location(arena.world, 0, Arena.FLOOR, 8); boss.velocity.zero();
         arena.tick(ChickenVfx.Descent.BURST - ChickenVfx.Descent.LAND + 1);
-        assertEquals(power(arena, "chicken_god"), boss.taken(), .05);
+        assertEquals(power(arena, GACHA), boss.taken(DamagePool.ULTIMATE), .01);
         assertEquals(8, flock(arena).birds.size());
-        unharmed(arena);
+        over(arena);
+
+        // Nobody has to look at the ground for it.
+        Arena sky = arena();
+        Fighter foe = sky.foe(5, 6);
+        sky.look(0, -60);
+        draw(sky, Prize.DIVE); sky.tick(ChickenVfx.Descent.LAND + 2);
+        assertEquals(power(sky, GACHA) * .6, foe.taken(), .01);
+    }
+
+    @Test void theChiliChickenBurnsWhatYouLookAt() {
+        Arena arena = arena();
+        Fighter boss = boss(arena, 0, 6), aside = arena.foe(6, 0), friend = arena.friend(0, 3);
+        double power = power(arena, GACHA);
+        arena.lookAt(boss);
+        draw(arena, Prize.CHILI);
+        assertEquals(0, boss.taken(), LITTLE);
+        arena.tick(GachaVfx.Chili.BITE + 60);
+        assertTrue(series(arena).gauge(arena.player).contains("辣椒雞 3"), series(arena).gauge(arena.player));
+        assertEquals(power / 2, boss.taken(), power * .06);
+        assertEquals(0, aside.taken(), LITTLE);
+        // Turning the head turns the fire.
+        double before = boss.taken();
+        arena.lookAt(aside); arena.tick(40);
+        assertEquals(before, boss.taken(), power * .05); assertTrue(aside.taken() > power * .3);
+        arena.lookAt(boss); arena.tick(30);
+        assertEquals(power * (2 / 3.0 + .15), boss.taken(DamagePool.ULTIMATE), power * .1, "the last breath is the biggest");
+        assertEquals(0, friend.taken(), LITTLE);
+        over(arena);
+
+        Arena walled = arena();
+        Fighter hidden = walled.foe(0, 6);
+        walled.wall(-5, 4, 5, 4.6, 4);
+        walled.look(0, 0);
+        draw(walled, Prize.CHILI); walled.tick(150);
+        assertEquals(0, hidden.taken(DamagePool.ULTIMATE), LITTLE);
+    }
+
+    @Test void theGoldenEggFeedsEverybody() {
+        Arena arena = arena();
+        Fighter near = arena.friend(4, 0), edge = arena.friend(0, 15), far = arena.friend(0, 20), foe = arena.foe(0, 5);
+        for (Fighter one : List.of(arena.hero, near, edge, far)) one.health = 40;
+        draw(arena, Prize.GOLD); arena.tick(GachaVfx.Rain.BURST + 2);
+        for (Fighter one : List.of(arena.hero, near, edge)) {
+            assertEquals(40 + 100 * value(arena, GACHA, "heal"), one.health, .01);
+            assertEquals(100 * value(arena, GACHA, "shell"), one.absorption, .01);
+        }
+        assertEquals(40, far.health, .01); assertEquals(0, far.absorption, .01);
+        assertEquals(0, foe.taken(DamagePool.ULTIMATE), LITTLE);
+        arena.tick(20);
+        assertEquals(12 + 28, flock(arena).birds.size(), "a full coop");
+        arena.tick(200);
+        assertEquals(0, arena.hero.absorption, .01, "the shell does not last for ever");
+        over(arena);
+    }
+
+    @Test void inARampageTheFlockTakesWhomYouLookAt() {
+        Arena arena = arena();
+        Fighter boss = boss(arena, 0, 6), other = arena.foe(7, 4), friend = arena.friend(-3, 2);
+        double power = power(arena, GACHA);
+        arena.lookAt(boss);
+        draw(arena, Prize.RAMPAGE);
+        arena.tick(80);
+        assertEquals(40, flock(arena).birds.size());
+        double first = boss.taken(DamagePool.ULTIMATE), second = other.taken(DamagePool.ULTIMATE);
+        assertTrue(first > second * 1.5, first + " and " + second);
+        arena.lookAt(other); arena.tick(20);
+        double from = boss.taken(), to = other.taken();
+        arena.tick(50);
+        assertTrue(other.taken() - to > (boss.taken() - from) * 1.5, "they follow your eyes");
+        arena.tick(15);
+        assertEquals(0, friend.taken() + arena.hero.taken(), LITTLE);
+        over(arena);
+        // Afterwards they are ordinary chickens again, paid by nobody's ultimate.
+        double paid = boss.taken(DamagePool.ULTIMATE) + other.taken(DamagePool.ULTIMATE);
+        arena.tick(60);
+        assertEquals(paid, boss.taken(DamagePool.ULTIMATE) + other.taken(DamagePool.ULTIMATE), LITTLE);
+        assertTrue(boss.taken(DamagePool.PROC) + other.taken(DamagePool.PROC) > 0);
+        assertTrue(Math.max(boss.taken(DamagePool.ULTIMATE), other.taken(DamagePool.ULTIMATE)) <= power * 1.3);
+    }
+
+    @Test void everyEggThatHurtsIsWorthTheSameAgainstOneEnemy() {
+        for (boolean coop : new boolean[]{true, false}) for (Prize prize : List.of(Prize.DIVE, Prize.CHILI, Prize.RAMPAGE)) for (int crowd : new int[]{1, 3}) {
+            Arena arena = arena();
+            if (!coop) arena.talents.getPlayerTalents(arena.player).setTalentLevel("chicken_coop", 0);
+            Fighter foe = boss(arena, 0, 5);
+            if (crowd == 3) { arena.foe(2.6, 6); arena.foe(-2.6, 6.5); }
+            arena.lookAt(foe);
+            draw(arena, prize);
+            for (int t = 0; t < 200; t++) { arena.lookAt(foe); if (t % 12 == 0) arena.strike(foe); arena.tick(1); }
+            double dealt = foe.taken(DamagePool.ULTIMATE) / power(arena, GACHA);
+            assertTrue(dealt > (crowd == 1 ? .8 : .6) && dealt < 1.3, prize + " is worth " + dealt + " of its power, coop " + coop);
+            over(arena);
+        }
+    }
+
+    @Test void anEmptyEggGivesTheCoinBack() {
+        Arena arena = arena();
+        var skills = mock(com.customrpg.managers.TalentSkillManager.class); var mana = mock(com.customrpg.managers.ManaManager.class);
+        when(arena.plugin.getTalentSkillManager()).thenReturn(skills); when(arena.plugin.getManaManager()).thenReturn(mana);
+        when(skills.remaining(arena.player, GACHA)).thenReturn(77_000L);
+        Fighter foe = arena.foe(0, 5);
+        draw(arena, Prize.DUD); arena.tick(1);
+        verify(skills).reduceCooldown(arena.player, GACHA, 72.0);
+        verify(mana).restoreMana(arena.player, arena.tree.talent(GACHA).mana());
+        arena.tick(80);
+        assertEquals(0, foe.taken(), LITTLE); assertTrue(flock(arena).birds.isEmpty());
+        assertEquals(0, arena.vfx.stats().active(), "she has gone home");
+        over(arena);
+        assertEquals(List.of(Prize.DIVE, Prize.CHILI, Prize.RAMPAGE), Prize.reel(Prize.DUD));
+        assertTrue(arena.cast(GACHA)); arena.tick(4);
+        assertNotEquals(Prize.DUD, series(arena).shown(arena.player));
+    }
+
+    @Test void whateverCutsItOffNothingKeepsRunning() {
+        for (Prize prize : Prize.values()) for (int wait : new int[]{0, GachaVfx.Machine.HATCH + 30}) {
+            Arena arena = arena();
+            Fighter foe = arena.foe(0, 5);
+            arena.lookAt(foe);
+            turn(arena, prize); arena.tick(wait);
+            arena.hub.cancel(arena.player);
+            foe.hits.clear();
+            arena.tick(120);
+            assertEquals(0, foe.taken(), LITTLE, prize + " goes on after " + wait);
+            assertEquals(0, arena.recorder.models(), prize + " leaves something behind");
+            assertTrue(birds(arena, arena.player).isEmpty());
+            over(arena);
+        }
+        // Before it stopped as well; and dying is no way around the rule against repeats.
+        Arena arena = arena();
+        arena.look(0, 10);
+        draw(arena, Prize.CHILI);
+        arena.hub.cancel(arena.player);
+        assertTrue(arena.cast(GACHA)); arena.tick(12);
+        for (int i = 0; i < 20; i++) { assertNotEquals(Prize.CHILI, series(arena).shown(arena.player)); arena.tick(1); }
+        arena.hub.cancel(arena.player); arena.tick(5);
+        assertFalse(arena.open(GACHA));
+        over(arena);
+    }
+
+    @Test void twoMachinesDoNotKnowEachOther() {
+        Arena arena = arena();
+        Fighter other = arena.friend(8, 0); Player second = (Player) other.body;
+        for (var talent : arena.tree.talents().values()) arena.talents.getPlayerTalents(second).setTalentLevel(talent.id(), talent.maxRank());
+        Fighter foe = arena.foe(0, 5);
+        arena.lookAt(foe);
+        turn(arena, Prize.CHILI);
+        assertTrue(arena.hub.cast(second, arena.tree.talent(GACHA), 1));
+        arena.tick(GachaVfx.Machine.HATCH + 4);
+        assertNull(series(arena).shown(arena.player)); assertNotNull(series(arena).shown(second));
+        arena.hub.cancel(second);
+        arena.tick(150);
+        assertEquals(power(arena, GACHA) * 1.15, foe.taken(DamagePool.ULTIMATE), .3);
+        assertEquals(0, other.taken() + arena.hero.taken(), LITTLE);
+        over(arena);
+    }
+
+    @Test void everyEggCanBeShownInTheMenu() {
+        for (Prize prize : Prize.values()) {
+            var recorder = new com.customrpg.vfx.VfxSheet.Recorder();
+            var runtime = new com.customrpg.vfx.VfxRuntime(recorder, com.customrpg.vfx.VfxRuntime.Limits.defaults(), () -> 0);
+            var scene = ChickenSeries.show(prize);
+            runtime.play(GACHA, new com.customrpg.vfx.VfxRuntime.Pose(UUID.randomUUID(), UUID.randomUUID(), com.customrpg.vfx.VfxMath.V.ZERO, com.customrpg.vfx.VfxMath.V.FORWARD, 0, null), com.customrpg.vfx.VfxRuntime.Mode.PREVIEW, scene, 42, false, 0, 2);
+            int refused = 0; List<String> when = new ArrayList<>();
+            for (int i = 0; i < scene.duration() + 2; i++) { runtime.tick(); recorder.capture(List.of()); refused += runtime.stats().rejectedModels(); if (runtime.stats().rejectedModels() > 0) when.add(i + ":" + runtime.stats().rejectedModels()); }
+            assertEquals(0, refused, prize + " needs more models than a demonstration has at " + when);
+            assertTrue(recorder.failures.isEmpty() && recorder.unknown.isEmpty(), prize + ": " + recorder.failures + recorder.unknown);
+            assertEquals(0, recorder.models());
+        }
     }
 
     @Test void aFlockCarriesItsFarmerOutOnce() {

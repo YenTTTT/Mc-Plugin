@@ -104,11 +104,19 @@ final class HunterShow {
                 .add(0, new HunterVfx.Step(7.6)).add(2, new HunterVfx.Jolt(1.4, List.of(new V(2.2, 0, 1), new V(-2, .2, 1.6))), new V(0, 1, 9.2))
                 .add(2, new HunterVfx.Quick(body, 3, 90, true)).add(40, new HunterVfx.Reflex(3), new V(0, 0, 7.6), new V(1, 0, .4)).add(62, new HunterVfx.Reflex(4), new V(0, 0, 7.6), new V(-.6, 0, 1));
     }
+    /** Three calm clicks on one enemy, both hands each time, then fast ones, two for another enemy, and the last blow for that one. */
     private static Effect kannon() {
-        V zone = new V(0, 0, 6.5); int strikes = 12;
-        int[] blows = new int[strikes]; var aims = new KannonVfx.Aims(strikes);
-        for (int i = 0; i < strikes; i++) { blows[i] = KannonVfx.strike(i, strikes); aims.at[i] = zone.add(VfxMath.polar(i % 3 * 1.5, i * 2.4, 0)); }
-        return Timeline.of(KannonVfx.END).add(0, new KannonVfx.Prayer(true)).add(0, new KannonVfx.Statue(zone, 5, blows, true)).add(0, new KannonVfx.Arms(zone, 5, strikes, aims, true)).add(0, new KannonVfx.Slams(2.2, blows, aims, true));
+        int[] clicks = {21, 32, 43, 49, 54, 59, 66, 71}; int calm = 3, end = 80;
+        Anchor body = still();
+        V first = new V(.6, 1, 6), second = new V(-2.4, 1, 7);
+        Timeline show = Timeline.of(end + KannonVfx.Zero.STROKE + 27).add(0, new KannonVfx.Prayer()).add(0, new KannonVfx.Statue(body, 200));
+        for (int i = 0; i < clicks.length; i++) show.add(clicks[i], new KannonVfx.Palm(new Anchor(i < 6 ? first : second), i + Math.min(i, calm), i < calm ? 2 : 1, 1, .6, true));
+        return show.add(end, new KannonVfx.Zero(still(), 1, .6, 1.8, 1, true), second.sub(new V(0, 1, 0))).each(t -> {
+            long done = Arrays.stream(clicks).filter(click -> click <= t).count();
+            body.value = done + Math.min(done, calm);
+            body.phase = t < end ? 0 : t < end + KannonVfx.Zero.STROKE ? KannonVfx.Statue.CLOSING : KannonVfx.Statue.STRUCK;
+            if (t >= end + KannonVfx.Zero.STROKE) body.end();
+        });
     }
 
     private static Effect ten() {

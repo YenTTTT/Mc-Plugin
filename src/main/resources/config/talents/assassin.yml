@@ -3,7 +3,7 @@
 # 說明 text 可以寫 {數值名稱}，例如 {range}；加 % 會顯示成百分比，例如 {guard%}。
 # 一個數字代表每一級都相同；寫成清單就是每一級各一個。
 branch: ASSASSIN
-version: 1
+version: 2
 focus: ECHO_SHARD
 signature:
   name: 分身
@@ -17,6 +17,7 @@ talents:
   assassin_step:
     name: 暗影步
     type: ACTIVE
+    kind: 位移
     icon: ENDER_PEARL
     slot: 11
     max-rank: 3
@@ -34,6 +35,7 @@ talents:
   assassin_cross:
     name: 十字刃
     type: ACTIVE
+    kind: 投射
     icon: IRON_SWORD
     slot: 13
     max-rank: 3
@@ -49,6 +51,7 @@ talents:
   assassin_flurry:
     name: 快速斬擊
     type: ACTIVE
+    kind: 近身
     icon: FEATHER
     slot: 15
     max-rank: 3
@@ -77,6 +80,7 @@ talents:
   assassin_smoke:
     name: 煙幕彈
     type: ACTIVE
+    kind: 定點
     icon: GRAY_DYE
     slot: 22
     max-rank: 3
@@ -97,6 +101,7 @@ talents:
   assassin_stealth:
     name: 隱身
     type: ACTIVE
+    kind: 隱身
     icon: PHANTOM_MEMBRANE
     slot: 24
     max-rank: 3
@@ -114,6 +119,7 @@ talents:
   assassin_mark:
     name: 死印
     type: ACTIVE
+    kind: 標記
     icon: WITHER_ROSE
     slot: 29
     max-rank: 3
@@ -132,6 +138,7 @@ talents:
   assassin_rush:
     name: 幻影連斬
     type: ACTIVE
+    kind: 引爆
     icon: NETHERITE_SWORD
     slot: 31
     max-rank: 3
@@ -160,25 +167,30 @@ talents:
     values:
       bonus: [0.05, 0.10, 0.15]
       heal: [0.01, 0.015, 0.02]
-  assassin_massacre:
-    name: 鬼哭神嚎
+  assassin_tensteps:
+    name: 十步一殺
     type: ULTIMATE
+    kind: 處決
     icon: WITHER_SKELETON_SKULL
     slot: 40
     max-rank: 1
     points: 15
     after: [assassin_rush]
-    cooldown: 110
-    mana: 60
+    cooldown: 75
+    mana: 45
     power: 5.6
     text:
-      - '你消失 4 秒，誰也傷不到你，也不能用刺客技能。'
-      - '黑影從四面撲殺敵人周圍 {radius} 格，越來越快。'
-      - '一瞬安靜之後，你出現在牠背後，補上最後一刀。'
-      - '中途動手會提早現身，失去保護。'
+      - '閃到準星上的敵人背後砍一刀。{seconds} 秒內共 {cuts} 刀，'
+      - '再按就砍下一個。敵人血越少越痛，最多兩倍。'
+      - '砍死就多一刀、多 {back} 秒，總共最多 {most} 刀。'
+      - '每刀之後 1 秒內少受 {guard%} 傷害，原地留下分身。'
     values:
-      range: 16
-      radius: 6
+      range: 20
+      seconds: 6
+      cuts: 3
+      most: 8
+      back: 1.5
+      guard: 0.60
   assassin_feint:
     name: 虛步
     type: PASSIVE

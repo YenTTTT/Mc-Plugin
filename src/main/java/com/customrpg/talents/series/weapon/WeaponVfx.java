@@ -23,7 +23,7 @@ final class WeaponVfx {
     private WeaponVfx() {}
     private static final int EDGE = 0xE9F2FF, GLOW = 0xFFC94D;
     private static final V LEFT = new V(1, 0, 0);
-    private static final Look RUBBLE = Look.block("andesite"), CRACK = Look.block("black_concrete");
+    static final Look RUBBLE = Look.block("andesite"), CRACK = Look.block("black_concrete");
     private static final UnaryOperator<V> SAME = at -> at;
 
     // ---- a common language
@@ -35,7 +35,7 @@ final class WeaponVfx {
         return rgb;
     }
     /** One slot per part. The air an edge has just cut: flat strips between two points of the weapon, narrower the older they are. */
-    private static void ribbon(Canvas c, int slot, int parts, Motion motion, double t, double step, V inner, V outer, int rgb, double strength, UnaryOperator<V> here) {
+    static void ribbon(Canvas c, int slot, int parts, Motion motion, double t, double step, V inner, V outer, int rgb, double strength, UnaryOperator<V> here) {
         if (strength < .03) return;
         for (int i = 0; i < parts; i++) {
             double young = t - i * step, left = 1 - i / (double) parts;
@@ -49,7 +49,7 @@ final class WeaponVfx {
         }
     }
     /** 2 slots. Light running over a polished edge. */
-    private static void glint(Canvas c, int slot, V at, double size, double t) {
+    static void glint(Canvas c, int slot, V at, double size, double t) {
         double s = size * swell(t / 7);
         if (t < 0 || s < .05) return;
         Look light = Look.panel(0xF0FFFFFF);
@@ -57,7 +57,7 @@ final class WeaponVfx {
         c.model(slot + 1, light, at, new V(.06 * s + .02, 1.1 * s, 1), Quat.axis(V.FORWARD, .35 + Math.PI / 2 + t * .05));
     }
     /** Dust rolling away from a place where something heavy came down, with chips of stone in it. */
-    private static void crash(Canvas c, V at, int dust, double speed) {
+    static void crash(Canvas c, V at, int dust, double speed) {
         wave(c, Layer.IMPACT, ParticleKind.POOF, at.add(new V(0, .12, 0)), dust, speed);
         burst(c, Layer.BODY, ParticleKind.CRIT, at.add(new V(0, .3, 0)), dust / 2, speed * 1.8);
         for (int i = 0; i < dust / 2; i++) c.point(Layer.BODY, Paint.textured(ParticleKind.BLOCK, "polished_andesite"), at.add(VfxMath.polar(.5 + noise(c.seed(), i) * .6, i * 2.4, .2)));
@@ -73,7 +73,7 @@ final class WeaponVfx {
         /** In a demonstration the places are local already. */
         Strikes(boolean world) { this.world = world; }
         void add(V at, V way) { all.add(new Strike(at, way.length() < 1e-6 ? V.UP : way.unit())); }
-        private void draw(Canvas c, int slot, int age) {
+        void draw(Canvas c, int slot, int age) {
             UnaryOperator<V> here = world ? c::local : SAME;
             while (born.size() < all.size()) born.add(age);
             for (int i = Math.max(0, all.size() - SHOWN); i < all.size(); i++) {
@@ -590,127 +590,6 @@ final class WeaponVfx {
             }
             if (age > LUNGE) ribbon(c, 2, 5, motion, Math.min(age, HIT), .7, kind.heel().mul(-.6), kind.tip(), tint, 1 - span(age, HIT, HIT + 4), here);
             if (age == LUNGE) c.sound(Layer.BODY, "item.spear.attack", .6f, 1.3f);
-        }
-    }
-
-    // ---- the rain
-
-    /**
-     * The sky opens like an armoury: rings of blades slide out, turn their points down and fall ring by ring.
-     * The last one is a sword as tall as a house, and the blades that stuck in the ground are flung away by it.
-     */
-    static final class Rain implements Effect {
-        static final int AIM = 20, DROP = 8, GIANT = 78, STRIKE = 94, SOW = STRIKE + 12;
-        private static final int END = STRIKE + 64;
-        private static final int[] COUNT = {12, 10, 8, 6}, WAVE = {34, 44, 54, 64};
-        static final int WAVES = WAVE.length;
-        private static final double[] REACH = {4.7, 3.6, 2.5, 1.35};
-        private static final String[] METAL = {"iron_sword", "golden_sword", "diamond_sword", "netherite_sword"};
-        private static final V SKY = new V(0, 10.5, 6), DOWN = SKY.mul(-1).unit();
-        private final double radius;
-        Rain(double radius) { this.radius = radius; }
-        /** The age at which a wave is in the ground. */
-        static int lands(int wave) { return WAVE[wave] + DROP; }
-        @Override public int duration() { return END; }
-        @Override public double extent() { return 32; }
-        @Override public int modelBudget() { return 64; }
-        private V spot(int wave, int i) {
-            int n = COUNT[wave] * WAVES, k = i * WAVES + wave;
-            return VfxMath.polar(radius * .96 * Math.sqrt((k + 1.5) / (n + 1)), k * 2.39996, 0);
-        }
-        @Override public void frame(int age, Canvas c) {
-            int slot = 0;
-            for (int w = 0; w < WAVES; w++) for (int i = 0; i < COUNT[w]; i++) blade(c, slot++, w, i, age);
-            rack(c, age);
-            V low = new V(0, .05, 0);
-            if (age < STRIKE) {
-                double grow = out(span(age, 0, 14));
-                ring(c, 47, age % 10 < 5 || age < GIANT ? STEEL : GOLD, low, V.UP, radius * grow, 14, .09, age * .012);
-                if (age % 3 == 0) circle(c, Layer.WARNING, Paint.dust(0xDDE6F2, 1.1f), low, V.UP, radius, 22, age * .03);
-                // The shadow of the sword grows where it is going to stand.
-                double dark = span(age, GIANT, STRIKE);
-                if (dark > 0) {
-                    int argb = (int) (40 + 150 * dark) << 24;
-                    c.model(61, Look.sheet(argb), low.add(new V(0, .02, 0)), new V(1.1 + 1.4 * dark, 2.5 + 4.5 * dark, 1), flat(0));
-                    c.model(62, Look.sheet(argb), low.add(new V(0, .03, 0)), new V(2.5 + 3 * dark, .7 + .3 * dark, 1), flat(0));
-                }
-            }
-            if (age == 0) { c.sound(Layer.WARNING, "block.vault.open_shutter", 1f, .5f); c.sound(Layer.WARNING, "block.bell.resonate", .8f, .6f); }
-            if (age < AIM && age % 4 == 2) c.sound(Layer.WARNING, "item.armor.equip_chain", .8f, .7f + .05f * age);
-            if (age == AIM) { c.sound(Layer.WARNING, "item.crossbow.loading_end", 1f, .5f); c.sound(Layer.WARNING, "block.iron_door.close", .6f, .6f); }
-            for (int w = 0; w < WAVES; w++) {
-                if (age == WAVE[w]) c.sound(Layer.BODY, "item.trident.throw", .9f, .7f + .12f * w);
-                if (age == lands(w) + 1) {
-                    c.sound(Layer.IMPACT, "item.trident.hit_ground", 1f, .7f + .1f * w); c.sound(Layer.IMPACT, "block.anvil.land", .3f, 1.2f + .15f * w);
-                    for (int i = 0; i < COUNT[w]; i++) { c.point(Layer.IMPACT, Paint.moving(ParticleKind.POOF, V.UP, .08), spot(w, i)); for (int k = 0; k < 3; k++) c.point(Layer.BODY, Paint.spark(V.UP.add(scatter(c.seed() + i, k).mul(.8))), spot(w, i).add(new V(0, .2, 0))); }
-                }
-            }
-            giant(c, age, low);
-        }
-        /** Slots 36 to 46, until the great sword needs them: the wheel in the sky all blades hang from. It opens, turns, and snaps shut behind the last blade. */
-        private void rack(Canvas c, int age) {
-            double shut = in(span(age, GIANT - 9, GIANT)), open = pop(span(age, 0, 12)) * (1 - shut);
-            if (age >= GIANT || open < .03) return;
-            double turn = .018 * age + 2.2 * shut, rim = REACH[0] * open;
-            V hub = SKY.sub(DOWN.mul(1.1));
-            V[] post = new V[8];
-            for (int i = 0; i < 8; i++) post[i] = around(hub, DOWN, rim, turn + i * Math.PI / 4);
-            for (int i = 0; i < 8; i++) c.beam(36 + i, i % 2 == 0 ? PLATE : BLACK, post[i], post[i].lerp(post[(i + 1) % 8], 1.04), .34 * open + .02);
-            for (int i = 0; i < 2; i++) c.beam(44 + i, STEEL, post[i * 2], post[i * 2 + 4], .2 * open + .02);
-            c.model(46, GOLD, hub, new V(1, 1, .7).mul(open), Quat.look(DOWN).mul(Quat.axis(V.FORWARD, Math.PI / 4 - turn)));
-            if (age == GIANT - 2) { c.sound(Layer.WARNING, "block.vault.close_shutter", 1f, .5f); burst(c, Layer.BODY, ParticleKind.CRIT, hub, 24, .4); }
-        }
-        private void blade(Canvas c, int slot, int w, int i, int age) {
-            V spot = spot(w, i);
-            double born = w * 3 + i * .7, size = 1.95 * pop(span(age, born, born + 6)), go = WAVE[w] + i * 2.0 / COUNT[w], a = i * Math.PI * 2 / COUNT[w] + (w % 2 == 0 ? 1 : -1) * (.5 + .018 * Math.min(age, WAVE[w]));
-            if (size < .05 || age >= STRIKE + 18) return;
-            V rack = around(SKY.sub(DOWN.mul(w * .5)), DOWN, REACH[w] * (.25 + .75 * out(span(age, born, born + 9))), a), out = rack.sub(SKY.sub(DOWN.mul(w * .5))).unit();
-            V lean = DOWN.add(scatter(c.seed(), slot).mul(.22)).unit(), stuck = spot.sub(lean.mul(1.35 * .5 * 1.95 - .42));
-            V at, point, face = out;
-            double fall = span(age, go, go + DROP);
-            if (fall <= 0) {
-                // Points outward like the spokes of a wheel, then every blade nods down; just before it falls it draws back.
-                double nod = smooth(span(age, AIM + w, AIM + w + 8));
-                point = out.lerp(DOWN, nod).unit(); face = DOWN.lerp(out, nod);
-                at = rack.add(point.mul(.6)).sub(DOWN.mul(.9 * swell(span(age, go - 5, go + 1) * .5)));
-            } else if (age < STRIKE + 1) {
-                at = rack.add(DOWN.mul(.6)).lerp(stuck, Math.pow(fall, 1.5)); point = DOWN.lerp(lean, fall).unit();
-                if (fall >= 1) { double s = age - go - DROP; at = at.add(scatter(c.seed(), slot + 50).mul(.05 * Math.cos(s * 1.6) * Math.exp(-s * .3))); }
-            } else {
-                // The great sword lands: everything that stood there flies.
-                double t = age - STRIKE; V away = spot.length() < .3 ? out : spot.unit();
-                at = stuck.add(away.mul(.34 * t)).add(V.UP.mul((.5 + .2 * noise(c.seed(), slot)) * t - .035 * t * t));
-                point = VfxMath.rotate(lean, V.UP.cross(away), t * (.45 + .2 * noise(c.seed(), slot + 9)));
-                size *= 1 - in(span(t, 7, 18));
-            }
-            if (size > .05) tool(c, slot, METAL[w], at, point, face, size);
-        }
-        private void giant(Canvas c, int age, V low) {
-            if (age < GIANT) return;
-            double sink = in(span(age, END - 14, END)), size = pop(span(age, GIANT, GIANT + 7)), fall = span(age, GIANT + 6, STRIKE);
-            V point = new V(.05, -1, -.07).unit();
-            V tip = low.sub(new V(0, 1.5 + 9.5 * sink, 0)).add(point.mul(-13.5 * (1 - Math.pow(fall, 2.2))));
-            Quat turn = orient(point, new V(0, 0, -1)).mul(Quat.axis(V.UP, 1.2 * (1 - out(span(age, GIANT, STRIKE - 2)))));
-            draw(c, 36, GIANT_SWORD, new Pose(tip.sub(turn.rotate(new V(0, 8.2 * size, 0))), turn, size), Detail.WHOLE);
-            if (age == GIANT) c.sound(Layer.WARNING, "block.trial_spawner.ominous_activate", .9f, .6f);
-            if (age == GIANT + 6) c.sound(Layer.WARNING, "item.elytra.flying", .5f, 1.7f);
-            int t = age - STRIKE - 1;
-            if (t < 0) return;
-            if (t == 0) {
-                c.shake(12);
-                crash(c, low, 40, .42); wave(c, Layer.IMPACT, ParticleKind.CLOUD, low.add(new V(0, .3, 0)), 24, .28);
-                c.sound(Layer.IMPACT, "item.mace.smash_ground_heavy", 1f, .5f); c.sound(Layer.IMPACT, "block.anvil.land", 1f, .5f); c.sound(Layer.IMPACT, "entity.generic.explode", .7f, .6f); c.sound(Layer.BODY, "block.bell.use", .9f, .5f);
-            }
-            // The floor breaks into slabs that lean away from the blade.
-            for (int i = 0; i < 9; i++) {
-                double a = i * Math.PI * 2 / 9 + .2 * jitter(c.seed(), i), up = pop(span(t, 0, 7)) * (1 - sink);
-                if (up > .03) column(c, 47 + i, i % 3 == 0 ? PLATE : RUBBLE, VfxMath.polar(1.5 + .35 * noise(c.seed(), i + 5), a, -.35), VfxMath.polar(.9, a, 1), (1.5 + .9 * noise(c.seed(), i)) * up, 1, i);
-            }
-            if (t < 8) glint(c, 56, low.add(new V(0, 6.5, -.5)), 2.6, t);
-            for (int i = 0; i < 6; i++) {
-                double a = i * Math.PI / 3 + .4, run = out(span(t, 0, 7));
-                if (t > 16) c.beam(i, CRACK, VfxMath.polar(1.7, a, .03), VfxMath.polar(radius * (.7 + .3 * noise(c.seed(), i)), a + .12 * jitter(c.seed(), i), .03), .2 * (1 - sink) + .005);
-            }
         }
     }
 }

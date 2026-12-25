@@ -22,7 +22,7 @@ commands:
     permission-message: 你沒有權限用這個指令。
   talent:
     description: "天賦選單；加流派代號直接翻到那一頁。管理員另有 give、reset、info、reload"
-    usage: "/talent [流派代號|help]，管理員：/talent <give <玩家> <點數>|reset [玩家]|info [玩家]|reload>"
+    usage: "/talent [流派代號|help]，管理員：/talent <give <玩家> <點數>|reset [玩家]|info [玩家]|ready [玩家]|reload>"
     aliases: [talents, skill, skills]
     permission: customrpg.talent
     permission-message: 你沒有權限用這個指令。

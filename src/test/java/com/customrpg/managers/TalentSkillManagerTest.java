@@ -21,7 +21,7 @@ class TalentSkillManagerTest {
     CustomRPG plugin; ManaManager mana; TalentRuntimes hub; Controls controls; Targeting targeting; Player player; TalentSkillManager skills;
 
     private static Talent talent(String id, TalentType type) {
-        return new Talent(id, "火種", List.of("說明"), type, TalentBranch.FIRE, 3, 10, "BOOK", 0, List.of(), 6, 12, new double[]{1}, Map.of());
+        return new Talent(id, "火種", List.of("說明"), type, "", TalentBranch.FIRE, 3, 10, "BOOK", 0, List.of(), 6, 12, new double[]{1}, Map.of());
     }
     @BeforeEach void setup() {
         plugin = mock(CustomRPG.class); mana = mock(ManaManager.class); hub = mock(TalentRuntimes.class); controls = mock(Controls.class); targeting = mock(Targeting.class);
@@ -32,6 +32,7 @@ class TalentSkillManagerTest {
         when(talents.findTalent("fire_bolt")).thenReturn(bolt); when(talents.findTalent("fire_aura")).thenReturn(aura);
         player = mock(Player.class); when(player.getUniqueId()).thenReturn(UUID.randomUUID()); when(player.isOnline()).thenReturn(true); when(player.getGameMode()).thenReturn(GameMode.SURVIVAL);
         when(talents.getPlayerTalents(player)).thenReturn(own);
+        when(hub.price(any(), any())).thenReturn(1.0); when(hub.cooling(any(), any())).thenReturn(1.0); when(hub.keys(any())).thenReturn(null);
         when(mana.hasMana(player, 12)).thenReturn(true); when(hub.cast(any(), any(), anyInt())).thenReturn(true);
         own.setTalentLevel("fire_bolt", 2); own.setTalentLevel("fire_aura", 1); own.setSelectedSkill(0, "fire_bolt");
         skills = new TalentSkillManager(plugin, clock::get);
@@ -64,6 +65,15 @@ class TalentSkillManagerTest {
     @Test void theSecondPressOfAnOpenSkillIsFree() {
         assertTrue(skills.castSkillDirectly(player, "fire_bolt")); when(hub.again(eq(player), any())).thenReturn(true);
         assertTrue(skills.castSkillDirectly(player, "fire_bolt")); verify(hub, times(1)).cast(any(), any(), anyInt()); verify(mana, times(1)).consumeMana(any(), anyDouble());
+    }
+    @Test void aFrenzyMakesSkillsCheaperAndFaster() {
+        when(hub.price(any(), any())).thenReturn(0.0); when(hub.cooling(any(), any())).thenReturn(.5); when(mana.hasMana(player, 0)).thenReturn(true);
+        assertTrue(skills.castSkillDirectly(player, "fire_bolt")); verify(mana).consumeMana(player, 0); assertEquals(3000, skills.remaining(player, "fire_bolt"));
+    }
+    @Test void keysThatWereTakenOverNoLongerCastThePlayersOwnSkills() {
+        when(hub.keys(player)).thenReturn(List.of(new TalentRuntime.Key("飛彈", 0))); when(hub.press(player, 0)).thenReturn(true);
+        assertTrue(skills.castSkillDirectly(player, "fire_bolt")); verify(hub).press(player, 0); verify(hub, never()).cast(any(), any(), anyInt());
+        own.setSelectedSkill(0, null); own.setSelectedSkill(4, "fire_bolt"); assertTrue(skills.castSkillDirectly(player, "fire_bolt")); verify(hub).cast(any(), any(), anyInt());
     }
     @Test void cooldownsCanBeShortenedButSurviveEverythingElse() {
         skills.castSkillDirectly(player, "fire_bolt"); skills.reduceCooldown(player, "fire_bolt", 2.5); assertEquals(3500, skills.remaining(player, "fire_bolt"));

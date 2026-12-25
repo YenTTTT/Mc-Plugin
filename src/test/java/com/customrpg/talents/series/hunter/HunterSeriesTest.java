@@ -290,4 +290,139 @@ class HunterSeriesTest {
         assertEquals(0, arena.vfx.stats().active());
         unharmed(arena);
     }
+
+    // ---- the ultimate
+
+    private static final int BLOW = KannonVfx.Zero.STROKE;
+    private static double palm(Arena arena) { return power(arena, "nen_kannon") * .54 / 20; }
+    private static double zero(Arena arena) { return power(arena, "nen_kannon") * .54; }
+    /** Full aura, hands together, ready for the first palm. */
+    private static void pray(Arena arena) { harden(arena); assertTrue(arena.cast("nen_kannon")); arena.tick(KannonVfx.RISE); }
+    /** Clicks every so many ticks for a while. */
+    private static void click(Arena arena, int gap, int ticks) { for (int i = 0; i < ticks; i++) { if (i % gap == 0) arena.swing(); arena.tick(1); } }
+
+    @Test void everyClickIsOnePalmAfterARestTwoAndNoneComesFasterThanFourTicks() {
+        Arena arena = arena();
+        Fighter foe = arena.foe(0, 9); arena.lookAt(foe);
+        pray(arena);
+        // The arm and the blow of the weapon are one click. Before the first one there was time enough for both hands.
+        arena.strike(foe); arena.tick(KannonVfx.Palm.HIT);
+        assertEquals(1, foe.hits.size(), "it lands at once"); assertEquals(2 * palm(arena), foe.taken(DamagePool.ULTIMATE), CLOSE);
+        arena.swing(); arena.tick(1); arena.swing(); arena.swing(); arena.tick(2); arena.swing(); arena.tick(KannonVfx.Palm.HIT + 1);
+        assertEquals(2, foe.hits.size()); assertEquals(palm(arena), foe.hits.getLast().k(), CLOSE);
+        assertTrue(gauge(arena).endsWith("剩 17 掌"), gauge(arena));
+        arena.tick(9 - KannonVfx.Palm.HIT - 1); arena.swing(); arena.tick(KannonVfx.Palm.HIT);
+        assertEquals(3, foe.hits.size()); assertEquals(2 * palm(arena), foe.hits.getLast().k(), CLOSE);
+        unharmed(arena);
+    }
+
+    @Test void whoClicksGetsTwentyPalmsAndTheLastBlowInWhateverRhythm() {
+        // A machine, a hand that hammers, a sword, and the worst rhythm: too slow for twenty single palms, too fast for two at once.
+        int[] gaps = {1, 6, 10, 13, 8}; double[] dealt = new double[gaps.length];
+        for (int i = 0; i < gaps.length; i++) {
+            Arena arena = arena();
+            Fighter foe = arena.monster(Warden.class, EntityType.WARDEN, 0, 5); arena.lookAt(foe);
+            pray(arena); click(arena, gaps[i], 200);
+            dealt[i] = foe.taken(DamagePool.ULTIMATE);
+            assertTrue(foe.hits.size() <= 21, foe.hits.size() + " blows"); assertEquals(foe.taken(), dealt[i], CLOSE);
+            assertFalse(gauge(arena).startsWith("§6觀音"), "it is over");
+            assertTrue(arena.worstModels <= 75, "models at once: " + arena.worstModels);
+            unharmed(arena);
+        }
+        double power = power(arena(), "nen_kannon");
+        for (int i = 0; i < 4; i++) assertEquals(1.08 * power, dealt[i], CLOSE, "a click every " + gaps[i]);
+        assertTrue(dealt[4] > .85 * dealt[0] && dealt[4] < dealt[0], "between the rhythms: " + dealt[4]);
+    }
+
+    @Test void whoOnlyWatchesGetsSlowPalmsAndAuraDecidesTheirWeight() {
+        double[] dealt = new double[3]; int[] wait = {0, 30, 70};
+        for (int form = 0; form < 3; form++) {
+            Arena arena = arena();
+            Fighter foe = arena.foe(0, 6); arena.lookAt(foe);
+            arena.crouch(true); arena.tick(wait[form]); arena.crouch(false);
+            assertTrue(arena.cast("nen_kannon")); arena.tick(200);
+            assertEquals(10, foe.hits.size(), "nine slow palms and the last blow");
+            for (int i = 1; i < 9; i++) assertEquals(14, foe.hits.get(i).tick() - foe.hits.get(i - 1).tick());
+            dealt[form] = foe.taken(DamagePool.ULTIMATE);
+        }
+        assertEquals(.7 / 1.4, dealt[0] / dealt[2], CLOSE); assertEquals(1 / 1.4, dealt[1] / dealt[2], CLOSE);
+    }
+
+    @Test void onlyTheOneInTheCrosshairIsStruck() {
+        Arena arena = arena();
+        Fighter left = arena.foe(1.2, 6), right = arena.foe(-1.2, 6), friend = arena.friend(0, 3);
+        arena.lookAt(left); pray(arena);
+        click(arena, 5, 20);
+        assertEquals(4, left.hits.size()); assertEquals(0, right.hits.size());
+        // The palms follow the eye, and so does the last blow.
+        arena.lookAt(right); click(arena, 5, 15);
+        assertEquals(4, left.hits.size()); assertEquals(3, right.hits.size());
+        arena.look(180, 0); String before = gauge(arena);
+        arena.swing(); arena.tick(1);
+        assertEquals(before, gauge(arena), "a click at nobody costs no palm");
+        assertTrue(arena.again("nen_kannon")); arena.tick(BLOW + 2);
+        assertEquals(4, left.hits.size()); assertEquals(4, right.hits.size()); assertEquals(0, friend.hits.size());
+        unharmed(arena);
+    }
+
+    @Test void calledEarlyTheLastBlowIsWorthWhatWasFoughtFor() {
+        Arena arena = arena();
+        Fighter foe = arena.foe(0, 6); arena.lookAt(foe);
+        pray(arena); click(arena, 4, 40);
+        assertEquals(10, foe.hits.size());
+        assertTrue(arena.again("nen_kannon")); assertEquals("§f§l零式", gauge(arena));
+        click(arena, 4, BLOW - 1);
+        assertEquals(10, foe.hits.size(), "silence before it falls");
+        arena.tick(2);
+        assertEquals(11, foe.hits.size()); assertEquals(zero(arena) * 11 / 20, foe.hits.getLast().k(), CLOSE, "half the palms, half the blow");
+        assertFalse(arena.open("nen_kannon")); arena.tick(60);
+        assertEquals(11, foe.hits.size());
+        unharmed(arena);
+    }
+
+    @Test void theLastBlowLooksForAnotherWhenItsEnemyIsDead() {
+        Arena arena = arena();
+        Fighter first = arena.foe(0, 5), second = arena.foe(3, 5); arena.lookAt(first);
+        pray(arena); click(arena, 4, 60);
+        assertTrue(arena.again("nen_kannon")); arena.tick(12);
+        arena.kill(first); arena.tick(BLOW + 3);
+        assertEquals(1, second.hits.size()); assertEquals(zero(arena) * 16 / 20, second.taken(), CLOSE);
+        unharmed(arena);
+    }
+
+    @Test void withoutAnEnemyItWaitsAWhileAndAnEarlyCallIsRefused() {
+        Arena arena = arena();
+        double calm = speed(arena);
+        pray(arena); assertTrue(speed(arena) < calm);
+        assertTrue(arena.again("nen_kannon")); arena.tick(1);
+        assertTrue(gauge(arena).startsWith("§6觀音"), gauge(arena)); assertTrue(arena.open("nen_kannon"));
+        arena.tick(130);
+        Fighter late = arena.foe(0, 5); arena.tick(BLOW + 3);
+        assertEquals(1, late.hits.size()); assertEquals(zero(arena), late.taken(), CLOSE);
+        assertEquals(calm, speed(arena), CLOSE);
+        Arena empty = arena();
+        pray(empty); empty.tick(200);
+        assertEquals(calm, speed(empty), CLOSE); assertFalse(empty.open("nen_kannon")); empty.settle(60);
+        unharmed(arena); unharmed(empty);
+    }
+
+    @Test void twoStatuesDoNotKnowEachOtherAndABrokenOneGivesTheLegsBack() {
+        Arena arena = arena();
+        Fighter foe = arena.foe(0, 6), other = arena.friend(2, 0);
+        Player second = (Player) other.body;
+        double calm = speed(arena);
+        arena.lookAt(foe); pray(arena);
+        assertTrue(arena.hub.cast(second, arena.tree.talent("nen_kannon"), 1));
+        click(arena, 4, 10);
+        arena.hub.cancel(arena.player);
+        assertEquals(calm, speed(arena), CLOSE); foe.hits.clear();
+        arena.swing(); arena.tick(6);
+        assertEquals(0, arena.hero.taken() + other.taken(), CLOSE);
+        assertFalse(gauge(arena).startsWith("§6觀音")); assertFalse(arena.open("nen_kannon"));
+        arena.tick(30);
+        assertTrue(foe.hits.size() >= 2, "the friend goes on");
+        arena.hub.clear(); foe.hits.clear(); arena.tick(60);
+        assertEquals(0, foe.taken(), CLOSE); assertEquals(0, arena.vfx.stats().active());
+        unharmed(arena);
+    }
 }

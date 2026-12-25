@@ -223,7 +223,7 @@ class GearEffectsTest {
         for (double[] row : new double[][]{{9, 1}, {7, 0}}) {
             var event = mock(EntityTargetLivingEntityEvent.class); Fighter watcher = arena.foe(0, row[0]);
             when(event.getTarget()).thenReturn(p); when(event.getEntity()).thenReturn(watcher.body); when(event.getReason()).thenReturn(EntityTargetEvent.TargetReason.CLOSEST_PLAYER);
-            gear.onTarget(event); verify(event, times((int) row[1])).setCancelled(true);
+            arena.hub.onTarget(event); verify(event, times((int) row[1])).setCancelled(true);
             assertEquals(row[1] == 1, gear.overlooked(watcher.body, p));
         }
     }

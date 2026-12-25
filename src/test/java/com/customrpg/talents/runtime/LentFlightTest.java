@@ -1,4 +1,4 @@
-package com.customrpg.races;
+package com.customrpg.talents.runtime;
 
 import com.customrpg.CustomRPG;
 import com.customrpg.testing.TestItems;
@@ -57,28 +57,28 @@ class LentFlightTest {
     static PlayerJoinEvent join(Player player) { return new PlayerJoinEvent(player, (net.kyori.adventure.text.Component) null); }
 
     @Test void endingInTheAirSinksSlowlyAndForgivesOneFall() {
-        Runnable tick = timer(); flight.lend(player); assertTrue(allowed && flight.lent(player)); flying = true; ground = false;
-        flight.end(player); assertFalse(allowed || flying || flight.lent(player)); tick.run(); assertEquals(-.35, velocity.getY(), 1e-9);
+        Runnable tick = timer(); flight.lend(player, "wings"); assertTrue(allowed && flight.lent(player)); flying = true; ground = false;
+        flight.end(player, "wings"); assertFalse(allowed || flying || flight.lent(player)); tick.run(); assertEquals(-.35, velocity.getY(), 1e-9);
         assertFalse(hurtByFalling()); assertTrue(hurtByFalling(), "only one fall is free");
     }
     @Test void landingEndsTheProtection() {
-        Runnable tick = timer(); flight.lend(player); ground = false; flight.end(player); ground = true; tick.run(); assertTrue(hurtByFalling());
-        flight.lend(player); flight.end(player); assertTrue(hurtByFalling(), "it ended on the ground");
+        Runnable tick = timer(); flight.lend(player, "wings"); ground = false; flight.end(player, "wings"); ground = true; tick.run(); assertTrue(hurtByFalling());
+        flight.lend(player, "wings"); flight.end(player, "wings"); assertTrue(hurtByFalling(), "it ended on the ground");
     }
     @Test void flightThatWasThereBeforeIsLeftAlone() {
-        allowed = flying = true; flight.lend(player); flight.end(player); assertTrue(allowed && flying); verify(player, never()).setAllowFlight(anyBoolean());
-        allowed = flying = false; flight.lend(player); mode = GameMode.CREATIVE; flying = true; flight.end(player); assertTrue(allowed && flying); assertFalse(flight.lent(player));
+        allowed = flying = true; flight.lend(player, "wings"); flight.end(player, "wings"); assertTrue(allowed && flying); verify(player, never()).setAllowFlight(anyBoolean());
+        allowed = flying = false; flight.lend(player, "wings"); mode = GameMode.CREATIVE; flying = true; flight.end(player, "wings"); assertTrue(allowed && flying); assertFalse(flight.lent(player));
     }
     @Test void leavingInTheAirIsRemembered() {
-        flight.lend(player); ground = false; flight.onQuit(quit(player)); assertFalse(allowed); assertTrue(hurtByFalling(), "nobody is here");
+        flight.lend(player, "wings"); ground = false; flight.onQuit(quit(player)); assertFalse(allowed); assertTrue(hurtByFalling(), "nobody is here");
         flight.onJoin(join(player)); assertFalse(hurtByFalling()); flight.onQuit(quit(player)); flight.onJoin(join(player)); assertTrue(hurtByFalling());
     }
     @Test void wingsLeftOverFromACrashAreTakenBack() {
-        flight.lend(player); flying = true; ground = false;
+        flight.lend(player, "wings"); flying = true; ground = false;
         new LentFlight(plugin, clock::get).onJoin(join(player)); assertFalse(allowed || flying);
     }
     @Test void stoppingThePluginInMidAirKillsNobody() {
-        timer(); flight.lend(player); ground = false;
+        timer(); flight.lend(player, "wings"); ground = false;
         try { flight.shutdown(); } catch (ExceptionInInitializerError | NoClassDefFoundError registry) { return; } // potion types need a server
         assertFalse(allowed); verify(player).addPotionEffect(any(PotionEffect.class));
     }

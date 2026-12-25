@@ -29,6 +29,11 @@ public final class TalentRuntimes implements Listener {
     private final Shields shields;
     private final Summons summons;
     private final Stealth stealth;
+    private final Taunts taunts;
+    private final Physique physique = new Physique();
+    private final LentFlight flight;
+    private final Nights nights;
+    private final Fallen fallen;
     private final Map<TalentBranch, TalentRuntime> runtimes = new EnumMap<>(TalentBranch.class);
     /** The branches, and after them the skills that belong to no tree. All of them live by the same clock and events. */
     private final List<TalentRuntime> everyone = new ArrayList<>();
@@ -46,7 +51,8 @@ public final class TalentRuntimes implements Listener {
     /** Tests pass their own stage, shield access and creature factory. */
     public TalentRuntimes(CustomRPG plugin, Supplier<VisualStage> stage, Function<TalentRuntimes, List<? extends TalentRuntime>> series, Shields.Access absorption, Summons.Bodies bodies) {
         this.plugin = plugin; this.stage = stage; summons = new Summons(this, bodies); stealth = new Stealth(this);
-        targeting = new Targeting(plugin); controls = new Controls(plugin);
+        targeting = new Targeting(plugin); controls = new Controls(plugin); taunts = new Taunts(controls);
+        flight = new LentFlight(plugin, System::currentTimeMillis); nights = new Nights(plugin.getServer()); fallen = new Fallen(this);
         shields = new Shields(absorption != null ? absorption : new Shields.Access() {
             public double amount(Player player) { return player.getAbsorptionAmount(); }
             public void amount(Player player, double value) { player.setAbsorptionAmount(value); }
@@ -67,16 +73,22 @@ public final class TalentRuntimes implements Listener {
         for (var world : plugin.getServer().getWorlds()) for (Entity entity : world.getEntities()) { Controls.repair(entity); summons.sweep(entity); }
         plugin.getServer().getPluginManager().registerEvents(this, plugin);
         plugin.getServer().getPluginManager().registerEvents(summons, plugin);
-        plugin.getServer().getPluginManager().registerEvents(stealth, plugin);
+        for (Listener service : List.of(stealth, flight, fallen)) plugin.getServer().getPluginManager().registerEvents(service, plugin);
+        flight.start();
         task = plugin.getServer().getScheduler().runTaskTimer(plugin, this::tick, 1, 1);
     }
-    public void shutdown() { if (task != null) { task.cancel(); task = null; } clear(); }
+    public void shutdown() { if (task != null) { task.cancel(); task = null; } clear(); flight.shutdown(); }
 
     public CustomRPG plugin() { return plugin; }
     public Targeting targeting() { return targeting; }
     public Controls controls() { return controls; }
     public Summons summons() { return summons; }
     public Stealth stealth() { return stealth; }
+    public Taunts taunts() { return taunts; }
+    public Physique physique() { return physique; }
+    public LentFlight flight() { return flight; }
+    public Nights nights() { return nights; }
+    public Fallen fallen() { return fallen; }
     public long now() { return now; }
     /** Null only before the visual service exists. */
     public VisualStage stage() { return stage.get(); }
@@ -149,6 +161,19 @@ public final class TalentRuntimes implements Listener {
     double helping(Player source) { return factor(runtime -> runtime.helping(source)); }
     /** How much faster than usual this player swings. */
     public double haste(Player player) { return factor(runtime -> runtime.haste(player)); }
+    /** What a skill costs now and how long it cools down, as a share of what its file says. */
+    public double cooling(Player player, Talent talent) { return factor(runtime -> runtime.cooling(player, talent)); }
+    public double price(Player player, Talent talent) { return factor(runtime -> runtime.price(player, talent)); }
+    /** The keys 1 to 4 while a branch has taken them over, otherwise null. */
+    public List<TalentRuntime.Key> keys(Player player) {
+        for (TalentRuntime runtime : everyone) { var keys = runtime.keys(player); if (keys != null) return keys; }
+        return null;
+    }
+    public boolean press(Player player, int key) {
+        if (!usable(player) || controls.stunned(player)) return false;
+        for (TalentRuntime runtime : everyone) { var keys = runtime.keys(player); if (keys != null) return key < keys.size() && runtime.press(player, key); }
+        return false;
+    }
     public boolean overlooked(LivingEntity monster, Player prey) { return all().stream().anyMatch(runtime -> runtime.overlooked(monster, prey)); }
     public double shieldLeft(Player source, Player target, String skill) { return shields.left(target, source.getUniqueId(), skill); }
 
@@ -169,7 +194,7 @@ public final class TalentRuntimes implements Listener {
 
     public void cancel(Player player) {
         for (TalentRuntime runtime : everyone) guarded(runtime, () -> runtime.cancel(player));
-        shields.owner(player.getUniqueId()); summons.cancel(player); stealth.reveal(player);
+        shields.owner(player.getUniqueId()); summons.cancel(player); stealth.reveal(player); physique.giveBack(player); nights.restore(player);
         if (stage() != null) stage().cancel(player);
         usable.remove(player.getUniqueId());
     }
@@ -177,12 +202,14 @@ public final class TalentRuntimes implements Listener {
     private void forget(LivingEntity target) { controls.forget(target); for (TalentRuntime runtime : everyone) runtime.forget(target); }
     public void clear() {
         for (TalentRuntime runtime : everyone) guarded(runtime, runtime::clear);
-        reactions.clear(); controls.clear(); shields.clear(); summons.clear(); stealth.clear(); moving.clear(); nextMana.clear(); usable.clear();
+        reactions.clear(); controls.clear(); shields.clear(); summons.clear(); stealth.clear(); taunts.clear(); physique.clear(plugin.getServer()); nights.clear(); fallen.clear();
+        moving.clear(); nextMana.clear(); usable.clear();
     }
     public void tick() {
         now++; usable.clear();
         guarded("控制效果", () -> controls.tick(now)); guarded("護盾", () -> shields.tick(now));
-        guarded("召喚物", () -> summons.tick(now)); guarded("隱身", () -> stealth.tick(now));
+        guarded("召喚物", () -> summons.tick(now)); guarded("隱身", () -> stealth.tick(now)); guarded("挑釁", () -> taunts.tick(now));
+        guarded("天色", () -> nights.tick(now)); guarded("復活", () -> fallen.tick(now));
         if (!reactions.isEmpty()) {
             List<Runnable> due = List.copyOf(reactions);
             reactions.clear();
@@ -226,6 +253,12 @@ public final class TalentRuntimes implements Listener {
 
     // ---- events
 
+    /** Enemies look past whoever a skill or a garment hides from them. Whoever was struck still knows. */
+    @EventHandler(ignoreCancelled = true)
+    public void onTarget(EntityTargetLivingEntityEvent event) {
+        boolean noticed = event.getReason() == EntityTargetEvent.TargetReason.CLOSEST_PLAYER || event.getReason() == EntityTargetEvent.TargetReason.CLOSEST_ENTITY;
+        if (noticed && event.getEntity() instanceof LivingEntity monster && event.getTarget() instanceof Player prey && overlooked(monster, prey)) event.setCancelled(true);
+    }
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onBow(EntityShootBowEvent event) {
         if (event.getEntity() instanceof Player player && event.getProjectile() instanceof Projectile shot && usable(player))
@@ -242,12 +275,13 @@ public final class TalentRuntimes implements Listener {
     }
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onCrouch(PlayerToggleSneakEvent event) {
+        if (event.isSneaking()) fallen.crouched(event.getPlayer());
         if (usable(event.getPlayer())) for (TalentRuntime runtime : everyone) guarded(runtime, () -> runtime.crouched(event.getPlayer(), event.isSneaking()));
     }
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onDeath(EntityDeathEvent event) {
         LivingEntity victim = event.getEntity();
-        if (victim instanceof Player player) { leave(player); return; }
+        if (victim instanceof Player player) { leave(player); fallen.fell(player); return; }
         if (Summons.is(victim)) { forget(victim); return; }
         Player killer = victim.getKiller();
         if (killer == null && victim.getLastDamageCause() instanceof EntityDamageByEntityEvent hit) killer = CombatBalance.playerSource(hit.getDamager());
@@ -261,7 +295,7 @@ public final class TalentRuntimes implements Listener {
         if (event.getEntity() instanceof LivingEntity target && !(target instanceof Player) && event.getCause() != EntityRemoveEvent.Cause.DEATH) forget(target);
     }
     @EventHandler public void onLoad(EntitiesLoadEvent event) { event.getEntities().forEach(entity -> { Controls.repair(entity); summons.sweep(entity); }); }
-    @EventHandler public void onQuit(PlayerQuitEvent event) { leave(event.getPlayer()); }
+    @EventHandler public void onQuit(PlayerQuitEvent event) { leave(event.getPlayer()); fallen.leave(event.getPlayer()); }
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onTeleport(PlayerTeleportEvent event) { if (!moving(event.getPlayer())) { cancel(event.getPlayer()); controls.cleanse(event.getPlayer()); } }
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)

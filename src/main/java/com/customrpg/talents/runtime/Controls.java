@@ -17,7 +17,7 @@ public final class Controls {
     private static final NamespacedKey SPEED = new NamespacedKey("customrpg", "talent_control_speed"), STUNNED = new NamespacedKey("customrpg", "talent_stunned");
     /** Hard control inside this window lasts half as long each time. */
     private static final int RESIST_WINDOW = 200, LIMIT = 2048;
-    private record Effect(Kind kind, double strength, long until) {}
+    private record Effect(Kind kind, double strength, long until, UUID by) {}
     private static final class State {
         final LivingEntity target; final List<Effect> effects = new ArrayList<>(); final Deque<Long> hard = new ArrayDeque<>(); double applied; boolean frozen;
         State(LivingEntity target) { this.target = target; }
@@ -32,6 +32,18 @@ public final class Controls {
     public boolean root(Player source, LivingEntity target, int ticks) { return hard(source, target, Kind.ROOT, ticks); }
     /** A root that also stops attacks. Bosses are slowed by 30% instead. */
     public boolean stun(Player source, LivingEntity target, int ticks) { return hard(source, target, Kind.STUN, ticks); }
+    /** Time stops for the target: a stun that never wears off with repetition, for skills that can afford it once in minutes. Bosses are slowed by 30%. */
+    public boolean freeze(Player source, LivingEntity target, int ticks) {
+        if (boss(target)) return slow(source, target, .3, ticks);
+        if (!apply(source, target, Kind.STUN, 1, ticks)) return false;
+        states.get(target.getUniqueId()).hard.add(now);
+        return true;
+    }
+    /** Lets go of somebody this player froze, before the time is over. What others do to the target stays, and so does what it got used to. */
+    public void thaw(Player source, LivingEntity target) {
+        State state = states.get(target.getUniqueId());
+        if (state != null && state.effects.removeIf(e -> e.kind == Kind.STUN && source.getUniqueId().equals(e.by))) move(state);
+    }
     /** The target deals less damage, 30% at most. */
     public boolean weaken(Player source, LivingEntity target, double percent, int ticks) { return apply(source, target, Kind.WEAKEN, Math.clamp(percent, 0, .3), ticks); }
     /** The target takes more talent damage, 20% at most. */
@@ -60,7 +72,7 @@ public final class Controls {
         // A weaker or shorter repeat of the same effect adds nothing.
         state.effects.removeIf(e -> e.kind == kind && e.strength <= strength && e.until <= now + ticks);
         if (state.effects.stream().noneMatch(e -> e.kind == kind && e.strength >= strength && e.until >= now + ticks))
-            state.effects.add(new Effect(kind, strength, now + ticks));
+            state.effects.add(new Effect(kind, strength, now + ticks, source == null ? null : source.getUniqueId()));
         move(state);
         return true;
     }

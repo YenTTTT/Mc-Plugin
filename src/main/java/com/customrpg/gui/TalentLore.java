@@ -21,7 +21,7 @@ public final class TalentLore {
     public static List<String> describe(Talent talent, int learned, String key) {
         int rank = Math.clamp(learned, 1, talent.maxRank());
         List<String> lines = new ArrayList<>();
-        lines.add(switch (talent.type()) { case ACTIVE -> "§b主動技能"; case ULTIMATE -> "§d§l大絕"; case PASSIVE -> "§a被動，學會就有效"; });
+        lines.add(switch (talent.type()) { case ACTIVE -> "§b主動技能"; case ULTIMATE -> "§d§l大絕"; case PASSIVE -> "§a被動，學會就有效"; } + (talent.kind().isEmpty() ? "" : "§8・§f" + talent.kind()));
         for (String line : talent.text()) lines.add("§7" + fill(talent, line, rank, learned));
         if (talent.type().castable()) {
             lines.add("");

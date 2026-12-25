@@ -8,6 +8,8 @@ import org.bukkit.entity.*;
 import org.bukkit.event.entity.EntityDamageEvent;
 import org.junit.jupiter.api.*;
 
+import java.util.*;
+
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
@@ -140,19 +142,130 @@ class AssassinSeriesTest {
         series.mitigate(event, arena.player, from.body, 10);
         return event;
     }
-    @Test void theUltimateIsSafeUntilItsOwnerActs() {
+
+    private static final String TEN = "assassin_tensteps";
+    private double cut(double health) { return power(TEN) * AssassinSeries.worth(health) * BACK; }
+    private void next(Fighter target) { arena.lookAt(target); assertTrue(arena.again(TEN)); arena.tick(6); }
+    private Fighter weak(double x, double z) { return arena.foe(x, z).health(1); }
+
+    @Test void theFirstCutComesWithTheCastAndLandsBehindTheEnemy() {
+        Fighter foe = arena.foe(0, 8);
+        assertTrue(cast(TEN, foe)); arena.tick(AssassinVfx.Stroke.HIT);
+        assertTrue(arena.hero.at.getZ() > 8.5); assertEquals(cut(1), foe.taken(), 1e-3); assertEquals(foe.taken(), foe.taken(com.customrpg.balance.DamagePool.ULTIMATE), EPS);
+        assertEquals(0, series.places(arena.player).getFirst().getZ(), .01, "a double where the hero stood");
+        assertTrue(Math.abs(Math.abs(arena.hero.at.getYaw()) - 180) < 1, "the view turns to the enemy");
+        assertTrue(series.gauge(arena.player).contains("2 刀"));
+    }
+    @Test void threeCutsOnALoneBossAreWorthMoreTheWeakerItIs() {
+        double[] health = {1, .5, 0}, least = {.6, .75, 1.2}, most = {.8, 1, 1.6};
+        for (int i = 0; i < 3; i++) {
+            Arena own = Arena.of(TalentBranch.ASSASSIN);
+            Fighter boss = own.monster(Warden.class, EntityType.WARDEN, 0, 6); boss.health = Math.max(5000, boss.maxHealth * health[i]);
+            own.lookAt(boss); assertTrue(own.cast(TEN)); own.tick(6);
+            for (int press = 0; press < 2; press++) { double x = own.hero.at.getX(); own.lookAt(boss); assertTrue(own.again(TEN)); assertTrue(Math.abs(own.hero.at.getX() - x) > .7, "it changes shoulders"); own.tick(6); }
+            own.tick(12); assertFalse(own.open(TEN)); own.tick(120);
+            double share = boss.taken() / power(TEN);
+            assertEquals(3, boss.hits.size()); assertTrue(share > least[i] && share < most[i], health[i] + ": " + share);
+        }
+    }
+    @Test void killsGiveCutsBackButNeverMoreThanEight() {
+        List<Fighter> crowd = new ArrayList<>();
+        for (int i = 0; i < 12; i++) crowd.add(weak(i % 4 * 3 - 4.5, 5 + i / 4 * 3));
+        assertTrue(cast(TEN, crowd.getFirst())); arena.tick(6);
+        for (int i = 1; i < 12 && arena.open(TEN); i++) if (!crowd.get(i).dead()) next(crowd.get(i));
+        assertEquals(8, crowd.stream().filter(Fighter::dead).count());
+        assertTrue(standing() <= 4, "no more doubles than the series allows");
+        arena.tick(20); assertFalse(arena.open(TEN));
+    }
+    @Test void aKillGivesTimeBackAndTimeEndsIt() {
+        Fighter foe = weak(0, 6); arena.foe(0, 14);
+        assertTrue(cast(TEN, foe)); arena.tick(60);
+        assertTrue(series.gauge(arena.player).startsWith("§c十步 §f3 刀"));
+        arena.tick(59); assertTrue(series.gauge(arena.player).startsWith("§c十步"), "never more than six seconds in hand, counted from the kill");
+        arena.tick(4); assertTrue(series.gauge(arena.player).startsWith("§7分身"));
+        arena.tick(12); assertFalse(arena.open(TEN));
+    }
+    @Test void hastyPressesAndPressesAtNobodyCostNothing() {
         Fighter foe = arena.foe(0, 6);
-        assertTrue(cast("assassin_massacre", foe)); arena.tick(20);
-        verify(blow(foe)).setCancelled(true);
-        assertFalse(cast("assassin_cross", foe), "no other skill of this branch"); assertTrue(arena.hub.stealth().hidden(arena.player));
-        arena.tick(AssassinVfx.Massacre.LAST - 18);
-        assertFalse(arena.hub.stealth().hidden(arena.player)); assertTrue(arena.hero.at.getZ() > 6.5, "behind the enemy");
-        assertEquals(power("assassin_massacre") * .45 * BACK, foe.hits.getLast().k(), EPS);
-        assertTrue(foe.taken() > power("assassin_massacre") && foe.taken() < power("assassin_massacre") * 1.6);
-        verify(blow(foe), never()).setCancelled(true);
-        arena.tick(100); stand(0, 4);
-        assertTrue(cast("assassin_massacre", foe)); arena.tick(10); arena.basic(foe); arena.tick(1);
-        verify(blow(foe), never()).setCancelled(true);
+        assertTrue(cast(TEN, foe)); arena.messages.clear();
+        for (int i = 0; i < 4; i++) { arena.tick(1); assertTrue(arena.again(TEN)); }
+        assertEquals(1, foe.hits.size()); assertTrue(arena.messages.isEmpty()); assertTrue(arena.open(TEN));
+        foe.removed = true; arena.tick(6); arena.messages.clear();
+        Location before = arena.hero.at.clone();
+        assertTrue(arena.again(TEN)); assertEquals(1, arena.messages.size()); assertEquals(before.toVector(), arena.hero.at.toVector());
+        assertTrue(arena.open(TEN)); assertTrue(series.gauge(arena.player).contains("2 刀"));
+    }
+    @Test void theCrosshairChoosesAndOtherwiseTheNearestNotCutLast() {
+        Fighter left = arena.foe(6, 6), right = arena.foe(-6, 6);
+        assertTrue(cast(TEN, left)); arena.tick(6);
+        // Looking away from both: the nearest one is the one just cut, so the other is next.
+        arena.look(-90, 0);
+        assertTrue(arena.again(TEN)); arena.tick(6);
+        assertEquals(1, right.hits.size()); assertEquals(1, left.hits.size());
+        next(right);
+        assertEquals(2, right.hits.size(), "but whoever wants to may stay on one");
+    }
+    @Test void withoutRoomBehindItLandsBesideAndNeverInAWall() {
+        Fighter foe = arena.foe(0, 8);
+        arena.wall(-6, 8.35, 6, 9.5, 5);
+        assertTrue(cast(TEN, foe)); arena.tick(3);
+        assertTrue(arena.hero.at.getZ() < 8.35 && arena.hero.at.distance(foe.at) < 2.2); assertEquals(1, foe.hits.size());
+        Arena tight = Arena.of(TalentBranch.ASSASSIN);
+        Fighter jailed = tight.foe(0, 8);
+        tight.wall(-4, 5.8, -.35, 11, 5); tight.wall(.35, 5.8, 4, 11, 5); tight.wall(-4, 8.35, 4, 11, 5); tight.wall(-4, 5.8, 4, 7.6, 1);
+        tight.lookAt(jailed);
+        assertFalse(tight.cast(TEN)); assertEquals(0, tight.hero.at.getZ(), EPS); assertTrue(jailed.hits.isEmpty()); assertFalse(tight.open(TEN));
+    }
+    @Test void aCutTakesSixtyPercentOffForASecond() {
+        Fighter foe = arena.foe(0, 6);
+        arena.talents.getPlayerTalents(arena.player).setTalentLevel("assassin_feint", 0);
+        assertTrue(cast(TEN, foe)); arena.tick(2);
+        assertEquals(4, blow(foe).getDamage(), EPS); assertEquals(4, blow(foe).getDamage(), EPS);
+        arena.tick(20); assertEquals(10, blow(foe).getDamage(), EPS);
+    }
+    @Test void aCutFromHidingIsTheAmbushAndEndsTheHiding() {
+        Fighter foe = arena.foe(0, 6);
+        assertTrue(cast(TEN, foe)); arena.tick(6); foe.hits.clear();
+        assertTrue(arena.cast("assassin_stealth")); assertTrue(arena.hub.stealth().hidden(arena.player));
+        next(foe);
+        assertFalse(arena.hub.stealth().hidden(arena.player));
+        assertEquals(cut(1) + power("assassin_stealth") * BACK, foe.taken(), 1e-3);
+        foe.hits.clear(); next(foe);
+        assertEquals(cut(1), foe.taken(), 1e-3, "only once");
+    }
+    @Test void nothingHangsInFrontOfTheEyesHoweverFastItGoes() {
+        Fighter boss = arena.foe(0, 6); boss.health = boss.maxHealth * .05;
+        arena.keepFrames = true;
+        assertTrue(cast(TEN, boss));
+        for (int i = 1; i < 40; i++) {
+            arena.tick(1);
+            var eye = arena.hero.at.toVector().setY(Arena.FLOOR + 1.62); var look = arena.hero.at.getDirection();
+            for (var body : arena.frames.getLast().bodies()) {
+                var to = new org.bukkit.util.Vector(body.at().x(), body.at().y(), body.at().z()).subtract(eye);
+                assertFalse(to.length() < .75 && to.dot(look) > .1 && to.getY() > -.5, "tick " + i + ": " + to);
+            }
+            if (i % 6 == 0 && arena.open(TEN)) { arena.lookAt(boss); arena.again(TEN); }
+        }
+        assertEquals(3, boss.hits.size());
+    }
+    @Test void aKillAmongTheTenStepsLeavesItsDoubleOnlyWhereThereIsRoom() {
+        Fighter foe = weak(0, 6);
+        assertTrue(cast(TEN, foe)); arena.tick(6);
+        assertEquals(1, standing(), "the body falls first");
+        arena.tick(20); assertEquals(2, standing());
+    }
+    @Test void cancellingEndsEverythingAndTwoPlayersCountForThemselves() {
+        Fighter friend = arena.friend(3, 0), foe = arena.foe(0, 7);
+        Player other = (Player) friend.body;
+        for (String id : arena.tree.talents().keySet()) arena.talents.getPlayerTalents(other).setTalentLevel(id, 3);
+        assertTrue(cast(TEN, foe));
+        assertTrue(arena.hub.cast(other, arena.tree.talent(TEN), 1)); arena.tick(6); next(foe);
+        assertTrue(series.gauge(arena.player).contains("1 刀")); assertTrue(series.gauge(other).contains("2 刀"));
+        int hits = foe.hits.size();
+        arena.lookAt(foe); assertTrue(arena.again(TEN)); arena.hub.cancel(arena.player); arena.tick(10);
+        assertEquals(hits, foe.hits.size(), "the blow under way dies with the cast"); assertFalse(arena.open(TEN)); assertNull(series.gauge(arena.player));
+        assertEquals(10, blow(foe).getDamage(), EPS);
+        assertTrue(series.gauge(other).contains("2 刀")); assertTrue(friend.hits.isEmpty()); assertTrue(arena.hero.hits.isEmpty());
     }
     @Test void halfAStepAheadWorksForOneBlow() {
         Fighter foe = arena.foe(0, 6);

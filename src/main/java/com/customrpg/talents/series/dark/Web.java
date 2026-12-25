@@ -56,8 +56,8 @@ final class Web {
     private final Map<Object, Ledger> ledgers = new LinkedHashMap<>();
     /** How far the own shadow of a single sewn enemy stands up, 0 to 1. */
     double torn;
-    /** Drawn with few models, because something else needs them: always in demonstrations, or until a tick. */
-    boolean plain; long busy;
+    /** Drawn with few models, because something else needs them: always in demonstrations. At night {@link Night} draws it. */
+    boolean plain, night;
     Web(Player owner) { this.owner = owner; }
 
     /** Everything the thread runs through: sewn enemies and the shadows of fallen ones. */

@@ -2,7 +2,7 @@ package com.customrpg.commands;
 
 import com.customrpg.CustomRPG;
 import com.customrpg.gui.*;
-import com.customrpg.managers.TalentManager;
+import com.customrpg.managers.*;
 import com.customrpg.players.PlayerTalents;
 import com.customrpg.talents.*;
 import org.bukkit.Server;
@@ -37,7 +37,9 @@ class TalentCommandTest {
         ConsoleCommandSender console = mock(ConsoleCommandSender.class); run(console); run(console, "fire"); verify(console, times(2)).sendMessage(anyString());
     }
     @Test void playersCannotUseAdministratorWords() {
-        for (String word : List.of("give", "reset", "info", "reload")) run(player, word, "Yen", "5");
+        TalentSkillManager skills = mock(TalentSkillManager.class); when(plugin.getTalentSkillManager()).thenReturn(skills);
+        for (String word : List.of("give", "reset", "info", "ready", "reload")) run(player, word, "Yen", "5");
+        verifyNoInteractions(skills);
         verify(talents, never()).givePoints(any(), anyInt()); verify(talents, never()).resetAllTalents(any()); verify(talents, never()).reloadConfigurations();
         verify(menu).open(player); assertFalse(tab(player, "").contains("give")); assertTrue(tab(player, "give", "").isEmpty());
     }
@@ -49,6 +51,10 @@ class TalentCommandTest {
         when(talents.resetAllTalents(player)).thenReturn(true); run(admin, "reset", "Yen"); verify(talents).resetAllTalents(player); assertTrue(messages.getLast().contains("管理員"));
         run(admin, "info", "Yen"); assertTrue(messages.getLast().contains("Yen"));
         when(talents.reloadConfigurations()).thenReturn(false); run(admin, "reload"); verify(menu).cleanup(); verify(trees).cleanup(); assertTrue(messages.getLast().contains("錯誤"));
+    }
+    @Test void whoTriesSkillsNeedNotWaitForThem() {
+        TalentSkillManager skills = mock(TalentSkillManager.class); when(plugin.getTalentSkillManager()).thenReturn(skills);
+        run(admin, "ready", "Yen"); verify(skills).resetCooldowns(player); run(admin, "ready"); verify(skills).resetCooldowns(admin); run(admin, "ready", "Nobody"); verifyNoMoreInteractions(skills);
     }
     @Test void wordsAreCompletedStepByStep() {
         assertEquals(List.of("fire"), tab(admin, "fi")); assertEquals(List.of("Yen"), tab(admin, "give", "y")); assertEquals(List.of("1", "10"), tab(admin, "give", "Yen", "1"));

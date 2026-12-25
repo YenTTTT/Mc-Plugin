@@ -2,9 +2,9 @@
 # 威力 power：整招全部命中一個目標時，相當於幾秒的普攻傷害（1.0 = 一秒）。大絕上限 8，一般技能上限 2.5。
 # 說明 text 可以寫 {數值名稱}，例如 {range}；加 % 會顯示成百分比，例如 {cost%}。
 # 一個數字代表每一級都相同；寫成清單就是每一級各一個。
-# cost 是施放時付出的最大生命比例。付出後會低於一成生命時就不抽血，威力改為七成。
+# cost 是施放時付出的最大生命比例。付出後會低於一成生命時就不抽血，威力改為七成；大絕例外，剩多少付多少，最少留 1 點。
 branch: BLOOD
-version: 1
+version: 2
 focus: REDSTONE
 signature:
   name: 血池
@@ -18,6 +18,7 @@ talents:
   blood_blade:
     name: 血刃
     type: ACTIVE
+    kind: 投射
     icon: RED_DYE
     slot: 11
     max-rank: 3
@@ -34,6 +35,7 @@ talents:
   blood_pierce:
     name: 穿血
     type: ACTIVE
+    kind: 引導
     icon: TRIDENT
     slot: 13
     max-rank: 3
@@ -50,6 +52,7 @@ talents:
   blood_return:
     name: 血回收
     type: ACTIVE
+    kind: 引爆
     icon: GHAST_TEAR
     slot: 15
     max-rank: 3
@@ -65,6 +68,7 @@ talents:
   blood_orbs:
     name: 血星
     type: ACTIVE
+    kind: 投射
     icon: FIRE_CORAL
     slot: 20
     max-rank: 3
@@ -83,24 +87,28 @@ talents:
       orbs: [4, 5, 5]
       duration: 10
       range: 18
-  blood_wave:
-    name: 血潮
+  blood_dive:
+    name: 血遁
     type: ACTIVE
-    icon: FIRE_CORAL_FAN
+    kind: 位移
+    icon: BEETROOT_SOUP
     slot: 22
     max-rank: 3
     points: 3
     after: [blood_pierce]
-    cooldown: 9
+    cooldown: 10
     mana: 5
-    power: [1.20, 1.36, 1.52]
+    power: [0.70, 0.80, 0.90]
     text:
-      - '付出 {cost%} 生命，腳下湧出半圈血浪，往前推 {range} 格。'
-      - '沿路的血窪會被沖走，沖到敵人身上就再撞一次。'
-      - '浪本身占七成威力，每灘再加一成，最多三灘。'
+      - '沉進血窪，從你看著的那灘鑽出來，最遠 {range} 格。'
+      - '沒看著血窪就往前 {ahead} 格。地下 0.6 秒誰也打不到你。'
+      - '出口冒出血刺，傷到 {radius} 格內的敵人。'
+      - '腳邊沒有血窪，就付 {cost%} 生命做一灘。'
     values:
-      cost: 0.04
-      range: [6, 6.5, 7]
+      cost: 0.03
+      range: [18, 21, 24]
+      ahead: 8
+      radius: 2.5
   blood_brink:
     name: 背水
     type: PASSIVE
@@ -117,6 +125,7 @@ talents:
   blood_scale:
     name: 赤鱗
     type: ACTIVE
+    kind: 防護
     icon: REDSTONE
     slot: 29
     max-rank: 3
@@ -136,11 +145,12 @@ talents:
   blood_bind:
     name: 血縛
     type: ACTIVE
+    kind: 束縛
     icon: STRING
     slot: 31
     max-rank: 3
     points: 8
-    after: [blood_wave]
+    after: [blood_dive]
     cooldown: 12
     mana: 8
     power: [1.20, 1.38, 1.56]
@@ -167,27 +177,31 @@ talents:
     values:
       linger: [2, 4, 6]
       friend: [0.03, 0.035, 0.04]
-  blood_moon:
-    name: 血海無涯
+  # power 是自己只剩兩成生命時的傷害，least 是滿血時的，中間平均分。
+  blood_debt:
+    name: 血債血償
     type: ULTIMATE
+    kind: 換命
     icon: NETHER_STAR
     slot: 40
     max-rank: 1
     points: 15
     after: [blood_bind]
-    cooldown: 110
-    mana: 60
+    cooldown: 90
+    mana: 20
     power: 6.0
     text:
-      - '付出 {cost%} 生命，空中的血珠砸下，淹沒 {radius} 格。'
-      - '血海拖慢敵人，五次從他們腳下刺出血晶。'
-      - '最後整片海捲走敵人，連同血窪流回你身上。'
-      - '流回來的海再回復 {heal%} 生命。'
+      - '付 {cost%} 生命，用血繩綁住一個敵人。{rope} 秒內你倒不下。'
+      - '然後交換：你回到 {back%} 生命，傷由他受。'
+      - '傷害 {least%} 到 {power%}，你剩得越少越多。'
+      - '綁著時再按，多倒 {pour%} 生命：更痛，但也少回這些。'
     values:
-      cost: 0.08
-      range: 18
-      radius: 7
-      heal: 0.10
+      cost: 0.10
+      range: 16
+      rope: 1.5
+      least: 2.5
+      back: 0.60
+      pour: 0.15
   blood_brim:
     name: 滿溢
     type: PASSIVE

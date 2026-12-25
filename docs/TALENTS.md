@@ -1,6 +1,6 @@
 # 天賦系統
 
-十七個流派，每一系 7 個主動、1 個大絕、2～3 個被動，每一系有自己的「招牌」玩法。所有天賦的名稱、數字和說明見 [TALENT_LIST.md](TALENT_LIST.md)（由程式產生）。
+十七個流派，每一系 7 個主動、1 個大絕、2～3 個被動，每一系有自己的「招牌」玩法，十七個大絕是十七種不同的打法。所有天賦的名稱、數字和說明見 [TALENT_LIST.md](TALENT_LIST.md)（由程式產生）。
 
 ## 玩家怎麼用
 
@@ -21,6 +21,7 @@
 | 欄位 | 意思 |
 |---|---|
 | `power` | 整招全部打中一個目標的傷害，以「一秒普攻」為 1。寫一個數字代表每一級相同，寫清單就是每級一個 |
+| `kind` | 這一招是哪一種打法，最多四個字，寫在選單的「主動技能・」或「大絕・」後面 |
 | `cooldown`、`mana` | 冷卻秒數、魔力 |
 | `points`、`after` | 要先在這一系投入幾點、要先學哪個天賦（`'fire_spark:2'` 是需要 2 級） |
 | `slot` | 選單位置 0～53；4、45、53 保留 |
@@ -36,6 +37,8 @@
 | `talents/series/<流派>/<X>Series.java` | 那一系的規則：打中誰、多痛、留下什麼 |
 | `talents/series/<流派>/<X>Vfx.java` | 那一系的動畫 |
 | `talents/runtime/SeriesRuntime.java` | 共用工具：找目標、傷害、控制、護盾、召喚、投射物、記號、放置物、再按一次 |
+| `talents/runtime/Mode.java` | 有時間長短的狀態（焚心、機甲、飛行…）。時間到、玩家自己結束、死亡或離線，都只會收尾一次 |
+| `talents/runtime/` 的 `Physique`、`LentFlight`、`Nights`、`Taunts`、`Fallen` | 借來的東西：體型和屬性、飛行、夜晚、怪物的注意力、把倒下的人扶起來。借的一定會還，伺服器當掉也會 |
 | `vfx/VfxRuntime.java`、`VfxShapes.java` | 動畫引擎和造型工具 |
 
 規則只有一條：**勝負由戰鬥時鐘決定，動畫只負責演出來。** 打中的那一刻和畫面打中的那一刻要是同一個 tick，畫出來的範圍就是真正的範圍。
@@ -47,8 +50,10 @@
 ```
 mvn test -Dtest='SeriesContractTest,FireSeriesTest' -Dseries=fire      合約測試：每一系都要通過
 mvn test -Dtest=VfxSheetTest -Dvfx.sheets=fire                          把每一招畫成連續圖，放在 target/vfx-sheets/fire/
+mvn test -Dtest=EyeReport -Deyes=fire -Dvfx.textures=<放材質 png 的資料夾>   算出每一招近身時擋住玩家多少視線
 ```
 
-- 合約測試會施放每一招，檢查傷害符合 `power`、沒有超出模型上限、結束後不留東西、示範能正常播放，還會把整系連放半分鐘。
-- 看圖可以加 `-Dvfx.skill=fire_wave`（只畫一招）、`-Dvfx.live=true`（真的對三個假人施放）、`-Dvfx.view=side|top|front|back`（換角度）。要有材質的圖，另外用 `-Dvfx.textures=<放材質 png 的資料夾>`。
-- 在遊戲裡：`/vfx preview <天賦代號>`（管理員）。
+- 合約測試會施放每一招，檢查傷害符合 `power`、沒有超出模型上限、結束後不留東西、示範能正常播放，還會把整系連放半分鐘。它也會擋住重複的打法：十七個大絕的 `kind` 不能一樣，同一系的主動最多兩招同類。
+- 看圖可以加 `-Dvfx.skill=fire_wave`（只畫一招）、`-Dvfx.live=true`（真的對三個假人施放）、`-Dvfx.live=played`（施放後繼續揮武器、按狀態給的按鍵）、`-Dvfx.view=side|top|front|back|eye`（換角度，`eye` 是玩家自己看到的畫面）、`-Dvfx.close=true`（敵人站在刀砍得到的地方）。要有材質的圖，另外用 `-Dvfx.textures=<放材質 png 的資料夾>`。
+- 大部分的人用第一人稱玩。東西不要從玩家的眼睛穿過去，繞身的特效放在腰部以下，擋在面前的牆中間要矮。`EyeReport` 會列出準星附近被遮住超過三分之一的時間，爆炸那種一瞬間的沒關係，超過一秒就要有理由。
+- 在遊戲裡（管理員）：`/vfx preview <天賦代號>` 只看動畫；`/talent ready` 讓冷卻全部歸零、`/mana` 讓魔力用不完，可以一直試。

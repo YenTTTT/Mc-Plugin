@@ -11,7 +11,7 @@ import java.util.*;
  * a file either describes a complete, playable tree or it is refused as a whole.
  */
 public final class TalentCatalog {
-    private static final Set<String> KEYS = Set.of("name", "type", "icon", "slot", "max-rank", "points", "after", "cooldown", "mana",
+    private static final Set<String> KEYS = Set.of("name", "type", "kind", "icon", "slot", "max-rank", "points", "after", "cooldown", "mana",
             "power", "text", "values");
     private static final Set<String> SKILL_KEYS = Set.of("name", "icon", "cooldown", "mana", "power", "text", "values");
     /** The tree view keeps these for navigation, the signature card and the player card. */
@@ -49,7 +49,7 @@ public final class TalentCatalog {
     /** A skill that belongs to no tree, such as that of a race or a weapon: one rank, no place in a menu, no conditions. */
     public static Talent skill(String id, ConfigurationSection s) {
         for (String key : s.getKeys(false)) if (!SKILL_KEYS.contains(key)) throw bad(id + "." + key, stranger(SKILL_KEYS));
-        return new Talent(id, text(s, "name"), lines(s, "text"), TalentType.ACTIVE, null, 1, 0, item(s, "icon"), 0, List.of(),
+        return new Talent(id, text(s, "name"), lines(s, "text"), TalentType.ACTIVE, "", null, 1, 0, item(s, "icon"), 0, List.of(),
                 number(s, "cooldown", .5, 300), number(s, "mana", 0, 200), ranked(s, "power", 1), values(s, 1));
     }
     private static Map<String, double[]> values(ConfigurationSection s, int ranks) {
@@ -71,8 +71,8 @@ public final class TalentCatalog {
             catch (NumberFormatException error) { throw bad(id + ".after", "要寫成 代號 或 代號:等級，現在是「" + entry + "」"); }
         }
         boolean active = type.castable();
-        if (!active) for (String key : List.of("cooldown", "mana", "power")) if (s.contains(key)) throw bad(id + "." + key, "被動天賦用不到，拿掉");
-        return new Talent(id, text(s, "name"), lines(s, "text"), type, branch, ranks, (int) number(s, "slot", 0, 53), item(s, "icon"),
+        if (!active) for (String key : List.of("kind", "cooldown", "mana", "power")) if (s.contains(key)) throw bad(id + "." + key, "被動天賦用不到，拿掉");
+        return new Talent(id, text(s, "name"), lines(s, "text"), type, active ? kind(s) : "", branch, ranks, (int) number(s, "slot", 0, 53), item(s, "icon"),
                 s.contains("points") ? (int) number(s, "points", 0, 59) : 0, after,
                 active ? number(s, "cooldown", .5, 300) : 0, active ? number(s, "mana", 0, 200) : 0,
                 active ? ranked(s, "power", ranks) : new double[0], values(s, ranks));
@@ -104,6 +104,11 @@ public final class TalentCatalog {
         String value = s.getString(key);
         if (value == null || value.isBlank()) throw bad(at(s, key), "沒有寫");
         return value;
+    }
+    private static String kind(ConfigurationSection s) {
+        String kind = text(s, "kind");
+        if (kind.length() > 4) throw bad(at(s, "kind"), "最多 4 個字，現在是「" + kind + "」");
+        return kind;
     }
     private static List<String> lines(ConfigurationSection s, String key) {
         List<String> lines = s.getStringList(key);

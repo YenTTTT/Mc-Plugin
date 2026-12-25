@@ -1,5 +1,6 @@
 package com.customrpg.talents.series.assassin;
 
+import com.customrpg.managers.MobManager;
 import com.customrpg.talents.TalentBranch;
 import com.customrpg.talents.runtime.*;
 import com.customrpg.utils.TalentMitigation;
@@ -20,12 +21,22 @@ public final class AssassinSeries extends SeriesRuntime {
     static final int DOUBLES = 3, LIFE = 160, COPY_GATE = 12, AFTERGLOW = 20;
     static final double BACKSTAB = 1.3, EXPOSED = .08, CROWDED = 1.3, LEASH = 30, COPY_REACH = 8;
     /** Shares of the power: what the player does alone, and what every double adds. */
+    /** The first cut at a healthy enemy, as a share of the power; at the edge of death it is worth twice as much. */
+    static final double FIRST_CUT = .16, WEAK = .35;
+    /** Presses closer together than this are one press. */
+    static final int GAP = 5;
     static final double CROSS_OWN = .7, CROSS_COPY = .1, RUSH_OWN = .44, RUSH_COPY = .14;
 
     static final class Haze { final double radius; final AssassinVfx.Smoke effect; int turn; Haze(double radius, AssassinVfx.Smoke effect) { this.radius = radius; this.effect = effect; } }
     private static final class Seal { Cast cast; LivingEntity target; AssassinVfx.Daggers daggers; Anchor anchor; long until; boolean closing; }
     /** The next own blow before this time is an ambush. */
     private record Veil(Cast cast, long until) {}
+    /** Ten steps: cuts in hand, how many were given out in all, and who was cut last. */
+    private static final class Spree {
+        final Cast cast; final Mode mode; final Anchor blades; final Map<AssassinVfx.Stroke, V> strokes = new IdentityHashMap<>(); Anchor omen; LivingEntity last, weak; int cuts, given; long pressed;
+        Spree(Cast cast, Mode mode, Anchor blades) { this.cast = cast; this.mode = mode; this.blades = blades; cuts = given = cast.count("cuts"); }
+    }
+    private record Way(LivingEntity target, Location goal) {}
     private static final class Crew { final Player owner; final List<Shade> shades = new ArrayList<>(); final List<Troupe.Cut> cuts = new ArrayList<>(); Anchor anchor; long shown, busy; Crew(Player owner) { this.owner = owner; } }
 
     private final Placed<Shade> doubles = this.<Shade>placed().onTick(this::watch);
@@ -34,8 +45,9 @@ public final class AssassinSeries extends SeriesRuntime {
     private final Map<UUID, Seal> seals = new HashMap<>();
     private final Map<UUID, Veil> veils = new HashMap<>();
     private final Map<UUID, LivingEntity> prey = new HashMap<>();
-    /** Ticks until which something holds, per player: untouchable, half a step ahead, and the pauses of small gifts. */
-    private final Map<UUID, Long> away = new HashMap<>(), nimble = new HashMap<>(), nextCopy = new HashMap<>(), nextHeal = new HashMap<>(), nextKill = new HashMap<>();
+    private final Map<UUID, Spree> sprees = new HashMap<>();
+    /** Ticks until which something holds, per player: hard to hit after a cut, half a step ahead, and the pauses of small gifts. */
+    private final Map<UUID, Long> blurred = new HashMap<>(), nimble = new HashMap<>(), nextCopy = new HashMap<>(), nextHeal = new HashMap<>(), nextKill = new HashMap<>();
 
     public AssassinSeries(TalentRuntimes hub) {
         super(hub, TalentBranch.ASSASSIN);
@@ -46,7 +58,7 @@ public final class AssassinSeries extends SeriesRuntime {
         active("assassin_smoke", this::smoke).value("range", 6, 24).value("radius", 2, 6).value("duration", 2, 12);
         active("assassin_mark", this::mark).value("range", 6, 24).value("duration", 4, 20);
         active("assassin_rush", this::rush).value("range", 6, 24);
-        ultimate("assassin_massacre", this::massacre).value("range", 8, 24).value("radius", 3, 10);
+        ultimate("assassin_tensteps", this::tenSteps).value("range", 8, 24).value("seconds", 3, 12).value("cuts", 1, 4).value("most", 3, 10).value("back", 0, 3).value("guard", 0, .9);
         passive("assassin_vigil").value("count", 0, 2).value("linger", 0, 8);
         passive("assassin_edge").value("bonus", 0, .3).value("heal", 0, .04);
         passive("assassin_feint").value("window", .5, 4).value("guard", 0, .9);
@@ -145,14 +157,20 @@ public final class AssassinSeries extends SeriesRuntime {
     }
     /** Every blow of this branch. Own ones spend an ambush; all of them can be backstabs and drive in a dagger of the seal. */
     private boolean strike(Cast cast, LivingEntity target, double k, Location from, boolean own) {
+        int kind = blow(cast, target, k, from, own, behind(target, from));
+        if (kind >= 0) cut(cast.source, target, from, kind);
+        return kind >= 0;
+    }
+    /** How bad it was, or -1 when it did not land. */
+    private int blow(Cast cast, LivingEntity target, double k, Location from, boolean own, boolean rear) {
         Player source = cast.source;
         Veil veil = own ? veils.remove(source.getUniqueId()) : null;
         if (veil != null && veil.until < now()) veil = null;
-        boolean back = veil != null || behind(target, from) || veiled(source, target);
+        boolean back = veil != null || rear || veiled(source, target);
         double factor = back ? BACKSTAB + passive(source, "assassin_edge", "bonus", 0) : 1;
         boolean landed = hit(cast, target, k * factor);
         if (veil != null) landed |= hit(veil.cast, target, veil.cast.power() * factor);
-        if (!landed) return false;
+        if (!landed) return -1;
         if (own) prey.put(source.getUniqueId(), target);
         if (back) {
             controls.expose(source, target, EXPOSED, 60);
@@ -161,9 +179,8 @@ public final class AssassinSeries extends SeriesRuntime {
                 heal(cast, source, passive(source, "assassin_edge", "heal", 0));
             }
         }
-        cut(source, target, from, veil != null ? Troupe.AMBUSH : back ? Troupe.BACK : Troupe.PLAIN);
         press(source, target, from);
-        return true;
+        return veil != null ? Troupe.AMBUSH : back ? Troupe.BACK : Troupe.PLAIN;
     }
     private void cut(Player source, LivingEntity target, Location from, int kind) {
         Crew crew = crew(source);
@@ -172,13 +189,12 @@ public final class AssassinSeries extends SeriesRuntime {
 
     // ---- skills
 
-    private boolean busy(Player source) { return gone(source) && !refuse(source, "你還在影子裡。"); }
-    boolean gone(Player source) { return away.getOrDefault(source.getUniqueId(), 0L) > now() && hub.stealth().hidden(source); }
-
     /** A place to stand at the back of a target, or beside it when the back is against a wall. */
-    private Location rear(Player source, LivingEntity target, Vector look) {
+    private Location rear(Player source, LivingEntity target, Vector look) { return rear(source, target, look, 0, .6, -.6, 1.1, -1.1); }
+    /** The first place of these around a target, as angles from its back. */
+    private Location rear(Player source, LivingEntity target, Vector look, double... turns) {
         Location heart = Targeting.chest(target);
-        for (double turn : new double[]{0, .6, -.6, 1.1, -1.1}) for (double extra : new double[]{1, .7}) {
+        for (double turn : turns) for (double extra : new double[]{1, .7}) {
             Vector way = look.clone().rotateAroundY(turn).multiply(-(target.getWidth() / 2 + extra));
             Location at = targeting.landing(source, target.getLocation().add(way));
             if (at != null && Math.abs(at.getY() - target.getLocation().getY()) < 2.2 && targeting.clear(heart, at.clone().add(0, 1.2, 0))) return facing(at, heart);
@@ -199,7 +215,6 @@ public final class AssassinSeries extends SeriesRuntime {
     }
     private boolean step(Cast cast) {
         Player source = cast.source;
-        if (busy(source)) return false;
         LivingEntity target = targeting.aim(source, cast.value("range"));
         if (target == null) { var item = aimed(source, cast.value("range")); return item == null ? noTarget(source) : swap(cast, item); }
         Location start = source.getLocation(), goal = rear(source, target, flat(target.getLocation()));
@@ -222,7 +237,6 @@ public final class AssassinSeries extends SeriesRuntime {
     private static final class Thrown { final AssassinVfx.Blade blade; final Location from; final double k; final Set<LivingEntity> met = new HashSet<>(); Location at; Vector last = new Vector(); Thrown(AssassinVfx.Blade blade, Location from, double k) { this.blade = blade; this.from = from; this.k = k; at = from.clone(); } }
     private boolean cross(Cast cast) {
         Player source = cast.source;
-        if (busy(source)) return false;
         double range = cast.value("range");
         Location eye = source.getEyeLocation(), start = source.getLocation();
         Vector look = eye.getDirection();
@@ -270,7 +284,6 @@ public final class AssassinSeries extends SeriesRuntime {
 
     private boolean flurry(Cast cast) {
         Player source = cast.source;
-        if (busy(source)) return false;
         double range = cast.value("range");
         if (slashed(source, range).isEmpty()) return refuse(source, "面前沒有敵人。");
         Anchor body = follow(cast, source, 0).turn(v(Targeting.flat(source)));
@@ -305,7 +318,6 @@ public final class AssassinSeries extends SeriesRuntime {
 
     private boolean stealth(Cast cast) {
         Player source = cast.source;
-        if (busy(source)) return false;
         Location at = source.getLocation();
         List<Mob> hunters = new ArrayList<>();
         for (Entity entity : source.getNearbyEntities(16, 8, 16)) if (entity instanceof Mob mob && source.equals(mob.getTarget()) && !controls.boss(mob)) hunters.add(mob);
@@ -327,7 +339,6 @@ public final class AssassinSeries extends SeriesRuntime {
 
     private boolean smoke(Cast cast) {
         Player source = cast.source;
-        if (busy(source)) return false;
         Location at = targeting.aimGround(source, cast.value("range"));
         if (at == null) return noGround(source);
         int ticks = cast.ticks("duration");
@@ -358,7 +369,6 @@ public final class AssassinSeries extends SeriesRuntime {
 
     private boolean mark(Cast cast) {
         Player source = cast.source;
-        if (busy(source)) return false;
         LivingEntity target = targeting.aim(source, cast.value("range"));
         if (target == null) return noTarget(source);
         release(source.getUniqueId());
@@ -403,7 +413,6 @@ public final class AssassinSeries extends SeriesRuntime {
 
     private boolean rush(Cast cast) {
         Player source = cast.source;
-        if (busy(source)) return false;
         LivingEntity target = targeting.aim(source, cast.value("range"));
         if (target == null) return noTarget(source);
         Location start = source.getLocation();
@@ -446,51 +455,140 @@ public final class AssassinSeries extends SeriesRuntime {
         strike(cast, target, k, from, own);
     }
 
-    private boolean massacre(Cast cast) {
+    private boolean tenSteps(Cast cast) {
         Player source = cast.source;
-        if (busy(source)) return false;
-        LivingEntity aimed = targeting.aim(source, cast.value("range"));
-        if (aimed == null) return noTarget(source);
-        double radius = cast.value("radius");
-        LivingEntity[] main = {aimed};
-        Location middle = aimed.getLocation();
-        Anchor stage = new Anchor(v(middle));
-        int last = AssassinVfx.Massacre.LAST;
-        away.put(source.getUniqueId(), now() + last + 1);
-        hub.stealth().hide(source, last + 1, () -> away.remove(source.getUniqueId()));
-        show(cast, new AssassinVfx.Fold());
-        show(cast, middle, new Vector(0, 0, 1), new AssassinVfx.Massacre(stage, radius));
-        // The stage follows the main target, or moves on to the next one when it falls.
-        every(cast, 1, 1, last, i -> {
-            if (main[0].isDead() || !main[0].isValid()) targeting.around(source, middle, radius + 2, 5).stream().findFirst().ifPresent(next -> main[0] = next);
-            if (!main[0].isDead() && main[0].getWorld().equals(middle.getWorld()) && main[0].getLocation().distance(middle) < 14) stage.move(v(main[0].getLocation()));
-        });
-        int[] beats = AssassinVfx.Massacre.BEATS;
-        for (int i = 0; i < beats.length; i++) {
-            int beat = i;
-            later(cast, beats[i], () -> {
-                V way = AssassinVfx.Massacre.way(beat);
-                strikes(cast, main[0], radius, cast.power() * .55 / beats.length, new Vector(way.x(), 0, way.z()));
-            });
-        }
-        later(cast, last, () -> {
-            LivingEntity target = main[0];
-            Location goal = target.isDead() || source.getLocation().distance(target.getLocation()) > 40 ? null : rear(source, target, flat(target.getLocation()));
-            boolean arrived = goal != null && blink(cast, goal);
-            hub.stealth().reveal(source);
-            if (target.isDead()) return;
-            V back = arrived ? v(goal).sub(v(target.getLocation())) : v(flat(target.getLocation())).mul(-1);
-            strikes(cast, target, radius, cast.power() * .45, v(back));
-            controls.stun(source, target, 20);
-        });
+        Way way = way(cast, null);
+        if (way == null) return false;
+        Location start = source.getLocation();
+        if (!blink(cast, way.goal)) return false;
+        Spree spree = new Spree(cast, enter(cast, cast.ticks("seconds")), follow(cast, source, 0));
+        sprees.put(source.getUniqueId(), spree);
+        spree.blades.turn(v(Targeting.flat(source)));
+        show(cast, way.goal, Targeting.flat(source), new AssassinVfx.InHand(spree.blades));
+        spree.mode.each(age -> watch(spree, age)).onEnd(how -> sheathe(spree, how));
+        cut(spree, start, way);
         return true;
     }
-    private static Vector v(V at) { return new Vector(at.x(), at.y(), at.z()); }
-    /** The same blow for everyone around, each from the same side of its own body. */
-    private void strikes(Cast cast, LivingEntity main, double radius, double k, Vector side) {
-        List<LivingEntity> near = new ArrayList<>(targeting.around(cast.source, main.getLocation(), radius, 4));
-        if (near.remove(main) || targeting.enemy(cast.source, main)) strike(cast, main, k, main.getLocation().add(side), false);
-        for (LivingEntity other : near) strike(cast, other, k * SECONDARY, other.getLocation().add(side), false);
+    /** The same key while cuts are left. Hasty presses are swallowed, and one that finds nobody costs nothing. */
+    private void press(Spree spree) {
+        offer(spree);
+        if (spree.cuts <= 0 || now() - spree.pressed < GAP) return;
+        Player source = spree.cast.source;
+        spree.pressed = now();
+        Way way = way(spree.cast, spree.last);
+        if (way == null) return;
+        Location start = source.getLocation();
+        if (!blink(spree.cast, way.goal)) return;
+        // Like every other use of a skill it gives a hidden caster away, and the cut becomes the ambush.
+        hub.stealth().reveal(source);
+        cut(spree, start, way);
+    }
+    private void offer(Spree spree) { again(spree.cast, spree.mode.left(), () -> press(spree)); }
+    /** Whoever hammers the key hears no complaint about the cooldown right after the last cut. */
+    private void hush(Cast cast, long until) { if (until > now()) again(cast, (int) (until - now()), () -> hush(cast, until)); }
+
+    /** Who is next and where to stand: the crosshair decides, then what is near it, then the nearest that was not cut last. Tells the player when there is nobody. */
+    private Way way(Cast cast, LivingEntity last) {
+        Player source = cast.source;
+        double range = cast.value("range");
+        List<LivingEntity> wanted = new ArrayList<>();
+        LivingEntity aimed = targeting.aim(source, range);
+        if (aimed != null) wanted.add(aimed);
+        else {
+            Location eye = source.getEyeLocation();
+            Vector look = eye.getDirection();
+            Map<LivingEntity, Double> fits = new HashMap<>();
+            List<LivingEntity> near = targeting.around(source, source.getLocation(), range, range);
+            for (LivingEntity one : near) {
+                Vector to = Targeting.chest(one).toVector().subtract(eye.toVector());
+                double fit = to.lengthSquared() < .01 ? 1 : to.normalize().dot(look);
+                if (fit > .88) { fits.put(one, fit); wanted.add(one); }
+            }
+            wanted.sort(Comparator.comparingDouble(one -> -fits.get(one)));
+            if (wanted.isEmpty()) { wanted.addAll(near); if (wanted.remove(last)) wanted.add(last); }
+        }
+        for (LivingEntity target : wanted.subList(0, Math.min(6, wanted.size()))) {
+            Location goal = beside(source, target);
+            if (goal != null) return new Way(target, goal);
+        }
+        if (wanted.isEmpty()) noTarget(source); else refuse(source, "敵人身邊沒有落腳的地方。");
+        return null;
+    }
+    /** At its back, else beside it, else in front. Whoever stands there already changes over to the other shoulder. */
+    private Location beside(Player source, LivingEntity target) {
+        Vector look = flat(target.getLocation());
+        Location goal = rear(source, target, look, 0, .6, -.6, 1.1, -1.1, Math.PI / 2, -Math.PI / 2, 2.3, -2.3, Math.PI);
+        if (goal == null || goal.distance(source.getLocation()) > 1.4) return goal;
+        Vector from = source.getLocation().toVector().subtract(target.getLocation().toVector());
+        double hand = look.getX() * from.getZ() - look.getZ() * from.getX() > 0 ? -1 : 1;
+        Location other = rear(source, target, look, hand * .95, -hand * .95);
+        return other == null ? goal : other;
+    }
+    private static double health(LivingEntity target) { return Math.clamp(MobManager.getVirtualCurrentHP(target) / Math.max(1, MobManager.getVirtualMaxHP(target)), 0, 1); }
+    /** What a cut is worth against somebody with this share of health. It rises late, so the order of the enemies matters. */
+    static double worth(double health) { return FIRST_CUT * (1 + (1 - health) * (1 - health)); }
+
+    private void cut(Spree spree, Location start, Way way) {
+        Cast cast = spree.cast;
+        Player source = cast.source;
+        LivingEntity target = way.target;
+        boolean first = spree.last == null, rear = behind(target, way.goal);
+        spree.cuts--; spree.last = target; spree.pressed = now();
+        spree.blades.phase = spree.cuts; spree.blades.value = 1;
+        blurred.put(source.getUniqueId(), now() + 20);
+        prey.put(source.getUniqueId(), target);
+        leave(cast, start, flat(start));
+        slipped(source);
+        double health = health(target);
+        Location feet = target.getLocation();
+        var stroke = new AssassinVfx.Stroke(v(start).sub(v(feet)), v(way.goal).sub(v(feet)), target.getHeight(), target.getWidth(), 1 - health, first);
+        V eyes = v(way.goal).add(new V(0, 1.62, 0));
+        spree.strokes.forEach((before, at) -> { if (before.blinds(eyes.sub(at))) before.shut = true; });
+        spree.strokes.put(stroke, v(feet));
+        show(cast, feet, new Vector(0, 0, 1), stroke);
+        int wait = AssassinVfx.Stroke.HIT;
+        if (spree.mode.left() <= wait) spree.mode.extend(wait + 1 - spree.mode.left());
+        offer(spree);
+        later(cast, wait, () -> {
+            if (!targeting.enemy(source, target)) {
+                // Somebody else was faster: the blade is still clean.
+                if (!spree.mode.over()) { spree.cuts++; spree.blades.phase = spree.cuts; }
+                return;
+            }
+            int kind = blow(cast, target, cast.power() * worth(health), way.goal, true, rear);
+            if (kind == Troupe.AMBUSH) cut(source, target, way.goal, kind);
+            if (target.isDead()) { stroke.fatal = true; reward(spree); }
+            if (spree.cuts <= 0) spree.mode.stop();
+        });
+    }
+    private void reward(Spree spree) {
+        if (spree.mode.over() || spree.given >= spree.cast.count("most")) return;
+        spree.given++; spree.cuts++; spree.blades.phase = spree.cuts;
+        spree.mode.extend(Math.clamp(spree.cast.ticks("seconds") - spree.mode.left(), 0, spree.cast.ticks("back")));
+        offer(spree);
+    }
+    private void watch(Spree spree, int age) {
+        Player source = spree.cast.source;
+        spree.blades.turn(v(Targeting.flat(source)));
+        // The blades take no part in the leap, or they would fly through their owner's eyes.
+        if (now() - spree.pressed > 3) spree.blades.value = 0;
+        if (age % 5 == 1) {
+            LivingEntity weak = targeting.around(source, source.getLocation(), spree.cast.value("range"), 10).stream().filter(one -> health(one) < WEAK).min(Comparator.comparingDouble(AssassinSeries::health)).orElse(null);
+            if (weak != spree.weak) {
+                if (spree.omen != null) spree.omen.end();
+                spree.weak = weak; spree.omen = weak == null ? null : follow(spree.cast, weak, weak.getHeight());
+                if (weak != null) show(spree.cast, weak.getLocation(), new Vector(0, 0, 1), new AssassinVfx.Omen(spree.omen), VisualStage.STATUS);
+            }
+        }
+    }
+    private void sheathe(Spree spree, Mode.End how) {
+        Player source = spree.cast.source;
+        sprees.remove(source.getUniqueId(), spree);
+        spree.blades.end();
+        if (spree.omen != null) spree.omen.end();
+        if (how == Mode.End.BROKEN) return;
+        show(spree.cast, new AssassinVfx.Sheathe());
+        hush(spree.cast, now() + 10);
     }
 
     // ---- what happens by itself
@@ -515,7 +613,13 @@ public final class AssassinSeries extends SeriesRuntime {
         if (!invested(source) || nextKill.getOrDefault(id, 0L) > now()) return;
         nextKill.put(id, now() + 20);
         Location floor = targeting.ground(victim.getLocation());
-        if (floor != null && victim.getWorld().equals(source.getWorld()) && floor.distance(source.getLocation()) < LEASH) leave(proc(source, null), floor, Targeting.flat(source));
+        if (floor != null && victim.getWorld().equals(source.getWorld()) && floor.distance(source.getLocation()) < LEASH) {
+            Cast cast = proc(source, null);
+            Vector way = Targeting.flat(source);
+            if (!sprees.containsKey(id)) leave(cast, floor, way);
+            // During the ten steps it waits for the body to fall, and never takes the place of one its owner left behind.
+            else later(cast, AssassinVfx.Stroke.FALLEN, () -> { if (standing(source) < limit(source)) leave(cast, floor, way); });
+        }
         for (String skill : skills()) {
             var talent = plugin.getTalentManager().findTalent(skill);
             if (talent != null && talent.type() == com.customrpg.talents.TalentType.ACTIVE && knows(source, skill)) hasten(source, skill, 1);
@@ -524,14 +628,17 @@ public final class AssassinSeries extends SeriesRuntime {
     @Override public void hurt(Player victim, LivingEntity attacker, double damage) { veils.remove(victim.getUniqueId()); }
     @Override public void mitigate(EntityDamageEvent event, Player victim, LivingEntity attacker, double baseline) {
         UUID id = victim.getUniqueId();
-        if (gone(victim)) { TalentMitigation.reduce(event, .95); event.setDamage(0); event.setCancelled(true); return; }
+        if (blurred.getOrDefault(id, 0L) > now()) TalentMitigation.reduce(event, guard(victim));
         if (attacker == null || nimble.getOrDefault(id, 0L) <= now() || !knows(victim, "assassin_feint")) return;
         nimble.remove(id);
         Cast cast = proc(victim, "assassin_feint");
         TalentMitigation.reduce(event, cast.value("guard"));
         show(cast, new AssassinVfx.Blur());
     }
+    private double guard(Player player) { var talent = plugin.getTalentManager().findTalent("assassin_tensteps"); return talent == null ? 0 : talent.value("guard", 1); }
     @Override public String gauge(Player player) {
+        Spree spree = sprees.get(player.getUniqueId());
+        if (spree != null) return spree.mode.bar("§c十步 §f" + spree.cuts + " 刀§7") + " 秒";
         int count = standing(player);
         return count == 0 ? null : "§7分身 " + count + "/" + limit(player);
     }
@@ -550,13 +657,13 @@ public final class AssassinSeries extends SeriesRuntime {
             else if (now - crew.busy > 30) { crew.anchor.end(); crews.remove(crew.owner.getUniqueId()); }
         }
         if (now % 200 == 0) {
-            for (Map<UUID, Long> times : List.of(away, nimble, nextCopy, nextHeal, nextKill)) times.values().removeIf(at -> at <= now);
+            for (Map<UUID, Long> times : List.of(blurred, nimble, nextCopy, nextHeal, nextKill)) times.values().removeIf(at -> at <= now);
             veils.values().removeIf(veil -> veil.until <= now); prey.values().removeIf(target -> target.isDead() || !target.isValid());
         }
     }
     @Override protected void onCancel(Player player) {
         UUID id = player.getUniqueId();
-        release(id); veils.remove(id); prey.remove(id); away.remove(id); nimble.remove(id); nextCopy.remove(id);
+        release(id); veils.remove(id); prey.remove(id); blurred.remove(id); nimble.remove(id); nextCopy.remove(id);
         Crew crew = crews.remove(id);
         if (crew != null && crew.anchor != null) crew.anchor.end();
     }
@@ -566,7 +673,7 @@ public final class AssassinSeries extends SeriesRuntime {
     }
     @Override protected void onClear() {
         seals.values().forEach(seal -> seal.anchor.end()); crews.values().forEach(crew -> crew.anchor.end());
-        for (Map<UUID, ?> map : List.of(seals, crews, veils, prey, away, nimble, nextCopy, nextHeal, nextKill)) map.clear();
+        for (Map<UUID, ?> map : List.of(seals, crews, veils, prey, blurred, nimble, nextCopy, nextHeal, nextKill)) map.clear();
     }
 
     @Override public Preview preview(String skill, long seed) { return AssassinDemo.of(skill); }

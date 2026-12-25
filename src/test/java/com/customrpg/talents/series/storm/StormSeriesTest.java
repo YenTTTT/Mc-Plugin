@@ -1,5 +1,6 @@
 package com.customrpg.talents.series.storm;
 
+import com.customrpg.balance.DamagePool;
 import com.customrpg.talents.TalentBranch;
 import com.customrpg.talents.runtime.Arena;
 import com.customrpg.talents.runtime.Arena.Fighter;
@@ -14,7 +15,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class StormSeriesTest {
     private static final double CLOSE = 1e-6;
-    private static final String[] SKILLS = {"storm_arc", "storm_strike", "storm_gust", "storm_rod", "storm_dash", "storm_field", "storm_flip", "storm_tempest"};
+    private static final String[] SKILLS = {"storm_arc", "storm_strike", "storm_gust", "storm_rod", "storm_dash", "storm_ball", "storm_flip", "storm_unity"};
 
     private final Arena arena = Arena.of(TalentBranch.STORM);
 
@@ -142,29 +143,203 @@ class StormSeriesTest {
         assertTrue(opposite.at.getZ() < 3.5, "hooked to " + opposite.at.getZ());
     }
 
-    @Test void theFieldDrawsOppositesTogetherUntilTheySpark() {
-        Fighter a = arena.foe(2.5, 6), b = arena.foe(-2.5, 6);
-        charge(a, Pole.PLUS, 1); charge(b, Pole.MINUS, 1);
-        arena.look(0, 15);
-        assertTrue(arena.cast("storm_field")); arena.tick(40);
-        assertTrue(apart(a, b) < 2, "still " + apart(a, b) + " apart");
-        assertTrue(a.taken() > 0 && b.taken() > 0);
+    // ---- everything into one
+
+    private double unity(String key) { return arena.tree.talent("storm_unity").value(key, 1); }
+    private static void wait(Arena arena) { arena.tick(UnityVfx.GATHER + 4); }
+
+    @Test void theStrokeTakesEveryChargeAndHurtsOnlyOne() {
+        Fighter target = arena.foe(0, 8), left = arena.foe(5, 6), right = arena.foe(-6, 12), beside = arena.foe(.9, 8.5), far = arena.foe(0, 27);
+        charge(target, Pole.PLUS, 3); charge(left, Pole.MINUS, 3); charge(right, Pole.PLUS, 1); charge(far, Pole.PLUS, 3);
+        arena.lookAt(target);
+        assertTrue(storm(arena).gauge(arena.player).contains("120%"), storm(arena).gauge(arena.player));
+        assertTrue(arena.cast("storm_unity"));
+        assertEquals(List.of("", "", "", "+++"), List.of(read(target), read(left), read(right), read(far)), "it takes what is in reach");
+        arena.tick(UnityVfx.GATHER - 3);
+        assertTrue(target.hits.isEmpty(), "nothing before the stroke");
+        arena.tick(7);
+        assertEquals(1, target.hits.size(), "one stroke");
+        assertEquals(1.2 * power("storm_unity"), target.taken(DamagePool.ULTIMATE), CLOSE);
+        arena.tick(100);
+        assertEquals(1, target.hits.size());
+        for (Fighter other : List.of(left, right, beside, far)) assertTrue(other.hits.isEmpty(), "nobody else is hurt");
     }
 
-    @Test void theCloudFollowsStrikesInTurnAndEndsWithEveryone() {
-        List<Fighter> foes = List.of(arena.foe(4, 5), arena.foe(-4, 5), arena.foe(0, -6));
-        assertTrue(arena.cast("storm_tempest"));
-        arena.tick(Cloud.GATHER + 100);
-        assertTrue(foes.stream().allMatch(f -> f.hits.size() > 1), "it takes turns");
-        int release = Cloud.GATHER + 160;
-        arena.tick(release - Cloud.GATHER - 100);
-        List<Integer> before = foes.stream().map(f -> f.hits.size()).toList();
-        arena.tick(2);
-        for (int i = 0; i < foes.size(); i++) assertTrue(foes.get(i).hits.size() > before.get(i), "the end hits everybody");
-        assertEquals(List.of("", "", ""), foes.stream().map(this::read).toList());
-        List<Double> taken = foes.stream().map(Fighter::taken).toList();
-        arena.tick(100);
-        assertEquals(taken, foes.stream().map(Fighter::taken).toList());
+    @Test void chargeDecidesWhatTheStrokeIsWorth() {
+        double[] wanted = {unity("empty"), .6 + .4 / 3, .6 + .8 / 3, 1};
+        for (int count = 0; count <= 3; count++) {
+            Arena alone = Arena.of(TalentBranch.STORM);
+            Fighter boss = alone.monster(Warden.class, EntityType.WARDEN, 0, 6);
+            boss.boss = true;
+            storm(alone).charges.add(alone.player, boss.body, Pole.MINUS, count);
+            alone.lookAt(boss);
+            assertTrue(alone.cast("storm_unity")); wait(alone);
+            assertEquals(wanted[count] * power("storm_unity"), boss.taken(), CLOSE, count + " charges on a lone boss");
+        }
+        // However many give, the crowd adds no more than its limit.
+        Fighter target = arena.foe(0, 6);
+        charge(target, Pole.PLUS, 3);
+        for (int i = 0; i < 9; i++) charge(arena.foe(-8 + 2 * i, 10), Pole.MINUS, 3);
+        arena.lookAt(target);
+        assertTrue(arena.cast("storm_unity")); wait(arena);
+        assertEquals((1 + unity("most")) * power("storm_unity"), target.taken(), CLOSE);
+    }
+
+    @Test void theStrokeFollowsItsTargetBehindAWall() {
+        Fighter target = arena.foe(0, 6);
+        arena.wall(2, 0, 2.5, 20, 6);
+        charge(target, Pole.PLUS, 3);
+        arena.lookAt(target);
+        assertTrue(arena.cast("storm_unity"));
+        arena.tick(5); target.at.setX(6);
+        arena.tick(UnityVfx.GATHER);
+        assertEquals(power("storm_unity"), target.taken(), CLOSE);
+    }
+
+    @Test void aDeadTargetLeavesItsChargeToTheNext() {
+        Fighter target = arena.foe(0, 6), next = arena.foe(3, 8), other = arena.foe(-6, 8);
+        charge(target, Pole.PLUS, 3);
+        arena.lookAt(target);
+        assertTrue(arena.cast("storm_unity"));
+        arena.tick(UnityVfx.GATHER - 2);
+        arena.kill(target);
+        arena.tick(4);
+        assertTrue(next.hits.isEmpty(), "first the jump is seen");
+        arena.tick(UnityVfx.QUIET);
+        assertEquals(power("storm_unity"), next.taken(), CLOSE);
+        assertTrue(other.hits.isEmpty());
+    }
+
+    @Test void withoutAnybodyTheStrokeHitsTheGround() {
+        Fighter target = arena.foe(0, 6), distant = arena.foe(0, 18);
+        arena.lookAt(target);
+        assertTrue(arena.cast("storm_unity"));
+        arena.tick(5); arena.kill(target);
+        arena.tick(80);
+        assertTrue(distant.hits.isEmpty());
+        assertEquals(0, arena.vfx.stats().active());
+        arena.look(180, 0);
+        assertFalse(arena.cast("storm_unity"), "it needs somebody");
+    }
+
+    @Test void theStrokeStaysSmallEnoughToDraw() {
+        Fighter target = arena.foe(0, 8);
+        charge(target, Pole.PLUS, 3);
+        for (int i = 0; i < 10; i++) charge(arena.foe(-10 + 2 * i, 14), i % 2 == 0 ? Pole.PLUS : Pole.MINUS, 3);
+        arena.lookAt(target);
+        assertTrue(arena.cast("storm_unity"));
+        int before = 0, after = 0;
+        for (int i = 0; i < UnityVfx.GATHER + 40; i++) {
+            arena.tick(1);
+            if (i < UnityVfx.GATHER - 1) before = Math.max(before, arena.vfx.stats().models()); else after = Math.max(after, arena.vfx.stats().models());
+        }
+        assertTrue(before <= 48 && after <= 92, before + " models before and " + after + " at the stroke");
+        assertEquals(0, arena.rejectedModels);
+    }
+
+    // ---- ball lightning
+
+    @Test void theBallStrikesTheClosestAndTurnsItsSign() {
+        Fighter near = arena.foe(0, 4), far = arena.foe(0, 13);
+        charge(near, Pole.PLUS, 2);
+        arena.lookAt(near);
+        assertTrue(arena.cast("storm_ball"));
+        arena.tick(StormSeries.BEAT + Current.TRAVEL + 1);
+        assertEquals(1, near.hits.size());
+        assertEquals("--", read(near), "the same strength, the other sign");
+        arena.tick(StormSeries.BEAT);
+        assertEquals("++", read(near));
+        arena.tick(120);
+        assertEquals(power("storm_ball") * (1 - StormSeries.BURST), near.taken(), power("storm_ball") * .07, "without the end only its strokes");
+        assertTrue(far.hits.isEmpty());
+        assertFalse(arena.open("storm_ball"), "its time is over");
+    }
+
+    @Test void theBallGoesWhereItsOwnerLooks() {
+        Fighter right = arena.foe(9, 1);
+        arena.look(0, 0);
+        assertTrue(arena.cast("storm_ball")); arena.tick(20);
+        assertTrue(right.hits.isEmpty());
+        arena.lookAt(right); arena.tick(75);
+        assertFalse(right.hits.isEmpty(), "led to the side");
+    }
+
+    @Test void theSecondPressCarriesItsOwnerThereAndGoesOff() {
+        Fighter foe = arena.foe(0, 6), beside = arena.foe(-1.5, 7.5), out = arena.foe(0, 12);
+        Fighter friend = arena.friend(-1, 5);
+        arena.lookAt(foe);
+        assertTrue(arena.cast("storm_ball")); arena.tick(75);
+        double before = foe.taken(), aside = beside.taken();
+        assertTrue(arena.again("storm_ball"));
+        assertTrue(arena.hero.at.getZ() > 3.5, "stands at " + arena.hero.at.getZ());
+        double burst = power("storm_ball") * StormSeries.BURST;
+        assertEquals(burst * 1.6, foe.taken() - before + beside.taken() - aside, CLOSE);
+        assertTrue(out.hits.isEmpty()); assertTrue(friend.hits.isEmpty());
+        int hits = foe.hits.size();
+        arena.tick(60);
+        assertEquals(hits, foe.hits.size(), "the ball is gone");
+        assertFalse(arena.open("storm_ball"));
+    }
+
+    @Test void aPatientOwnerGetsTheWholePowerOutOfOneBoss() {
+        for (int others = 0; others <= 2; others += 2) {
+            Arena scene = Arena.of(TalentBranch.STORM);
+            Fighter boss = scene.monster(Warden.class, EntityType.WARDEN, 0, 5);
+            boss.boss = true;
+            for (int i = 0; i < others; i++) scene.foe(-1.2, 6.5 + i * .5);
+            scene.lookAt(boss);
+            assertTrue(scene.cast("storm_ball"));
+            for (int i = 0; i < 98; i++) { scene.lookAt(boss); scene.tick(1); }
+            assertTrue(scene.again("storm_ball")); scene.tick(10);
+            double all = scene.fighters.stream().filter(f -> f != scene.hero).mapToDouble(Fighter::taken).sum();
+            assertTrue(all >= power("storm_ball") * .85 && all <= power("storm_ball") * (others == 0 ? 1.01 : 1.6), all + " with " + others + " others");
+        }
+    }
+
+    @Test void nobodyFollowsTheBallThroughAWall() {
+        arena.look(0, 0);
+        assertTrue(arena.cast("storm_ball")); arena.tick(40);
+        arena.wall(-20, 2, 20, 2.4, 8);
+        assertTrue(arena.again("storm_ball"));
+        assertEquals(0, arena.hero.at.getZ(), CLOSE);
+        assertTrue(arena.open("storm_ball"), "the key stays open");
+        arena.walls.clear();
+        assertTrue(arena.again("storm_ball"));
+        assertTrue(arena.hero.at.getZ() > 2.5);
+    }
+
+    @Test void anArcDividesAtTheBall() {
+        for (boolean ball : new boolean[]{false, true}) {
+            Arena scene = Arena.of(TalentBranch.STORM);
+            Fighter first = scene.foe(0, 7);
+            List<Fighter> all = new ArrayList<>(List.of(first));
+            for (int i = 0; i < 5; i++) { all.add(scene.foe(-3 - i * 2.5, 8)); all.add(scene.foe(4 + i * 2.5, 6)); }
+            scene.look(0, 0);
+            if (ball) { assertTrue(scene.cast("storm_ball")); scene.tick(5); all.forEach(f -> f.hits.clear()); }
+            scene.lookAt(first);
+            assertTrue(scene.cast("storm_arc")); scene.tick(25);
+            long struck = all.stream().filter(f -> f.hits.stream().anyMatch(hit -> hit.k() > .3)).count();
+            assertTrue(all.stream().allMatch(f -> f.hits.stream().filter(hit -> hit.k() > .3).count() <= 1), "no arc finds the same body twice");
+            if (ball) assertTrue(struck > 7, "only " + struck); else assertTrue(struck <= 7, struck + " without a ball");
+        }
+    }
+
+    @Test void twoPlayersHaveTheirOwnBallAndStroke() {
+        Fighter foe = arena.foe(0, 6), other = arena.friend(3, 0);
+        Player second = (Player) other.body;
+        for (String id : List.of("storm_unity", "storm_ball")) arena.talents.getPlayerTalents(second).setTalentLevel(id, 1);
+        charge(foe, Pole.PLUS, 3);
+        storm(arena).charges.add(second, foe.body, Pole.MINUS, 3);
+        arena.lookAt(foe);
+        other.at.setYaw((float) Math.toDegrees(Math.atan2(3, 6)));
+        assertTrue(arena.cast("storm_unity"));
+        assertEquals("---", read(arena, second, foe), "charge of others stays theirs");
+        assertTrue(arena.hub.cast(second, arena.tree.talent("storm_ball"), 1));
+        assertTrue(arena.hub.cast(second, arena.tree.talent("storm_unity"), 1));
+        arena.hub.cancel(second);
+        wait(arena);
+        assertEquals(power("storm_unity"), foe.taken(), CLOSE, "one leaves, the other's stroke still falls");
+        assertFalse(arena.hub.open(second, arena.tree.talent("storm_ball")));
     }
 
     @Test void twoPlayersKeepTheirOwnSigns() {
