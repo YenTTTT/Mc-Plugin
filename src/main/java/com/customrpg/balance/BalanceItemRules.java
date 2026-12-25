@@ -17,6 +17,7 @@ public final class BalanceItemRules {
             case SCYTHE, TWO_HAND_SCYTHE -> InitialBalanceModel.Weapon.SCYTHE;
             case STAFF -> InitialBalanceModel.Weapon.STAFF;
             case BOW -> InitialBalanceModel.Weapon.BOW;
+            case FIREARM -> InitialBalanceModel.Weapon.FIREARM;
             case SPEAR, TWO_HAND_STAFF -> InitialBalanceModel.Weapon.SPEAR;
             default -> InitialBalanceModel.Weapon.SWORD;
         };

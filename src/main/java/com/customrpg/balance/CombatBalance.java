@@ -100,7 +100,7 @@ public final class CombatBalance {
 
     private double weaponMastery(Player player, WeaponManager.WeaponCategory category,String material,PlayerStats stats) {
         var talents=plugin.getTalentManager(); if (talents==null) return 0;
-        String id=material.endsWith("HORSE_ARMOR")?"weapon_firearms_mastery"
+        String id=category==WeaponManager.WeaponCategory.FIREARM||material.endsWith("HORSE_ARMOR")?"weapon_firearms_mastery"
                 :category==WeaponManager.WeaponCategory.STAFF?"weapon_magic_mastery"
                 :category==WeaponManager.WeaponCategory.BOW?"infinite_arrows":"weapon_melee_mastery";
         var selections=talents.getPlayerTalents(player); var talent=talents.findTalent(id);

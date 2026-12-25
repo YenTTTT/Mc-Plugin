@@ -1,6 +1,18 @@
 # Upgrade-safe appearance and mechanics overlay. Existing configured equipment takes priority.
 # legacy-behavior:true retains the original dedicated controller; its generic ability list is not executed.
 profiles:
+  blood_moon_thrall:
+    description: 血月行屍：血月期間額外生成的追獵者。
+    visual: {entity: ZOMBIE, scale: 1.0, color: '#9E132B', particle: DUST}
+    mechanics: {abilities: [CLEAVE], cooldown-seconds: 12, windup-seconds: 1.2, radius: 2, range: 8, damage-multiplier: 0.6, speed-bonus: 0.02, legacy-behavior: false}
+  blood_moon_empowered:
+    description: 血月狂化者：血量與攻擊更高，注意其直線衝鋒預警。
+    visual: {entity: HUSK, scale: 1.1, color: '#B51E39', particle: DUST}
+    mechanics: {abilities: [CHARGE], cooldown-seconds: 9, windup-seconds: 1.2, radius: 2, range: 10, damage-multiplier: 0.8, legacy-behavior: false}
+  blood_moon_elite:
+    description: 血月獵魂者：閃避地面預警與吸魂攻擊，參與討伐可取得血月晶核。
+    visual: {entity: WITHER_SKELETON, scale: 1.15, color: '#E02B42', particle: SOUL, equipment: {main-hand: IRON_SWORD}}
+    mechanics: {abilities: [SHADOW_LANCE, SOUL_DRAIN], cooldown-seconds: 10, windup-seconds: 1.4, radius: 3, range: 12, damage-multiplier: 0.9, legacy-behavior: false}
   boss_pumpkin_knight:
     description: 保留既有專屬 Boss／分裂機制；加上對應造型、尺寸及辨識特效，不重複施放通用技能。
     visual:

@@ -46,8 +46,9 @@ public final class MeteorAnimationService implements WorldEventDefinition.Animat
         double progress=Math.min(1,age/(double)duration);
         Location point=point(progress);
         if(display!=null) {
-            if(!display.isValid()||!world.isChunkLoaded(point.getBlockX()>>4,point.getBlockZ()>>4)) throw new IllegalStateException("Meteor display lost/unloaded");
-            if(!display.teleport(point)) throw new IllegalStateException("Meteor display movement cancelled");
+            // A cosmetic display may be removed or its teleport cancelled by another listener.
+            // Continue the same timeline with particles instead of aborting the combat event.
+            if(!display.isValid()||!world.isChunkLoaded(point.getBlockX()>>4,point.getBlockZ()>>4)||!display.teleport(point)) close();
         }
         if(particles && age%2==0) for(Player player:world.getNearbyPlayers(point,128)) {
             player.spawnParticle(Particle.FLAME,point,8,0.5,0.5,0.5,0.01);

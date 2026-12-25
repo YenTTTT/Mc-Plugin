@@ -43,7 +43,7 @@ class InitialBalanceModelTest {
         }
     }
 
-    @Test void allEightWeaponsStayWithinTheirIntendedTimeBandIncludingSlowWeapons() {
+    @Test void allWeaponsStayWithinTheirIntendedTimeBandIncludingSlowWeapons() {
         for (int l = 1; l <= 60; l++) for (Weapon w : Weapon.values()) {
             var a = allocation(l, Build.BALANCED); var g = referenceGear(l);
             double primary = a.primary() + g.primary();
@@ -105,7 +105,7 @@ class InitialBalanceModelTest {
         assertEquals(61, levels.size());
         assertTrue(scenarios.size() > 10000);
         assertEquals(scenarios.size(), scenarios.stream().distinct().count());
-        assertEquals(481, Files.readAllLines(directory.resolve("BALANCE_WEAPONS.csv"), StandardCharsets.UTF_8).size());
+        assertEquals(1 + MAX_LEVEL * Weapon.values().length, Files.readAllLines(directory.resolve("BALANCE_WEAPONS.csv"), StandardCharsets.UTF_8).size());
         assertTrue(levels.getFirst().startsWith("\ufefflevel,"));
         assertTrue(levels.getLast().startsWith("60,3,177,"));
         assertTrue(scenarios.stream().anyMatch(row -> row.startsWith("60,50,BALANCED,SWORD")));

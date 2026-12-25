@@ -23,6 +23,14 @@ class WorldEventPersistenceTest {
         assertEquals(snapshot,repo.loadSnapshot(event.id));
         assertThrows(IOException.class,()->repo.saveSnapshot(snapshot));
     }
+    @Test void permanentEventsUpgradeStateVersionSoOlderBinariesCannotRestoreThemByMistake() throws Exception {
+        var repo=new WorldEventRepository(directory); var event=WorldEventLifecycleTest.event(); repo.events.put(event.id,event);
+        repo.save(); var file=directory.resolve("state.yml").toFile();
+        assertEquals(1,org.bukkit.configuration.file.YamlConfiguration.loadConfiguration(file).getInt("version"));
+        event.permanentTerrain=true; event.terrainStarted=true; repo.save();
+        assertEquals(2,org.bukkit.configuration.file.YamlConfiguration.loadConfiguration(file).getInt("version"));
+        repo.load(); assertTrue(repo.events.get(event.id).permanentTerrain); assertTrue(repo.events.get(event.id).terrainStarted);
+    }
     @Test void untouchedTerrainSnapshotRoundTripsAndNeedsNoBatchWrites() throws Exception {
         var repo=new WorldEventRepository(directory); var event=WorldEventLifecycleTest.event();
         var snapshot=new TerrainSnapshot(event.id,event.world,event.x,event.y,event.z,event.radius,List.of());
@@ -49,13 +57,16 @@ class WorldEventPersistenceTest {
     }
     @Test void arenaAndOfflineReturnPointsSurviveRestartWhileLegacyEventsRemainCraterBased() throws Exception {
         var repo=new WorldEventRepository(directory); var event=WorldEventLifecycleTest.event();
-        event.generatedArena=true; event.arenaDepth=5; UUID player=UUID.randomUUID();
+        event.generatedArena=true; event.permanentTerrain=true; event.terrainStarted=true; event.arenaDepth=5; UUID player=UUID.randomUUID();
         var point=new WorldEventInstance.ReturnPoint(UUID.randomUUID(),12.5,72,-34.5,120,-20);
         event.arenaReturns.put(player,point); repo.events.put(event.id,event); repo.save(); repo.load();
         var loaded=repo.events.get(event.id); assertTrue(loaded.generatedArena); assertEquals(5,loaded.arenaDepth);
+        assertTrue(loaded.permanentTerrain); assertTrue(loaded.terrainStarted);
         assertEquals(point,loaded.arenaReturns.get(player));
         Path file=directory.resolve("state.yml"); String text=Files.readString(file);
         Files.writeString(file,text.replace("  generated-arena: true\n","")); repo.load(); assertFalse(repo.events.get(event.id).generatedArena);
+        Files.writeString(file,text.replace("  permanent-terrain: true\n","").replace("  terrain-started: true\n","")); repo.load();
+        assertFalse(repo.events.get(event.id).permanentTerrain); assertFalse(repo.events.get(event.id).terrainStarted);
     }
     @Test void scheduleMobDeathsContributionAndClaimsSurviveRestart() throws Exception {
         var repo=new WorldEventRepository(directory); var e=WorldEventLifecycleTest.event();

@@ -28,15 +28,25 @@ class MeteorAnimationTest {
             bukkit.verify(Bukkit::getScheduler,never());
         }
     }
-    @Test void unloadedChunkAbortsAnimationAndCloseRemovesDisplay() {
+    @Test void unavailableDisplayFallsBackWithoutAbortingTheImpactTimeline() {
         World world=mock(World.class); BlockDisplay display=mock(BlockDisplay.class);
         when(world.getMaxHeight()).thenReturn(320); when(display.isValid()).thenReturn(true);
         when(world.spawn(any(Location.class),eq(BlockDisplay.class),any(Consumer.class))).thenReturn(display);
         try(var bukkit=mockStatic(Bukkit.class)) {
             var animation=new MeteorAnimationService(null,WorldEventLifecycleTest.event(),world,4,80,true,false,false,entity->{});
-            assertThrows(IllegalStateException.class,animation::tick); animation.close();
+            assertFalse(animation.tick()); assertFalse(animation.tick()); assertFalse(animation.tick()); assertTrue(animation.tick()); animation.close();
             verify(display).remove(); bukkit.verify(Bukkit::getScheduler,never());
         }
+    }
+    @Test void cancelledDisplayMovementDoesNotCancelTheWorldEvent() {
+        World world=mock(World.class); BlockDisplay display=mock(BlockDisplay.class);
+        when(world.getMaxHeight()).thenReturn(320); when(world.isChunkLoaded(anyInt(),anyInt())).thenReturn(true);
+        when(display.isValid()).thenReturn(true); when(display.teleport(any(Location.class))).thenReturn(false);
+        when(world.spawn(any(Location.class),eq(BlockDisplay.class),any(Consumer.class))).thenReturn(display);
+        var animation=new MeteorAnimationService(null,WorldEventLifecycleTest.event(),world,4,80,true,false,false,entity->{});
+        assertFalse(animation.tick()); verify(display).remove();
+        assertFalse(animation.tick()); assertFalse(animation.tick()); assertTrue(animation.tick());
+        verify(display,times(1)).teleport(any(Location.class)); verify(display,times(1)).remove();
     }
     @Test void talentCanReuseTheSameDisplayWithoutCreatingAWorldEvent() {
         World world=mock(World.class); BlockDisplay display=mock(BlockDisplay.class);

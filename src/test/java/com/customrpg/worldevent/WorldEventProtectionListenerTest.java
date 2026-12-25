@@ -15,6 +15,24 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 class WorldEventProtectionListenerTest {
+    @Test void fallingDisplayMayTeleportAboveArenaWhileRegisteredCombatMobsRemainConfined() {
+        var manager=mock(WorldEventManager.class); var listener=new WorldEventListener(mock(CustomRPG.class),manager);
+        var meteor=WorldEventLifecycleTest.event(); meteor.generatedArena=true; meteor.state=WorldEventState.FALLING;
+        World world=mock(World.class); when(world.getUID()).thenReturn(meteor.world);
+        var display=mock(org.bukkit.entity.BlockDisplay.class); var displayData=mock(PersistentDataContainer.class);
+        when(display.getPersistentDataContainer()).thenReturn(displayData);
+        when(displayData.get(com.customrpg.worldevent.mob.EventMobSpawner.EVENT_ID,org.bukkit.persistence.PersistentDataType.STRING)).thenReturn(meteor.id.toString());
+        when(manager.find(meteor.id)).thenReturn(meteor);
+        var falling=mock(org.bukkit.event.entity.EntityTeleportEvent.class); when(falling.getEntity()).thenReturn(display);
+        when(falling.getTo()).thenReturn(new Location(world,meteor.x,meteor.y+79,meteor.z));
+        listener.mobTeleport(falling); verify(falling,never()).setCancelled(true);
+        var mob=mock(org.bukkit.entity.Zombie.class); var mobData=mock(PersistentDataContainer.class); when(mob.getPersistentDataContainer()).thenReturn(mobData);
+        when(mobData.get(com.customrpg.worldevent.mob.EventMobSpawner.EVENT_ID,org.bukkit.persistence.PersistentDataType.STRING)).thenReturn(meteor.id.toString());
+        when(manager.mob(eq(meteor),eq(mob))).thenReturn(new WorldEventInstance.EventMob(java.util.UUID.randomUUID(),"meteor_parasite","NORMAL",1));
+        var escaped=mock(org.bukkit.event.entity.EntityTeleportEvent.class); when(escaped.getEntity()).thenReturn(mob);
+        when(escaped.getTo()).thenReturn(new Location(world,meteor.x,meteor.y+79,meteor.z));
+        listener.mobTeleport(escaped); verify(escaped).setCancelled(true);
+    }
     @Test void movementBelowIslandIsFreeWhileVerticalEntryDuringConstructionIsBlocked() {
         var manager=mock(WorldEventManager.class); var listener=new WorldEventListener(mock(CustomRPG.class),manager);
         var meteor=WorldEventLifecycleTest.event(); meteor.generatedArena=true; meteor.state=WorldEventState.IMPACTING;

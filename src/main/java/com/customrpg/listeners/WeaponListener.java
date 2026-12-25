@@ -262,7 +262,8 @@ public class WeaponListener implements Listener {
         boolean isAxe = mat.name().contains("AXE");
         boolean isScythe = mat.name().contains("HOE");
         boolean isMelee = isSword || isAxe || isScythe;
-        boolean isFirearm = mat == Material.IRON_HORSE_ARMOR || mat == Material.GOLDEN_HORSE_ARMOR || mat == Material.DIAMOND_HORSE_ARMOR;
+        boolean isFirearm = weaponData != null && weaponData.getCategory() == WeaponManager.WeaponCategory.FIREARM
+                || mat == Material.IRON_HORSE_ARMOR || mat == Material.GOLDEN_HORSE_ARMOR || mat == Material.DIAMOND_HORSE_ARMOR;
         boolean isWand = mat == Material.BLAZE_ROD || mat == Material.STICK || mat == Material.ENCHANTED_BOOK;
         
         for (Map.Entry<String, Integer> entry : pt.getTalentLevels().entrySet()) {

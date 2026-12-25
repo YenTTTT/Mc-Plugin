@@ -27,7 +27,7 @@ class MobProfileRegistryTest {
                 var yaml = new YamlConfiguration(); yaml.load(path.toFile()); templates.addAll(yaml.getKeys(false));
             }
         }
-        assertEquals(153, templates.size()); assertEquals(templates.size(), registry.all().size());
+        assertEquals(156, templates.size()); assertEquals(templates.size(), registry.all().size());
         for (String id : templates) assertNotNull(registry.get(id), id);
         assertEquals(EntityType.PANDA, registry.get("berserker_bear").entityType());
         assertTrue(registry.get("berserker_bear").scale() > 1);
@@ -36,7 +36,20 @@ class MobProfileRegistryTest {
     }
     @Test void invalidReloadRetainsPreviousDefinitionsAndNeverRewritesTheFile() throws Exception {
         Files.writeString(file, "profiles: [broken"); String invalid = Files.readString(file);
-        assertFalse(registry.reload()); assertEquals(153, registry.all().size()); assertEquals(invalid, Files.readString(file));
+        assertFalse(registry.reload()); assertEquals(156, registry.all().size()); assertEquals(invalid, Files.readString(file));
+    }
+    @Test void oldDeployedFilesGainOnlyMissingBloodMoonProfilesWithoutOverwritingDisabledChoices() throws Exception {
+        var yaml=new YamlConfiguration(); yaml.load(file.toFile());
+        yaml.set("profiles.blood_moon_thrall",null); yaml.set("profiles.blood_moon_empowered",null);
+        yaml.set("profiles.blood_moon_elite.enabled",false); yaml.save(file.toFile());
+        String before=Files.readString(file);
+        var plugin=mock(CustomRPG.class); when(plugin.getDataFolder()).thenReturn(directory.toFile());
+        when(plugin.getLogger()).thenReturn(java.util.logging.Logger.getAnonymousLogger());
+        when(plugin.getResource("config/mobs/encounters.yml")).thenAnswer(i->Files.newInputStream(Path.of("src/main/resources/config/mobs/encounters.yml")));
+        var upgraded=new MobProfileRegistry(plugin);
+        assertNotNull(upgraded.get("blood_moon_thrall")); assertNotNull(upgraded.get("blood_moon_empowered"));
+        assertNull(upgraded.get("blood_moon_elite")); assertEquals(155,upgraded.all().size());
+        assertEquals(before,Files.readString(file));
     }
     @Test void unsafeModelAndUnboundedTimingsAreRejected() throws Exception {
         var yaml = new YamlConfiguration(); yaml.load(file.toFile());
@@ -47,7 +60,7 @@ class MobProfileRegistryTest {
     }
     @Test void profilesCanBeDisabledIndividuallyAndCollectionsAreImmutable() throws Exception {
         var yaml = new YamlConfiguration(); yaml.load(file.toFile()); yaml.set("profiles.berserker_bear.enabled", false); yaml.save(file.toFile());
-        assertTrue(registry.reload()); assertNull(registry.get("berserker_bear")); assertEquals(152, registry.all().size());
+        assertTrue(registry.reload()); assertNull(registry.get("berserker_bear")); assertEquals(155, registry.all().size());
         assertThrows(UnsupportedOperationException.class, () -> registry.get("grass_zombie").abilities().clear());
         assertThrows(UnsupportedOperationException.class, () -> registry.get("grass_zombie").equipment().clear());
     }

@@ -63,7 +63,9 @@ The compiled plugin JAR will be in `target/CustomRPG-1.0.jar`
 
 Run `mvn clean verify` to build and execute the regression suite. See [the recovery and audit handoff](docs/AI_AGENT_HANDOFF.md) for verified fixes, remaining risks, and the Paper server acceptance checklist.
 
-Dynamic world events include Meteor Impact on a temporary island above existing terrain, one-time mobs, personal material wallets, and restart cleanup. Use `/events join` to enter and `/events leave` to return. Read [the world event guide](docs/WORLD_EVENTS.md) for commands, configuration, recovery and test-server acceptance requirements.
+World events use Common / Rare / Epic / Legendary tiers. Blood Moon (Epic) adds a native 1.21.11 red sky/fog, escalating nighttime monster waves, elites and survival/combat rewards; Meteor Impact (Legendary) retains permanent cut/fill terrain and optional temporary islands. Other example events remain planned. Rewards use personal material wallets. Read [the world event guide](docs/WORLD_EVENTS.md) for commands, datapack installation, rarity weights, terrain behavior and pending live acceptance.
+
+Six [crossbow-backed firearms](docs/FIREARMS.md) cover levels 1–60, with ammo-free left-click shots, agility scaling, SPIT trails and short native guardian beams. Obtain them with `/weapon musket_recruit` through `/weapon musket_dawn`.
 
 The race roster now has 12 races. Read [the race guide and balance review](docs/RACES.md) for new race IDs, safe configuration upgrades, working passives, persistence fixes, and the existing seven-race assessment.
 

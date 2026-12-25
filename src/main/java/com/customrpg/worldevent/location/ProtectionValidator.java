@@ -80,6 +80,11 @@ public final class ProtectionValidator implements AutoCloseable {
         return rejection(location,false);
     }
     public String rejectionForTesting(Location location) { return rejection(location,true); }
+    /** Spawn-only events need no editor tracking, but must still respect gameplay safe zones. */
+    public String rejectionForSpawning(Location location) {
+        if(plugin.getSafeZoneManager().isInSafeZone(location)) return "Spawn / safe zone";
+        return rejection(location,true);
+    }
     private String rejection(Location location,boolean testMode) {
         if(!testMode&&plugin.getSafeZoneManager().isInSafeZone(location)) return "Spawn / safe zone";
         if(plugin.getProtectionAreaManager().isInProtectedArea2D(location)) return "CustomRPG protected region";

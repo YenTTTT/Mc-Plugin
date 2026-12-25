@@ -8,6 +8,8 @@ import com.customrpg.worldevent.mob.EventMobSpawner;
 import com.customrpg.worldevent.persistence.WorldEventRepository;
 import com.customrpg.worldevent.reward.*;
 import com.customrpg.worldevent.scheduler.WorldEventScheduler;
+import com.customrpg.worldevent.scheduler.EventRaritySelector;
+import com.customrpg.worldevent.bloodmoon.*;
 import com.customrpg.worldevent.terrain.*;
 import org.bukkit.*;
 import org.bukkit.block.data.BlockData;
@@ -49,6 +51,8 @@ public final class WorldEventManager {
     private WorldEventRepository repository;
     private WorldEventSettings settings;
     private WorldEventScheduler scheduler;
+    private EventRaritySelector raritySelector;
+    private BloodMoonController bloodMoon;
     private NaturalTerrainRegistry provenance;
     private EventLocationService locations;
     private ProtectionValidator protection;
@@ -76,14 +80,16 @@ public final class WorldEventManager {
             YamlConfiguration config=new YamlConfiguration(); config.load(file);
             var root=config.getConfigurationSection("world-events");
             settings=WorldEventSettings.load(root);
+            raritySelector=new EventRaritySelector(root);
             if(root.getBoolean("meteor.enabled",true)) register(new MeteorImpactEvent(root.getConfigurationSection("meteor")));
             provenance=new NaturalTerrainRegistry(data.resolve("natural-chunks.yml"));
             protection=new ProtectionValidator(plugin);
             locations=new EventLocationService(protection,settings.padding());
             scheduler=new WorldEventScheduler(settings,random);
             spawner=new EventMobSpawner(plugin,repository); rewards=new EventRewardService(repository,contribution);
+            bloodMoon=new BloodMoonController(plugin,repository,this,BloodMoonSettings.load(root));
             recover();
-            for(WorldEventInstance event:repository.events.values()) if(event.reserved()) protection.reserve(event,settings.padding());
+            for(WorldEventInstance event:repository.events.values()) if(event.reserved()&&!event.worldWide()) protection.reserve(event,settings.padding());
             repository.nextTriggerAt=scheduler.afterRestart(System.currentTimeMillis(),repository.nextTriggerAt);
             repository.save();
             diagnostic="Ready; next event "+new Date(repository.nextTriggerAt);
@@ -108,6 +114,7 @@ public final class WorldEventManager {
         if(task!=null) throw new IllegalStateException("World event scheduler already started");
         if(!readOnly) protection.enableIntegrations(provenance,location->!stopping&&at(location)==null);
         plugin.getServer().getPluginManager().registerEvents(new WorldEventListener(plugin,this),plugin);
+        if(bloodMoon!=null) plugin.getServer().getPluginManager().registerEvents(bloodMoon,plugin);
         // Only once at startup; even a read-only recovery must remove our orphan actors.
         for(World world:plugin.getServer().getWorlds()) for(Entity entity:world.getEntities()) onEntityLoad(entity);
         if(!readOnly) {
@@ -116,14 +123,20 @@ public final class WorldEventManager {
     }
     private void recover() throws Exception {
         for(WorldEventInstance e:repository.events.values()) if(e.reserved()) {
+            if(e.worldWide()) {
+                e.state=WorldEventState.CLOSED; e.successful=false;
+                e.diagnostic="Restart: blood moon cancelled without completion rewards";
+                bloodMoon.cleanup(e); continue;
+            }
             Running runtime=new Running(); runtime.snapshot=repository.loadSnapshot(e.id);
             verifySnapshot(e,runtime.snapshot);
             if(e.state!=WorldEventState.CLEANING) {
                 if(e.state.ordinal()<WorldEventState.COMPLETED.ordinal()) e.transition(WorldEventState.FAILED);
                 e.transition(WorldEventState.CLEANING);
             }
-            e.diagnostic="Restart recovery: restore terrain; never respawn event mobs";
-            runtime.batch=new TerrainBatch(runtime.snapshot,true); running.put(e.id,runtime);
+            e.diagnostic=e.permanentTerrain?"Restart cleanup: keep permanent terrain; never respawn event mobs"
+                    :"Restart recovery: restore terrain; never respawn event mobs";
+            runtime.batch=e.permanentTerrain?null:new TerrainBatch(runtime.snapshot,true); running.put(e.id,runtime);
         }
     }
     private static void verifySnapshot(WorldEventInstance e,TerrainSnapshot s) {
@@ -138,6 +151,7 @@ public final class WorldEventManager {
                 repository.save(); persistenceBlocked=false;
             }
             ticks++;
+            if(ticks%20==0&&bloodMoon!=null) bloodMoon.tick();
             for(var entry:new ArrayList<>(running.entrySet())) {
                 WorldEventInstance e=repository.events.get(entry.getKey());
                 Running runtime=entry.getValue();
@@ -153,10 +167,18 @@ public final class WorldEventManager {
             }
             if(ticks%100==0&&!running.isEmpty()) persist();
             if(search!=null) searchStep();
-            if(ticks%20==0&&search==null&&settings.enabled()&&definitions.size()>0&&System.currentTimeMillis()>=repository.nextTriggerAt) {
+            if(ticks%20==0&&search==null&&settings.enabled()&&!eventTypes().isEmpty()&&System.currentTimeMillis()>=repository.nextTriggerAt) {
                 repository.nextTriggerAt=scheduler.retry(System.currentTimeMillis()); persist();
                 if(!persistenceBlocked&&capacity()&&players().size()>=settings.minimumPlayers()) {
-                    search=new Search(definitions.keySet().iterator().next(),null,message->{}); searchAttempts=0;
+                    var available=new LinkedHashMap<String,EventRarity>();
+                    definitions.forEach((key,definition)->available.put(key,definition.rarity()));
+                    if(bloodMoon!=null&&bloodMoon.enabled()&&plugin.getServer().getWorlds().stream().anyMatch(bloodMoon::eligibleWorld)) available.put("blood_moon",EventRarity.EPIC);
+                    var selected=raritySelector.choose(available,random);
+                    repository.nextTriggerAt=scheduler.next(System.currentTimeMillis()); persist();
+                    if(!persistenceBlocked&&selected.isPresent()) {
+                        if(selected.get().equals("blood_moon")) diagnostic=bloodMoon.start(null);
+                        else { search=new Search(selected.get(),null,message->{}); searchAttempts=0; }
+                    }
                 }
             }
         } catch(Exception e) { persistenceBlocked=true; persistenceRetryAt=System.currentTimeMillis()+5000; diagnostic="Persistence paused: "+e.getMessage(); plugin.getLogger().severe(diagnostic); }
@@ -182,12 +204,13 @@ public final class WorldEventManager {
                     runtime.animation=null;
                     Location center=new Location(world,e.x,e.y,e.z);
                     var others=repository.events.values().stream().filter(other->!other.id.equals(e.id)).toList();
-                    var site=e.generatedArena?locations.validateArena(center,definition.requirements(),others,e.testMode,definition.arenaClearance())
+                    var site=e.permanentTerrain?locations.validatePermanent(center,definition.requirements(),others,e.testMode,true)
+                            :e.generatedArena?locations.validateArena(center,definition.requirements(),others,e.testMode,definition.arenaClearance())
                             :e.testMode?locations.validateForTesting(center,definition.requirements(),others):locations.validate(center,definition.requirements(),others);
-                    if(site==null||e.generatedArena&&site.center().getBlockY()!=e.y) {
+                    if(site==null||e.generatedArena&&!e.permanentTerrain&&site.center().getBlockY()!=e.y) {
                         fail(e,"Impact revalidation failed: "+(site==null?locations.lastRejection:"Arena airspace changed")); return;
                     }
-                    e.transition(WorldEventState.IMPACTING); persist();
+                    e.terrainStarted=true; e.transition(WorldEventState.IMPACTING); persist();
                     runtime.batch=new TerrainBatch(runtime.snapshot,false);
                 }
             }
@@ -199,7 +222,7 @@ public final class WorldEventManager {
                     if(e.mobs.isEmpty()) spawner.plan(e,definition);
                     if(!spawner.spawnNext(e,world)) {
                         e.transition(WorldEventState.ACTIVE); persist();
-                        if(!persistenceBlocked) broadcast(e,"隕石撞擊完成！討伐所有守衛以解鎖核心。"+(e.generatedArena?" 使用 /events join 進入隕石島。":""));
+                        if(!persistenceBlocked) broadcast(e,"隕石撞擊完成！討伐所有守衛以解鎖核心。"+(e.generatedArena?" 可使用 /events join 進入場地。":""));
                     }
                 }
             }
@@ -212,6 +235,14 @@ public final class WorldEventManager {
             case CLEANING -> {
                 if(!runtime.removedEntities) { removeEntities(e,world); runtime.removedEntities=true; }
                 if(persistenceBlocked) return;
+                // Permanent means no terrain writes after combat ends, even for a partial construction.
+                if(e.permanentTerrain) {
+                    if(!returnParticipants(e,world)||persistenceBlocked) return;
+                    world.save();
+                    e.transition(WorldEventState.CLOSED); persist();
+                    if(!persistenceBlocked) release(e.id,runtime);
+                    return;
+                }
                 if(!evacuate(e,world)||persistenceBlocked) return;
                 if(runtime.batch==null) runtime.batch=new TerrainBatch(runtime.snapshot,true);
                 applyBatch(e,runtime,world,true);
@@ -236,6 +267,8 @@ public final class WorldEventManager {
             if(restore) {
                 if(current.equals(before)) return;
                 if(!current.equals(after)) throw new IllegalStateException("Terrain conflict at "+position.key()+"; refused to overwrite unknown changes");
+            } else if(e.permanentTerrain) {
+                if(current.equals(after)) return;
             } else if(!current.equals(before)) throw new IllegalStateException("Terrain changed after snapshot at "+position.key());
             block.setBlockData(target,false);
         });
@@ -303,6 +336,16 @@ public final class WorldEventManager {
         }
         return true;
     }
+    private boolean returnParticipants(WorldEventInstance e,World world) {
+        for(Player player:world.getPlayers()) {
+            Location at=player.getLocation();
+            if(!player.isDead()&&e.arenaReturns.containsKey(player.getUniqueId())
+                    &&e.contains(e.world,at.getBlockX(),at.getBlockZ(),settings.padding())&&!returnFromArena(e,player)) {
+                e.diagnostic="Waiting for participant return; permanent terrain retained"; return false;
+            }
+        }
+        return true;
+    }
     public Location safeEdge(WorldEventInstance e,World world) {
         for(int offset:new int[]{2,6,12,20}) for(int i=0;i<32;i++) {
             double angle=i*Math.PI/16;
@@ -346,7 +389,7 @@ public final class WorldEventManager {
     private void beginCleanup(WorldEventInstance e,Running runtime) {
         if(runtime.animation!=null) { runtime.animation.close(); runtime.animation=null; }
         if(e.state!=WorldEventState.CLEANING) e.transition(WorldEventState.CLEANING);
-        runtime.batch=new TerrainBatch(runtime.snapshot,true); runtime.blocked=""; runtime.removedEntities=false; persist();
+        runtime.batch=e.permanentTerrain?null:new TerrainBatch(runtime.snapshot,true); runtime.blocked=""; runtime.removedEntities=false; persist();
     }
     public void fail(WorldEventInstance e,String reason) {
         if(!e.reserved()||e.state==WorldEventState.CLEANING) return;
@@ -363,7 +406,12 @@ public final class WorldEventManager {
         return new ArrayList<>(plugin.getServer().getOnlinePlayers().stream().filter(p->p.getWorld().getEnvironment()==World.Environment.NORMAL
                 &&(p.getGameMode()==GameMode.SURVIVAL||p.getGameMode()==GameMode.ADVENTURE)).toList());
     }
-    private boolean capacity() { return running.size()<settings.maxActive(); }
+    private boolean capacity() { return running.size()+(bloodMoon==null?0:bloodMoon.activeCount())<settings.maxActive(); }
+    public List<String> eventTypes() {
+        var types=new ArrayList<>(definitions.keySet());
+        if(bloodMoon!=null&&bloodMoon.enabled()) types.add("blood_moon");
+        return types;
+    }
     public String requestStart(String type,Location exact) {
         return requestStart(type,exact,message->{});
     }
@@ -377,10 +425,18 @@ public final class WorldEventManager {
     private String requestStart(String type,Location exact,Consumer<String> feedback,boolean testMode) {
         if(readOnly||stopping||persistenceBlocked) return "§c"+diagnostic;
         if(!settings.enabled()) return "§cWorld events disabled in config";
+        if(type.equals("blood_moon")&&bloodMoon!=null&&bloodMoon.enabled()) {
+            if(testMode) return "§e血月測試使用正式夜晚規則，請使用 /mmorpg event start blood_moon here。";
+            if(search!=null||!capacity()) return "§cEvent/search/recovery capacity is full";
+            try { return bloodMoon.start(exact); }
+            catch(IOException error) { persistenceBlocked=true; diagnostic="Blood moon save failed: "+error.getMessage(); return "§c血月儲存失敗，未開始。"; }
+        }
         if(!definitions.containsKey(type)) return "§cUnknown/disabled event: "+type;
         if(search!=null||!capacity()) return "§cEvent/search/recovery capacity is full";
         if(exact==null&&players().size()<settings.minimumPlayers()) return "§cNot enough eligible online players";
         search=new Search(type,exact==null?null:exact.clone(),Objects.requireNonNull(feedback),testMode); searchAttempts=0;
+        if(definitions.get(type).permanentTerrain()) return "§e已開始隕石選址"+(testMode?"（管理員測試，略過本插件安全區）":"")
+                +"。\n§c本次會永久切除／補平場地並覆蓋施工方塊，結束不還原。領地、邊界與存檔檢查仍適用。";
         if(testMode) return "§e已開始目前位置的事件測試；額外略過本插件安全區。\n§e隕石將生成於原地形上方的臨時島嶼，完成後可用 /events join 進入。\n§e測試期間請勿使用 WorldEdit／FAWE 編輯場地；領地與存檔保護仍保留。";
         return "§a已開始安全選址；失敗會取消並延後，不會強制修改地形。";
     }
@@ -396,7 +452,8 @@ public final class WorldEventManager {
             candidate=origin.clone().add(Math.cos(angle)*distance,0,Math.sin(angle)*distance);
         }
         searchAttempts++;
-        EventLocationService.Site site=definition.generatedArena()?locations.validateArena(candidate,definition.requirements(),repository.events.values(),search.testMode,definition.arenaClearance())
+        EventLocationService.Site site=definition.permanentTerrain()?locations.validatePermanent(candidate,definition.requirements(),repository.events.values(),search.testMode,false)
+                :definition.generatedArena()?locations.validateArena(candidate,definition.requirements(),repository.events.values(),search.testMode,definition.arenaClearance())
                 :search.testMode?locations.validateForTesting(candidate,definition.requirements(),repository.events.values())
                 :locations.validate(candidate,definition.requirements(),repository.events.values());
         if(site==null) {
@@ -410,8 +467,9 @@ public final class WorldEventManager {
                 center.getBlockX(),center.getBlockY(),center.getBlockZ(),definition.requirements().radius(),min,Math.max(min,zone.maxLevel()),
                 plugin.getWorldZoneManager().rollLevel(center),seed,now,now+definition.durationMillis());
         e.rewards.putAll(definition.rewards()); e.minimumDamage=definition.minimumDamage(); e.minimumShare=definition.minimumShare();
+        e.rarity=definition.rarity();
         e.testMode=search.testMode;
-        e.generatedArena=definition.generatedArena(); e.arenaDepth=definition.requirements().depth();
+        e.generatedArena=definition.generatedArena(); e.permanentTerrain=definition.permanentTerrain(); e.arenaDepth=definition.requirements().depth();
         TerrainSnapshot snapshot;
         try { snapshot=locations.snapshot(e.id,definition,site,seed); }
         catch(IllegalArgumentException unsafe) {
@@ -426,7 +484,7 @@ public final class WorldEventManager {
         repository.save();
         e.transition(WorldEventState.ANNOUNCED); repository.save(); search=null;
         diagnostic=(e.testMode?"Admin test event":"Event")+" announced: "+e.id;
-        broadcast(e,"一顆神秘隕石即將墜落！");
+        broadcast(e,"一顆神秘隕石即將墜落！"+(e.permanentTerrain?" 本次地形為永久變更，事件結束後保留。":""));
     }
     private void rejectCandidate(String reason) {
         diagnostic=reason;
@@ -459,7 +517,7 @@ public final class WorldEventManager {
         };
     }
     private void broadcast(WorldEventInstance e,String message) {
-        plugin.getServer().broadcastMessage("§6[World Event] "+(e.testMode?"§e[管理員測試] ":"")+"§f"+message+"\n§e"+e.type+" §7| "+e.worldName+" X: "+e.x+" Y: "+e.y+" Z: "+e.z
+        plugin.getServer().broadcastMessage("§6[World Event] "+e.rarity.display()+" "+(e.testMode?"§e[管理員測試] ":"")+"§f"+message+"\n§e"+e.type+" §7| "+e.worldName+" X: "+e.x+" Y: "+e.y+" Z: "+e.z
                 +"\n§b推薦等級 Lv."+e.minLevel+"～"+e.maxLevel+" §7| "+(e.generatedArena&&e.state==WorldEventState.ACTIVE?"/events join":"/events info"));
     }
     private void coreParticles(WorldEventInstance e,World world) {
@@ -482,6 +540,7 @@ public final class WorldEventManager {
         WorldEventInstance e=find(EventMobSpawner.eventId(entity)); if(e==null||e.state!=WorldEventState.ACTIVE) return;
         var mob=mob(e,entity);
         if(mob==null||mob.state==WorldEventInstance.MobState.DEAD) return;
+        if(e.worldWide()) { bloodMoon.death(e,mob); persist(); return; }
         if(mob.damage.isEmpty()) { fail(e,"Required mob died without credited player combat"); return; }
         if(!contribution.defeat(e,mob)) return;
         if(e.allDefeated()) {
@@ -508,7 +567,7 @@ public final class WorldEventManager {
     }
     public WorldEventInstance at(Location location) {
         if(location==null||location.getWorld()==null||repository==null) return null;
-        return repository.events.values().stream().filter(e->e.reserved()&&occupies(e,location,settings==null?16:settings.padding())).findFirst().orElse(null);
+        return repository.events.values().stream().filter(e->!e.worldWide()&&e.reserved()&&occupies(e,location,settings==null?16:settings.padding())).findFirst().orElse(null);
     }
     public static boolean occupies(WorldEventInstance e,Location location,int padding) {
         return location!=null&&location.getWorld()!=null&&e.occupies(location.getWorld().getUID(),location.getBlockX(),location.getY(),location.getBlockZ(),padding);
@@ -519,13 +578,13 @@ public final class WorldEventManager {
         if(events().stream().anyMatch(e->e.arenaReturns.containsKey(player.getUniqueId()))) return "§e你已有事件返回紀錄，請先使用 /events leave。";
         WorldEventInstance e=events().stream().filter(event->event.generatedArena&&(event.state==WorldEventState.ACTIVE||event.state==WorldEventState.COMPLETED)
                 &&(eventId==null||event.id.equals(eventId))).findFirst().orElse(null);
-        if(e==null) return "§e目前沒有可進入的隕石島；請等待場地與怪物生成完成。";
+        if(e==null) return "§e目前沒有可進入的隕石場地；請等待場地與怪物生成完成。";
         World world=plugin.getServer().getWorld(e.world);
         if(world==null) return "§c事件世界尚未載入。";
         Location landing=spawner.findSpawn(e,world,1000);
         if(landing==null) return "§c暫時找不到可用的入場點，請稍後重試。";
         Location origin=player.getLocation();
-        if(occupies(e,origin,settings.padding())) return "§e你已在隕石島上。";
+        if(occupies(e,origin,settings.padding())) return "§e你已在隕石場地內。";
         e.arenaReturns.put(player.getUniqueId(),new WorldEventInstance.ReturnPoint(origin.getWorld().getUID(),origin.getX(),origin.getY(),origin.getZ(),origin.getYaw(),origin.getPitch()));
         try { repository.save(); }
         catch(IOException error) { e.arenaReturns.remove(player.getUniqueId()); return "§c返回位置儲存失敗，未傳送。"; }
@@ -533,12 +592,12 @@ public final class WorldEventManager {
             e.arenaReturns.remove(player.getUniqueId()); persist(); return "§c傳送遭到取消，未進入事件。";
         }
         player.setFallDistance(0);
-        return "§a已進入隕石島；使用 /events leave 可返回原位置。";
+        return "§a已進入隕石場地；使用 /events leave 可返回原位置。";
     }
     public String leaveArena(Player player) {
         WorldEventInstance e=events().stream().filter(event->event.arenaReturns.containsKey(player.getUniqueId())).findFirst().orElse(null);
         if(e==null) return "§e沒有待返回的事件位置。";
-        return returnFromArena(e,player)?"§a已離開隕石島。":"§c暫時無法返回，返回紀錄已保留，請稍後再試。";
+        return returnFromArena(e,player)?"§a已離開隕石場地。":"§c暫時無法返回，返回紀錄已保留，請稍後再試。";
     }
     private Location returnLocation(WorldEventInstance e,Player player) {
         var saved=e.arenaReturns.get(player.getUniqueId());
@@ -585,7 +644,7 @@ public final class WorldEventManager {
         if(readOnly||persistenceBlocked||rewards==null) return "§cPersistence unavailable; claim not changed";
         WorldEventInstance e=find(id); if(e==null) return "§cUnknown event ID";
         return switch(rewards.claim(e,player)) {
-            case GRANTED -> "§a素材已存入個人錢包："+e.rewards+" §7（/events wallet）";
+            case GRANTED -> "§a素材已存入個人錢包："+(e.worldWide()?e.entitlements.get(player):e.rewards)+" §7（/events wallet）";
             case ALREADY_CLAIMED -> "§e本事件獎勵已領取。";
             case NOT_COMPLETED -> "§c事件尚未成功完成，不能領獎。";
             case INELIGIBLE -> "§c有效戰鬥貢獻不足，無法領取獎勵。";
@@ -597,17 +656,26 @@ public final class WorldEventManager {
         if(readOnly||persistenceBlocked) return "Persistence unavailable: "+diagnostic;
         WorldEventInstance e=find(id); if(e==null) return "Unknown event";
         if(!e.reserved()) return "Event already closed";
+        if(e.worldWide()) {
+            try { bloodMoon.stop(id); return "§e血月已中止。"; }
+            catch(IOException error) { persistenceBlocked=true; return "§c儲存失敗，等待重試。"; }
+        }
         fail(e,"Cancelled by administrator"); Running runtime=running.get(id);
         if(runtime!=null) beginCleanup(e,runtime); return "Cleanup requested: "+id;
     }
     public String diagnostic() {
         String integrations=protection==null?"":protection.diagnostic();
         return diagnostic+(search==null?"":"; searching "+searchAttempts+"/"+settings.attempts())
-                +(integrations.isBlank()?"":"\nIntegrations: "+integrations);
+                +(integrations.isBlank()?"":"\nIntegrations: "+integrations)
+                +(bloodMoon==null?"":"\n"+bloodMoon.diagnostic());
     }
     public String debug(WorldEventInstance e) {
+        if(e.worldWide()) return e.id+" "+e.rarity+" "+e.state+"; world-wide=true; terrain=none; contributors="+e.contribution.size()
+                +"; entitled="+e.entitlements.size()+"; claimed="+e.claimed.size()+"; mobs="
+                +e.mobs.values().stream().collect(java.util.stream.Collectors.groupingBy(m->m.state,java.util.stream.Collectors.counting()))
+                +"; "+(bloodMoon==null?"":bloodMoon.diagnostic())+"; "+e.diagnostic;
         Running runtime=running.get(e.id);
-        return e.id+" "+e.state+"; test-mode="+e.testMode+"; generated-arena="+e.generatedArena+"; mobs="+e.mobs.values().stream().collect(java.util.stream.Collectors.groupingBy(m->m.state,java.util.stream.Collectors.counting()))
+        return e.id+" "+e.state+"; test-mode="+e.testMode+"; generated-arena="+e.generatedArena+"; permanent-terrain="+e.permanentTerrain+"; terrain-started="+e.terrainStarted+"; mobs="+e.mobs.values().stream().collect(java.util.stream.Collectors.groupingBy(m->m.state,java.util.stream.Collectors.counting()))
                 +"; contributors="+e.contribution.size()+"; claimed="+e.claimed.size()+"; snapshot="+e.id+".yml; cursor="+(runtime==null||runtime.batch==null?0:runtime.batch.cursor())
                 +"; blocked="+(runtime==null?"":runtime.blocked)+"; "+e.diagnostic;
     }
@@ -615,6 +683,7 @@ public final class WorldEventManager {
     public ProtectionValidator protection() { return protection; }
     public void shutdown() {
         stopping=true; search=null; if(task!=null) { task.cancel(); task=null; }
+        if(bloodMoon!=null) bloodMoon.shutdown();
         if(protection!=null) protection.close();
         if(readOnly||repository==null) return;
         for(var entry:new ArrayList<>(running.entrySet())) {
@@ -628,7 +697,11 @@ public final class WorldEventManager {
         persist(); // Never do an unbounded synchronous terrain restore during disable. Next startup resumes CLEANING.
         for(var entry:new ArrayList<>(running.entrySet())) {
             WorldEventInstance e=find(entry.getKey()); World world=plugin.getServer().getWorld(e.world);
-            if(world!=null) { if(e.generatedArena) evacuate(e,world); removeEntities(e,world); }
+            if(world!=null) {
+                if(e.permanentTerrain) returnParticipants(e,world);
+                else if(e.generatedArena) evacuate(e,world);
+                removeEntities(e,world);
+            }
         }
         for(var entry:new ArrayList<>(running.entrySet())) release(entry.getKey(),entry.getValue());
     }

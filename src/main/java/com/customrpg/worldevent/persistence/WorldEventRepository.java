@@ -32,7 +32,7 @@ public class WorldEventRepository {
         if (!Files.exists(file)) return;
         YamlConfiguration yaml = new YamlConfiguration();
         yaml.load(file.toFile()); // Never use the convenience loader that logs errors and returns empty data.
-        if (yaml.getInt("version") != 1 || !yaml.isList("events") || !yaml.contains("next-trigger-at")) throw new IOException("Unsupported/incomplete event state");
+        if (!Set.of(1,2,3).contains(yaml.getInt("version")) || !yaml.isList("events") || !yaml.contains("next-trigger-at")) throw new IOException("Unsupported/incomplete event state");
         Map<UUID, WorldEventInstance> loaded = new LinkedHashMap<>();
         for (Object value : Objects.requireNonNull(yaml.getList("events"))) {
             if(!(value instanceof Map<?,?> row)) throw new IOException("Invalid event row");
@@ -57,7 +57,10 @@ public class WorldEventRepository {
 
     public void save() throws IOException {
         YamlConfiguration yaml = new YamlConfiguration();
-        yaml.set("version", 1); yaml.set("next-trigger-at", nextTriggerAt);
+        // Old binaries must reject permanent events rather than silently restoring their before data.
+        yaml.set("version", events.values().stream().anyMatch(WorldEventInstance::worldWide)?3:
+                events.values().stream().anyMatch(event->event.permanentTerrain)?2:1);
+        yaml.set("next-trigger-at", nextTriggerAt);
         yaml.set("events", events.values().stream().map(this::encode).toList());
         wallets.forEach((uuid, wallet) -> wallet.forEach((key, count) -> yaml.set("wallets." + uuid + "." + key, count)));
         writeDurably(directory.resolve("state.yml"), yaml.saveToString());
@@ -127,12 +130,18 @@ public class WorldEventRepository {
     private Map<String, Object> encode(WorldEventInstance e) {
         Map<String, Object> row = new LinkedHashMap<>();
         row.put("id", e.id.toString()); row.put("type", e.type); row.put("world", e.world.toString()); row.put("world-name", e.worldName);
+        row.put("rarity",e.rarity.name());
+        Map<String,Object> entitlements=new LinkedHashMap<>();
+        e.entitlements.forEach((player,items)->entitlements.put(player.toString(),new LinkedHashMap<>(items)));
+        row.put("entitlements",entitlements);
         row.put("x", e.x); row.put("y", e.y); row.put("z", e.z); row.put("radius", e.radius);
         row.put("level-min", e.minLevel); row.put("level-max", e.maxLevel); row.put("level", e.level); row.put("seed", e.seed);
         row.put("started-at", e.startedAt); row.put("expires-at", e.expiresAt); row.put("cleanup-at", e.cleanupAt);
         row.put("state", e.state.name()); row.put("successful", e.successful); row.put("diagnostic", e.diagnostic);
         row.put("test-mode",e.testMode);
         row.put("generated-arena",e.generatedArena);
+        row.put("permanent-terrain",e.permanentTerrain);
+        row.put("terrain-started",e.terrainStarted);
         row.put("arena-depth",e.arenaDepth);
         List<Map<String,Object>> returns=new ArrayList<>();
         e.arenaReturns.forEach((player,point)->{
@@ -167,10 +176,21 @@ public class WorldEventRepository {
                 n(r,"level-min").intValue(), n(r,"level-max").intValue(), n(r,"level").intValue(), n(r,"seed").longValue(),
                 n(r,"started-at").longValue(), n(r,"expires-at").longValue());
         e.state = WorldEventState.valueOf(s(r,"state")); e.successful = Boolean.TRUE.equals(r.get("successful"));
+        if(r.containsKey("rarity")) e.rarity=EventRarity.parse(s(r,"rarity"));
+        if(r.get("entitlements") instanceof Map<?,?> entitlements) entitlements.forEach((player,value)->{
+            Map<String,Long> items=new LinkedHashMap<>();
+            ((Map<?,?>)value).forEach((key,count)->{ long n=((Number)count).longValue();
+                if(n<=0) throw new IllegalArgumentException("Invalid entitlement"); items.put(key.toString(),n); });
+            e.entitlements.put(UUID.fromString(player.toString()),items);
+        });
         if(r.containsKey("test-mode")&&!(r.get("test-mode") instanceof Boolean)) throw new IllegalArgumentException("Invalid test-mode flag");
         e.testMode=Boolean.TRUE.equals(r.get("test-mode"));
         if(r.containsKey("generated-arena")&&!(r.get("generated-arena") instanceof Boolean)) throw new IllegalArgumentException("Invalid arena flag");
         e.generatedArena=Boolean.TRUE.equals(r.get("generated-arena"));
+        if(r.containsKey("permanent-terrain")&&!(r.get("permanent-terrain") instanceof Boolean)) throw new IllegalArgumentException("Invalid permanent terrain flag");
+        e.permanentTerrain=Boolean.TRUE.equals(r.get("permanent-terrain"));
+        if(r.containsKey("terrain-started")&&!(r.get("terrain-started") instanceof Boolean)) throw new IllegalArgumentException("Invalid terrain started flag");
+        e.terrainStarted=Boolean.TRUE.equals(r.get("terrain-started"));
         if(r.containsKey("arena-depth")) e.arenaDepth=n(r,"arena-depth").intValue();
         if(e.arenaDepth<1||e.arenaDepth>8) throw new IllegalArgumentException("Invalid arena depth");
         if(r.containsKey("arena-returns")) for(Object value:(List<?>)r.get("arena-returns")) {

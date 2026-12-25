@@ -4658,6 +4658,18 @@ public class TalentSkillManager {
                     double a = Math.toRadians(i * 15);
                     impactLoc.getWorld().spawnParticle(Particle.DUST, impactLoc.clone().add(Math.cos(a)*radius, 0.1, Math.sin(a)*radius), 1, 0, 0, 0, 0, new Particle.DustOptions(org.bukkit.Color.AQUA, 1.2f));
                 }
+                // Java's sonic explosion is SONIC_BOOM. Its rings have no directional velocity:
+                // sample five fixed X/Z columns from sky to ground over the final eight warning ticks.
+                if (t >= 52) {
+                    double progress = (t - 52) / 7.0;
+                    double height = 28 * (1 - progress) + 0.6;
+                    for (int beam = 0; beam < 5; beam++) {
+                        double angle = Math.PI / 4 + (beam - 1) * Math.PI / 2;
+                        double spread = beam == 0 ? 0 : radius * 0.45;
+                        Location sonic = impactLoc.clone().add(Math.cos(angle) * spread, height, Math.sin(angle) * spread);
+                        impactLoc.getWorld().spawnParticle(Particle.SONIC_BOOM, sonic, 1, 0, 0, 0, 0);
+                    }
+                }
                 t++;
             }
         }.runTaskTimer(plugin, 0L, 1L);

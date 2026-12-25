@@ -21,8 +21,10 @@ public interface WorldEventDefinition {
         @Override void close();
     }
     String type();
+    default EventRarity rarity() { return EventRarity.forType(type()); }
     Requirements requirements();
     default boolean generatedArena() { return false; }
+    default boolean permanentTerrain() { return false; }
     default int arenaClearance() { return 6; }
     long durationMillis();
     long cleanupDelayMillis();

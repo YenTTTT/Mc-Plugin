@@ -77,6 +77,7 @@ public class WeaponManager {
         TWO_HAND_AXE("雙手斧", new String[]{"STRENGTH", "VITALITY"}, new double[]{0.3, 0.2}),
         TWO_HAND_STAFF("雙手長棍", new String[]{"STRENGTH", "AGILITY"}, new double[]{0.2, 0.15}),
         BOW("弓", new String[]{"AGILITY", "SPIRIT"}, new double[]{0.25, 0.15}),
+        FIREARM("火槍", new String[]{"AGILITY"}, new double[]{0.38}),
         SPEAR("長槍", new String[]{"STRENGTH", "AGILITY"}, new double[]{0.2, 0.2}),
         UNKNOWN("未知", new String[]{}, new double[]{});
 

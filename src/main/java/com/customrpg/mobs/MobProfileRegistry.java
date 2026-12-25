@@ -26,6 +26,16 @@ public final class MobProfileRegistry {
             var yaml = new YamlConfiguration(); yaml.load(file);
             var root = yaml.getConfigurationSection("profiles");
             if (root == null) throw new IllegalArgumentException("Missing profiles section");
+            // New event-only profiles are supplemented without overwriting deployed tuning or enabled:false.
+            try(var in=plugin.getResource("config/mobs/encounters.yml")) {
+                if(in!=null) {
+                    var defaults=new YamlConfiguration(); defaults.load(new java.io.InputStreamReader(in,java.nio.charset.StandardCharsets.UTF_8));
+                    for(String id:List.of("blood_moon_thrall","blood_moon_empowered","blood_moon_elite")) if(!root.contains(id)) {
+                        var bundled=defaults.getConfigurationSection("profiles."+id);
+                        if(bundled!=null) root.createSection(id,bundled.getValues(true));
+                    }
+                }
+            }
             Map<String,MobProfile> next = new LinkedHashMap<>();
             Set<String> seen = new HashSet<>();
             for (String raw : root.getKeys(false)) {

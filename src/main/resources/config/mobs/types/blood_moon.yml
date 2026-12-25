@@ -1,0 +1,31 @@
+# Event-only templates never enter the normal wild spawn pool.
+blood_moon_thrall:
+  name: "&c血月行屍"
+  type: ZOMBIE
+  level-range: {min: 1, max: 60}
+  base-stats: {health: 26.0, damage: 3.0}
+  stat-scaling: {health-per-level: 2.0, damage-per-level: 0.35}
+  exp: {base: 0, per-level: 0}
+  tags: [event-only, blood-moon]
+  spawn-time: night
+  special-behavior: aggressive
+blood_moon_empowered:
+  name: "&4血月狂化者"
+  type: HUSK
+  level-range: {min: 1, max: 60}
+  base-stats: {health: 42.0, damage: 4.5}
+  stat-scaling: {health-per-level: 3.0, damage-per-level: 0.5}
+  exp: {base: 0, per-level: 0}
+  tags: [event-only, blood-moon]
+  spawn-time: night
+  special-behavior: aggressive
+blood_moon_elite:
+  name: "&6血月精英・獵魂者"
+  type: WITHER_SKELETON
+  level-range: {min: 1, max: 60}
+  base-stats: {health: 130.0, damage: 7.0}
+  stat-scaling: {health-per-level: 4.0, damage-per-level: 0.65}
+  exp: {base: 0, per-level: 0}
+  tags: [event-only, blood-moon]
+  spawn-time: night
+  special-behavior: aggressive

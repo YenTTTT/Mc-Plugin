@@ -34,6 +34,7 @@ public final class InitialBalanceModel {
         SCYTHE(1.2, .95, Primary.AGILITY),
         STAFF(1.4, .85, Primary.MAGIC),
         BOW(1.0, .95, Primary.AGILITY),
+        FIREARM(1.0, .95, Primary.AGILITY),
         SPEAR(1.2, .97, Primary.STRENGTH);
 
         public final double attacksPerSecond;

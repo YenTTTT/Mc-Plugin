@@ -182,20 +182,22 @@ public final class WorldEventListener implements Listener {
     @EventHandler(priority=EventPriority.HIGHEST,ignoreCancelled=true)
     public void target(EntityTargetLivingEntityEvent event) {
         WorldEventInstance e=manager.find(EventMobSpawner.eventId(event.getEntity()));
-        if(e!=null&&event.getTarget()!=null&&(e.state!=WorldEventState.ACTIVE||!WorldEventManager.occupies(e,event.getTarget().getLocation(),0))) event.setCancelled(true);
+        if(e!=null&&!e.worldWide()&&event.getTarget()!=null&&(e.state!=WorldEventState.ACTIVE||!WorldEventManager.occupies(e,event.getTarget().getLocation(),0))) event.setCancelled(true);
     }
     @EventHandler(priority=EventPriority.HIGHEST,ignoreCancelled=true)
     public void mobTeleport(EntityTeleportEvent event) {
         WorldEventInstance e=manager.find(EventMobSpawner.eventId(event.getEntity()));
-        if(e!=null&&event.getTo()!=null&&!WorldEventManager.occupies(e,event.getTo(),2)) event.setCancelled(true);
+        if(e!=null&&!e.worldWide()&&manager.mob(e,event.getEntity())!=null&&event.getTo()!=null
+                &&!WorldEventManager.occupies(e,event.getTo(),2)) event.setCancelled(true);
     }
     @EventHandler(priority=EventPriority.HIGHEST,ignoreCancelled=true)
     public void mobMove(io.papermc.paper.event.entity.EntityMoveEvent event) {
         WorldEventInstance e=manager.find(EventMobSpawner.eventId(event.getEntity()));
-        if(e!=null&&!WorldEventManager.occupies(e,event.getTo(),2)) event.setCancelled(true);
+        if(e!=null&&!e.worldWide()&&manager.mob(e,event.getEntity())!=null&&!WorldEventManager.occupies(e,event.getTo(),2)) event.setCancelled(true);
     }
     @EventHandler(priority=EventPriority.HIGHEST,ignoreCancelled=true)
     public void arenaSpawn(CreatureSpawnEvent event) {
+        if(com.customrpg.utils.VisualActors.is(event.getEntity())) return;
         WorldEventInstance e=manager.at(event.getLocation());
         if(e!=null&&!e.id.equals(EventMobSpawner.eventId(event.getEntity()))) event.setCancelled(true);
     }

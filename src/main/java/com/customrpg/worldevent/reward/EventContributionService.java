@@ -6,7 +6,8 @@ import java.util.UUID;
 public final class EventContributionService {
     public void damage(WorldEventInstance event,WorldEventInstance.EventMob mob,UUID player,double effectiveDamage) {
         if(event.state!=com.customrpg.worldevent.core.WorldEventState.ACTIVE
-                ||mob.state!=WorldEventInstance.MobState.ALIVE||!Double.isFinite(effectiveDamage)||effectiveDamage<=0) return;
+                ||(mob.state!=WorldEventInstance.MobState.ALIVE&&!(event.worldWide()&&mob.state==WorldEventInstance.MobState.DEAD))
+                ||!Double.isFinite(effectiveDamage)||effectiveDamage<=0) return;
         event.contribution.merge(player,effectiveDamage,Double::sum);
         mob.damage.merge(player,effectiveDamage,Double::sum);
     }

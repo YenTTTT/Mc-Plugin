@@ -1,0 +1,15 @@
+{
+  "period_ticks": 384000,
+  "tracks": {
+    "minecraft:visual/sky_color": {
+      "modifier": "add",
+      "ease": "constant",
+      "keyframes": [{"ticks":0,"value":"#000000"},{"ticks":192000,"value":"#420008"}]
+    },
+    "minecraft:visual/fog_color": {
+      "modifier": "add",
+      "ease": "constant",
+      "keyframes": [{"ticks":0,"value":"#000000"},{"ticks":192000,"value":"#300008"}]
+    }
+  }
+}

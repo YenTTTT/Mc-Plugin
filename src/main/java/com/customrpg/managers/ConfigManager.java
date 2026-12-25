@@ -66,10 +66,12 @@ public class ConfigManager {
         ensureDefaultConfigExists("config/weapons/types/mmorpg_weapons.yml");  // MMORPG 武器配置
         ensureDefaultConfigExists("config/weapons/types/tiered_weapons.yml"); // 分級武器配置
         ensureDefaultConfigExists("config/weapons/types/expanded_weapons.yml"); // 擴展武器配置
+        ensureDefaultConfigExists("config/weapons/types/firearms.yml");
         // ensureDefaultConfigExists("config/mobs/types/example.yml");  // 舊格式範例（已棄用）
         ensureDefaultConfigExists("config/mobs/types/enhanced_example.yml");  // 新格式範例（推薦）
         ensureDefaultConfigExists("config/mobs/types/wild_mobs.yml");          // 野外自動生成怪物
         ensureDefaultConfigExists("config/mobs/types/meteor.yml");
+        ensureDefaultConfigExists("config/mobs/types/blood_moon.yml");
         ensureDefaultConfigExists("config/mobs/types/biome_expansion.yml");
         ensureDefaultConfigExists("config/mobs/types/tier1_beginner.yml");     // 初級怪物配置
         ensureDefaultConfigExists("config/mobs/types/tier2_intermediate.yml");     // 中級怪物配置
@@ -258,6 +260,10 @@ public class ConfigManager {
 
                     // 額外資料（之後 listener 參數化會用到）
                     Map<String, Object> extra = new HashMap<>();
+
+                    if ("FIREARM".equalsIgnoreCase(config.getString(key + ".basic.category", ""))) {
+                        extra.put("firearm-range", config.getDouble(key + ".firearm.range", 28));
+                    }
 
                     // 將解析後的元素類型放入 extra，供 WeaponListener 使用
                     extra.put("element-type", resolvedEffect.toUpperCase());

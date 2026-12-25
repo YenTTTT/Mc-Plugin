@@ -33,7 +33,8 @@ class WorldEventManagerRecoveryTest {
 
     @BeforeEach void setup() throws Exception {
         Path config=directory.resolve("config/world_events.yml"); Files.createDirectories(config.getParent());
-        String text=Files.readString(Path.of("src/main/resources/config/world_events.yml")).replace("blocks-per-tick: 128","blocks-per-tick: 1");
+        String text=Files.readString(Path.of("src/main/resources/config/world_events.yml")).replace("blocks-per-tick: 128","blocks-per-tick: 1")
+                .replace("terrain-mode: PERMANENT","terrain-mode: TEMPORARY_ARENA");
         Files.writeString(config,text);
         plugin=mock(CustomRPG.class); when(plugin.getDataFolder()).thenReturn(directory.toFile());
         when(plugin.getLogger()).thenReturn(java.util.logging.Logger.getAnonymousLogger());
@@ -113,6 +114,31 @@ class WorldEventManagerRecoveryTest {
             assertTrue(Files.exists(data.resolve("snapshots/"+event.id+".yml")));
             verify(world,never()).save(); manager.shutdown();
         }
+    }
+    @Test void permanentRestartKeepsEvenPartialTerrainAndPerformsNoRestorationWrites() throws Exception {
+        event.permanentTerrain=true; event.terrainStarted=true; seed(WorldEventState.ACTIVE);
+        var observer=mock(org.bukkit.entity.Player.class); when(observer.getLocation()).thenReturn(new Location(world,event.x,event.y,event.z));
+        when(world.getPlayers()).thenReturn(List.of(observer));
+        var snapshot=WorldEventPersistenceTest.snapshot(event);
+        blocks.put(snapshot.blocks().getFirst().position(),"minecraft:copper_ore");
+        blocks.put(snapshot.blocks().getLast().position(),snapshot.blocks().getLast().before());
+        try(var bukkit=mockStatic(Bukkit.class)) {
+            bukkit.when(()->Bukkit.createBlockData(anyString())).thenAnswer(i->blockData(i.getArgument(0)));
+            var manager=new WorldEventManager(plugin); Runnable tick=start(manager); tick.run(); tick.run();
+            assertEquals(WorldEventState.CLOSED,manager.find(event.id).state);
+            assertEquals("minecraft:copper_ore",blocks.get(snapshot.blocks().getFirst().position()));
+            assertEquals(snapshot.blocks().getLast().before(),blocks.get(snapshot.blocks().getLast().position()));
+            assertEquals(0,writes); verify(plugin.getMobManager(),never()).spawnEventMob(anyString(),any(),anyInt(),any());
+            verify(observer,never()).teleport(any(Location.class));
+            assertTrue(manager.find(event.id).diagnostic.contains("permanent terrain")); manager.shutdown();
+        }
+    }
+    @Test void cancellingOrRestartingBeforePermanentImpactDoesNotBuildAnythingDuringCleanup() throws Exception {
+        event.permanentTerrain=true; event.terrainStarted=false; seed(WorldEventState.FALLING);
+        var snapshot=WorldEventPersistenceTest.snapshot(event); snapshot.blocks().forEach(b->blocks.put(b.position(),b.before()));
+        var manager=new WorldEventManager(plugin); Runnable tick=start(manager); tick.run(); tick.run();
+        assertEquals(WorldEventState.CLOSED,manager.find(event.id).state); assertEquals(0,writes);
+        snapshot.blocks().forEach(b->assertEquals(b.before(),blocks.get(b.position()))); manager.shutdown();
     }
     @Test void completedRestartKeepsClaimEligibilityAndClosedSnapshotsNeverOverwriteLaterEdits() throws Exception {
         event.successful=true; UUID player=UUID.randomUUID(); event.contribution.put(player,20.0); event.rewards.put("meteor_fragment",12L);
@@ -228,18 +254,21 @@ class WorldEventManagerRecoveryTest {
         assertTrue(manager.events().isEmpty()); assertEquals(0,writes); manager.shutdown();
     }
 
-    @ParameterizedTest @org.junit.jupiter.params.provider.CsvSource({"false,false","true,false","false,true","true,true"})
-    void fullLifecycleUsesSharedCombatRewardsRestorationAndCleansAnimation(boolean testMode,boolean arena) throws Exception {
+    @ParameterizedTest @org.junit.jupiter.params.provider.CsvSource({"false,false,false","true,false,false","false,true,false","true,true,false","false,true,true","true,true,true"})
+    void fullLifecycleUsesSharedCombatRewardsRestorationAndCleansAnimation(boolean testMode,boolean arena,boolean permanent) throws Exception {
         var manager=new WorldEventManager(plugin);
         EventLocationService locations=mock(EventLocationService.class);
         Location center=new Location(world,event.x,event.y,event.z);
         when(locations.validate(any(),any(),anyCollection())).thenReturn(new EventLocationService.Site(center,Map.of()));
         when(locations.validateForTesting(any(),any(),anyCollection())).thenReturn(new EventLocationService.Site(center,Map.of()));
         when(locations.validateArena(any(),any(),anyCollection(),anyBoolean(),anyInt())).thenReturn(new EventLocationService.Site(center,Map.of()));
+        when(locations.validatePermanent(any(),any(),anyCollection(),anyBoolean(),anyBoolean())).thenReturn(new EventLocationService.Site(center,Map.of()));
         when(locations.snapshot(any(),any(),any(),anyLong())).thenAnswer(i->new TerrainSnapshot(i.getArgument(0),event.world,event.x,event.y,event.z,12,WorldEventPersistenceTest.snapshot(event).blocks()));
         var locationField=WorldEventManager.class.getDeclaredField("locations"); locationField.setAccessible(true); locationField.set(manager,locations);
         WorldEventDefinition definition=mock(WorldEventDefinition.class); when(definition.type()).thenReturn("test");
+        when(definition.rarity()).thenReturn(EventRarity.COMMON);
         when(definition.generatedArena()).thenReturn(arena); when(definition.arenaClearance()).thenReturn(6);
+        when(definition.permanentTerrain()).thenReturn(permanent);
         when(definition.requirements()).thenReturn(new WorldEventDefinition.Requirements(12,4,9,5));
         when(definition.durationMillis()).thenReturn(60_000L); when(definition.cleanupDelayMillis()).thenReturn(1000L);
         when(definition.minimumDamage()).thenReturn(1.0); when(definition.minimumShare()).thenReturn(0.01);
@@ -273,7 +302,11 @@ class WorldEventManagerRecoveryTest {
             var live=manager.events().iterator().next(); assertEquals(WorldEventState.ACTIVE,live.state); assertEquals(2,entities.size());
             assertEquals(testMode,live.testMode);
             assertEquals(arena,live.generatedArena);
-            if(arena) {
+            assertEquals(permanent,live.permanentTerrain); assertTrue(live.terrainStarted);
+            if(permanent) {
+                verify(locations,times(2)).validatePermanent(any(),any(),anyCollection(),eq(testMode),anyBoolean());
+                verify(locations,never()).validateArena(any(),any(),anyCollection(),anyBoolean(),anyInt());
+            } else if(arena) {
                 verify(locations,times(2)).validateArena(any(),any(),anyCollection(),eq(testMode),eq(6));
                 verify(locations,never()).validateForTesting(any(),any(),anyCollection());
                 verify(locations,never()).validate(any(),any(),anyCollection());
@@ -294,6 +327,8 @@ class WorldEventManagerRecoveryTest {
             for(int i=0;i<3;i++) tick.run();
             assertEquals(WorldEventState.CLOSED,live.state); verify(animation).close();
             for(var mob:entities.values()) verify(mob).remove();
+            for(var change:WorldEventPersistenceTest.snapshot(event).blocks())
+                assertEquals(permanent?change.after():change.before(),blocks.get(change.position()));
             manager.shutdown(); verify(task).cancel();
         }
     }
@@ -369,9 +404,12 @@ class WorldEventManagerRecoveryTest {
         assertTrue(manager.requestStart("meteor",null).contains("disabled")); manager.shutdown();
         assertEquals(original,Files.readString(data.resolve("state.yml"))); assertEquals(0,writes);
     }
-    @Test void actualMeteorBuildsOnlyAirSpawnsAllNineteenMobsAndStaysActiveUntilStopped() throws Exception {
+    @ParameterizedTest @ValueSource(booleans={false,true})
+    void actualMeteorBuildsConfiguredTerrainSpawnsAllNineteenMobsAndStaysActiveUntilStopped(boolean permanent) throws Exception {
         Path config=directory.resolve("config/world_events.yml");
-        Files.writeString(config,Files.readString(config).replace("blocks-per-tick: 1\n","blocks-per-tick: 128\n").replace("      enabled: true","      enabled: false"));
+        String configured=Files.readString(config).replace("blocks-per-tick: 1\n","blocks-per-tick: 128\n").replace("      enabled: true","      enabled: false");
+        if(permanent) configured=configured.replace("terrain-mode: TEMPORARY_ARENA","terrain-mode: PERMANENT");
+        Files.writeString(config,configured);
         when(world.getEnvironment()).thenReturn(World.Environment.NORMAL); when(world.getDifficulty()).thenReturn(Difficulty.NORMAL);
         when(world.getMinHeight()).thenReturn(-64); when(world.getMaxHeight()).thenReturn(320);
         when(world.getHighestBlockYAt(anyInt(),anyInt(),eq(HeightMap.WORLD_SURFACE))).thenReturn(140);
@@ -381,7 +419,7 @@ class WorldEventManagerRecoveryTest {
         var sentinel=new TerrainSnapshot.Position(event.x,140,event.z); blocks.put(sentinel,"minecraft:chest");
         var mobs=plugin.getMobManager(); when(mobs.getMobData(anyString())).thenReturn(mock(MobManager.MobData.class));
         when(mobs.findSafeSpawnLocationExact(any())).thenAnswer(i->{
-            Location p=i.getArgument(0); assertEquals(150,p.getBlockY());
+            Location p=i.getArgument(0); assertEquals(permanent?137:150,p.getBlockY());
             assertTrue(p.clone().add(0,-1,0).getBlock().isSolid());
             assertTrue(p.getBlock().isEmpty()); return p;
         });
@@ -398,17 +436,28 @@ class WorldEventManagerRecoveryTest {
         try(var bukkit=mockStatic(Bukkit.class)) {
             bukkit.when(()->Bukkit.createBlockData(anyString())).thenAnswer(i->blockData(i.getArgument(0)));
             var manager=new WorldEventManager(plugin); manager.requestStart("meteor",new Location(world,event.x,141,event.z));
-            Runnable tick=start(manager); for(int i=0;i<75;i++) tick.run();
+            Runnable tick=start(manager); tick.run();
+            var announced=manager.events().iterator().next();
+            var lateBlock=new TerrainSnapshot.Position(announced.x+5,announced.y+1,announced.z);
+            if(permanent) blocks.put(lateBlock,"minecraft:diamond_block");
+            for(int i=1;i<100;i++) tick.run();
             var live=manager.events().iterator().next(); assertEquals(WorldEventState.ACTIVE,live.state);
-            assertTrue(live.generatedArena); assertEquals(19,entities.size());
+            assertTrue(live.generatedArena); assertEquals(permanent,live.permanentTerrain); assertEquals(19,entities.size());
             var repo=new WorldEventRepository(data); repo.load(); var snapshot=repo.loadSnapshot(live.id);
-            assertFalse(snapshot.blocks().isEmpty()); assertTrue(snapshot.blocks().stream().allMatch(b->b.before().equals("minecraft:air")&&b.position().y()>140));
+            assertFalse(snapshot.blocks().isEmpty());
+            if(permanent) assertTrue(snapshot.blocks().stream().anyMatch(b->b.before().equals("minecraft:chest")));
+            else assertTrue(snapshot.blocks().stream().allMatch(b->b.before().equals("minecraft:air")&&b.position().y()>140));
+            if(permanent) assertEquals("minecraft:air",blocks.get(lateBlock));
             for(int i=0;i<50;i++) tick.run(); assertEquals(WorldEventState.ACTIVE,live.state);
-            assertEquals("minecraft:chest",blocks.get(sentinel));
-            manager.stop(live.id); for(int i=0;i<40;i++) tick.run();
+            if(!permanent) assertEquals("minecraft:chest",blocks.get(sentinel));
+            var beforeCleanup=new HashMap<>(blocks); int writesBeforeCleanup=writes;
+            manager.stop(live.id); for(int i=0;i<100;i++) tick.run();
             assertEquals(WorldEventState.CLOSED,live.state);
-            snapshot.blocks().forEach(b->assertEquals("minecraft:air",blocks.get(b.position())));
-            assertEquals("minecraft:chest",blocks.get(sentinel)); entities.values().forEach(entity->verify(entity).remove());
+            snapshot.blocks().forEach(b->assertEquals(permanent?b.after():"minecraft:air",blocks.getOrDefault(b.position(),"minecraft:air")));
+            if(permanent) { assertEquals(beforeCleanup,blocks); assertEquals(writesBeforeCleanup,writes); }
+            if(!permanent) assertEquals("minecraft:chest",blocks.get(sentinel));
+            else assertNotEquals("minecraft:chest",blocks.get(sentinel));
+            entities.values().forEach(entity->verify(entity).remove());
             manager.shutdown();
         }
     }

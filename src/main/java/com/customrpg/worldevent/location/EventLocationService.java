@@ -25,12 +25,41 @@ public final class EventLocationService {
     public Site validateForTesting(Location requested,Requirements requirements,Collection<WorldEventInstance> events) {
         return validate(requested,requirements,events,true);
     }
+    /** Permanent impacts lock the original construction height once announced, so later blocks cannot cancel them. */
+    public Site validatePermanent(Location requested,Requirements requirements,Collection<WorldEventInstance> events,boolean testMode,boolean lockedHeight) {
+        World world=requested.getWorld();
+        if(world==null||world.getEnvironment()!=World.Environment.NORMAL||world.getDifficulty()==Difficulty.PEACEFUL)
+            return reject("Overworld in non-peaceful difficulty required");
+        int x=requested.getBlockX(),z=requested.getBlockZ(),guard=requirements.radius()+padding;
+        for(WorldEventInstance event:events) if(!event.worldWide()&&event.reserved()&&event.contains(world.getUID(),x,z,guard+padding))
+            return reject("Overlapping event/recovery area");
+        for(int cx=(x-guard)>>4;cx<=(x+guard)>>4;cx++) for(int cz=(z-guard)>>4;cz<=(z+guard)>>4;cz++)
+            if(!world.isChunkLoaded(cx,cz)) return reject("Candidate touches unloaded chunk");
+        int highest=world.getMinHeight(); Map<Column,Integer> heights=new LinkedHashMap<>();
+        for(int dx=-guard;dx<=guard;dx++) for(int dz=-guard;dz<=guard;dz++) {
+            int bx=x+dx,bz=z+dz;
+            int top=lockedHeight?requested.getBlockY():world.getHighestBlockYAt(bx,bz,HeightMap.WORLD_SURFACE);
+            Location at=new Location(world,bx+0.5,top+1,bz+0.5);
+            if(!world.getWorldBorder().isInside(at)) return reject("World border");
+            String denial=testMode?protection.rejectionForTesting(at):protection.rejection(at);
+            if(denial!=null) return reject(denial);
+            if(Math.abs(dx)<=requirements.radius()&&Math.abs(dz)<=requirements.radius()) {
+                highest=Math.max(highest,top); heights.put(new Column(bx,bz),top);
+            }
+        }
+        int lower=world.getMinHeight()+requirements.depth()+1,upper=world.getMaxHeight()-requirements.headroom()-4;
+        if(lower>upper) return reject("Build height unsuitable");
+        int y=lockedHeight?requested.getBlockY():Math.clamp(highest-requirements.depth()+1,lower,upper);
+        if(y<lower||y>upper) return reject("Build height unsuitable");
+        lastRejection="Accepted";
+        return new Site(new Location(world,x+0.5,y,z+0.5),Collections.unmodifiableMap(heights),testMode);
+    }
     public Site validateArena(Location requested,Requirements requirements,Collection<WorldEventInstance> events,boolean testMode,int clearance) {
         World world=requested.getWorld();
         if(world==null||world.getEnvironment()!=World.Environment.NORMAL||world.getDifficulty()==Difficulty.PEACEFUL)
             return reject("Overworld in non-peaceful difficulty required");
         int x=requested.getBlockX(),z=requested.getBlockZ(),guard=requirements.radius()+padding;
-        for(WorldEventInstance event:events) if(event.reserved()&&event.contains(world.getUID(),x,z,guard+padding))
+        for(WorldEventInstance event:events) if(!event.worldWide()&&event.reserved()&&event.contains(world.getUID(),x,z,guard+padding))
             return reject("Overlapping event/recovery area");
         for(int cx=(x-guard)>>4;cx<=(x+guard)>>4;cx++) for(int cz=(z-guard)>>4;cz<=(z+guard)>>4;cz++)
             if(!world.isChunkLoaded(cx,cz)) return reject("Candidate touches unloaded chunk");
@@ -53,7 +82,7 @@ public final class EventLocationService {
         World world=requested.getWorld();
         if(world==null||world.getEnvironment()!=World.Environment.NORMAL||world.getDifficulty()==Difficulty.PEACEFUL) return reject("Overworld in non-peaceful difficulty required");
         int x=requested.getBlockX(), z=requested.getBlockZ(), guard=requirements.radius()+padding;
-        for(WorldEventInstance event:events) if(event.reserved() && event.contains(world.getUID(),x,z,guard+padding)) return reject("Overlapping event/recovery area");
+        for(WorldEventInstance event:events) if(!event.worldWide()&&event.reserved() && event.contains(world.getUID(),x,z,guard+padding)) return reject("Overlapping event/recovery area");
         for(int cx=(x-guard)>>4;cx<=(x+guard)>>4;cx++) for(int cz=(z-guard)>>4;cz<=(z+guard)>>4;cz++) {
             if(!world.isChunkLoaded(cx,cz)) return reject("Candidate touches unloaded chunk");
         }
@@ -92,11 +121,14 @@ public final class EventLocationService {
         List<TerrainSnapshot.BlockChange> blocks=new ArrayList<>();
         plan.forEach((position,after) -> {
             Block block=center.getWorld().getBlockAt(position.x(),position.y(),position.z());
-            if(definition.generatedArena()) {
+            if(definition.permanentTerrain()) {
+                // A permanent impact intentionally replaces every planned block, including tile/fluid states.
+                // This is a construction journal, not an automatic restoration of containers or inventories.
+            } else if(definition.generatedArena()) {
                 if(!block.isEmpty()) throw new IllegalArgumentException("Arena volume is no longer empty");
             } else if(!TerrainValidator.canTemporarilyReplace(block)) return;
             String before=block.getBlockData().getAsString();
-            if(!before.equals(after)) blocks.add(new TerrainSnapshot.BlockChange(position,before,after));
+            if(definition.permanentTerrain()||!before.equals(after)) blocks.add(new TerrainSnapshot.BlockChange(position,before,after));
         });
         return new TerrainSnapshot(id,center.getWorld().getUID(),center.getBlockX(),center.getBlockY(),center.getBlockZ(),definition.requirements().radius(),blocks);
     }

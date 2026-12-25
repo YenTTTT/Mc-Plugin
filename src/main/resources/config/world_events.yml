@@ -6,26 +6,56 @@ world-events:
     retry-seconds: 300
   max-active-events: 1
   minimum-online-players: 1
+  # Relative weights across ALL four tiers. Unimplemented/unavailable tiers yield a quiet interval.
+  # They are not redistributed, so Legendary remains rare while the catalog is small.
+  rarities:
+    COMMON: {weight: 60}
+    RARE: {weight: 25}
+    EPIC: {weight: 12}
+    LEGENDARY: {weight: 3}
+  blood-moon:
+    enabled: true
+    # Whole overworld, ends at dawn. Does not change the server clock or terrain.
+    night: {start-tick: 13000, end-tick: 23000}
+    # Additional monster waves, independent of the vanilla/supplemental spawn mode.
+    spawning:
+      wave-seconds: 12
+      per-player: 2
+      max-alive: 64
+      max-total: 512
+      empowered-chance: 0.30
+    rewards:
+      # Consecutive seconds outside safe/protected areas, alive and in survival/adventure.
+      # Must still be eligible at dawn; death/logout/world change resets the streak.
+      survival-seconds: 180
+      survival-essence: 8
+      elite-minimum-damage: 1.0
+      per-elite-essence: 3
+      per-elite-crystals: 1
   location:
     attempts-per-search: 32
     min-player-distance: 64
     max-player-distance: 256
-    # Temporary meteor islands are built in empty space above the entire footprint.
-    # Existing terrain is untouched; claims, border and build height still apply.
+    # Permanent impacts cut/fill the footprint regardless of block types.
+    # Claims, border, loaded chunks and persistence checks still apply.
     protection-padding: 4
   terrain:
     blocks-per-tick: 128
   meteor:
+    # Fixed rarity: LEGENDARY. Blood moon is EPIC.
     enabled: true
     duration-minutes: 20
     cleanup-delay-seconds: 120
+    # PERMANENT overwrites the construction volume and never restores it automatically.
+    # TEMPORARY_ARENA retains the previous above-ground island and restoration behavior.
+    terrain-mode: PERMANENT
     arena:
       radius: 12
       thickness: 3
       # Empty blocks between the highest existing terrain/building and the island bottom.
       clearance: 6
     crater:
-      # Legacy radius fallback for existing installations; digging is no longer used.
+      # Radius is a fallback when arena.radius is absent. Permanent impacts sink by max-depth.
       radius: 12
       max-depth: 4
       # Compatibility setting: height difference no longer rejects a candidate.

@@ -44,6 +44,12 @@ public final class WorldEventInstance {
     public boolean successful;
     public boolean testMode;
     public boolean generatedArena;
+    public boolean permanentTerrain;
+    public boolean terrainStarted;
+    public EventRarity rarity;
+    /** World-wide events never reserve terrain or confine entities. */
+    public boolean worldWide() { return type.equals("blood_moon"); }
+    public final Map<UUID,Map<String,Long>> entitlements = new LinkedHashMap<>();
     public int arenaDepth = 3;
     public record ReturnPoint(UUID world,double x,double y,double z,float yaw,float pitch) {
         public ReturnPoint {
@@ -65,6 +71,7 @@ public final class WorldEventInstance {
                               int radius, int minLevel, int maxLevel, int level, long seed,
                               long startedAt, long expiresAt) {
         this.id = Objects.requireNonNull(id); this.type = Objects.requireNonNull(type);
+        this.rarity = EventRarity.forType(type);
         this.world = Objects.requireNonNull(world); this.worldName = Objects.requireNonNull(worldName);
         this.x = x; this.y = y; this.z = z; this.radius = radius;
         this.minLevel = minLevel; this.maxLevel = maxLevel; this.level = level;

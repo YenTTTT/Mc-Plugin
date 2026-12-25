@@ -139,7 +139,7 @@ class FireTalentDamageTest {
     @AfterEach void close() { skills.shutdownMeteor(); bukkit.close(); }
 
     @ParameterizedTest @CsvSource({
-            "fire_spark,1,42,false", "destruction_orb,1,49,true", "flame_storm,20,8.4,true", "meteor,55,175,false",
+            "fire_spark,1,42,false", "destruction_orb,1,49,true", "flame_storm,20,8.4,true", "meteor,55,350,false",
             "flame_jet,5,2.916666666666667,true", "scorching_wave,1,38.5,false", "inferno_ring,20,28,true", "hell_domain,10,12.3,true"})
     void allEightSpellsDealTheirOwnAttributedDamageWithZeroAllocatedMagic(String id,int firstHit,double expected,boolean isPeriodic) {
         assertEquals(0,stats.getMagic()); assertEquals(0,stats.getSpirit());

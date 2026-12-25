@@ -19,6 +19,7 @@ import static org.mockito.Mockito.*;
 class MeteorArenaTest {
     private MeteorImpactEvent definition() throws Exception {
         var yaml=new YamlConfiguration(); yaml.load(Path.of("src/main/resources/config/world_events.yml").toFile());
+        yaml.set("world-events.meteor.terrain-mode","TEMPORARY_ARENA");
         return new MeteorImpactEvent(yaml.getConfigurationSection("world-events.meteor"));
     }
     private World world() {

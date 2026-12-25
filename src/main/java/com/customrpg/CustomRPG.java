@@ -43,6 +43,11 @@ import org.bukkit.plugin.java.JavaPlugin;
  */
 public class CustomRPG extends JavaPlugin {
 
+    @Override public void onLoad() {
+        try { com.customrpg.worldevent.bloodmoon.BloodMoonSky.install(this); }
+        catch(java.io.IOException error) { getLogger().warning("[BloodMoon] Cannot install sky datapack: "+error.getMessage()); }
+    }
+
     private ConfigManager configManager;
     private WeaponManager weaponManager;
     private MobManager mobManager;
@@ -112,6 +117,7 @@ public class CustomRPG extends JavaPlugin {
     private com.customrpg.integration.npc.NpcManager npcManager;
     private com.customrpg.integration.npc.QuestBindGUI questBindGUI;
     private com.customrpg.worldevent.core.WorldEventManager worldEventManager;
+    private com.customrpg.firearms.FirearmListener firearmListener;
     private com.customrpg.mobs.MobProfileRegistry mobProfileRegistry;
     private com.customrpg.mobs.MobEncounterManager mobEncounterManager;
     private com.customrpg.crafting.CraftingModule craftingModule;
@@ -159,6 +165,7 @@ public class CustomRPG extends JavaPlugin {
      */
     @Override
     public void onDisable() {
+        if (firearmListener != null) firearmListener.shutdown();
         if (vfxService != null) vfxService.shutdown();
         if (balanceCombatListener != null) balanceCombatListener.shutdown();
         if (balanceItemRefresh != null) for (var player:getServer().getOnlinePlayers()) balanceItemRefresh.removeSpeed(player);
@@ -496,6 +503,9 @@ public class CustomRPG extends JavaPlugin {
         getLogger().info("- TalentItemListener registered (mechanism items and hotkeys share cooldowns)");
         getServer().getPluginManager().registerEvents(new WeaponListener(this, weaponManager, statsManager), this);
         getLogger().info("- WeaponListener registered");
+        firearmListener = new com.customrpg.firearms.FirearmListener(this);
+        getServer().getPluginManager().registerEvents(firearmListener, this);
+        firearmListener.start();
 
         // Must be registered after WeaponListener and before MobListener: at HIGHEST priority,
         // final defense / bow bonus run after weapon damage and before boss virtual-HP conversion.
