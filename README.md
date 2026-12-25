@@ -10,7 +10,7 @@ Paper 1.21.11 的 MMORPG 插件，加上一張用 Python 生成的 1536 × 1536 
 
 | | 內容 | 文件 |
 |---|---|---|
-| 主線 | 40 步，35 個會說話的人物，有開場和結局 | [STORY_IN_GAME](docs/STORY_IN_GAME.md) |
+| 主線 | 40 步，35 個會說話的人物，有開場和結局。其中 16 步是在現場玩的一段事，每一段玩法都不一樣 | [MAIN_QUEST](docs/MAIN_QUEST.md)、[STORY_IN_GAME](docs/STORY_IN_GAME.md) |
 | 支線 | 40 條，另有 15 塊每天換內容的佈告欄 | [SIDE_QUESTS](docs/SIDE_QUESTS.md) |
 | 種族 | 12 族，各有成長方式、一個天性和三個種族技能 | [RACES](docs/RACES.md) |
 | 天賦 | 17 系、289 個，每一系 10 招主動、1 個大絕、3 個被動、3 個變招，有別系沒有的招牌機制和攻擊方式 | [plugin-spec](docs/plugin-spec.md)、[TALENT_LIST](docs/TALENT_LIST.md) |
@@ -21,6 +21,7 @@ Paper 1.21.11 的 MMORPG 插件，加上一張用 Python 生成的 1536 × 1536 
 | 合成與商店 | 196 件可以合成的裝備、10 種藥水和飲料、22 家店 | [CRAFTING_AND_SHOPS](docs/CRAFTING_AND_SHOPS.md) |
 | 路邊 | 37 個地點，從祝福碑到會走路的旅人 | [ROADSIDE](docs/ROADSIDE.md) |
 | 世界事件 | 8 種，全部不會改動方塊 | [WORLD_EVENTS](docs/WORLD_EVENTS.md) |
+| 配樂 | 每個地方、每個首領、每段主線玩法都有曲子，全部是原版內建的 | [MUSIC](docs/MUSIC.md) |
 
 組隊、傳送石、渡船、寶箱和強化也都在裡面。升級、屬性、選單和存檔的細節在 [CHARACTER](docs/CHARACTER.md)，傷害怎麼算在 [BALANCE](docs/BALANCE.md)。
 
@@ -49,6 +50,7 @@ Paper 1.21.11 的 MMORPG 插件，加上一張用 Python 生成的 1536 × 1536 
 | `/rpgcraft` | 工坊：看做法、製作、升階 |
 | `/skillbar` | 開關快捷技能列 |
 | `/vfx` | 特效多寡、傷害數字 |
+| `/music` | 配樂：現在播哪一首，`on`、`off` 開關 |
 
 管理員指令在各自的文件裡。最常用的是 `/crown status`、`/crown quest <玩家> <步驟>`、`/crown boss <代號> start`、`/weapon <代號>` 和 `/custommob spawn <代號>`。
 
@@ -65,6 +67,8 @@ Paper 1.21.11 的 MMORPG 插件，加上一張用 Python 生成的 1536 × 1536 
 |---|---|---|
 | 主線獎勵、人物、傳送石、怪物區 | `crown/*.yml` | `/crown reload` |
 | 首領 | `crown/bosses.yml` | `/crown reload` |
+| 主線的玩法：台詞、提示、來幾隻怪 | `crown/plays.yml` | `/crown reload` |
+| 配樂 | `crown/music.yml` | `/crown reload` |
 | 所有技能一起變強或變弱 | `config/config.yml` 的 `balance.skill-damage` | `/crown reload` |
 | 天賦，和每一招看哪種屬性（`stats`） | `config/talents/<系>.yml` | `/talent reload` |
 | 種族、天性、種族技能 | `config/races.yml` | `/race reload` |
@@ -105,7 +109,7 @@ mvn test -Dtest=VfxSheetTest -Dvfx.sheets=fire   # 圖片在 target/vfx-sheets/f
 
 | 資料夾 | 內容 |
 |---|---|
-| `crown/` | 故事世界：人物、主線、支線、傳送、怪物區、首領、寶箱、地圖保護 |
+| `crown/` | 故事世界：人物、主線和它的玩法、支線、傳送、怪物區、首領、配樂、寶箱、地圖保護 |
 | `talents/` | 天賦。`runtime/` 是共用的引擎，`series/<系>/` 一系一個資料夾 |
 | `vfx/` | 特效引擎：形狀、動作、預算 |
 | `mobs/`、`balance/` | 怪物引擎、傷害和等級的計算 |
@@ -115,7 +119,7 @@ mvn test -Dtest=VfxSheetTest -Dvfx.sheets=fire   # 圖片在 target/vfx-sheets/f
 
 地圖的 Python 程式直接放在 `src/*.py`。
 
-想寫新的天賦系看 [TALENTS](docs/TALENTS.md)，想寫新首領看 [BOSSES](docs/BOSSES.md) 最後一節。
+想寫新的天賦系看 [TALENTS](docs/TALENTS.md)，想寫新首領看 [BOSSES](docs/BOSSES.md) 最後一節，想寫新的主線玩法看 [MAIN_QUEST](docs/MAIN_QUEST.md) 最後一節。
 
 ## 目前狀態
 

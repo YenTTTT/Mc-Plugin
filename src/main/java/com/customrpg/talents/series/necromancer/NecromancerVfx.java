@@ -1,5 +1,6 @@
 package com.customrpg.talents.series.necromancer;
 
+import com.customrpg.talents.runtime.Summons;
 import com.customrpg.vfx.*;
 import com.customrpg.vfx.VfxMath.*;
 import com.customrpg.vfx.VfxRuntime.*;
@@ -65,47 +66,35 @@ final class NecromancerVfx {
         }
     }
 
-    record Spot(V at, boolean grave) {}
-    /** The dead dig themselves out: a hand, the other hand, then two heaves. What steps out is the real servant. */
+    record Spot(V at, boolean grave, boolean zombie) {}
+    /** The ground when somebody digs himself out: it bulges, bursts at every heave and falls back. The body itself is a real one. */
     static final class Rise implements Effect {
         static final int OUT = 14, STEP = 3;
-        private final List<Spot> spots; private final int stay;
-        /** Stay keeps the figures standing for a while when no real servants take over. */
-        Rise(List<Spot> spots, int stay) { this.spots = List.copyOf(spots); this.stay = stay; }
-        @Override public int duration() { return OUT + spots.size() * STEP + stay + 10; }
+        /** How deep somebody lies before he comes. */
+        static final double DEPTH = 2.1;
+        private static final int CLODS = 6;
+        private final List<Spot> spots;
+        Rise(List<Spot> spots) { this.spots = List.copyOf(spots); }
+        @Override public int duration() { return OUT + spots.size() * STEP + 12; }
         @Override public int modelBudget() { return 64; }
-        @Override public void frame(int age, Canvas c) { for (int i = 0; i < spots.size(); i++) if (age >= i * STEP) dig(c, i * 20, spots.get(i), age - i * STEP); }
+        @Override public void frame(int age, Canvas c) { for (int i = 0; i < spots.size(); i++) if (age >= i * STEP) dig(c, i * 12, spots.get(i), age - i * STEP); }
         private void dig(Canvas c, int slot, Spot spot, int t) {
             V at = spot.at;
-            Look look = spot.grave ? DARK : BONE;
-            double tall = spot.grave ? 1.2 : 1, heave = .42 * out(span(t, 5, 9)) + .58 * out(span(t, 10, OUT)), bye = in(span(t, OUT + stay, OUT + stay + (stay > 0 ? 7 : 1)));
-            double ground = pop(span(t, 0, 6)) * (1 - in(span(t, OUT + 1, OUT + 9)));
-            if (ground > .03) c.model(slot, EARTH, at.add(new V(0, .06 * ground, 0)), new V(1.1 * ground, .3 * ground, .95 * ground), Quat.axis(V.UP, slot));
-            if (t <= 12) debris(c, slot + 16, EARTH, 2, at, .09, .26, t < 10 ? t - 1 : t - 9, .2);
-            if (bye < 1) {
-                V feet = at.add(new V(0, (-1.95 * (1 - heave)) * tall - 1.9 * bye, 0));
-                double lean = .5 * (1 - span(t, 10, OUT));
-                Quat bow = Quat.axis(LEFT, lean);
-                V hip = feet.add(new V(0, .8 * tall, 0)), neck = hip.add(bow.rotate(new V(0, .72 * tall, 0)));
-                c.model(slot + 1, look, hip.lerp(neck, .68), new V(.56, .46, .28).mul(tall), bow);
-                c.model(slot + 2, look, hip.lerp(neck, .2), new V(.16, .5, .14).mul(tall), bow);
-                if (heave > .1) head(c, slot + 3, look, neck.add(bow.rotate(new V(0, .3 * tall, .04))), bow.mul(Quat.axis(V.FORWARD, Math.sin(t * .9) * .12 * (1 - heave))), .52 * tall, .12 + .5 * swell(span(t, 8, 18)));
-                for (int side = -1; side <= 1; side += 2) {
-                    // Each hand breaks the ground on its own beat, grips the edge, and lets go once the body stands.
-                    double reach = out(span(t, side < 0 ? 1 : 4, side < 0 ? 4 : 7)), off = smooth(span(t, 11, OUT + 1));
-                    V shoulder = neck.add(new V(side * .34 * tall, -.06, 0)), grip = at.add(new V(side * .52, -.5 + .62 * reach, .42)), hang = feet.add(new V(side * .4 * tall, .78 * tall, .12));
-                    V palm = grip.lerp(hang, off), elbow = shoulder.lerp(palm, .5).add(new V(side * .16, .16 * (1 - off), -.12));
-                    int arm = slot + (side < 0 ? 7 : 10);
-                    if (reach <= 0) continue;
-                    if (heave > .05) bone(c, arm, look, shoulder, elbow, .13 * tall);
-                    bone(c, arm + 1, look, heave > .05 ? elbow : palm.sub(new V(0, .5, .1)), palm, .13 * tall);
-                    c.model(arm + 2, PALE, palm.add(new V(0, .02, .08 * (1 - off))), new V(.24, .08 + .12 * off, .26).mul(tall), Quat.axis(LEFT, .5 * (1 - off)));
-                }
-                if (stay > 0 && heave > .4) for (int side = -1; side <= 1; side += 2) bone(c, slot + (side < 0 ? 13 : 14), look, hip.add(new V(side * .14, 0, 0)), feet.add(new V(side * .17, .05, 0)), .15 * tall);
+            double first = out(span(t, 4, 8)), second = out(span(t, 9, OUT)), back = in(span(t, OUT + 2, OUT + 11));
+            double ground = pop(span(t, 0, 5)) * (1 - back);
+            if (ground > .03) c.model(slot, EARTH, at.add(new V(0, .05 * ground, 0)), new V(1.05 * ground, .28 * ground, .95 * ground), Quat.axis(V.UP, slot));
+            // The crust breaks into clods that every heave pushes further aside.
+            for (int i = 0; i < CLODS && back < 1; i++) {
+                double a = i * Math.PI * 2 / CLODS + .4 * jitter(slot + 1, i), far = .34 + .2 * first + .16 * second, tilt = .25 + .45 * first + .35 * second, size = (.3 + .14 * noise(slot + 1, i + 9)) * pop(span(t, i * .5, 4 + i * .5)) * (1 - back);
+                if (size > .03) c.model(slot + 1 + i, i % 3 == 2 ? spot.grave ? DARK : GRAVEL : EARTH, at.add(VfxMath.polar(far, a, .1 + .16 * first * (1 - second) + .08 * second)), new V(size * 1.3, size * .7, size), Quat.axis(V.UP, a).mul(Quat.axis(LEFT, tilt)));
             }
+            if (t >= 5 && t <= 16) debris(c, slot + 8, EARTH, 3, at.add(new V(0, .2, 0)), .1, .28, t < 10 ? t - 5 : t - 10, .17);
             if (t == 0) c.soundAt(Layer.WARNING, at, "block.rooted_dirt.break", 1f, .5f);
-            if (t == 1 || t == 5) { for (int i = 0; i < 7; i++) c.point(Layer.IMPACT, Paint.textured(ParticleKind.BLOCK, "soul_soil"), at.add(VfxMath.polar(.35, i * 1.7, .25))); c.soundAt(Layer.BODY, at, "block.soul_soil.break", 1f, .6f); }
-            if (t == 10) c.soundAt(Layer.IMPACT, at, spot.grave ? "entity.wither_skeleton.ambient" : "entity.skeleton.ambient", .8f, .6f);
+            if (t == 1 || t == 5 || t == 10) {
+                for (int i = 0; i < 9; i++) c.point(Layer.IMPACT, Paint.textured(ParticleKind.BLOCK, i % 2 == 0 ? "soul_soil" : "rooted_dirt"), at.add(VfxMath.polar(.4, i * 1.7, .25 + .1 * (i % 3))));
+                c.soundAt(Layer.BODY, at, "block.soul_soil.break", 1f, t == 10 ? .8f : .6f);
+            }
+            if (t == 10) c.soundAt(Layer.IMPACT, at, spot.zombie ? "entity.zombie.ambient" : "entity.skeleton.ambient", .9f, spot.grave ? .7f : .9f);
             if (t == OUT) { burst(c, Layer.IMPACT, ParticleKind.SOUL_FLAME, at.add(new V(0, 1.2, 0)), spot.grave ? 14 : 6, .08); c.soundAt(Layer.BODY, at, "block.rooted_dirt.place", .9f, .6f); }
         }
     }
@@ -329,99 +318,77 @@ final class NecromancerVfx {
     }
 
     /**
-     * Half a giant: spine, ribs, skull and two arms that really reach for the ground it strikes. The anchor's phase
-     * counts blows, its value the servants it has eaten; the goal is where the current blow goes.
+     * The ground around the giant: it breaks open where the giant comes out, and where the mace comes down. The anchor's phase counts the
+     * blows, its value the servants it has eaten; the goal is where the current blow goes.
      */
     static final class Colossus extends TrackedEffect {
-        static final int RISE = 24, GAP = 36, BLOW = 12, BLOWS = 4, FALL = 18;
+        private static final int SLABS = 7, CRACKS = 6, SCAR = 16;
         private final Anchor goal;
-        private int seen, begun = -100; private double grown = 1, fed;
-        private V aim = new V(0, 0, 3);
-        Colossus(Anchor body, Anchor goal, int duration) { super(body, duration, FALL); this.goal = goal; }
+        private int seen, begun = -100; private V hit;
+        Colossus(Anchor body, Anchor goal, int duration) { super(body, duration, Titan.FALL); this.goal = goal; }
         @Override protected void draw(int age, double closing, Canvas c) {
             if (anchor.phase != seen) { seen = anchor.phase; begun = age; }
-            grown += (1 + .11 * anchor.value - grown) * .18;
-            double g = 1.05 * grown, up = .4 * out(span(age, 3, 11)) + .6 * out(span(age, 12, RISE - 2)), sunk = -4.6 * g * (1 - up) - 4.8 * g * in(closing);
-            int t = age - begun;
-            // Arms take turns; the last blow falls with both fists.
-            boolean both = seen >= BLOWS;
-            int striking = seen % 2 == 1 ? -1 : 1;
-            double raise = t < BLOW ? out(span(t, 0, 8)) : 0, down = in(span(t, 8, BLOW)), rest = smooth(span(t, BLOW + 6, BLOW + 18));
-            V to = Frame.facing(anchor.at(), anchor.direction() == null ? V.FORWARD : anchor.direction(), 0).local(goal.at());
-            double far = Math.max(1.6, Math.min(to.length(), 4.6 * g));
-            if (t <= BLOW) aim = to.length() < .1 ? new V(0, 0, 2) : to.unit().mul(far);
-            boolean busy = begun > 0 && t < BLOW + 18;
-            double lean = busy ? (t < BLOW ? -.22 * raise + .75 * down : .53 * (1 - rest)) : .06 * Math.sin(age * .09);
-            V root = new V(0, sunk, 0);
-            Quat bow = Quat.axis(LEFT, lean);
-            Upper b = new Upper(root, bow, g);
-            for (int i = 0; i < 3; i++) bone(c, i, BONE, b.at(0, -.4 + i * .95, -.22 - .1 * i), b.at(0, .5 + i * .95, -.26 + (i == 2 ? .1 : -.04)), (.5 - .04 * i) * g);
-            for (int i = 0; i < 4; i++) for (int side = -1; side <= 1; side += 2) {
-                int slot = 4 + i * 4 + (side < 0 ? 0 : 2);
-                double wide = (.82 + .16 * i) , high = .85 + i * .46;
-                V bend = b.at(side * wide, high + .04, .1), tip = b.at(side * .24, high - .26, .74 + .05 * i);
-                bone(c, slot, BONE, b.at(side * .1, high + .16, -.22), bend, .24 * g); bone(c, slot + 1, PALE, bend, tip, .19 * g);
+            double wide = 1.15 + .13 * anchor.value, back = in(span(closing, .55, 1));
+            for (int i = 0; i < SLABS; i++) {
+                double a = i * Math.PI * 2 / SLABS + .3 * jitter(5, i), size = pop(span(age, 2 + i, 9 + i)) * (1 - back), tilt = .35 + .5 * Summons.heave(age / (double) Titan.RISE);
+                if (size > .03) c.model(i, i % 3 == 0 ? DARK : i % 3 == 1 ? EARTH : SLATE, VfxMath.polar(wide + .12 * jitter(6, i), a, .1), new V(1.05, .34, .8 + .3 * noise(7, i)).mul(size), Quat.axis(V.UP, a).mul(Quat.axis(LEFT, -tilt)));
             }
-            bone(c, 20, BONE, b.at(-1.28, 2.78, -.05), b.at(1.28, 2.78, -.05), .34 * g);
-            for (int side = -1; side <= 1; side += 2) c.model(side < 0 ? 21 : 22, DARK, b.at(side * 1.32, 2.92, -.02), new V(.86, .62, .86).mul(g), bow.mul(Quat.axis(V.FORWARD, -side * .35)));
-            double jaw = busy && t < BLOW + 6 ? .18 + .6 * raise + .2 * down : .16 + .05 * Math.sin(age * .12);
-            skull(c, 60, BONE, b.at(0, 3.62, .3), bow.mul(Quat.axis(LEFT, -lean * .55)), 1.36 * g, jaw, 1.2);
-            flame(c, 32, b.at(0, .75, .1), (1.5 + .14 * Math.sin(age * .5) + .1 * Math.min(4, anchor.value)) * g * (1 - closing), age * .12);
-            // What it was fed grows out of its shoulders as a crest of bones, one pair for every servant.
-            fed += (Math.min(4, anchor.value) - fed) * .25;
-            for (int i = 0; i < 4; i++) for (int side = -1; side <= 1; side += 2) {
-                double long_ = Math.clamp(fed - i, 0, 1);
-                if (long_ > .05) bone(c, (side < 0 ? 70 : 75) + i, i % 2 == 0 ? BONE : PALE, b.at(side * (.5 + .32 * i), 2.75, -.3), b.at(side * (.75 + .5 * i), 2.75 + (1.75 - .3 * i) * long_, -.75 - .1 * i), .2 * g);
+            if (age < Titan.RISE + 2) {
+                debris(c, 10, EARTH, 5, new V(0, .3, 0), .2, .4, age < 14 ? age - 4 : age - 14, .34);
+                if (age % 2 == 0) for (int i = 0; i < 10; i++) c.point(Layer.BODY, Paint.textured(ParticleKind.BLOCK, i % 2 == 0 ? "soul_soil" : "deepslate"), VfxMath.polar(1.2, i * .8 + age, .3));
             }
-            for (int side = -1; side <= 1; side += 2) {
-                boolean hits = busy && (both || side == striking);
-                V shoulder = b.at(side * 1.34, 2.72, 0), idle = new V(side * 1.75 * g, .28 + sunk * .8, 1.25 * g);
-                V high = new V(side * .85 * g, 5 * g + sunk, -.5 * g), strike = aim.add(new V(both ? side * .42 : 0, .34, 0));
-                V fist = !hits ? idle : t < 8 ? idle.lerp(high, out(span(t, 0, 8))) : t < BLOW ? high.lerp(strike, down).add(new V(0, .8 * swell(down), .5 * swell(down))) : strike.lerp(idle, rest).add(new V(0, .7 * swell(rest), 0));
-                V elbow = shoulder.lerp(fist, .48).add(new V(side * .62 * g, .3 * g, -.5 * g));
-                int slot = side < 0 ? 33 : 40;
-                bone(c, slot, BONE, shoulder, elbow, .36 * g); bone(c, slot + 1, BONE, elbow, fist, .3 * g);
-                V way = fist.sub(elbow), flat = new V(way.x(), Math.min(0, way.y()) * .3, way.z());
-                hand(c, slot + 2, BONE, fist, Quat.look(flat.length() < .1 ? V.FORWARD : flat), 1.15 * g, hits && t < BLOW + 8 ? .95 : .3, -side);
-            }
-            for (int i = 0; i < 4; i++) {
-                double out = pop(span(age, 3 + i, 10 + i)) * (1 - in(span(closing, .5, 1)));
-                column(c, 48 + i, i % 2 == 0 ? DARK : EARTH, VfxMath.polar(1.35 * g, i * Math.PI / 2 + .9, -.35), VfxMath.polar(1.1, i * Math.PI / 2 + .9, 1), .95 * out, .95, i);
-            }
-            if (age < RISE && age % 2 == 0) for (int i = 0; i < 8; i++) c.point(Layer.BODY, Paint.textured(ParticleKind.BLOCK, i % 2 == 0 ? "soul_soil" : "deepslate"), VfxMath.polar(1.1, i * .8 + age, .2));
+            if (closing > 0) { if (age % 2 == 0) for (int i = 0; i < 8; i++) c.point(Layer.BODY, Paint.textured(ParticleKind.BLOCK, "soul_soil"), VfxMath.polar(1.1, i * .8 + age, .2)); }
+            else if (age % 4 == 0) for (int i = 0; i < 2; i++) c.point(Layer.DECORATION, Paint.moving(ParticleKind.SOUL_FLAME, V.UP, .05), VfxMath.polar(wide + .2, age * .7 + i * Math.PI, .2));
             if (age == 0) c.sound(Layer.WARNING, "entity.warden.dig", .9f, .6f);
-            if (age == 12) c.sound(Layer.IMPACT, "entity.wither_skeleton.ambient", .9f, .5f);
-            if (begun > 0 && t == 0) c.sound(Layer.WARNING, "entity.ravager.attack", .5f, .5f);
-            if (begun > 0 && t == BLOW) {
-                V hit = aim.add(new V(0, .15, 0));
-                wave(c, Layer.IMPACT, ParticleKind.CLOUD, hit, 18, .22); burst(c, Layer.IMPACT, ParticleKind.SOUL_FLAME, hit, 14 + (int) anchor.value * 3, .2);
-                for (int i = 0; i < 14; i++) c.point(Layer.IMPACT, Paint.textured(ParticleKind.BLOCK, "deepslate"), hit.add(VfxMath.polar(1.2 * noise(2, i), i, .1)));
-                c.soundAt(Layer.IMPACT, hit, "entity.warden.attack_impact", 1f, .6f); c.soundAt(Layer.IMPACT, hit, "block.bone_block.break", 1f, .5f);
-            }
-            if (closing > 0 && closing <= 1.01 / FALL) c.sound(Layer.BODY, "entity.skeleton.death", .9f, .5f);
+            if (age == 12) c.sound(Layer.IMPACT, "entity.skeleton.ambient", 1f, .5f);
+            if (closing > 0 && closing <= 1.01 / Titan.FALL) c.sound(Layer.BODY, "entity.skeleton.death", .9f, .5f);
+            int t = age - begun;
+            if (begun > 0 && t == 0) { c.sound(Layer.WARNING, "entity.skeleton.hurt", .8f, .5f); c.sound(Layer.WARNING, "item.armor.equip_chain", .8f, .5f); }
+            if (begun > 0 && t == Titan.BLOW) hit = goal.at();
+            if (begun > 0 && t >= Titan.BLOW && t < Titan.BLOW + SCAR && hit != null) land(c, Frame.facing(anchor.at(), anchor.direction() == null ? V.FORWARD : anchor.direction(), 0).local(hit), t - Titan.BLOW);
         }
-        @Override public int modelBudget() { return 62; }
-        /** Places on the upper body: they bow together. */
-        private record Upper(V root, Quat bow, double g) { V at(double x, double y, double z) { return root.add(bow.rotate(new V(x, y, z).mul(g))); } }
+        /** The ground jumps up in a star around the place that was hit, as wide as the blow reaches. */
+        private void land(Canvas c, V at, int t) {
+            double reach = 2.2 + .15 * anchor.value, up = out(span(t, 0, 3)), down = in(span(t, 6, SCAR));
+            for (int i = 0; i < CRACKS; i++) {
+                double a = i * Math.PI * 2 / CRACKS + seen + .3 * jitter(seen, i), far = reach * (.45 + .3 * noise(seen, i + 9)) * up, size = (.75 + .35 * noise(seen, i + 20)) * up * (1 - down);
+                if (size > .04) c.model(20 + i, i % 2 == 0 ? SLATE : EARTH, at.add(VfxMath.polar(far, a, .12 + .5 * swell(span(t, 0, 7)) * noise(seen, i + 30))), new V(.6, .4, 1.2).mul(size), Quat.axis(V.UP, a).mul(Quat.axis(LEFT, -.7 * up)));
+            }
+            if (t > 0) return;
+            V low = at.add(new V(0, .15, 0));
+            wave(c, Layer.IMPACT, ParticleKind.CLOUD, low, 22, .24); burst(c, Layer.IMPACT, ParticleKind.SOUL_FLAME, low, 14 + (int) anchor.value * 3, .2);
+            circle(c, Layer.OUTLINE, Paint.of(ParticleKind.SOUL_FLAME), low, V.UP, reach, 26, 0);
+            for (int i = 0; i < 18; i++) c.point(Layer.IMPACT, Paint.textured(ParticleKind.BLOCK, "deepslate"), at.add(VfxMath.polar(1.4 * noise(2, i), i, .2)));
+            c.soundAt(Layer.IMPACT, low, "item.mace.smash_ground_heavy", 1f, .7f); c.soundAt(Layer.IMPACT, low, "entity.warden.attack_impact", .8f, .6f);
+        }
     }
-    /** Servants falling to pieces and climbing onto the giant. Places are seen from its feet, unturned. */
+    /** Servants on their way into the giant: pulled over the ground and down at its feet. Places are seen from its feet, unturned. */
     static final class Feed implements Effect {
         static final int CLIMB = 11;
         private final List<V> from;
         Feed(List<V> from) { this.from = from.size() > 5 ? from.subList(0, 5) : List.copyOf(from); }
-        @Override public int duration() { return CLIMB + from.size() * 2 + 1; }
+        /** Which tick the servant with this number is gone. */
+        static int gone(int i, int count) { return Math.max(4, CLIMB - (count - 1 - i) * 2); }
+        /** Where its feet are; the giant stands at the origin. */
+        static V pulled(V from, double t) {
+            V flat = new V(from.x(), 0, from.z()), edge = (flat.length() < .1 ? V.FORWARD : flat.unit()).mul(Math.min(1.15, flat.length()));
+            return from.lerp(edge, smooth(span(t, 0, .7))).sub(new V(0, Rise.DEPTH * in(span(t, .6, 1)), 0));
+        }
+        @Override public int duration() { return CLIMB + 14; }
         @Override public void frame(int age, Canvas c) {
             for (int i = 0; i < from.size(); i++) {
-                double t = in(span(age, i * 2, i * 2 + CLIMB));
-                if (t >= 1) continue;
-                V at = from.get(i).add(new V(0, .9, 0)).lerp(new V(0, 2.2, 0), t).add(new V(0, 1.7 * swell(t), 0));
-                Quat spin = Quat.axis(new V(1, .5, .2), age * .55 + i);
-                c.model(i * 4, BONE, at, .46, spin); flame(c, i * 4 + 1, at.add(new V(0, .1, 0)), .9, age * .3);
-                for (int k = 0; k < 2; k++) { V off = Quat.axis(new V(k, 1, .4), age * .5 + k * 2).rotate(new V(.55, 0, 0)); bone(c, i * 4 + 2 + k, PALE, at.add(off.mul(.5)), at.add(off).add(new V(0, .5, 0)), .14); }
-                c.point(Layer.BODY, Paint.of(ParticleKind.SOUL_FLAME), at);
-                if (age == i * 2) c.soundAt(Layer.BODY, from.get(i), "block.bone_block.break", .9f, .8f);
+                int end = gone(i, from.size());
+                V at = pulled(from.get(i), age / (double) end), low = new V(at.x(), Math.max(0, at.y()), at.z());
+                if (age < end) {
+                    c.point(Layer.BODY, Paint.of(ParticleKind.SOUL_FLAME), low.add(new V(0, .3, 0))); c.point(Layer.BODY, Paint.of(ParticleKind.SOUL), low.add(new V(0, 1.2, 0)));
+                    if (age * 2 > end) for (int k = 0; k < 4; k++) c.point(Layer.BODY, Paint.textured(ParticleKind.BLOCK, "soul_soil"), low.add(VfxMath.polar(.4, k * 1.6 + age, .2)));
+                }
+                // The soul goes up into the bones.
+                double rise = out(span(age, end, end + 9));
+                if (age >= end && rise < 1) flame(c, i, low.mul(1 - rise).add(new V(0, 3.2 * rise, 0)), .9 * (1 - .6 * rise), age * .3);
+                if (age == 0) c.soundAt(Layer.BODY, from.get(i), i % 2 == 0 ? "entity.zombie.hurt" : "entity.skeleton.hurt", .7f, .7f);
+                if (age == end) { c.soundAt(Layer.IMPACT, low, "block.soul_soil.break", 1f, .5f); c.sound(Layer.IMPACT, i == 0 ? "item.armor.equip_iron" : "item.armor.equip_netherite", 1f, .6f); }
             }
-            if (age == CLIMB) { c.sound(Layer.IMPACT, "entity.skeleton.converted_to_stray", .8f, .5f); c.sound(Layer.IMPACT, "block.bone_block.place", 1f, .5f); }
         }
     }
 

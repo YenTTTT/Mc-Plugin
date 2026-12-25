@@ -83,6 +83,8 @@ public abstract class WorldEvent {
     protected void clicked(Player player, Entity actor) {}
     protected void struck(Player player, Entity actor) {}
     protected void left(Player player) {}
+    /** Whether this player is close enough to take part while it runs. */
+    protected boolean around(Player player) { return near(64).contains(player); }
     /** True while nothing can hurt this foe. */
     protected boolean shielded(Entity foe) { return false; }
 

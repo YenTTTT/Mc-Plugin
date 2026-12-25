@@ -23,7 +23,7 @@ import java.util.*;
 /** The one door to everything. Every entry says how things stand with it, and entries without a command behind them stay away. */
 public final class MenuGUI {
     static final int FACE = 4, STATS = 19, TALENT = 20, RACE = 21, EQUIPMENT = 22, QUEST = 23, PARTY = 24, CRAFTING = 25, EVENTS = 31, HELP = 36, SETTINGS = 40, ADMIN = 44;
-    static final int QUALITY = 10, NUMBERS = 11, SKILLBAR = 12, PANEL = 13, TRACK = 14, COMPASS = 16, BACK = 18;
+    static final int QUALITY = 10, NUMBERS = 11, SKILLBAR = 12, PANEL = 13, TRACK = 14, MUSIC = 15, COMPASS = 16, BACK = 18;
     private static final TextColor GOLD = TextColor.color(0xE8B84B), SOUL = TextColor.color(0x5FD3D3);
     private static final String ADMINISTRATOR = "customrpg.admin";
     private static final Map<Quality, String> QUALITIES = Map.of(Quality.LOW, "低", Quality.MEDIUM, "中", Quality.HIGH, "高");
@@ -171,6 +171,9 @@ public final class MenuGUI {
             var guide = crown.quests().guide();
             window.put(TRACK, window.icon("spectral_arrow", "帶路：" + on(guide.tracking(player)), SOUL, List.of(Window.grey("羅盤、箭頭和光柱"))),
                     click -> { guide.track(player, !guide.tracking(player)); again(window, player); });
+            if (ready(player, "music")) window.put(MUSIC, window.icon("jukebox", "配樂：" + on(crown.music().on(player)), SOUL,
+                    List.of(Window.grey("首領、戰場、各地的曲子。關掉就換回原版的"), Window.grey("音量看「唱片機/音符盒」那一條"))),
+                    click -> { crown.music().on(player, !crown.music().on(player)); again(window, player); });
         }
         window.put(COMPASS, window.icon("compass", "把選單帶在身上", SOUL, List.of(Window.grey("拿一個指南針，右鍵就打開選單"))), click -> { player.closeInventory(); player.performCommand("menu item"); });
         back(window, player);

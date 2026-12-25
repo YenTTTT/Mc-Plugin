@@ -106,9 +106,8 @@ class JournalTest {
         step(7);
         hero.walk(stage.crown.data().places().get("mill").arrive().in(stage.world).add(0, 0, 60));
         hero.at.setYaw(180);
-        hero.slays("mill", 3);
         stage.tick(20);
-        assertEquals(List.of("第一章・曙光之路", "◆ 磨坊底下的聲音", "從穀倉的樓梯下去，清掉地窖裡", "的無面斥候", "■■■□□□□□ 3/8", "老磨坊入口", "↑ 60 格", "4 級再來比較穩"), stage.board(hero).lines());
+        assertEquals(List.of("第一章・曙光之路", "◆ 磨坊底下的聲音", "打開不出聲的木桶", "老磨坊入口", "↑ 60 格", "4 級再來比較穩"), stage.board(hero).lines());
         step(41);
         assertNotNull(stage.board(hero));
         assertFalse(stage.board(hero).visible && stage.board(hero).lines().contains("◆ 回家"));

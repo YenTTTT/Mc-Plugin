@@ -12,6 +12,7 @@ import java.util.*;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.*;
 
 /** The parts every branch is built from. Fire stands in for any branch. */
 class FrameworkTest {
@@ -112,6 +113,24 @@ class FrameworkTest {
         arena.tick(101); assertTrue(arena.hub.summons().of(arena.player).isEmpty()); assertTrue(summon.gone());
     }
     /** A minute of fighting beside a summon: for how many ticks was the monster after it? */
+    @Test void whoIsStillOnTheWayOrOnlySceneryIsOutOfEverybodysReach() {
+        var nature = new Summons.Nature("test", .5, .2, 10, 2, 1, 100);
+        Location at = chest(3); at.setY(Arena.FLOOR);
+        var summon = arena.hub.summons().call(cast(), Zombie.class, at, nature, Summons.Entrance.climb(10, 2), body -> {});
+        assertEquals(Arena.FLOOR - 2, summon.body.getLocation().getY(), .01);
+        arena.tick(9); assertTrue(summon.rising() && !summon.free());
+        for (boolean free : new boolean[]{false, true}) {
+            var hurt = mock(org.bukkit.event.entity.EntityDamageEvent.class); when(hurt.getEntity()).thenReturn(summon.body); when(hurt.getCause()).thenReturn(org.bukkit.event.entity.EntityDamageEvent.DamageCause.ENTITY_ATTACK);
+            arena.hub.summons().onDamage(hurt); verify(hurt, times(free ? 0 : 1)).setCancelled(true);
+            var arrow = mock(org.bukkit.event.entity.ProjectileHitEvent.class); when(arrow.getHitEntity()).thenReturn(summon.body);
+            arena.hub.summons().onProjectile(arrow); verify(arrow, times(free ? 0 : 1)).setCancelled(true);
+            assertEquals(!free, summon.body.isInvulnerable());
+            arena.tick(1);
+        }
+        assertEquals(Arena.FLOOR, summon.body.getLocation().getY(), .01);
+        summon.puppet(); arena.tick(80); assertFalse(summon.free() || summon.gone());
+        arena.tick(40); assertTrue(summon.gone(), "its time counts from the arrival");
+    }
     private int lured(Fighter monster, Summons.Summon summon) {
         Mob body = (Mob) monster.body; int after = 0;
         for (int i = 0; i < 1200; i++) { arena.tick(1); if (summon.body.equals(body.getTarget())) after++; else assertSame(arena.player, body.getTarget()); }

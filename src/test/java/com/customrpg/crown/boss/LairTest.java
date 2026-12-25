@@ -99,6 +99,28 @@ class LairTest {
         assertTrue(lair.busy());
         assertEquals(Fight.State.ENTRANCE, lair.fight().state());
     }
+    /** The music asks for this. */
+    @Test void aBoutLastsFromTheEntranceToTheLastBlow() {
+        assertNull(lair.bout(arena.player));
+        lair.second(); seconds(1);
+        assertEquals(new BossService.Bout("sample", false), lair.bout(arena.player));
+        seconds(3); lair.fight().health(.01); seconds(4);
+        assertEquals(lair.fight().phases(), lair.fight().phase());
+        assertEquals(new BossService.Bout("sample", true), lair.bout(arena.player));
+        win(arena.player);
+        assertNull(lair.bout(arena.player));
+    }
+    @Test void whoWakesUpAtHomeHearsNothingOfIt() {
+        arena.friend(5, 5);
+        fightOn();
+        place(arena.hero, 60, 0);
+        seconds(1);
+        assertTrue(lair.takesPart(arena.player));
+        assertNull(lair.bout(arena.player));
+        place(arena.hero, 5, 0);
+        seconds(1);
+        assertNotNull(lair.bout(arena.player));
+    }
     @Test void nobodyWakesItFromTheRoomAbove() {
         arena.hero.at.setY(Arena.FLOOR + 7);
         lair.second();

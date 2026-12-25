@@ -73,6 +73,8 @@ public final class Travel implements CrownPart {
 
     /** The hall of fate and the star garden. */
     public Monuments monuments() { return monuments; }
+    /** True while the ending runs for this player. */
+    public boolean ending(Player player) { return scenes.ending(player); }
     Waystones stones() { return stones; }
     Gates gates() { return gates; }
     Ferry ferry() { return ferry; }

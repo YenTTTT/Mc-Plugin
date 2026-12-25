@@ -17,5 +17,15 @@ public final class CrownFiles {
         } catch (Exception error) { throw new AssertionError(name, error); }
     }
     public static CrownData data() { return new CrownData(yaml("crown-era-data.yml"), yaml("story.yml")); }
+    private static java.util.Set<String> monsters;
+    /** Every kind of monster the jar brings along. */
+    public static synchronized java.util.Set<String> monsters() {
+        if (monsters != null) return monsters;
+        monsters = new java.util.TreeSet<>();
+        try (var files = Files.list(Path.of("src/main/resources/config/mobs"))) {
+            for (Path file : files.toList()) monsters.addAll(YamlConfiguration.loadConfiguration(file.toFile()).getConfigurationSection("kinds").getKeys(false));
+        } catch (java.io.IOException error) { throw new AssertionError(error); }
+        return monsters;
+    }
     public static CrownMap map() { return new CrownMap(data()); }
 }

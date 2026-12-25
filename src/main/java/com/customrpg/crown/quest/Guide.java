@@ -94,7 +94,8 @@ public final class Guide implements Listener {
         }
         Step step = crown.quests().step(player);
         if (step == null) return null;
-        Location here = player.getLocation();
+        Location here = player.getLocation(), scene = crown.plays().where(player);
+        if (scene != null) return leg(here, step.place(), scene, crown.plays().marked(player));
         var monuments = crown.travel().monuments();
         return switch (crown.quests().waiting(player)) {
             case RACE -> leg(here, "命運殿", monuments.middle(true), true);

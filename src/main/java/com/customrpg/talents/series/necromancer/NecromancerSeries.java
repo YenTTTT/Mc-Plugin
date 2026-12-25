@@ -10,7 +10,6 @@ import org.bukkit.*;
 import org.bukkit.attribute.*;
 import org.bukkit.entity.*;
 import org.bukkit.event.entity.EntityDamageEvent;
-import org.bukkit.inventory.ItemStack;
 import org.bukkit.util.Vector;
 
 import java.util.*;
@@ -34,19 +33,20 @@ public final class NecromancerSeries extends NecromancerRites {
         Host(Anchor anchor, long shown) { this.anchor = anchor; this.shown = shown; }
     }
     private static final class Giant {
-        final Cast cast; final Anchor body, goal; final long until; int fed; boolean feeding;
-        Giant(Cast cast, Anchor body, Anchor goal, long until) { this.cast = cast; this.body = body; this.goal = goal; this.until = until; }
+        final Cast cast; final Location foot; final Anchor body, goal; final Titan titan; final long born, until; final List<Summon> food = new ArrayList<>();
+        Summon skeleton; LivingEntity prey; String worn; int fed;
+        Giant(Cast cast, Location foot, Anchor goal, Titan titan, long born, int life) { this.cast = cast; this.foot = foot; body = new Anchor(v(foot)).turn(titan.way); this.goal = goal; this.titan = titan; this.born = born; until = born + life; }
     }
     /** Who walks out of the gate: the share of the power it carries, how often and from how far it strikes, how much it takes. */
     enum Sort {
-        SWORD(1, 20, 2.5, .3), THROWER(1, 26, 6, .22), CAPTAIN(2, 32, 3.2, .7), RISEN(.5, 22, 2.5, .3);
-        final double share, reach, health; final int interval;
-        Sort(double share, int interval, double reach, double health) { this.share = share; this.interval = interval; this.reach = reach; this.health = health; }
+        SWORD(1, 20, 2.5, .3, Costume.ZOMBIE_SOLDIER), THROWER(1, 26, 6, .22, Costume.SKELETON_ARCHER), CAPTAIN(2, 32, 3.2, .7, Costume.ZOMBIE_CAPTAIN), RISEN(.5, 22, 2.5, .3, Costume.ZOMBIE);
+        final double share, reach, health, size; final int interval; final Costume costume;
+        Sort(double share, int interval, double reach, double health, Costume costume) { this.share = share; this.interval = interval; this.reach = reach; this.health = health; this.costume = costume; size = costume == Costume.ZOMBIE_CAPTAIN ? 1.4 : 1; }
     }
     /** One of the gate's soldiers. The purse is the damage it still has in it: blows spend it, the burst at the end pays out the rest. */
     private static final class Soldier {
-        final Sort sort; final double blow; double purse; Summon summon; long struck; boolean done;
-        Soldier(Sort sort, double purse, long now) { this.sort = sort; this.purse = purse; blow = purse * sort.interval / SPEND; struck = now; }
+        final Sort sort; final double blow; final Vector push; double purse; Summon summon; long struck; boolean done, out;
+        Soldier(Sort sort, double purse, Vector push, long now) { this.push = push; this.sort = sort; this.purse = purse; blow = purse * sort.interval / SPEND; struck = now; }
     }
     private static final class Legion {
         final Cast cast; final Door door; final int[] times; final Anchor gate; final GateVfx.Army army; final List<Soldier> men = new ArrayList<>();
@@ -68,7 +68,7 @@ public final class NecromancerSeries extends NecromancerRites {
     private static final double SHARES = Arrays.stream(RANKS).mapToDouble(sort -> sort.share).sum();
     /** Ticks of fighting after which a soldier has nothing left, and ticks without a blow after which it finds another way. */
     private static final int SPEND = 230, STUCK = 36;
-    private static final String LEGION = "legion", DRAIN = "necro_drain";
+    private static final String LEGION = "legion", GIANT = "giant", DRAIN = "necro_drain";
     private final Gauge flames = store(FLAMES, 400, .25);
     private final Placed<Integer> graves = placed();
     private final Map<UUID, Host> hosts = new HashMap<>();
@@ -82,6 +82,10 @@ public final class NecromancerSeries extends NecromancerRites {
     private final Set<Cast> lit = Collections.newSetFromMap(new WeakHashMap<>());
     /** When a servant may die for its master again. It outlives death, or dying would reset it. */
     private final Map<UUID, Long> vessels = new HashMap<>();
+    /** Servants that came out of a grave. */
+    private final Set<Summon> buried = Collections.newSetFromMap(new WeakHashMap<>());
+    /** The giant is being served: whoever ends now leaves no grave. */
+    private boolean eating;
 
     public NecromancerSeries(TalentRuntimes hub) {
         super(hub, TalentBranch.NECROMANCER);
@@ -163,14 +167,16 @@ public final class NecromancerSeries extends NecromancerRites {
             else known.left = item.left(now()) / (double) GRAVE_TICKS;
         }
         court.servants.clear();
-        for (Summon servant : servants(source)) court.servants.add(new CourtVfx.Servant(servant.anchor, raised(servant)));
+        for (Summon servant : servants(source)) court.servants.add(new CourtVfx.Servant(servant.anchor, buried.contains(servant)));
     }
 
     // ---- servants
 
-    @Override List<Summon> servants(Player source) { return hub.summons().of(source, KIND); }
+    /** All that can fight. */
+    @Override List<Summon> servants(Player source) { return hub.summons().of(source, KIND).stream().filter(Summon::free).toList(); }
+    /** These, and those still on their way out of the ground. */
+    private List<Summon> called(Player source) { return hub.summons().of(source, KIND).stream().filter(servant -> servant.free() || servant.rising()).toList(); }
     private int most(Player source) { return SERVANTS + (int) passive(source, "necro_legion", "extra", 0); }
-    private static boolean raised(Summon servant) { return servant.body instanceof WitherSkeleton; }
     /** Digs up to this many servants out of the ground, graves near the place first. Returns how many will come. */
     private int raise(Cast cast, Location center, int count, int life) {
         Player source = cast.source;
@@ -184,31 +190,47 @@ public final class NecromancerSeries extends NecromancerRites {
             if (ground != null && targeting.clear(center.clone().add(0, 1, 0), ground.clone().add(0, 1, 0))) spots.add(new Spot(ground, false));
         }
         if (spots.isEmpty()) return 0;
+        // Zombies and skeletons take turns, counted over all that stand. With the bow variant the skeletons are the archers.
+        List<Summon> standing = called(source);
+        int all = standing.size(), bones = (int) standing.stream().filter(servant -> servant.body instanceof Skeleton).count();
+        boolean[] skeleton = new boolean[spots.size()];
+        for (int i = 0; i < skeleton.length; i++, all++) if (skeleton[i] = bones * 2 < all) bones++;
         Frame frame = Frame.facing(v(center), v(ahead), 0);
-        show(cast, center, ahead, new NecromancerVfx.Rise(spots.stream().map(s -> new NecromancerVfx.Spot(frame.local(v(s.at)), s.grave)).toList(), 0));
+        List<NecromancerVfx.Spot> holes = new ArrayList<>();
+        for (Spot spot : spots) holes.add(new NecromancerVfx.Spot(frame.local(v(spot.at)), spot.grave, !skeleton[holes.size()]));
+        show(cast, center, ahead, new NecromancerVfx.Rise(holes));
         double blow = cast.power() / BLOWS, better = 1 + cast.value("grave");
         double tough = 1 + passive(source, "necro_legion", "tough", 0);
         int lifetime = life + (int) (passive(source, "necro_legion", "linger", 0) * 20);
         for (int i = 0; i < spots.size(); i++) {
             Spot spot = spots.get(i);
-            later(cast, NecromancerVfx.Rise.OUT + i * NecromancerVfx.Rise.STEP, () -> {
-                if (servants(source).size() >= most(source)) return;
-                boolean archer = wantsArcher(source);
+            boolean archer = skeleton[i] && knows(source, "necro_summon_archers");
+            Costume costume = !skeleton[i] ? spot.grave ? Costume.ZOMBIE_IRON : Costume.ZOMBIE : archer ? spot.grave ? Costume.SKELETON_IRON_BOW : Costume.SKELETON_BOW : spot.grave ? Costume.SKELETON_IRON : Costume.SKELETON;
+            Runnable digs = () -> {
+                if (called(source).size() >= most(source)) return;
                 Nature nature = new Nature(KIND, (spot.grave ? .33 : .22) * tough, blow * (spot.grave ? better : 1), INTERVAL, archer ? passive(source, "necro_summon_archers", "reach", 0) : 2.6, 1.3, lifetime);
                 Location at = spot.at.clone(); at.setYaw(source.getLocation().getYaw()); at.setPitch(0);
                 host(source);
-                Summon servant = spot.grave ? hub.summons().call(cast, WitherSkeleton.class, at, nature, body -> { if (archer) arm(body); })
-                        : hub.summons().call(cast, Skeleton.class, at, nature, body -> { if (body.getEquipment() != null) body.getEquipment().clear(); if (archer) arm(body); });
-                if (servant != null) { servant.brave().onEnd(this::fallen); if (archer) train(servant); }
-            });
+                Summon servant = hub.summons().call(cast, costume.body(), at, nature, Entrance.climb(NecromancerVfx.Rise.OUT, NecromancerVfx.Rise.DEPTH), body -> {
+                    costume.dress(body);
+                    body.setSilent(false);
+                    // What it was buried in is for show: how much a servant takes is its health alone.
+                    AttributeInstance armour = body.getAttribute(Attribute.ARMOR);
+                    if (armour != null) armour.setBaseValue(-30);
+                });
+                if (servant == null) return;
+                servant.brave().onEnd(this::fallen);
+                if (spot.grave) buried.add(servant);
+                if (archer) train(servant);
+            };
+            if (i == 0) digs.run(); else later(cast, i * NecromancerVfx.Rise.STEP, digs);
         }
         return spots.size();
     }
-    /** A servant that ends leaves a grave, whatever ended it. Only the giant keeps the bones. */
+    /** A servant that ends leaves a grave, whatever ended it. Only the giant keeps the bodies. */
     private void fallen(Summon servant) {
         Cast cast = servant.cast;
-        Giant giant = giants.get(cast.source.getUniqueId());
-        if (!alive(cast) || giant != null && giant.feeding) return;
+        if (!alive(cast) || eating) return;
         bury(cast, servant.body.getLocation());
         if (!knows(cast.source, "necro_return")) return;
         kindle(cast.source, (int) passive(cast.source, "necro_return", "flames", 0));
@@ -256,7 +278,7 @@ public final class NecromancerSeries extends NecromancerRites {
     }
     private boolean summon(Cast cast) {
         Player source = cast.source;
-        int room = most(source) - servants(source).size();
+        int room = most(source) - called(source).size();
         if (room <= 0) return refuse(source, "僕從已經滿了，先炸掉幾具。");
         int free = Math.min(room, cast.count("count")), extra = Math.min(room - free, Math.min(flames(source), cast.count("extra")));
         int coming = raise(cast, cast.origin, free + extra, cast.ticks("life"));
@@ -431,53 +453,96 @@ public final class NecromancerSeries extends NecromancerRites {
             stand = next; facing = aside.multiply(-1);
             break;
         }
-        Location foot = stand;
-        int rise = NecromancerVfx.Colossus.RISE, gap = NecromancerVfx.Colossus.GAP, blow = NecromancerVfx.Colossus.BLOW, blows = NecromancerVfx.Colossus.BLOWS, fall = NecromancerVfx.Colossus.FALL;
-        int life = rise + gap * blows;
+        Location foot = stand.clone();
+        int rise = Titan.RISE, gap = Titan.GAP, blow = Titan.BLOW, blows = Titan.BLOWS, fall = Titan.FALL, life = rise + gap * blows;
         Giant old = giants.remove(source.getUniqueId());
-        if (old != null) { old.cast.stop(); old.body.end(); }
-        Anchor body = new Anchor(v(foot)).turn(v(facing)), goal = new Anchor(v(at));
-        Giant giant = new Giant(cast, body, goal, now() + life);
+        if (old != null) { old.cast.stop(); bury(old); }
+        Giant giant = new Giant(cast, foot, new Anchor(v(at)), new Titan(v(facing).unit(), targeting.reach(foot.clone().add(0, .1, 0), new Vector(0, 1, 0), 9)), now(), life);
+        if (!wake(giant)) return refuse(source, "這裡挖不出巨衛。");
         giants.put(source.getUniqueId(), giant);
-        show(cast, foot, facing, new NecromancerVfx.Colossus(body, goal, life + fall));
-        LivingEntity[] prey = {null};
-        every(cast, 2, 2, life / 2 - 2, i -> {
-            if (prey[0] == null || prey[0].isDead()) return;
-            V to = v(prey[0].getLocation()).sub(body.at());
-            to = new V(to.x(), 0, to.z());
-            if (to.length() > .4) body.turn(body.direction().lerp(to.unit(), .22));
-        });
+        show(cast, foot, facing, new NecromancerVfx.Colossus(giant.body, giant.goal, life + fall));
+        every(cast, 1, 1, life + fall - 1, i -> stir(giant));
         every(cast, rise, gap, blows, i -> {
             double reach = cast.value("reach");
-            LivingEntity target = prey[0] = targeting.around(source, foot, reach, 5).stream().findFirst().orElse(null);
+            LivingEntity target = giant.prey = targeting.around(source, foot, reach, 5).stream().findFirst().orElse(null);
             if (target == null) return;
-            goal.move(v(target.getLocation()));
-            body.phase = i + 1;
+            giant.goal.move(v(target.getLocation()));
+            giant.body.phase = i + 1;
+            giant.titan.strike((int) (now() - giant.born));
             later(cast, blow, () -> {
                 Location down = target.getLocation();
-                if (target.isDead() || !down.getWorld().equals(foot.getWorld()) || down.distance(foot) > reach + 2) down = new Location(foot.getWorld(), goal.at().x(), goal.at().y(), goal.at().z());
-                else goal.move(v(down));
+                if (target.isDead() || !down.getWorld().equals(foot.getWorld()) || down.distance(foot) > reach + 2) down = new Location(foot.getWorld(), giant.goal.at().x(), giant.goal.at().y(), giant.goal.at().z());
+                else giant.goal.move(v(down));
                 double k = cast.power() / blows * (1 + giant.fed * cast.value("feed"));
                 for (LivingEntity struck : smiteAll(cast, targeting.around(source, down, 2.2 + giant.fed * .15, 3), k)) controls.slow(source, struck, .3, 30);
             });
         });
-        later(cast, life, () -> { body.end(); giants.remove(source.getUniqueId(), giant); });
+        later(cast, life, () -> { giant.body.end(); giant.titan.sink(life); });
+        later(cast, life + fall, () -> { if (giants.remove(source.getUniqueId(), giant)) bury(giant); });
         offerFeeding(giant);
         return true;
     }
+    /** The skeleton itself: scenery with a mace, neither a servant nor anybody's target. */
+    private boolean wake(Giant giant) {
+        Location hole = giant.foot.clone().subtract(0, giant.titan.sunk, 0);
+        hole.setDirection(new Vector(giant.titan.way.x(), 0, giant.titan.way.z()));
+        Costume costume = Costume.of(giant.worn = giant.titan.costume());
+        giant.skeleton = hub.summons().call(giant.cast, Skeleton.class, hole, new Nature(GIANT, 1, 0, 20, 0, 0, (int) (giant.until - giant.born) + Titan.FALL + 20), body -> { costume.dress(body); grow(body, giant.titan.size); });
+        if (giant.skeleton == null) return false;
+        giant.skeleton.puppet();
+        return true;
+    }
+    private static void grow(Mob body, double size) {
+        AttributeInstance scale = body.getAttribute(Attribute.SCALE);
+        if (scale != null && Math.abs(scale.getBaseValue() - size) > .004) scale.setBaseValue(size);
+    }
+    /** One tick of the giant: it turns, looks, lifts the mace and grows. */
+    private void stir(Giant giant) {
+        if (giant.skeleton.gone()) return;
+        Titan titan = giant.titan; Mob body = giant.skeleton.body;
+        boolean aimed = titan.aims;
+        titan.tick((int) (now() - giant.born), giant.prey == null || giant.prey.isDead() ? null : v(giant.prey.getLocation()).sub(v(giant.foot)));
+        grow(body, titan.size);
+        if (!titan.costume().equals(giant.worn)) Costume.of(giant.worn = titan.costume()).wear(body);
+        if (titan.aims != aimed) body.setAggressive(titan.aims);
+        if (titan.swings) body.swingMainHand();
+        Location to = giant.foot.clone().subtract(0, titan.sunk, 0);
+        to.setDirection(new Vector(titan.way.x(), 0, titan.way.z())); to.setPitch((float) titan.pitch);
+        body.teleport(to);
+    }
+    /** Nothing is left of it, nor of those it was about to eat. */
+    private void bury(Giant giant) {
+        giant.body.end();
+        eating = true;
+        try { giant.food.forEach(hub.summons()::dismiss); hub.summons().dismiss(giant.skeleton); } finally { eating = false; }
+    }
     private void offerFeeding(Giant giant) {
-        int left = (int) (giant.until - now()) - NecromancerVfx.Colossus.GAP;
+        int left = (int) (giant.until - now()) - Titan.GAP;
         if (left > 0) again(giant.cast, left, () -> feed(giant));
     }
     private void feed(Giant giant) {
         Player source = giant.cast.source;
-        Location at = new Location(source.getWorld(), giant.body.at().x(), giant.body.at().y(), giant.body.at().z());
-        List<Summon> food = servants(source).stream().filter(s -> s.body.getLocation().distance(at) <= 18).toList();
-        if (food.isEmpty()) { refuse(source, "沒有僕從可以餵給巨骨。"); offerFeeding(giant); return; }
-        show(giant.cast, at, new Vector(0, 0, 1), new NecromancerVfx.Feed(food.stream().map(s -> v(s.body.getLocation()).sub(giant.body.at())).toList()));
-        giant.feeding = true;
-        try { food.forEach(hub.summons()::dismiss); } finally { giant.feeding = false; }
-        later(giant.cast, NecromancerVfx.Feed.CLIMB, () -> { giant.fed += food.size(); giant.body.value = giant.fed; });
+        List<Summon> food = servants(source).stream().filter(s -> s.body.getLocation().distance(giant.foot) <= 18).toList();
+        if (food.isEmpty()) { refuse(source, "沒有僕從可以餵給它。"); offerFeeding(giant); return; }
+        List<V> from = food.stream().map(s -> v(s.body.getLocation()).sub(v(giant.foot))).toList();
+        show(giant.cast, giant.foot, new Vector(0, 0, 1), new NecromancerVfx.Feed(from));
+        giant.food.addAll(food);
+        for (int i = 0; i < food.size(); i++) {
+            Summon servant = food.get(i).puppet();
+            V start = from.get(i);
+            int end = NecromancerVfx.Feed.gone(i, food.size());
+            every(giant.cast, 1, 1, end, age -> {
+                V at = NecromancerVfx.Feed.pulled(start, (age + 1) / (double) end);
+                Location to = giant.foot.clone().add(at.x(), at.y(), at.z());
+                to.setDirection(new Vector(-start.x(), 0, -start.z() + 1e-4));
+                servant.body.teleport(to);
+                if (age + 1 < end) return;
+                eating = true;
+                try { hub.summons().dismiss(servant); } finally { eating = false; }
+                giant.titan.eat(); giant.body.value++;
+            });
+        }
+        later(giant.cast, NecromancerVfx.Feed.CLIMB, () -> giant.fed += food.size());
     }
 
     // ---- the gate and its soldiers
@@ -531,50 +596,46 @@ public final class NecromancerSeries extends NecromancerRites {
         point(source, meant == null ? target : meant);
     }
     private void lead(Legion legion, int age) {
-        for (; legion.out < RANKS.length && age >= legion.times[legion.out]; legion.out++) {
+        for (; legion.out < RANKS.length && age >= legion.times[legion.out] - GateVfx.COME; legion.out++) {
             Vector way = legion.door.way, side = new Vector(way.getZ(), 0, -way.getX());
             double aside = legion.out % 2 == 0 ? GateVfx.ASIDE : -GateVfx.ASIDE;
-            Location at = legion.door.at.clone().add(way.clone().multiply(1.1 * legion.door.size)).add(side.clone().multiply(aside * legion.door.size));
+            Location at = legion.door.at.clone().add(way.clone().multiply(GateVfx.SILL * legion.door.size)).add(side.clone().multiply(aside * legion.door.size));
             at.setDirection(way);
-            enlist(legion, RANKS[legion.out], switch (RANKS[legion.out]) { case THROWER -> Stray.class; case CAPTAIN -> WitherSkeleton.class; default -> Skeleton.class; }, at, way.clone().add(side.multiply(aside)).multiply(.35));
+            Sort sort = RANKS[legion.out];
+            enlist(legion, sort, sort.costume, at, Entrance.walk(GateVfx.COME, way.clone().multiply(-GateVfx.BEHIND * legion.door.size)), way.clone().add(side.multiply(aside)).multiply(.35));
+        }
+        for (Soldier man : legion.men) if (!man.out && !man.done && man.summon.free()) {
+            man.out = true;
+            man.summon.body.setVelocity(man.push.setY(.1));
+            legion.army.enlist(man.summon.anchor, man.sort == Sort.CAPTAIN);
         }
         for (Soldier man : List.copyOf(legion.men)) if (!man.done && now() - man.struck > STUCK) detour(legion, man);
     }
-    private void enlist(Legion legion, Sort sort, Class<? extends Mob> type, Location at, Vector push) {
-        Soldier man = new Soldier(sort, legion.cast.power() * sort.share / SHARES, now());
+    private void enlist(Legion legion, Sort sort, Costume costume, Location at, Entrance entrance, Vector push) {
+        Soldier man = new Soldier(sort, legion.cast.power() * sort.share / SHARES, push, now() + entrance.ticks());
         Nature nature = new Nature(LEGION, sort.health, man.blow, sort.interval, sort.reach, 1.4, legion.cast.ticks("open") + 100);
-        man.summon = hub.summons().call(legion.cast, type, at, nature, body -> dress(body, sort));
+        man.summon = hub.summons().call(legion.cast, costume.body(), at, nature, entrance, body -> {
+            costume.dress(body);
+            grow(body, sort.size);
+            // Twelve voices at once are noise: archers are heard by their bows, those who changed sides groan once, the rest is loud enough.
+            body.setSilent(sort == Sort.THROWER || sort == Sort.RISEN);
+        });
         if (man.summon == null) return;
         man.summon.brave().onAttack((summon, prey) -> strike(legion, man, prey)).onEnd(summon -> slain(legion, man));
-        man.summon.body.setVelocity(push.setY(.1));
+        if (sort == Sort.THROWER) man.summon.draws(DRAW);
         legion.men.add(man);
-        legion.army.enlist(man.summon.anchor, sort == Sort.CAPTAIN);
-    }
-    private static void dress(Mob body, Sort sort) {
-        if (body instanceof Ageable young) young.setAdult();
-        AttributeInstance scale = body.getAttribute(Attribute.SCALE);
-        if (sort == Sort.CAPTAIN && scale != null) scale.setBaseValue(1.4);
-        var worn = body.getEquipment();
-        if (worn == null) return;
-        worn.clear();
-        switch (sort) {
-            case SWORD -> { worn.setHelmet(new ItemStack(Material.IRON_HELMET)); worn.setChestplate(new ItemStack(Material.IRON_CHESTPLATE)); worn.setItemInMainHand(new ItemStack(Material.IRON_SWORD)); worn.setItemInOffHand(new ItemStack(Material.SHIELD)); }
-            case THROWER -> { worn.setHelmet(new ItemStack(Material.CHAINMAIL_HELMET)); worn.setItemInMainHand(new ItemStack(Material.BONE)); }
-            case CAPTAIN -> { worn.setHelmet(new ItemStack(Material.GOLDEN_HELMET)); worn.setChestplate(new ItemStack(Material.NETHERITE_CHESTPLATE)); worn.setLeggings(new ItemStack(Material.NETHERITE_LEGGINGS)); worn.setItemInMainHand(new ItemStack(Material.NETHERITE_AXE)); }
-            case RISEN -> {}
-        }
     }
     private void strike(Legion legion, Soldier man, LivingEntity prey) {
         if (man.done || legion.shut) return;
         man.struck = now();
         double k = Math.min(man.blow, man.purse);
-        if (man.sort == Sort.THROWER) { hurl(legion, man, prey, k); return; }
+        if (man.sort == Sort.THROWER) { shoot(legion, man, prey, k); return; }
         if (hub.summons().strike(man.summon, prey, k)) man.purse -= k;
         if (man.sort == Sort.CAPTAIN) for (LivingEntity near : targeting.around(legion.cast.source, prey.getLocation(), 2.4, 3)) if (!near.equals(prey)) hub.summons().strike(man.summon, near, k * SECONDARY);
     }
-    /** A bone that finds its way. */
-    private void hurl(Legion legion, Soldier man, LivingEntity prey, double k) {
-        legion.army.hurl(v(man.summon.body.getEyeLocation()), heart(legion.cast, prey), false);
+    /** An arrow that finds its way. */
+    private void shoot(Legion legion, Soldier man, LivingEntity prey, double k) {
+        legion.army.shoot(v(man.summon.body.getEyeLocation()), heart(legion.cast, prey));
         later(legion.cast, GateVfx.FLY, () -> { if (hit(legion.cast, prey, Math.min(k, man.purse))) man.purse -= Math.min(k, man.purse); });
     }
     private Anchor heart(Cast cast, LivingEntity prey) {
@@ -583,7 +644,7 @@ public final class NecromancerSeries extends NecromancerRites {
         return anchor;
     }
     private boolean sees(Player source, LivingEntity prey) { return targeting.clear(source.getEyeLocation(), Targeting.chest(prey)); }
-    /** It has had nobody within reach for a while: it digs its way to an enemy its master sees, or throws a bone when there is no ground beside that one. */
+    /** It has had nobody within reach for a while: it digs its way to an enemy its master sees, or sends an arrow when there is no ground beside that one. */
     private void detour(Legion legion, Soldier man) {
         Player source = legion.cast.source;
         Mob body = man.summon.body;
@@ -604,8 +665,7 @@ public final class NecromancerSeries extends NecromancerRites {
         }
         if (!targeting.clear(body.getEyeLocation(), Targeting.chest(prey))) return;
         man.struck = now() - STUCK + man.sort.interval;
-        body.swingMainHand();
-        hurl(legion, man, prey, Math.min(man.blow, man.purse));
+        shoot(legion, man, prey, Math.min(man.blow, man.purse));
     }
     /** An enemy that fell gets up on the other side. */
     private void rise(Legion legion, LivingEntity victim) {
@@ -613,12 +673,11 @@ public final class NecromancerSeries extends NecromancerRites {
         Location at = targeting.ground(victim.getLocation(), 1, 6);
         if (at == null || targeting.protectedAt(at)) return;
         legion.risen++;
-        // Only bodies that stay calm without goals of their own; the rest come back as bones.
-        Class<?> own = victim.getType().getEntityClass();
-        Class<? extends Mob> type = own != null && (victim instanceof Zombie && !(victim instanceof PigZombie) || victim instanceof AbstractSkeleton || victim instanceof Spider || victim instanceof Pillager || victim instanceof Vindicator)
-                ? own.asSubclass(Mob.class) : Skeleton.class;
-        show(legion.cast, at, Targeting.flat(legion.cast.source), new NecromancerVfx.Rise(List.of(new NecromancerVfx.Spot(V.ZERO, false)), 0));
-        later(legion.cast, NecromancerVfx.Rise.OUT, () -> { if (!legion.shut) enlist(legion, Sort.RISEN, type, at, new Vector(0, 0, 0)); });
+        // Who was a skeleton or had a bow comes back as a skeleton, everybody else as a zombie.
+        var armed = victim.getEquipment() == null ? null : victim.getEquipment().getItemInMainHand();
+        boolean bones = victim instanceof AbstractSkeleton || armed != null && (armed.getType() == Material.BOW || armed.getType() == Material.CROSSBOW);
+        show(legion.cast, at, Targeting.flat(legion.cast.source), new NecromancerVfx.Rise(List.of(new NecromancerVfx.Spot(V.ZERO, false, !bones))));
+        enlist(legion, Sort.RISEN, bones ? Costume.SKELETON : Costume.ZOMBIE, at, Entrance.climb(NecromancerVfx.Rise.OUT, NecromancerVfx.Rise.DEPTH), new Vector(0, 0, 0));
     }
     /** Cut down by an enemy: half of what it had left goes off where it fell. */
     private void slain(Legion legion, Soldier man) {
@@ -635,6 +694,8 @@ public final class NecromancerSeries extends NecromancerRites {
         legion.gate.end();
         if (how == Mode.End.BROKEN) { disband(legion); return; }
         close(legion.cast);
+        // Who is not through yet stays inside.
+        for (Soldier man : legion.men) if (!man.done && !man.summon.free()) { man.done = true; hub.summons().dismiss(man.summon); }
         List<Soldier> standing = legion.men.stream().filter(man -> !man.done && !man.summon.gone()).sorted(Comparator.comparing(man -> man.sort == Sort.CAPTAIN)).toList();
         legion.army.heat();
         for (int i = 0; i < standing.size(); i++) {
@@ -667,7 +728,7 @@ public final class NecromancerSeries extends NecromancerRites {
         hub.summons().dismiss(man.summon);
         if (prey == null || targeting.around(legion.cast.source, at, legion.cast.value("radius"), 3).contains(prey)) { burst(legion, man, at, prey); return; }
         if (!targeting.clear(eye, Targeting.chest(prey)) && !sees(legion.cast.source, prey)) { burst(legion, man, at, null); return; }
-        legion.army.hurl(v(eye), heart(legion.cast, prey), true);
+        legion.army.hurl(v(eye), heart(legion.cast, prey), man.summon.body instanceof Zombie);
         later(legion.cast, GateVfx.FLY, () -> burst(legion, man, prey.getLocation(), prey));
     }
     private void burst(Legion legion, Soldier man, Location at, LivingEntity prey) {
@@ -709,14 +770,14 @@ public final class NecromancerSeries extends NecromancerRites {
         hub.summons().dismiss(servant);
         victim.setHealth(Math.max(1, victim.getMaxHealth() * cast.value("health")));
         show(cast, new NecromancerVfx.Vessel(from));
-        victim.sendMessage("§b有副骨頭替你死了一次。");
+        victim.sendMessage("§b有具僕從替你死了一次。");
         return true;
     }
     @Override public String gauge(Player player) {
         int burning = flames(player), dug = graves.of(player).size(), up = servants(player).size();
         Mode mode = mode(player);
         Legion legion = legions.get(player.getUniqueId());
-        String gate = mode == null || legion == null ? "" : mode.bar("§3冥府開門") + " §f亡兵 " + legion.men.stream().filter(man -> !man.done).count() + " ";
+        String gate = mode == null || legion == null ? "" : mode.bar("§3冥府開門") + " §f士兵 " + legion.men.stream().filter(man -> !man.done && man.out).count() + " ";
         String more = super.gauge(player);
         if (more != null) gate += more + " ";
         if (burning + dug + up == 0) return gate.isEmpty() ? null : gate.trim();
@@ -739,21 +800,25 @@ public final class NecromancerSeries extends NecromancerRites {
         super.onCancel(player);
         UUID id = player.getUniqueId();
         Host host = hosts.remove(id); if (host != null) host.anchor.end();
-        Giant giant = giants.remove(id); if (giant != null) giant.body.end();
+        Giant giant = giants.remove(id); if (giant != null) bury(giant);
         Leech leech = leeches.get(id); if (leech != null) release(leech);
         Legion legion = legions.get(id); if (legion != null) disband(legion);
     }
     @Override protected void onClear() {
         super.onClear();
-        hosts.values().forEach(host -> host.anchor.end()); giants.values().forEach(giant -> giant.body.end());
+        hosts.values().forEach(host -> host.anchor.end()); List.copyOf(giants.values()).forEach(this::bury);
         List.copyOf(leeches.values()).forEach(this::release); List.copyOf(legions.values()).forEach(this::disband);
-        hosts.clear(); giants.clear(); lit.clear(); burials.clear();
+        hosts.clear(); giants.clear(); lit.clear(); burials.clear(); buried.clear();
     }
 
     // ---- demonstrations
 
     private static NecromancerVfx.Charge charge(double x, double z, int at, boolean body) { return new NecromancerVfx.Charge(new Anchor(new V(x, 0, z)), at, body); }
-    private static NecromancerVfx.Spot spot(double x, double z, boolean grave) { return new NecromancerVfx.Spot(new V(x, 0, z), grave); }
+    /** They climb out one after the other and stay for a while. */
+    private static Timeline rising(int length, int stay, Troupe.Dead... dead) {
+        Timeline scene = Timeline.of(length).each(t -> { for (int i = 0; i < dead.length; i++) dead[i].climb(t - i * NecromancerVfx.Rise.STEP, stay); });
+        return scene.add(0, new NecromancerVfx.Rise(Arrays.stream(dead).map(one -> new NecromancerVfx.Spot(one.home, one.flame > Bones.SMALL, one.costume.startsWith("zombie"))).toList()));
+    }
     @Override public Preview preview(String skill, long seed) {
         Anchor a = new Anchor(V.ZERO).turn(V.FORWARD);
         CourtVfx court = new CourtVfx();
@@ -761,12 +826,18 @@ public final class NecromancerSeries extends NecromancerRites {
             case "necro_lance" -> new Preview(new NecromancerVfx.Lance(10, 2.3), Stand.EYES);
             case "necro_summon" -> {
                 court.dig("a", new V(1.9, 0, 2.2), -40); court.dig("b", new V(0, 0, 3.6), -40);
-                yield new Preview(Timeline.of(64).each(t -> {
+                Troupe troupe = new Troupe(64);
+                yield new Preview(rising(64, 54, troupe.add("zombie:iron", new V(1.9, 0, 2.2), Bones.LARGE), troupe.add("skeleton:iron", new V(0, 0, 3.6), Bones.LARGE), troupe.add("zombie", new V(-1.9, 0, 2.2), Bones.SMALL)).each(t -> {
                     court.now = t; court.burn(t < 1 ? 5 : t < 54 ? 4 : 0);
                     if (t == 1) for (CourtVfx.Grave grave : court.graves) grave.gone = 1;
-                }).add(0, court.effect(a)).add(0, new NecromancerVfx.Rise(List.of(spot(1.9, 2.2, true), spot(0, 3.6, true), spot(-1.9, 2.2, false)), 26)), Stand.FEET);
+                }).add(0, court.effect(a)).add(0, troupe), Stand.FEET);
             }
-            case "necro_sacrifice" -> new Preview(new NecromancerVfx.Blasts(a, List.of(charge(-1.7, 3, 0, true), charge(1.8, 3.6, 5, true), charge(0, 5, 10, false)), 2.8), Stand.FEET);
+            case "necro_sacrifice" -> {
+                Troupe troupe = new Troupe(20);
+                Troupe.Dead first = troupe.add("zombie", new V(-1.7, 0, 3), Bones.SMALL), second = troupe.add("skeleton", new V(1.8, 0, 3.6), Bones.SMALL);
+                yield new Preview(Timeline.of(38).each(t -> { first.there = t < NecromancerVfx.Blasts.FUSE; second.there = t < NecromancerVfx.Blasts.FUSE + 5; })
+                        .add(0, new NecromancerVfx.Blasts(a, List.of(charge(-1.7, 3, 0, true), charge(1.8, 3.6, 5, true), charge(0, 5, 10, false)), 2.8)).add(0, troupe), Stand.FEET);
+            }
             case "necro_command" -> new Preview(new NecromancerVfx.Bell(a, 1.8, 2.8), Stand.AHEAD);
             case "necro_prison" -> new Preview(new NecromancerVfx.Coffin(a, .6, 1.8, 36), Stand.AHEAD);
             case DRAIN -> {
@@ -779,20 +850,42 @@ public final class NecromancerSeries extends NecromancerRites {
             }
             case "necro_colossus" -> {
                 Anchor goal = new Anchor(new V(0, 0, 3));
-                int rise = NecromancerVfx.Colossus.RISE, gap = NecromancerVfx.Colossus.GAP, life = rise + gap * 4 + NecromancerVfx.Colossus.FALL;
-                yield new Preview(Timeline.of(life + 2).each(t -> {
+                int rise = Titan.RISE, gap = Titan.GAP, end = rise + gap * 4, fed = 70;
+                Titan titan = new Titan(V.FORWARD, 9);
+                Troupe troupe = new Troupe(end + Titan.FALL);
+                Troupe.Dead giant = troupe.add(titan.costume(), V.ZERO, 0);
+                List<V> from = List.of(new V(3.2, 0, 1), new V(-3.2, 0, 1.4), new V(-2, 0, 3.8));
+                List<Troupe.Dead> food = List.of(troupe.add("zombie", from.get(0), Bones.SMALL), troupe.add("skeleton", from.get(1), Bones.SMALL), troupe.add("zombie:iron", from.get(2), Bones.LARGE));
+                yield new Preview(Timeline.of(end + Titan.FALL + 2).each(t -> {
                     int i = (t - rise) / gap;
-                    if (t >= rise && i < 4) { a.phase = i + 1; goal.move(new V(i % 2 == 0 ? 1.2 : -1.3, 0, 3.4)); }
-                    if (t == 70 + NecromancerVfx.Feed.CLIMB) a.value = 3;
-                }).add(0, new NecromancerVfx.Colossus(a, goal, life)).add(70, new NecromancerVfx.Feed(List.of(new V(3, 0, 1), new V(-3, 0, 1.4), new V(-1.5, 0, 3.6)))), Stand.AHEAD);
+                    if (t >= rise && t < end && (t - rise) % gap == 0) { a.phase = i + 1; goal.move(new V(i % 2 == 0 ? 1.2 : -1.3, 0, 3.4)); titan.strike(t); }
+                    if (t == end) { titan.sink(t); a.end(); }
+                    titan.tick(t, t < rise ? null : goal.at());
+                    giant.there = t < end + Titan.FALL - 1; giant.costume = titan.costume(); giant.size = titan.size; giant.at = new V(0, -titan.sunk, 0); giant.way = titan.way; giant.pitch = titan.pitch; giant.aims = titan.aims;
+                    if (titan.swings) giant.swings++;
+                    for (int n = 0; n < 3; n++) {
+                        Troupe.Dead servant = food.get(n); int age = t - fed, gone = NecromancerVfx.Feed.gone(n, 3);
+                        servant.there = age < gone;
+                        servant.facing(from.get(n).mul(-1));
+                        if (age >= 0 && age < gone) servant.at = NecromancerVfx.Feed.pulled(from.get(n), age / (double) gone);
+                        if (age == gone) { titan.eat(); a.value++; }
+                    }
+                }).add(0, new NecromancerVfx.Colossus(a, goal, end + Titan.FALL)).add(fed, new NecromancerVfx.Feed(from)).add(0, troupe), Stand.AHEAD);
             }
             case "necro_gate" -> new Preview(GateVfx.demonstration(), Stand.AHEAD);
             case "necro_return" -> {
                 court.dig("a", new V(1.6, 0, 2.6), 0); court.dig("b", new V(-1.5, 0, 3.2), 12);
                 yield new Preview(Timeline.of(100).each(t -> { court.now = t; court.burn(t < 92 ? Math.min(6, t / 10) : 0); if (t == 88) court.graves.forEach(g -> g.gone = 88); }).add(0, court.effect(a)), Stand.FEET);
             }
-            case "necro_legion" -> new Preview(new NecromancerVfx.Rise(List.of(spot(1.6, 0, false), spot(0, .7, true), spot(-1.6, 0, false)), 30), Stand.AHEAD);
-            case "necro_vessel" -> new Preview(new NecromancerVfx.Vessel(new V(2.4, 0, 2.2)), Stand.FEET);
+            case "necro_legion" -> {
+                Troupe troupe = new Troupe(66);
+                yield new Preview(rising(66, 54, troupe.add("zombie", new V(1.7, 0, 0), Bones.SMALL), troupe.add("skeleton:iron", new V(.5, 0, .9), Bones.LARGE), troupe.add("zombie:iron", new V(-.8, 0, .9), Bones.LARGE), troupe.add("skeleton", new V(-2, 0, 0), Bones.SMALL)).add(0, troupe), Stand.AHEAD);
+            }
+            case "necro_vessel" -> {
+                Troupe troupe = new Troupe(14);
+                Troupe.Dead servant = troupe.add("skeleton", new V(2.4, 0, 2.2), Bones.SMALL);
+                yield new Preview(Timeline.of(46).each(t -> servant.there = t < 12).add(0, troupe).add(12, new NecromancerVfx.Vessel(servant.home)), Stand.FEET);
+            }
             default -> super.preview(skill, seed);
         };
     }

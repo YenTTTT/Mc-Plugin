@@ -40,6 +40,8 @@ public final class BloodMoon extends WorldEvent {
         return sky == null || at.getY() > sky.getY() - 6;
     }
 
+    @Override protected boolean around(Player player) { return night && playing(player) && open(player); }
+
     @Override protected void second(int second) {
         if (!night) {
             if (!dark()) return;

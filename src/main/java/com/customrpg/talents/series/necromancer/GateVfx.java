@@ -14,11 +14,14 @@ final class GateVfx {
     private GateVfx() {}
     /** The doors are open; between two soldiers; between two in a hurry. */
     static final int OPEN = 26, STEP = 24, HURRY = 8;
-    /** A thrown bone in the air; from the shutting to the first burst; between two bursts; the souls on their way home. */
+    /** An arrow in the air; from the shutting to the first burst; between two bursts; the souls on their way home. */
     static final int FLY = 7, FUSE = 16, BEAT = 2, HOME = 10;
     /** They leave by the sides of the door, so that nobody walks through the caster. */
     static final double ASIDE = 1.3;
-    private static final int TAIL = 34, COME = 12;
+    private static final int TAIL = 34;
+    /** So long they walk through the dark before they stand on the sill, and this far behind it they begin. */
+    static final int COME = 10;
+    static final double SILL = 1.1, BEHIND = 1.85;
 
     /** Stands at the origin and opens toward +z. When its anchor ends it falls shut and sinks. */
     static final class Gate extends TrackedEffect {
@@ -37,11 +40,10 @@ final class GateVfx {
             if (gone < 1) frame(c, base, age, shut, gone);
             for (int i = 0; i < times.length && shut < 0; i++) {
                 int t = age - times[i] + COME;
-                if (t >= 0 && t <= COME) comer(c, 40 + i % 2 * 8, new V((i % 2 == 0 ? ASIDE : -ASIDE), 0, -.3 + 1.4 * t / COME), t, RANK[i % RANK.length]);
-                if (t == COME) {
+                if (t == COME - 4) {
                     V sill = new V(0, .3, .9).mul(size);
-                    for (int k = 0; k < 10; k++) c.point(Layer.BODY, Paint.moving(ParticleKind.SOUL_FLAME, new V(jitter(i, k), .5, 1.6), .16), sill.add(new V((i % 2 == 0 ? ASIDE : -ASIDE) + .5 * jitter(i, k + 20), .8 * noise(i, k + 40), 0).mul(size)));
-                    c.soundAt(Layer.BODY, sill, RANK[i % RANK.length] > 1 ? "entity.wither_skeleton.ambient" : "entity.skeleton.ambient", .8f, .6f);
+                    for (int k = 0; k < 16; k++) c.point(Layer.IMPACT, Paint.moving(ParticleKind.SOUL_FLAME, new V(jitter(i, k), .5, 1.6), .16), sill.add(new V((i % 2 == 0 ? ASIDE : -ASIDE) + .5 * jitter(i, k + 20), 1.7 * noise(i, k + 40), 0).mul(size)));
+                    c.soundAt(Layer.BODY, sill, RANK[i % RANK.length] == 1 ? "entity.skeleton.ambient" : "entity.zombie.ambient", .8f, RANK[i % RANK.length] == 2 ? .5f : .8f);
                     c.soundAt(Layer.BODY, sill, "item.armor.equip_chain", .8f, .7f);
                 }
             }
@@ -93,38 +95,30 @@ final class GateVfx {
         }
         private V at(V base, double x, double y, double z) { return base.add(new V(x, y, z)).mul(size); }
         private void block(Canvas c, int slot, Look look, V base, V place, V scale, Quat turn) { c.model(slot, look, base.add(place).mul(size), scale.mul(size), turn); }
-        /** 7 slots. Somebody comes up from behind the dark; the real soldier takes over at the sill. */
-        private void comer(Canvas c, int slot, V at, int t, int rank) {
-            double tall = (rank > 1 ? 1.4 : 1) * Math.min(1, size * 1.3) * (.3 + .7 * out(t / (double) COME)) * clear, step = Math.abs(Math.sin(t * .6)) * .06;
-            V feet = at.mul(size).add(new V(0, step, 0));
-            Look look = rank > 1 ? DARK : BONE;
-            c.model(slot, look, feet.add(new V(0, 1.15 * tall, 0)), new V(.52, .62, .3).mul(tall), Quat.IDENTITY);
-            c.model(slot + 1, look, feet.add(new V(0, .45 * tall, 0)), new V(.3, .9, .2).mul(tall), Quat.IDENTITY);
-            head(c, slot + 2, look, feet.add(new V(0, 1.68 * tall, .02)), Quat.IDENTITY, .5 * tall, .2);
-            bone(c, slot + 6, rank == 1 ? PALE : SLATE, feet.add(new V(-.38 * tall, .8 * tall, .3)), feet.add(new V(-.42 * tall, 1.75 * tall, .5)), .1 * tall);
-        }
     }
     /** Who comes, as the series sends them: 0 a sword, 1 a thrower, 2 the captain. */
     private static final int[] RANK = Arrays.stream(NecromancerSeries.RANKS).mapToInt(Enum::ordinal).toArray();
 
-    /** A flame in every soldier's chest, the bones they throw, the holes they dig, and their end. All places are places in the world. */
+    /** A flame over every soldier's head, the arrows they shoot, the holes they dig, and their end. All places are places in the world. */
     static final class Army extends TrackedEffect {
         private static final int LIFE = 14;
         private record Man(Anchor at, boolean captain) {}
         private static final class Event {
-            final V from; final Anchor to; final double size; final boolean big; int born = -1;
-            Event(V from, Anchor to, double size, boolean big) { this.from = from; this.to = to; this.size = size; this.big = big; }
+            final V from; final Anchor to; final double size; final boolean big; final Look skull; int born = -1;
+            Event(V from, Anchor to, double size, boolean big, Look skull) { this.from = from; this.to = to; this.size = size; this.big = big; this.skull = skull; }
             int age(int now) { if (born < 0) born = now; return now - born; }
         }
         private final List<Man> men = new ArrayList<>();
-        private final List<Event> bones = new ArrayList<>(), holes = new ArrayList<>(), bursts = new ArrayList<>();
+        private final List<Event> shots = new ArrayList<>(), holes = new ArrayList<>(), bursts = new ArrayList<>();
         private boolean hot, home; private int hotSince = -1, homeSince = -1, burst;
         private V end;
         Army(Anchor caster, int duration) { super(caster, duration, 6); }
         void enlist(Anchor at, boolean captain) { men.add(new Man(at, captain)); }
-        void hurl(V from, Anchor to, boolean skull) { bones.add(new Event(from, to, 1, skull)); }
-        void dig(V at) { holes.add(new Event(at, null, 1, false)); }
-        void burst(V at, double radius, boolean captain) { bursts.add(new Event(at, null, radius, captain)); end = at; }
+        void shoot(V from, Anchor to) { shots.add(new Event(from, to, 1, false, null)); }
+        /** Its head, on the way to somebody too far off for the rest. */
+        void hurl(V from, Anchor to, boolean zombie) { shots.add(new Event(from, to, 1, true, Look.item(zombie ? "zombie_head" : "skeleton_skull"))); }
+        void dig(V at) { holes.add(new Event(at, null, 1, false, null)); }
+        void burst(V at, double radius, boolean captain) { bursts.add(new Event(at, null, radius, captain, null)); end = at; }
         void heat() { hot = true; }
         void home() { home = true; }
         void end() { anchor.end(); }
@@ -139,16 +133,9 @@ final class GateVfx {
                 Man man = men.get(i);
                 V at = local(man.at.at());
                 if (man.at.ended() || !near(at)) continue;
-                double beat = heat > 0 ? .5 * heat * (1 + .3 * Math.sin(age * 1.7 + i)) : 0;
-                flame(c, i, at.add(new V(0, man.captain ? 1.35 : .95, 0)), (man.captain ? .8 : .5) + beat, age * .2 + i);
-                if (man.captain) {
-                    // The captain carries the colours, high enough to be found in any crowd.
-                    V foot = at.add(new V(0, 1.6, -.3)), top = foot.add(new V(0, 2.5, 0));
-                    bone(c, 14, BONE, foot, top, .13);
-                    Quat hang = Quat.axis(V.UP, Math.sin(age * .06) * .8).mul(Quat.axis(LEFT, .12 * Math.sin(age * .17)));
-                    c.model(15, Look.block("cyan_wool"), top.add(hang.rotate(new V(.5, -.45, 0))), new V(.9, .85, .06), hang);
-                    c.model(16, BONE, top.add(hang.rotate(new V(.5, -.42, 0))), new V(.34, .34, .1), hang.mul(Quat.axis(V.FORWARD, Math.PI / 4)));
-                }
+                // The captain has his colours on the head: the flame burns above them.
+                V feet = man.captain ? at.add(new V(0, 1.1, 0)) : at;
+                sign(c, i, feet, man.captain ? 1.4 : 1, (man.captain ? LARGE * 1.3 : SMALL) * (1 + heat * (1.2 + .4 * Math.sin(age * 1.7 + i))), age + i * 7);
                 if (heat > 0 && age % 3 == i % 3) c.point(Layer.WARNING, Paint.moving(ParticleKind.SOUL_FLAME, V.UP, .06), at.add(new V(0, 1.7, 0)));
             }
             fly(age, c); dig(age, c); burst(age, c);
@@ -165,18 +152,21 @@ final class GateVfx {
             }
         }
         private void fly(int age, Canvas c) {
-            bones.removeIf(bone -> bone.age(age) > FLY);
-            for (int i = 0; i < Math.min(bones.size(), 8); i++) {
-                Event one = bones.get(i);
-                double t = span(one.age(age), 0, FLY);
-                V a = local(one.from), b = local(one.to.at()), at = a.lerp(b, t).add(new V(0, (one.big ? 1.4 : .6) * swell(t), 0));
+            shots.removeIf(shot -> shot.age(age) > FLY);
+            for (int i = 0; i < Math.min(shots.size(), 8); i++) {
+                Event one = shots.get(i);
+                double t = span(one.age(age), 0, FLY), high = one.big ? 1.4 : .35;
+                V a = local(one.from), b = local(one.to.at()), way = b.sub(a), at = a.lerp(b, t).add(new V(0, high * swell(t), 0));
                 if (!near(at)) continue;
                 int slot = 20 + i * 5;
-                if (one.big) { head(c, slot, BONE, at, Quat.look(b.sub(a).length() < .1 ? V.FORWARD : b.sub(a)), .62, .7); flame(c, slot + 4, at.sub(new V(0, .1, 0)), .9, age * .4); }
-                else { V turn = VfxMath.rotate(V.UP, new V(b.z() - a.z(), 0, a.x() - b.x()).add(new V(.001, 0, 0)).unit(), one.age(age) * 1.3).mul(.36); bone(c, slot, BONE, at.sub(turn), at.add(turn), .16); }
-                c.point(Layer.BODY, Paint.of(ParticleKind.SOUL_FLAME), at);
-                if (one.age(age) == 0) c.soundAt(Layer.BODY, a, one.big ? "entity.vex.charge" : "entity.snowball.throw", .6f, .6f);
-                if (one.age(age) == FLY && !one.big) { for (int k = 0; k < 6; k++) c.point(Layer.IMPACT, Paint.textured(ParticleKind.BLOCK, "bone_block"), b); c.soundAt(Layer.IMPACT, b, "block.bone_block.break", .7f, 1.2f); }
+                if (one.big) {
+                    // The item hangs a quarter of a block under its middle.
+                    Quat tumble = Quat.look(way.length() < .1 ? V.FORWARD : way).mul(Quat.axis(LEFT, one.age(age) * .7));
+                    c.model(slot, one.skull, at.add(tumble.rotate(new V(0, .28, 0))), 1.1, tumble); flame(c, slot + 1, at.sub(new V(0, .2, 0)), .9, age * .4);
+                    c.point(Layer.BODY, Paint.of(ParticleKind.SOUL_FLAME), at);
+                } else if (t < 1) arrow(c, slot, at, way.add(new V(0, high * Math.PI * Math.cos(Math.PI * t), 0)), .95);
+                if (one.age(age) == 0) c.soundAt(Layer.BODY, a, one.big ? "entity.vex.charge" : "entity.skeleton.shoot", .6f, one.big ? .6f : 1f);
+                if (one.age(age) == FLY && !one.big) { VfxShapes.burst(c, Layer.IMPACT, ParticleKind.CRIT, b, 4, .15); c.soundAt(Layer.IMPACT, b, "entity.arrow.hit", .6f, 1.1f); }
             }
         }
         private void dig(int age, Canvas c) {
@@ -218,60 +208,51 @@ final class GateVfx {
                 c.shake(12);
                 circle(c, Layer.OUTLINE, Paint.of(ParticleKind.SOUL_FLAME), at.add(new V(0, .15, 0)), V.UP, one.size, 30, 0);
                 wave(c, Layer.IMPACT, ParticleKind.CLOUD, at.add(new V(0, .2, 0)), 24, .35);
-                c.soundAt(Layer.IMPACT, at, "entity.warden.attack_impact", 1f, .5f); c.soundAt(Layer.IMPACT, at, "entity.wither_skeleton.death", .9f, .5f); c.soundAt(Layer.IMPACT, at, "block.bell.use", .8f, .5f);
+                c.soundAt(Layer.IMPACT, at, "entity.warden.attack_impact", 1f, .5f); c.soundAt(Layer.IMPACT, at, "entity.zombie.death", .9f, .5f); c.soundAt(Layer.IMPACT, at, "block.bell.use", .8f, .5f);
             }
         }
     }
 
-    // ---- the demonstration: no real soldiers there, so four made of blocks walk the road
+    // ---- the demonstration: four of them walk the road
 
-    private static final int[] SHOWN = {OPEN, OPEN + COME + 1, OPEN + 2 * COME + 2, OPEN + 3 * COME + 3};
+    private static final int[] SHOWN = {OPEN, OPEN + COME + 3, OPEN + 2 * COME + 6, OPEN + 3 * COME + 9};
     private static final int SHUT = 124;
     static Effect demonstration() {
         Anchor gate = new Anchor(new V(0, 0, 7)), caster = new Anchor(new V(0, 0, 3)).turn(V.FORWARD), prey = new Anchor(new V(0, 1, -1.5));
         Army army = new Army(caster, SHUT + 60);
-        List<Anchor> men = new ArrayList<>();
-        for (int i = 0; i < SHOWN.length; i++) men.add(new Anchor(road(i, 0)).turn(new V(0, 0, -1)));
+        Troupe troupe = new Troupe(SHUT + 50);
+        List<Anchor> men = new ArrayList<>(); List<Troupe.Dead> bodies = new ArrayList<>();
+        for (int i = 0; i < SHOWN.length; i++) {
+            men.add(new Anchor(road(i, 0)).turn(new V(0, 0, -1)));
+            Troupe.Dead body = troupe.add(NecromancerSeries.RANKS[i].costume.id, road(i, 0), 0).facing(new V(0, 0, -1));
+            body.size = NecromancerSeries.RANKS[i].size; bodies.add(body);
+        }
         return Timeline.of(SHUT + 62).each(t -> {
             for (int i = 0; i < men.size(); i++) {
-                Anchor man = men.get(i);
-                int walked = t - SHOWN[i], end = SHUT + FUSE + i * 3;
-                if (walked < 0 || t > end) continue;
-                if (walked == 0) army.enlist(man, RANK[i] == 2);
-                man.move(road(i, walked)); man.phase = walked; man.value = t >= SHUT ? 1 : 0;
-                if (RANK[i] == 1 && walked > 24 && walked % 22 == 0 && t < SHUT) army.hurl(man.at().add(new V(0, 1.7, 0)), prey, false);
-                if (t == end) { man.end(); army.burst(man.at(), RANK[i] == 2 ? 3.6 : 2.6, RANK[i] == 2); }
+                Anchor man = men.get(i); Troupe.Dead body = bodies.get(i);
+                int walked = t - SHOWN[i], end = SHUT + FUSE + i * 3, rank = RANK[i];
+                body.there = walked >= -COME && t < end;
+                if (walked < -COME || t > end) continue;
+                V before = body.at;
+                body.at = walked < 0 ? road(i, 0).add(new V(0, 0, -BEHIND * walked / COME)) : road(i, walked);
+                V way = body.at.sub(before), prize = prey.at().sub(body.at);
+                body.facing(walked > 32 || way.length() < .03 ? new V(prize.x(), 0, prize.z()) : new V(way.x(), 0, way.z()));
+                if (walked < 0) continue;
+                if (walked == 0) army.enlist(man, rank == 2);
+                man.move(body.at);
+                int beat = (walked + i * 5) % 22;
+                if (rank == 1) { body.aims = walked > 32 && beat >= 11 && t < SHUT; if (walked > 42 && beat == 0 && t < SHUT) army.shoot(man.at().add(new V(0, 1.6, 0)), prey); }
+                else if (walked > 34 && beat == 0) body.swings++;
+                if (t == end) { man.end(); army.burst(man.at(), rank == 2 ? 3.6 : 2.6, rank == 2); }
             }
             if (t == SHUT) { gate.end(); army.heat(); }
             if (t == SHUT + FUSE + 9 + FLY) army.home();
-        }).add(0, new Gate(gate, caster, 1, SHOWN, SHUT + 60), new V(0, 0, 7), new V(0, 0, -1)).add(0, army, new V(0, 0, 3)).add(0, new Parade(men));
+        }).add(0, new Gate(gate, caster, 1, SHOWN, SHUT + 60), new V(0, 0, 7), new V(0, 0, -1)).add(0, army, new V(0, 0, 3)).add(0, troupe);
     }
     /** From the gate around the caster to the enemy. */
     private static V road(int i, int walked) {
         double side = i % 2 == 0 ? -1 : 1, t = smooth(Math.min(1, walked / 34.0)), wide = RANK[i] == 1 ? 3 : 1.5 + .25 * i;
         V goal = RANK[i] == 1 ? new V(side * 3, 0, 1.5) : VfxMath.polar(1.5, side * (.6 + i * .4), 0).add(new V(0, 0, -1.5));
-        return VfxMath.bezier(new V(side * -ASIDE, 0, 5.9), new V(side * wide, 0, 4.5), new V(side * wide * 1.2, 0, 1.5), goal, t);
-    }
-    private static final class Parade implements Effect {
-        private final List<Anchor> men;
-        Parade(List<Anchor> men) { this.men = men; }
-        @Override public int duration() { return SHUT + 50; }
-        @Override public double extent() { return 30; }
-        @Override public int modelBudget() { return 64; }
-        @Override public void frame(int age, Canvas c) {
-            for (int i = 0; i < men.size(); i++) if (age > SHOWN[i] && !men.get(i).ended()) figure(c, i * 6, men.get(i), RANK[i], i);
-        }
-        /** 6 slots, so that four of them and the gate fit on one stage. */
-        private void figure(Canvas c, int slot, Anchor man, int rank, int i) {
-            double tall = rank == 2 ? 1.4 : 1, going = 1 - span(man.phase, 30, 36), swing = Math.sin(man.phase * .55) * .5 * going, chop = going > 0 ? 0 : swell((man.phase + i * 5) % 20 / 9.0);
-            Look look = rank == 2 ? DARK : BONE, steel = Look.block(rank == 2 ? "netherite_block" : "iron_block");
-            Quat turn = Quat.look(new V(rank == 1 ? 0 : -man.at().x() * .5, 0, -1));
-            V feet = man.at(), hip = feet.add(new V(0, .8 * tall, 0)), neck = feet.add(new V(0, 1.45 * tall, 0)), hand = neck.add(turn.rotate(new V(-.42, -.45 + .7 * chop, .4).mul(tall)));
-            c.model(slot, rank == 1 ? look : steel, hip.lerp(neck, .55), new V(.6, .72, .34).mul(tall), turn);
-            c.model(slot + 1, rank == 2 ? Look.block("gold_block") : rank == 1 ? look : steel, neck.add(new V(0, .3 * tall, 0)), new V(.5, .5, .5).mul(tall), turn);
-            c.model(slot + 2, VOID, neck.add(turn.rotate(new V(0, .27, .25).mul(tall))), new V(.36, .14, .06).mul(tall), turn);
-            for (int side = -1; side <= 1; side += 2) bone(c, slot + (side < 0 ? 3 : 4), look, hip.add(turn.rotate(new V(side * .15 * tall, 0, 0))), feet.add(turn.rotate(new V(side * .17 * tall, .05, side * swing))), .17 * tall);
-            bone(c, slot + 5, rank == 1 ? PALE : steel, hand, hand.add(turn.rotate(new V(0, 1 - .6 * chop, .25 + .75 * chop).mul(tall))), (rank == 2 ? .2 : .13) * tall);
-        }
+        return VfxMath.bezier(new V(side * ASIDE, 0, 5.9), new V(side * wide, 0, 4.5), new V(side * wide * 1.2, 0, 1.5), goal, t);
     }
 }

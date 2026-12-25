@@ -139,8 +139,10 @@ class EventStoriesTest {
         event = world.begin("blood_moon", hero);
         world.seconds(30);
         assertEquals(List.of(), world.field.monsters());
+        assertNull(world.events.around(hero.player()), "no music before the moon");
         world.seconds(60);
         assertFalse(world.field.monsters().isEmpty());
+        assertSame(event, world.events.around(hero.player()));
         world.events.stopAll();
     }
     @Test void starsAreCaughtAndAWishComesTrue() {

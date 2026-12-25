@@ -2,11 +2,10 @@ package com.customrpg.crown.boss;
 
 import com.customrpg.CustomRPG;
 import com.customrpg.crown.CrownTags;
-import com.customrpg.managers.MobManager;
+import com.customrpg.crown.Bodies;
 import com.customrpg.vfx.DisplayModels;
 import net.kyori.adventure.text.Component;
 import org.bukkit.*;
-import org.bukkit.attribute.Attribute;
 import org.bukkit.entity.*;
 import org.bukkit.potion.PotionEffect;
 import org.bukkit.potion.PotionEffectType;
@@ -16,7 +15,6 @@ import java.util.function.Consumer;
 /** Bodies and speech bubbles in the real world. Everything it makes is marked, never saved and removed by the fight. */
 final class ServerCast implements Cast {
     static final String OWNER = "boss";
-    private static final double GEL = .52, TALL = 1.95, ENDLESS = 1e8;
     private static final int BUBBLE = 0xB0101014;
     private final CustomRPG plugin;
     ServerCast(CustomRPG plugin) { this.plugin = plugin; }
@@ -38,27 +36,7 @@ final class ServerCast implements Cast {
         entity.setPersistent(false);
         CrownTags.own(entity, OWNER);
     }
-    @Override public LivingEntity spot(Location at, double width, double height) {
-        LivingEntity made = height > width * 1.4
-                ? at.getWorld().spawn(at, Husk.class, husk -> { husk.setAdult(); husk.getEquipment().clear(); scale(husk, height / TALL); wait(husk); })
-                : at.getWorld().spawn(at, Slime.class, slime -> { slime.setSize(1); scale(slime, width / GEL); wait(slime); });
-        // Its own health means nothing, so it must never run out of it.
-        MobManager.applyMobMaxHealth(made, ENDLESS);
-        return made;
-    }
-    private static void scale(LivingEntity body, double scale) {
-        var attribute = body.getAttribute(Attribute.SCALE);
-        if (attribute != null) attribute.setBaseValue(Math.clamp(scale, .1, 8));
-    }
-    private static void wait(Mob body) {
-        own(body);
-        body.setInvisible(true);
-        body.setSilent(true);
-        body.setAI(false);
-        body.setGravity(false);
-        body.setCollidable(false);
-        body.setRemoveWhenFarAway(false);
-    }
+    @Override public LivingEntity spot(Location at, double width, double height) { return Bodies.target(at, width, height, OWNER); }
     @Override public void bubble(LivingEntity who, Component line, int ticks) {
         Consumer<TextDisplay> dress = text -> {
             text.setPersistent(false);

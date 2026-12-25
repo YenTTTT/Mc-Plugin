@@ -64,7 +64,7 @@ public final class VfxRuntime {
     }
     /** Appearance of one display model. Ids are vanilla block states or items; the transport resolves them. */
     public record Look(Kind kind,String id,int color,int glow,int light) {
-        public enum Kind { BLOCK,ITEM,GLYPH,RUNE,PANEL,SHEET;
+        public enum Kind { BLOCK,ITEM,GLYPH,RUNE,PANEL,SHEET,ACTOR;
             boolean flat(){return this==PANEL||this==SHEET;}
         }
         public Look {
@@ -83,9 +83,20 @@ public final class VfxRuntime {
         public static Look panel(int argb){return new Look(Kind.PANEL,"",argb,-1,15);}
         /** The same square, visible only from local +Z. Use it for ground marks and layered glows. */
         public static Look sheet(int argb){return new Look(Kind.SHEET,"",argb,-1,15);}
+        /**
+         * A living vanilla body by the name of its {@link Costume}, for demonstrations: in a fight real creatures stand there. The position of its
+         * model is between its feet, the height of the scale is its size, and it looks along local +Z.
+         * @param aims a zombie raises its arms, an archer draws the bow, any other skeleton lifts its weapon
+         * @param swings whenever this number changes, the arm strikes once
+         */
+        public static Look actor(String costume,boolean aims,int swings){return new Look(Kind.ACTOR,costume,swings*2+(aims?1:0),-1,-1);}
+        public static Look actor(String costume){return actor(costume,false,0);}
+        public boolean aims(){return (color&1)==1;}
+        public int swings(){return color>>1;}
         int cost(){return kind==Kind.PANEL?2:1;}
         /** Whether the entity that shows the other look can show this one as well. */
-        boolean sameBody(Look other){return kind==other.kind||text()&&other.text();}
+        boolean sameBody(Look other){return kind==other.kind&&(kind!=Kind.ACTOR||species().equals(other.species()))||text()&&other.text();}
+        private String species(){return id.split(":",2)[0];}
         private boolean text(){return kind==Kind.GLYPH||kind==Kind.RUNE||kind==Kind.SHEET;}
         /** Outlined through walls. Use it only for something a player must find. */
         public Look glow(int rgb){return new Look(kind,id,color,rgb,light);}

@@ -11,7 +11,6 @@ import com.customrpg.vfx.VfxMath.*;
 import org.bukkit.*;
 import org.bukkit.entity.*;
 import org.bukkit.event.entity.EntityDamageEvent;
-import org.bukkit.inventory.ItemStack;
 import org.bukkit.util.Vector;
 
 import java.util.*;
@@ -211,12 +210,9 @@ abstract class NecromancerRites extends SeriesRuntime {
         show(cast, heart, new Vector(0, 0, 1), new BonesVfx.Spines(follow(cast, target, target.getHeight() * .55).turn(V.FORWARD), from));
         for (int i = 0; i < from.size(); i++) later(cast, BonesVfx.Spines.GROW + i * BonesVfx.Spines.STEP, () -> smite(cast, target, cast.power() * passive(source, "necro_lance_graves", "share", 0)));
     }
-    /** Every second one, counted over all that stand. */
-    final boolean wantsArcher(Player source) {
-        return knows(source, "necro_summon_archers") && archers.keySet().stream().filter(archer -> archer.owner().equals(source) && !archer.gone()).count() * 2 < servants(source).size();
-    }
-    static void arm(Mob body) { if (body.getEquipment() != null) body.getEquipment().setItemInMainHand(new ItemStack(Material.BOW)); }
-    final void train(Summon servant) { archers.put(servant, 0L); servant.onAttack(this::loose); }
+    /** Ticks an archer holds the bow drawn before he lets go. */
+    static final int DRAW = 10;
+    final void train(Summon servant) { archers.put(servant, 0L); servant.draws(DRAW).onAttack(this::loose); }
     private void loose(Summon archer, LivingEntity prey) {
         Location from = archer.body.getEyeLocation();
         Vector way = Targeting.chest(prey).toVector().subtract(from.toVector());
@@ -230,7 +226,7 @@ abstract class NecromancerRites extends SeriesRuntime {
     private void keepAway(Summon archer) {
         LivingEntity prey = archer.target;
         Location at = archer.body.getLocation();
-        if (prey == null || prey.isDead() || !archer.body.isOnGround() || controls.stunned(archer.body) || prey.getLocation().distance(at) >= CLOSE) return;
+        if (!archer.free() || prey == null || prey.isDead() || !archer.body.isOnGround() || controls.stunned(archer.body) || prey.getLocation().distance(at) >= CLOSE) return;
         Vector away = at.toVector().subtract(prey.getLocation().toVector()).setY(0);
         away = away.lengthSquared() < .01 ? Targeting.flat(archer.owner()).multiply(-1) : away.normalize();
         for (double turn : new double[]{0, .8, -.8, 1.5, -1.5}) {
@@ -325,12 +321,17 @@ abstract class NecromancerRites extends SeriesRuntime {
                         .add(22, new BonesVfx.Spines(new Anchor(new V(0, 1.1, 8.5)).turn(V.FORWARD), List.of(new V(4, 0, 6), new V(-3.6, 0, 7), new V(2.6, 0, 11.4))), new V(0, 1.1, 8.5)), Stand.FEET);
             }
             case "necro_summon_archers" -> {
-                Anchor[] arrows = {new Anchor(new V(-2.15, 1.2, 2.7)), new Anchor(new V(-2.15, 1.2, 2.7)), new Anchor(new V(-2.15, 1.2, 2.7))};
+                int out = NecromancerVfx.Rise.OUT, end = out + 86; V bow = new V(-1.6, 0, 2.2), from = new V(-1.7, 1.55, 2.8);
+                Troupe troupe = new Troupe(end);
+                Troupe.Dead zombie = troupe.add("zombie", new V(1.6, 0, 2.2), Bones.SMALL), archer = troupe.add("skeleton:bow", bow, Bones.SMALL).facing(new V(.12, 0, 1));
+                Anchor[] arrows = {new Anchor(from), new Anchor(from), new Anchor(from)};
                 for (Anchor arrow : arrows) arrow.turn(new V(.12, 0, 1));
-                Timeline scene = Timeline.of(NecromancerVfx.Rise.OUT + 86).each(t -> {
-                    for (int i = 0; i < 3; i++) { int age = t - 26 - i * 20; if (age >= 0) arrows[i].move(new V(-2.15 + .18 * age, 1.2, 2.7 + 1.5 * age)); if (age == 6) arrows[i].end(); }
-                }).add(0, new NecromancerVfx.Rise(List.of(new NecromancerVfx.Spot(new V(1.6, 0, 2.2), false), new NecromancerVfx.Spot(new V(-1.6, 0, 2.2), false)), 64)).add(17, new BonesVfx.Bow(66), new V(-2.15, 1.2, 2.7));
-                for (int i = 0; i < 3; i++) scene.add(26 + i * 20, new BonesVfx.Arrow(arrows[i]), new V(-2.15, 1.2, 2.7));
+                Timeline scene = Timeline.of(end).each(t -> {
+                    zombie.climb(t, end); archer.climb(t - NecromancerVfx.Rise.STEP, end - NecromancerVfx.Rise.STEP);
+                    archer.aims = false;
+                    for (int i = 0; i < 3; i++) { int age = t - 32 - i * 20; if (age >= -DRAW && age < 0) archer.aims = true; if (age >= 0) arrows[i].move(from.add(new V(.18 * age, 0, 1.5 * age))); if (age == 6) arrows[i].end(); }
+                }).add(0, new NecromancerVfx.Rise(List.of(new NecromancerVfx.Spot(zombie.home, false, true), new NecromancerVfx.Spot(bow, false, false)))).add(0, troupe);
+                for (int i = 0; i < 3; i++) scene.add(32 + i * 20, new BonesVfx.Arrow(arrows[i]), from);
                 yield new Preview(scene, Stand.FEET);
             }
             case "necro_sacrifice_bones" -> {
@@ -339,7 +340,12 @@ abstract class NecromancerRites extends SeriesRuntime {
                 List<NecromancerVfx.Charge> charges = new ArrayList<>();
                 int step = NecromancerVfx.Blasts.STEP;
                 for (int i = 0; i < 3; i++) charges.add(new NecromancerVfx.Charge(new Anchor(bodies[i]), i * step, i < 2));
-                yield new Preview(Timeline.of(70).each(t -> { for (int i = 0; i < 3; i++) if (t == NecromancerVfx.Blasts.FUSE + i * step) harvest.send(bodies[i]); })
+                Troupe troupe = new Troupe(40);
+                List<Troupe.Dead> dead = List.of(troupe.add("zombie", bodies[0], Bones.SMALL), troupe.add("skeleton", bodies[1], Bones.SMALL));
+                yield new Preview(Timeline.of(70).each(t -> {
+                    for (int i = 0; i < 2; i++) dead.get(i).there = t < NecromancerVfx.Blasts.FUSE + i * step;
+                    for (int i = 0; i < 3; i++) if (t == NecromancerVfx.Blasts.FUSE + i * step) harvest.send(bodies[i]);
+                }).add(0, troupe)
                         .add(0, new NecromancerVfx.Blasts(new Anchor(V.ZERO).turn(V.FORWARD), charges, 2.8)).add(0, harvest), Stand.FEET);
             }
             default -> null;

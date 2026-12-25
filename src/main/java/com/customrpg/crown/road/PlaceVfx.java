@@ -7,6 +7,7 @@ import com.customrpg.vfx.VfxRuntime.*;
 
 import java.util.List;
 
+import static com.customrpg.crown.CrownVfx.*;
 import static com.customrpg.crown.road.RoadVfx.*;
 import static com.customrpg.vfx.VfxShapes.*;
 

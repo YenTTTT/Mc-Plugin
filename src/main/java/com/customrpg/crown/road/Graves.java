@@ -1,5 +1,6 @@
 package com.customrpg.crown.road;
 
+import com.customrpg.crown.CrownVfx;
 import com.customrpg.crown.npc.NpcService.Choice;
 import com.customrpg.vfx.VfxMath.V;
 import com.customrpg.vfx.VfxShapes;
@@ -86,7 +87,7 @@ final class Graves {
                     V at = place.local(place.points().get(i)).add(new V(0, 0, .72));
                     canvas.model(i * 7, Look.block("candle[candles=1]").shaded(), at.add(new V(0, .5, 0)), 1, Quat.IDENTITY);
                     double left = (until[i] - this.age) / (double) burns();
-                    if (left > 0) RoadVfx.flame(canvas, i * 7 + 1, at.add(new V(0, .5, 0)), .25 + .4 * VfxShapes.out(left), age + i * 9, true);
+                    if (left > 0) CrownVfx.flame(canvas, i * 7 + 1, at.add(new V(0, .5, 0)), .25 + .4 * VfxShapes.out(left), age + i * 9, true);
                 }
             });
             touch(player, box);

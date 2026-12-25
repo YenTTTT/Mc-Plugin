@@ -36,7 +36,11 @@ class NecromancerSeriesTest {
         return out;
     }
     private static List<Integer> bar(Arena arena) { return bar(arena, arena.player); }
-    private static List<Summon> servants(Arena arena) { return arena.hub.summons().of(arena.player); }
+    private static List<Summon> servants(Arena arena) { return arena.hub.summons().of(arena.player, "bones"); }
+    private static Fighter figure(Arena arena, Summon summon) { return arena.fighters.stream().filter(f -> f.body == summon.body).findFirst().orElseThrow(); }
+    private static String worn(Arena arena, Summon summon) { return new TreeMap<>(figure(arena, summon).worn).entrySet().stream().map(piece -> piece.getKey() + "=" + piece.getValue().getType()).toList().toString(); }
+    /** Came out of a grave: it wears what it was buried in. */
+    private static boolean buried(Arena arena, Summon summon) { return worn(arena, summon).contains("Helmet"); }
     private static double power(Arena arena, String id) { return arena.tree.talent(id).power(3); }
     private static double value(Arena arena, String id, String key) { return arena.tree.talent(id).value(key, 3); }
     private static void clean(Arena arena) { assertTrue(arena.recorder.failures.isEmpty(), () -> String.valueOf(arena.recorder.failures)); }
@@ -72,10 +76,10 @@ class NecromancerSeriesTest {
         raise(plain); raise(dug);
         // Four souls are there, but a beginner may burn only one of them.
         assertEquals(List.of(3, 0, 3), bar(dug));
-        assertEquals(2, servants(dug).stream().filter(s -> s.body instanceof WitherSkeleton).count(), "one for every grave");
+        assertEquals(2, servants(dug).stream().filter(s -> buried(dug, s)).count(), "one for every grave");
         assertEquals(List.of(0, 0, 2), bar(plain), "bare earth works too");
-        assertTrue(servants(plain).stream().allMatch(s -> s.body instanceof Skeleton));
-        Summon strong = servants(dug).stream().filter(s -> s.body instanceof WitherSkeleton).findFirst().orElseThrow(), weak = servants(plain).getFirst();
+        assertTrue(servants(plain).stream().noneMatch(s -> buried(plain, s)));
+        Summon strong = servants(dug).stream().filter(s -> buried(dug, s)).findFirst().orElseThrow(), weak = servants(plain).getFirst();
         assertTrue(strong.body.getHealth() > weak.body.getHealth() * 1.3 && strong.nature.power() > weak.nature.power() * 1.15);
         assertFalse(dug.cast("necro_summon"), "three are the most");
         clean(plain); clean(dug);
@@ -94,7 +98,7 @@ class NecromancerSeriesTest {
         // The same bones again: now they are graves, and what climbs out is stronger.
         raise(arena); arena.tick(20);
         assertEquals(0, bar(arena).get(1));
-        assertTrue(servants(arena).stream().filter(s -> s.body instanceof WitherSkeleton).count() == 2);
+        assertTrue(servants(arena).stream().filter(s -> buried(arena, s)).count() == 2);
         clean(arena);
     }
 
@@ -148,6 +152,7 @@ class NecromancerSeriesTest {
             if (fed == 1) {
                 int before = servants(arena).size();
                 assertTrue(before >= 2 && arena.again("necro_colossus"));
+                assertEquals(0, bar(arena).get(2), "they are on their way"); arena.tick(NecromancerVfx.Feed.CLIMB + 1);
                 assertEquals(0, servants(arena).size()); assertEquals(0, bar(arena).get(1), "fed bones leave no grave");
             } else {
                 assertTrue(arena.again("necro_colossus"));
@@ -162,7 +167,7 @@ class NecromancerSeriesTest {
 
     // ---- the gate
 
-    private static List<Summon> soldiers(Arena arena, Player owner) { return arena.hub.summons().of(owner, "legion"); }
+    private static List<Summon> soldiers(Arena arena, Player owner) { return arena.hub.summons().of(owner, "legion").stream().filter(Summon::free).toList(); }
     private static List<Summon> soldiers(Arena arena) { return soldiers(arena, arena.player); }
     private static int open(Arena arena) { return (int) (20 * value(arena, "necro_gate", "open")); }
 
@@ -175,12 +180,12 @@ class NecromancerSeriesTest {
         assertTrue(soldiers(arena).getFirst().body.getLocation().getZ() < -2, "the gate is behind him");
         arena.tick(GateVfx.STEP * 7 + 1);
         assertEquals(8, soldiers(arena).size());
-        assertEquals(3, soldiers(arena).stream().map(s -> s.body.getType()).distinct().count(), "swords, throwers and a captain");
-        assertEquals(1, soldiers(arena).stream().filter(s -> s.body instanceof WitherSkeleton).count());
+        assertEquals(3, soldiers(arena).stream().map(s -> worn(arena, s)).distinct().count(), "swords, throwers and a captain");
+        assertEquals(1, soldiers(arena).stream().filter(s -> worn(arena, s).contains("Helmet=CYAN_BANNER") && s.body.getHeight() > 2.4).count(), "one carries the colours");
         assertEquals(servants, arena.hub.summons().of(arena.player, "bones").size(), "nobody was thrown out");
         assertTrue(arena.cast("necro_summon") || servants >= 4, "and the soldiers take nobody's place"); arena.tick(30);
         assertTrue(arena.hub.summons().of(arena.player, "bones").size() >= servants);
-        assertTrue(arena.hub.of(TalentBranch.NECROMANCER).gauge(arena.player).contains("亡兵 8"));
+        assertTrue(arena.hub.of(TalentBranch.NECROMANCER).gauge(arena.player).contains("士兵 8"));
         clean(arena);
     }
 
@@ -297,7 +302,7 @@ class NecromancerSeriesTest {
         assertTrue(soldiers(arena).isEmpty());
         for (int i = 0; i < 5; i++) arena.kill(arena.foe(-4 + i * 2, 8));
         arena.tick(20);
-        assertEquals(3, soldiers(arena).stream().filter(s -> s.body instanceof Zombie).count(), "as what they were");
+        assertEquals(3, soldiers(arena).stream().filter(s -> worn(arena, s).equals("[]")).count(), "bare zombies");
         clean(arena);
     }
 
@@ -713,6 +718,91 @@ class NecromancerSeriesTest {
         for (int i = 0; i < 6; i++) {
             archer.body.teleport(new Location(arena.world, 0, Arena.FLOOR + 5, 3.4)); foe.at.setZ(2); foe.at.setX(0);
             for (int t = 0; t < 35; t++) { arena.tick(1); assertTrue(archer.body.getLocation().getY() > Arena.FLOOR + 4.9, "fell at " + archer.body.getLocation()); }
+        }
+        clean(arena);
+    }
+
+    // ---- the bodies
+
+    @Test void onlyZombiesAndSkeletonsEverComeInTurns() {
+        Arena arena = arena(), plain = arena().without("necro_summon_archers");
+        fall(arena, 2, 4); fall(arena, -2, 4); fall(plain, 2, 4); fall(plain, -2, 4);
+        raise(arena); raise(plain);
+        assertEquals(List.of("[Chestplate=IRON_CHESTPLATE, Helmet=IRON_HELMET]", "[Helmet=IRON_HELMET, ItemInMainHand=BOW]", "[]", "[ItemInMainHand=BOW]"), servants(arena).stream().map(s -> worn(arena, s)).toList());
+        assertEquals(List.of("[Chestplate=IRON_CHESTPLATE, Helmet=IRON_HELMET]", "[Helmet=IRON_HELMET, ItemInMainHand=IRON_SWORD]", "[]", "[ItemInMainHand=STONE_SWORD]"), servants(plain).stream().map(s -> worn(plain, s)).toList());
+        for (Summon gone : servants(plain).stream().filter(s -> s.body instanceof Skeleton).toList()) figure(plain, gone).removed = true;
+        plain.tick(2); raise(plain);
+        assertEquals(2, servants(plain).stream().filter(s -> s.body instanceof Skeleton).count(), "the missing ones come back");
+        // Everything the branch can call, with somebody to change sides.
+        arena.foe(0, 6); assertTrue(arena.cast("necro_colossus") && arena.cast("necro_gate"));
+        Set<Class<?>> kinds = new HashSet<>();
+        for (int i = 0; i < 330; i++) {
+            if (i == 60) arena.kill(arena.monster(Stray.class, EntityType.STRAY, 4, 6)); if (i == 80) arena.kill(arena.monster(Spider.class, EntityType.SPIDER, -4, 6));
+            arena.tick(1);
+            for (Summon summon : arena.hub.summons().of(arena.player)) kinds.add(summon.body.getType().getEntityClass());
+        }
+        assertEquals(Set.of(Zombie.class, Skeleton.class), kinds);
+        clean(arena); clean(plain);
+    }
+
+    @Test void theyClimbOutOfTheGroundAndNobodyTouchesThemOnTheWay() {
+        Arena arena = arena();
+        arena.foe(0, 5);
+        assertTrue(arena.cast("necro_summon")); arena.tick(1);
+        Summon first = servants(arena).getFirst();
+        assertTrue(first.rising() && first.body.isInvulnerable() && first.body.getLocation().getY() < Arena.FLOOR - 1.9);
+        assertEquals(0, bar(arena).get(2));
+        double before = first.body.getLocation().getY();
+        for (int i = 2; i < NecromancerVfx.Rise.OUT; i++) { arena.tick(1); double y = first.body.getLocation().getY(); assertTrue(y >= before - 1e-9 && y <= Arena.FLOOR + .05, i + ": " + before + " " + y); before = y; }
+        arena.tick(1);
+        assertTrue(first.free() && !first.body.isInvulnerable()); assertEquals(Arena.FLOOR, first.body.getLocation().getY(), .05);
+        // The master falls while others are still half in the ground.
+        arena.tick(400); arena.hub.cancel(arena.player); arena.tick(5);
+        assertTrue(arena.cast("necro_summon")); arena.tick(6); arena.hub.cancel(arena.player); arena.tick(40);
+        assertTrue(arena.hub.summons().of(arena.player).isEmpty()); assertEquals(0, bar(arena).get(1), "and leaves no graves");
+        assertEquals(0, arena.recorder.models());
+        clean(arena);
+    }
+
+    @Test void theGiantIsARealSkeletonNobodyCanHurtAndNothingStaysOfIt() {
+        Arena arena = arena();
+        Fighter foe = arena.foe(0, 6);
+        raise(arena); arena.lookAt(foe);
+        assertTrue(arena.cast("necro_colossus")); arena.tick(Titan.RISE);
+        Summon giant = arena.hub.summons().of(arena.player, "giant").getFirst();
+        assertTrue(giant.body instanceof Skeleton && giant.body.getHeight() > 5.5 && worn(arena, giant).equals("[ItemInMainHand=MACE]"));
+        assertFalse(giant.free() || arena.hub.targeting().enemy(arena.player, giant.body) || servants(arena).contains(giant));
+        var hit = mock(EntityDamageEvent.class); when(hit.getEntity()).thenReturn(giant.body); when(hit.getCause()).thenReturn(EntityDamageEvent.DamageCause.VOID);
+        arena.hub.summons().onDamage(hit); verify(hit).setCancelled(true);
+        double small = giant.body.getHeight(), y = giant.body.getLocation().getY();
+        assertTrue(y < Arena.FLOOR - 2 && y > Arena.FLOOR - 2.8, "up to the waist: " + y);
+        assertTrue(arena.again("necro_colossus")); arena.tick(40);
+        assertTrue(giant.body.getHeight() > small + 1, "it grows"); assertTrue(worn(arena, giant).contains("Chestplate=IRON_CHESTPLATE"), worn(arena, giant));
+        arena.tick(140);
+        assertTrue(giant.gone() && arena.hub.summons().of(arena.player).isEmpty());
+        // A second one takes the place of the first, also in the middle of its meal, and a low roof keeps it small.
+        arena.wall(-9, 2, 9, 12, 0); raise(arena); assertTrue(arena.cast("necro_colossus")); arena.tick(3); assertTrue(arena.again("necro_colossus")); arena.tick(2);
+        assertTrue(arena.cast("necro_colossus")); arena.tick(2);
+        assertEquals(1, arena.hub.summons().of(arena.player).size());
+        arena.hub.cancel(arena.player); arena.tick(30); assertTrue(arena.hub.summons().of(arena.player).isEmpty()); assertEquals(0, arena.recorder.models());
+        clean(arena);
+    }
+
+    @Test void aLowRoofKeepsTheGiantSmall() {
+        Titan free = new Titan(new com.customrpg.vfx.VfxMath.V(0, 0, 1), 9), low = new Titan(new com.customrpg.vfx.VfxMath.V(0, 0, 1), 3);
+        for (int i = 0; i < 4; i++) { free.eat(); low.eat(); }
+        for (int t = 0; t < 60; t++) { free.tick(t, null); low.tick(t, null); }
+        assertEquals(4.5, free.size, .01); assertTrue(low.size * 2 - low.sunk < 3, "its head stays under the roof");
+    }
+
+    @Test void aFlameOverTheHeadTellsFriendFromFoe() {
+        Arena arena = arena().without("necro_return");
+        fall(arena, 2, 4); raise(arena); arena.keepFrames = true; arena.tick(1);
+        for (Summon servant : servants(arena)) {
+            Location at = servant.body.getLocation();
+            var signs = arena.frames.getLast().bodies().stream().filter(b -> b.look().id().equals("soul_fire") && Math.hypot(b.at().x() - at.getX(), b.at().z() - at.getZ()) < .3 && b.at().y() > at.getY()).toList();
+            assertEquals(1, signs.size()); assertTrue(signs.getFirst().at().y() - signs.getFirst().scale().y() / 2 > at.getY() + 2, "above the head, not in the chest");
+            assertEquals(buried(arena, servant), signs.getFirst().scale().y() > .38, "larger for those from graves");
         }
         clean(arena);
     }

@@ -39,6 +39,7 @@ final class Lair {
     private List<Player> winners;
     private long ready = 0;
     private int empty;
+    private boolean stuck;
 
     /** @param step the main quest step that asks for this boss */
     Lair(CustomRPG plugin, Progress progress, CrownData.Boss boss, BossPlan plan, BossArena arena, int step, Function<Fight.Setting, Fight> maker, Cast cast, Spoils spoils) {
@@ -84,7 +85,13 @@ final class Lair {
         if (fight != null) return false;
         Fight next = maker.apply(new Fight.Setting(plugin, boss, plan, arena, cast, new Random()));
         clearOut();
-        if (!next.begin()) { plugin.getLogger().warning("[Crown] 叫不醒 " + boss.name() + "，那裡放不下，或是還沒載入：" + boss.at()); return false; }
+        if (!next.begin()) {
+            // Tried again every second for as long as somebody waits. Said once.
+            if (!stuck) plugin.getLogger().warning("[Crown] 叫不醒 " + boss.name() + "，那裡放不下，或是還沒載入：" + boss.at());
+            stuck = true;
+            return false;
+        }
+        stuck = false;
         fight = next;
         winners = null;
         away.clear();
@@ -130,6 +137,11 @@ final class Lair {
         player.hideBossBar(bar);
     }
     boolean takesPart(Player player) { return away.containsKey(player.getUniqueId()); }
+    /** Null as well for those who are outside at the moment, or have just woken up at home. */
+    BossService.Bout bout(Player player) {
+        if (fight == null || away.getOrDefault(player.getUniqueId(), 1) > 0 || fight.state() != Fight.State.ENTRANCE && fight.state() != Fight.State.FIGHT) return null;
+        return new BossService.Bout(boss.id(), fight.phases() > 1 && fight.phase() >= fight.phases());
+    }
 
     private void show() {
         if (fight == null) return;

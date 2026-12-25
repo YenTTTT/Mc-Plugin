@@ -24,7 +24,7 @@ public final class VanillaNames {
     }
     private static final Map<Look, Optional<String>> SEEN = new java.util.concurrent.ConcurrentHashMap<>();
     /** Null when the look can exist. */
-    public static String unknown(Look look) { return look.kind() != Look.Kind.BLOCK && look.kind() != Look.Kind.ITEM ? null : SEEN.computeIfAbsent(look, any -> Optional.ofNullable(judge(any))).orElse(null); }
+    public static String unknown(Look look) { return look.kind() == Look.Kind.ACTOR ? com.customrpg.vfx.Costume.of(look.id()) == null ? "ACTOR " + look.id() : null : look.kind() != Look.Kind.BLOCK && look.kind() != Look.Kind.ITEM ? null : SEEN.computeIfAbsent(look, any -> Optional.ofNullable(judge(any))).orElse(null); }
     private static String judge(Look look) {
         String[] parts = look.id().split("\\[", 2); Material material = Material.matchMaterial(parts[0]);
         boolean fits = material != null && (look.kind() == Look.Kind.ITEM ? parts.length == 1 : material.isBlock() && (parts.length == 1 || parts[1].endsWith("]") && states(material, parts[1].substring(0, parts[1].length() - 1))));

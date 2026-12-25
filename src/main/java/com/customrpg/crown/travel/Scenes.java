@@ -135,6 +135,7 @@ final class Scenes implements Listener {
                 other.sendMessage(Component.text(player.getName() + " 走完了《碎冠紀元》。第十三席有人坐了。", GOLD));
         }, () -> watching.remove(player.getUniqueId()));
     }
+    boolean ending(Player player) { return watching.contains(player.getUniqueId()); }
     private static void tell(Player player, String line) { if (!line.isEmpty()) player.sendMessage(Component.text("　" + line, NamedTextColor.GRAY, TextDecoration.ITALIC)); }
     private void show(Player player, String id, Location at, Vector ahead, Effect effect) {
         if (plugin.getVfxService() != null) plugin.getVfxService().show(player.getUniqueId(), id, at, ahead, effect, 0, VisualStage.SKILL);

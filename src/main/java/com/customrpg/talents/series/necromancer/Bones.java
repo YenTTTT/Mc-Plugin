@@ -9,7 +9,7 @@ import com.customrpg.vfx.VfxRuntime.*;
 final class Bones {
     private Bones() {}
     static final Look BONE = Look.block("bone_block[axis=y]"), PALE = Look.block("calcite"), DARK = Look.block("deepslate_tiles"), SLATE = Look.block("polished_deepslate"),
-            VOID = Look.block("black_concrete"), SOUL = Look.block("soul_fire"), GHOST = Look.block("light_blue_stained_glass"), LIGHT = Look.block("sea_lantern"), EARTH = Look.block("soul_soil");
+            VOID = Look.block("black_concrete"), SOUL = Look.block("soul_fire"), GHOST = Look.block("light_blue_stained_glass"), LIGHT = Look.block("sea_lantern"), EARTH = Look.block("soul_soil"), GRAVEL = Look.block("rooted_dirt");
     static final int CYAN = 0x54E6E8, DEEP = 0x14707E;
     static final V LEFT = new V(1, 0, 0);
 
@@ -17,6 +17,19 @@ final class Bones {
     static void flame(Canvas c, int slot, V at, double height, double turn) {
         if (height > .03) c.model(slot, SOUL, at.add(new V(0, height * .5, 0)), new V(height * .52, height, height * .52), Quat.axis(V.UP, turn));
     }
+    /** How large the sign of friendship is over a servant from bare earth and over one from a grave. */
+    static final double SMALL = .3, LARGE = .44;
+    /** 1 slot. A flame just above somebody's head tells the necromancer's dead from all the others. */
+    static void sign(Canvas c, int slot, V feet, double size, double height, int age) { flame(c, slot, feet.add(new V(0, 2.16 * size + .04 * Math.sin(age * .15), 0)), height * (1 + .08 * Math.sin(age * .7)), age * .12); }
+    /** 2 slots. A vanilla arrow: its picture twice, crosswise, with the point ahead. */
+    static void arrow(Canvas c, int slot, V at, V way, double length) {
+        if (length < .05 || way.length() < 1e-6) return;
+        // In the picture it lies from the lower left to the upper right.
+        Quat ahead = Quat.axis(LEFT, Math.PI / 2).mul(Quat.axis(V.FORWARD, ARROW_TILT));
+        for (int i = 0; i < 2; i++) c.model(slot + i, ARROW, at, length * .75, Quat.look(way).mul(Quat.axis(V.FORWARD, Math.PI / 4 + i * Math.PI / 2)).mul(ahead));
+    }
+    private static final Look ARROW = Look.item("arrow").shaded();
+    private static final double ARROW_TILT = Math.PI / 4;
     /** 10 slots. A skull with sockets, burning pupils, nose and a jaw that opens by an angle. Size is its height. */
     static void skull(Canvas c, int slot, Look bone, V at, Quat turn, double size, double jaw, double glow) {
         part(c, slot, bone, at, turn, size, 0, .06, -.04, .94, .46, .94, Quat.IDENTITY);

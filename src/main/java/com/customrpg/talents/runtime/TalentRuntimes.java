@@ -43,6 +43,7 @@ public final class TalentRuntimes implements Listener {
     private final Map<UUID, Boolean> usable = new HashMap<>();
     private final Faults faults = new Faults();
     private Consumer<Player> deeds = player -> {};
+    private BiConsumer<Player, TalentRuntime> skills = (player, runtime) -> {};
     private BukkitTask task;
     private long now;
 
@@ -104,12 +105,14 @@ public final class TalentRuntimes implements Listener {
     }
     /** Told whenever a player lands an ordinary hit or uses a skill of any kind: of a talent, a race or a weapon. */
     public void deeds(Consumer<Player> listener) { deeds = listener; }
+    /** Told whenever a player has used a skill, and to what it belongs. */
+    public void skills(BiConsumer<Player, TalentRuntime> listener) { skills = listener; }
     public boolean cast(Player player, Talent talent, int rank) { return cast(runtimes.get(talent.branch()), player, talent, rank); }
     public boolean cast(TalentRuntime runtime, Player player, Talent talent, int rank) {
         if (runtime == null || !usable(runtime, player) || controls.stunned(player)) return false;
         Object hidden = stealth.state(player);
         boolean done = runtime.cast(player, talent, rank);
-        if (done) deeds.accept(player);
+        if (done) { deeds.accept(player); skills.accept(player, runtime); }
         if (done) for (TalentRuntime other : everyone) guarded(other, () -> other.casted(player, talent));
         // A skill that hides its caster keeps them hidden; any other use gives them away.
         if (done && hidden != null && hidden == stealth.state(player)) stealth.reveal(player);

@@ -170,6 +170,28 @@ class AreaSpawnerTest {
         seconds(4);
         assertTrue(elites().isEmpty());
     }
+    /** The foes of a scene are not from here, and after its elite the one of the area takes its rest as well. */
+    @Test void theFoesOfASceneDoNotCallTheElite() {
+        var hero = field.join(30, 0);
+        seconds(6);
+        for (int i = 0; i < 15; i++) fromAScene(hero, "NORMAL");
+        seconds(4);
+        assertTrue(elites().isEmpty());
+        slay(hero, 11);
+        fromAScene(hero, "ELITE");
+        slay(hero, 14);
+        seconds(120);
+        assertTrue(elites().isEmpty(), "Not two in a row");
+        seconds(120);
+        assertEquals(1, elites().size());
+    }
+    private void fromAScene(Field.Creature hero, String tier) {
+        var foe = field.spawn("faceless_lookout", 20, 20, 5);
+        CrownTags.area(foe.body, "mill");
+        CrownTags.own(foe.body, "play");
+        field.credit.slain((LivingEntity) foe.body, "faceless_lookout", tier, 5, hero.player());
+        field.kill(foe, hero.player());
+    }
 
     @Test void aBossFightIsNotDisturbed() {
         var hero = field.join(0, 12);

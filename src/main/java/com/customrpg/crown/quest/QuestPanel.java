@@ -37,7 +37,9 @@ final class QuestPanel {
     private void goal(Player player, Step step, List<Component> lines) {
         for (String line : TextWrap.wrap(crown.quests().objective(player), Sidebar.WIDTH)) lines.add(Component.text(line, NamedTextColor.WHITE));
         boolean fight = step.goal() == Goal.KILL || step.goal() == Goal.BOSS;
-        if (step.goal() == Goal.KILL) lines.add(bar(crown.progress().of(player).count(), step.count()));
+        var tally = crown.plays().tally(player);
+        if (tally != null) lines.add(bar(tally.done(), tally.all()));
+        else if (step.goal() == Goal.KILL && !crown.plays().covers(step)) lines.add(bar(crown.progress().of(player).count(), step.count()));
         var way = crown.quests().guide().way(player);
         if (way != null) {
             lines.add(Component.text(way.place(), NamedTextColor.GRAY));

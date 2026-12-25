@@ -21,6 +21,7 @@ import java.util.*;
 /** The eight bosses of the story: arenas, entrances, fights and spoils. */
 public final class BossService implements CrownPart, Listener {
     private static final String FILE = "crown/bosses.yml";
+    private static final double BESIDE = 6;
     private final CustomRPG plugin;
     private final CrownModule crown;
     private final Cast cast;
@@ -64,8 +65,16 @@ public final class BossService implements CrownPart, Listener {
     private int step(String boss) {
         return crown.data().steps().stream().filter(step -> step.boss().equals(boss)).mapToInt(CrownData.Step::number).findFirst().orElse(1);
     }
+    /** While somebody is in a scene of the main quest beside its bed, a boss goes on sleeping, unless somebody there has come for it. */
+    private boolean played(Lair lair) {
+        Location bed = lair.boss().at().in(crown.world().world());
+        double near = plans.get(lair.boss().id()).wake() + BESIDE;
+        var there = bed.getWorld().getPlayers().stream().filter(player -> player.getLocation().distance(bed) < near).toList();
+        int step = step(lair.boss().id());
+        return there.stream().noneMatch(player -> crown.progress().of(player).step() == step) && there.stream().anyMatch(crown.plays()::claims);
+    }
     @Override public void second() {
-        lairs.values().forEach(Lair::second);
+        lairs.values().forEach(lair -> { if (lair.busy() || !played(lair)) lair.second(); });
         spoils.second();
     }
     /** Fights that are running go on with the old numbers. */
@@ -88,6 +97,12 @@ public final class BossService implements CrownPart, Listener {
     public boolean busy(String area) { return lairs.values().stream().anyMatch(lair -> lair.busy() && lair.boss().area().equals(area)); }
     /** True when this place lies in an arena where a boss is being fought. Nobody travels in or out of it. */
     public boolean occupied(Location at) { return lairs.values().stream().anyMatch(lair -> lair.busy() && lair.fight().arena.contains(at)); }
+    /** @param last whether the boss is in the last of several phases */
+    public record Bout(String boss, boolean last) {}
+    /** The fight this player stands in, or null. The scene after the last blow no longer counts. */
+    public Bout bout(Player player) {
+        return lairs.values().stream().map(lair -> lair.bout(player)).filter(Objects::nonNull).findFirst().orElse(null);
+    }
     Lair lair(String boss) { return lairs.get(boss); }
     private Lair of(Entity entity) {
         for (Lair lair : lairs.values()) if (lair.busy() && lair.fight().owns(entity)) return lair;

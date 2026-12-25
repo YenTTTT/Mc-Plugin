@@ -54,6 +54,9 @@ public final class StoryStage {
         public final Entity entity;
         public Location at;
         public boolean removed;
+        /** Where its legs carry it, and how fast. */
+        private Location heading;
+        private double pace;
         private final org.bukkit.persistence.PersistentDataContainer data = TestItems.container();
         private final EntityEquipment equipment = mock(EntityEquipment.class);
         private final Map<String, org.bukkit.attribute.AttributeInstance> attributes = new HashMap<>();
@@ -77,6 +80,7 @@ public final class StoryStage {
                 case "getWorld": return at.getWorld() == null ? world : at.getWorld(); case "getServer": return server; case "getUniqueId": return id; case "getEntityId": return id.hashCode();
                 case "isValid": return !removed; case "isDead": return removed || Boolean.TRUE.equals(memory.get("dead"));
                 case "remove": removed = true; return null;
+                case "getPathfinder": return pathfinder();
                 case "teleport": at = ((Location) a[0]).clone(); return true;
                 case "teleportAsync": at = ((Location) a[0]).clone(); return java.util.concurrent.CompletableFuture.completedFuture(true);
                 case "getPersistentDataContainer": return data; case "getEquipment": return equipment;
@@ -90,6 +94,24 @@ public final class StoryStage {
             else if (a.length == 0 && (name.startsWith("get") || name.startsWith("is")) && memory.containsKey(name.substring(name.startsWith("is") ? 2 : 3))) return memory.get(name.substring(name.startsWith("is") ? 2 : 3));
             else if (a.length == 0 && memory.containsKey(name)) return memory.get(name);
             return RETURNS_DEFAULTS.answer(call);
+        }
+        private com.destroystokyo.paper.entity.Pathfinder pathfinder() {
+            return mock(com.destroystokyo.paper.entity.Pathfinder.class, withSettings().stubOnly().defaultAnswer(call -> {
+                Object[] a = call.getArguments();
+                switch (call.getMethod().getName()) {
+                    case "moveTo" -> { heading = a[0] instanceof Entity body ? body.getLocation() : a[0] instanceof Location to ? to.clone() : null; pace = a.length > 1 && a[1] instanceof Double fast ? fast : 1; return heading != null; }
+                    case "stopPathfinding" -> { heading = null; return null; }
+                    case "hasPath" -> { return heading != null; }
+                    default -> { return RETURNS_DEFAULTS.answer(call); }
+                }
+            }));
+        }
+        /** One tick of walking, straight through whatever may stand there. */
+        private void step() {
+            if (heading == null || removed) return;
+            Vector way = heading.toVector().subtract(at.toVector());
+            double stride = .13 * pace;
+            if (way.length() <= stride) { at.set(heading.getX(), heading.getY(), heading.getZ()); heading = null; } else at.add(way.normalize().multiply(stride));
         }
     }
     private static org.bukkit.attribute.AttributeInstance attribute() {
@@ -107,7 +129,7 @@ public final class StoryStage {
     public final class Hero extends Body {
         public final String name;
         public final Player player;
-        public final List<String> chat = new ArrayList<>(), titles = new ArrayList<>(), sounds = new ArrayList<>();
+        public final List<String> chat = new ArrayList<>(), titles = new ArrayList<>(), sounds = new ArrayList<>(), stopped = new ArrayList<>();
         /** Menus of other services that were opened, such as {@code race:elf}. */
         public final List<String> pages = new ArrayList<>();
         /** Everything handed over, as {@code kind:id*n}. */
@@ -125,6 +147,8 @@ public final class StoryStage {
         public java.util.function.IntConsumer reply;
         public String race;
         public boolean online = true, fighting;
+        /** What the blows that struck them were worth. */
+        public final List<Double> wounds = new ArrayList<>();
         public final Set<String> allowed = new HashSet<>();
         public final ItemStack[] slots = new ItemStack[41];
         private final PlayerInventory inventory = mock(PlayerInventory.class, withSettings().stubOnly().defaultAnswer(this::inventory));
@@ -151,11 +175,13 @@ public final class StoryStage {
                 case "getName": return name;
                 case "name", "displayName": return Component.text(name);
                 case "isOnline", "isConnected": return online;
+                case "damage": wounds.add((Double) a[0]); return null;
                 case "hasPermission": return allowed.contains(String.valueOf(a[0]));
                 case "getGameMode": return memory.getOrDefault("GameMode", GameMode.ADVENTURE);
                 case "sendMessage", "sendRichMessage": if (a.length == 1) chat.add(a[0] instanceof Component c ? plain(c) : String.valueOf(a[0]).replaceAll("§.", "")); return null;
                 case "showTitle": { Title title = (Title) a[0]; titles.add(plain(title.title()) + " | " + plain(title.subtitle())); return null; }
                 case "playSound": sounds.add(String.valueOf(a.length > 1 ? a[1] : a[0])); return null;
+                case "stopSound": stopped.add(String.valueOf(a[0])); return null;
                 case "openInventory": if (a[0] instanceof Inventory open) menu = open; return null;
                 case "closeInventory": menu = null; return null;
                 case "saveData": saved = List.copyOf(bag); return null;
@@ -358,16 +384,26 @@ public final class StoryStage {
         when(plugin.getCombatBalance()).thenReturn(combat);
         // Nobody is worth a fight here, so the areas of the map stay empty.
         when(plugin.getMonsterCombat()).thenReturn(mock(com.customrpg.mobs.combat.MonsterCombat.class, withSettings().stubOnly()));
-        when(plugin.getMobManager()).thenReturn(mock(com.customrpg.managers.MobManager.class, withSettings().stubOnly()));
+        var hub = mock(com.customrpg.talents.runtime.TalentRuntimes.class, withSettings().stubOnly());
+        var ground = mock(com.customrpg.talents.runtime.Targeting.class, withSettings().stubOnly());
+        when(ground.ground(any(), anyInt(), anyInt())).thenAnswer(call -> call.<Location>getArgument(0).clone());
+        when(hub.targeting()).thenReturn(ground);
+        when(hub.fallen()).thenReturn(mock(com.customrpg.talents.runtime.Fallen.class, withSettings().stubOnly()));
+        when(plugin.getTalentRuntimes()).thenReturn(hub);
+        var mobs = mock(MobManager.class, withSettings().stubOnly());
+        var kind = mock(com.customrpg.mobs.MobKind.class, withSettings().stubOnly());
+        when(mobs.getMobData(anyString())).thenAnswer(call -> CrownFiles.monsters().contains(call.<String>getArgument(0)) ? kind : null);
+        when(plugin.getMobManager()).thenReturn(mobs);
         var shops = mock(Shops.class, withSettings().stubOnly());
         when(plugin.getShops()).thenReturn(shops);
         var effects = mock(com.customrpg.vfx.BukkitVfxService.class, withSettings().stubOnly());
         when(effects.show(any(UUID.class), anyString(), any(), any(), any(), anyInt(), anyInt())).thenAnswer(call -> {
             com.customrpg.vfx.VfxRuntime.Effect effect = call.getArgument(4);
-            if (effect.extent() > 32 || effect.duration() > 400) throw new AssertionError("The runtime refuses " + call.getArgument(1));
+            if (effect.extent() > 32 || effect.duration() > com.customrpg.vfx.VfxRuntime.MAX_DURATION) throw new AssertionError("The runtime refuses " + call.getArgument(1));
             shown.add(call.getArgument(1));
             return UUID.randomUUID();
         });
+        when(effects.showing(any())).thenReturn(true);
         when(plugin.getVfxService()).thenReturn(effects);
         sidebar = new Sidebar(plugin);
         when(plugin.getSidebar()).thenReturn(sidebar);
@@ -400,6 +436,7 @@ public final class StoryStage {
     public void tick(int times) {
         for (int i = 0; i < times; i++) {
             now++;
+            for (Body body : List.copyOf(things)) body.step();
             for (Task task : List.copyOf(tasks)) if (!task.dead && task.due <= now) {
                 if (task.period > 0) task.due = now + task.period; else task.dead = true;
                 task.action.run();

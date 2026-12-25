@@ -20,9 +20,10 @@ import java.util.List;
  * {@link QuestScript} what they bring. Progress is written to disk before a reward is paid, so nothing is ever paid twice.
  */
 public final class QuestService implements CrownPart, Conversation, Listener {
-    /** Flags in the progress of a player: a gift still to be chosen, a character heard halfway, talent points handed over early. */
-    private static final String CHOICE = "main.choose.", HEARD = "main.heard.", GIFT = "main.gift.";
+    /** Flags in the progress of a player: a gift still to be chosen, a character heard halfway, talent points handed over early, a scene that is over. */
+    private static final String CHOICE = "main.choose.", HEARD = "main.heard.", GIFT = "main.gift.", PLAYED = "main.played.";
     private static final int ARROWS = 64;
+    private static final double NEAR = 7;
     private final CustomRPG plugin;
     private final CrownModule crown;
     private final Narrator narrator;
@@ -88,7 +89,8 @@ public final class QuestService implements CrownPart, Conversation, Listener {
     /** The goal in one sentence. While a condition is not met it asks for that instead. */
     public String objective(Player player) {
         Step step = step(player);
-        return step == null ? "" : waiting(player) == Need.NONE ? step.objective() : script.step(step.number()).hint();
+        String scene = crown.plays().goal(player);
+        return step == null || !scene.isEmpty() ? scene : waiting(player) == Need.NONE ? step.objective() : script.step(step.number()).hint();
     }
     /** What holds this player up although they have already been at the goal. */
     public Need waiting(Player player) {
@@ -98,6 +100,16 @@ public final class QuestService implements CrownPart, Conversation, Listener {
         var log = crown.progress().of(player);
         boolean arrived = log.has(HEARD + step.number()) || log.has(GIFT + step.number());
         return arrived && !met(player, extra.need()) ? extra.need() : Need.NONE;
+    }
+    /** Whether the scene of this step is this player's to play now. Where the step is a talk, the first half of that comes before it. */
+    public boolean called(Player player) {
+        Step step = step(player);
+        var log = crown.progress().of(player);
+        return crown.plays().covers(step) && (step.goal() == Goal.KILL || log.has(HEARD + step.number()) && !log.has(PLAYED + step.number()));
+    }
+    /** Nothing holds this player up any more. */
+    private boolean ready(Player player, Step step) {
+        return met(player, script.step(step.number()).need()) && (!crown.plays().covers(step) || crown.progress().of(player).has(PLAYED + step.number()));
     }
     private boolean met(Player player, Need need) {
         return switch (need) {
@@ -132,7 +144,7 @@ public final class QuestService implements CrownPart, Conversation, Listener {
         for (Player player : event.credited()) {
             Step step = step(player);
             if (step == null) continue;
-            if (step.goal() == Goal.KILL && step.area().equals(area)) count(player, step);
+            if (step.goal() == Goal.KILL && step.area().equals(area) && !crown.plays().covers(step)) count(player, step);
             else if (step.goal() == Goal.BOSS && event.id().equals("boss_" + step.boss())) complete(player, step);
         }
     }
@@ -146,12 +158,12 @@ public final class QuestService implements CrownPart, Conversation, Listener {
         if (owed(player, npc)) { choose(player); return true; }
         Step step = step(player);
         if (step == null || step.goal() != Goal.TALK || !step.npc().equals(npc)) return false;
-        Extra extra = script.step(step.number());
         var log = crown.progress().of(player);
         String heard = HEARD + step.number();
-        if (met(player, extra.need()))
-            crown.npcs().say(player, npc, step.dialogue().subList(log.has(heard) ? extra.before() : 0, step.dialogue().size()), () -> complete(player, step));
-        else crown.npcs().say(player, npc, step.dialogue().subList(0, extra.before()), () -> { if (log.step() == step.number() && log.mark(heard)) announce(player); });
+        int before = crown.plays().covers(step) ? crown.plays().book().of(step.number()).before() : script.step(step.number()).before();
+        if (ready(player, step))
+            crown.npcs().say(player, npc, step.dialogue().subList(log.has(heard) ? before : 0, step.dialogue().size()), () -> complete(player, step));
+        else crown.npcs().say(player, npc, step.dialogue().subList(0, before), () -> { if (log.step() == step.number() && log.mark(heard)) announce(player); });
         return true;
     }
     /** Half of the people of the story also keep a shop. Whoever is sent to them came for the story; a gift can wait. */
@@ -161,18 +173,37 @@ public final class QuestService implements CrownPart, Conversation, Listener {
         if (owed(player, npc)) return Sign.READY;
         Step step = step(player);
         if (step == null || step.goal() != Goal.TALK || !step.npc().equals(npc)) return Sign.NONE;
-        if (crown.progress().of(player).has(HEARD + step.number())) return met(player, script.step(step.number()).need()) ? Sign.READY : Sign.TALK;
+        if (crown.progress().of(player).has(HEARD + step.number())) return ready(player, step) ? Sign.READY : Sign.TALK;
         // Somebody who comes back from a fight has something to report; otherwise there is news to hear.
         Step before = crown.data().step(step.number() - 1);
         return before != null && (before.goal() == Goal.KILL || before.goal() == Goal.BOSS) ? Sign.READY : Sign.NEW;
     }
 
-    private void complete(Player player, Step step) {
+    /**
+     * Somebody has played the scene of this step to its end.
+     * @param lines what is told then
+     */
+    public void played(Player player, int number, List<String> lines) {
+        Step step = step(player);
+        if (step == null || step.number() != number) return;
+        if (step.goal() == Goal.KILL) { complete(player, step, lines.isEmpty() ? step.done() : lines); return; }
+        if (!crown.progress().of(player).mark(PLAYED + number)) return;
+        crown.progress().save(player.getUniqueId());
+        narrator.later(player, narrator.tell(player, lines, 0), () -> {
+            if (step(player) != step) return;
+            // Whoever still stands before the one who asked for it hears the rest at once.
+            if (player.getLocation().distance(crown.data().npcs().get(step.npc()).at().in(player.getWorld())) <= NEAR) talk(player, step.npc()); else announce(player);
+        });
+    }
+    private void complete(Player player, Step step) { complete(player, step, step.done()); }
+    private void complete(Player player, Step step, List<String> lines) {
         var log = crown.progress().of(player);
         if (log.step() != step.number()) return;
         Extra extra = script.step(step.number());
         log.step(step.number() + 1);
         log.unmark(HEARD + step.number());
+        log.unmark(PLAYED + step.number());
+        crown.plays().forget(player, step.number());
         if (!extra.choose().isEmpty()) log.mark(CHOICE + step.number());
         extra.reward().grant(plugin, player);
         if (extra.compass() && !guide.compass().carried(player)) guide.compass().give(player);
@@ -181,12 +212,15 @@ public final class QuestService implements CrownPart, Conversation, Listener {
         plugin.getServer().getPluginManager().callEvent(new StepDoneEvent(player, step));
         if (step.goal() == Goal.TALK) tellParty(player, step);
         int fight = step.goal() == Goal.BOSS ? 70 : 10;
-        narrator.later(player, step.goal() == Goal.TALK ? 0 : narrator.tell(player, step.done(), fight), () -> next(player, step));
+        narrator.later(player, step.goal() == Goal.TALK ? 0 : narrator.tell(player, lines, fight), () -> next(player, step));
     }
     private void next(Player player, Step before) {
         Step step = step(player);
         if (step != null) {
-            if (!step.chapter().equals(before.chapter())) narrator.chapter(player, step.chapter(), chapter(step));
+            if (!step.chapter().equals(before.chapter())) {
+                narrator.chapter(player, step.chapter(), chapter(step));
+                crown.music().once(player, "chapter");
+            }
             announce(player);
         }
         if (owing(player) > 0) choose(player); else teach(player, before.number());
@@ -202,7 +236,8 @@ public final class QuestService implements CrownPart, Conversation, Listener {
     /** Puts a player on any step, without rewards. One more than the last means the story is over. */
     public void set(Player player, int number) {
         var log = crown.progress().of(player);
-        for (String flag : List.copyOf(log.flags())) if (flag.startsWith(HEARD) || flag.startsWith(CHOICE)) log.unmark(flag);
+        for (String flag : List.copyOf(log.flags())) if (flag.startsWith(HEARD) || flag.startsWith(CHOICE) || flag.startsWith(PLAYED)) log.unmark(flag);
+        for (var plan : crown.plays().book().all()) crown.plays().forget(player, plan.step());
         log.step(Math.clamp(number, 1, crown.data().lastStep() + 1));
         crown.progress().save(player.getUniqueId());
         announce(player);

@@ -54,7 +54,15 @@ public final class Arena {
         public boolean boss; public double healed; public int rgb = 0x9A5B4F;
         final Class<? extends LivingEntity> type; final EntityType kind;
         private final org.bukkit.persistence.PersistentDataContainer data = TestItems.container();
-        private final org.bukkit.inventory.EntityEquipment equipment = mock(org.bukkit.inventory.EntityEquipment.class, withSettings().stubOnly());
+        /** What it wears: Helmet, Chestplate, ItemInMainHand ... */
+        public final Map<String, org.bukkit.inventory.ItemStack> worn = new TreeMap<>();
+        private final org.bukkit.inventory.EntityEquipment equipment = mock(org.bukkit.inventory.EntityEquipment.class, withSettings().stubOnly().defaultAnswer(call -> {
+            String name = call.getMethod().getName(); Object[] a = call.getArguments();
+            if (name.equals("clear")) worn.clear();
+            else if (name.startsWith("set") && a.length > 0 && a[0] instanceof org.bukkit.inventory.ItemStack item) worn.put(name.substring(3), item);
+            else if (name.startsWith("get") && a.length == 0 && worn.containsKey(name.substring(3))) return worn.get(name.substring(3));
+            return RETURNS_DEFAULTS.answer(call);
+        }));
         private final Map<String, org.bukkit.attribute.AttributeInstance> attributes = new HashMap<>();
         private int frames, fire; private boolean aware = true, gravity = true;
         /** What it sits on, and who sits on it. */
@@ -197,6 +205,8 @@ public final class Arena {
          */
         private void move() {
             if (dead()) { List.copyOf(riders).forEach(Fighter::dismount); dismount(); return; }
+            // Without a will of its own a body hangs where it was put, also in the ground.
+            if (Boolean.FALSE.equals(memory.get("AI"))) { velocity = new Vector(); return; }
             if (carrier != null) { Location seat = carrier.seat(); at.set(seat.getX(), seat.getY(), seat.getZ()); velocity = new Vector(); return; }
             boolean held = !(body instanceof Player) && (hub.controls().held(body) || !aware), flying = Boolean.TRUE.equals(memory.get("Flying")), stood = !flying && at.getY() <= support() + 1e-6;
             Vector step = velocity.clone();

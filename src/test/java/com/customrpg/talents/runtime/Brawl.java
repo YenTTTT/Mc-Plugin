@@ -79,7 +79,9 @@ public final class Brawl {
                 if (one.removed) continue;
                 String who = one == arena.hero ? "the hero" : one == friend ? "the friend" : one.body.getType().name();
                 assertTrue(Double.isFinite(one.at.getX() + one.at.getY() + one.at.getZ() + one.velocity.lengthSquared()), () -> who + " is nowhere: " + one.at + " " + one.velocity);
-                assertTrue(one.at.getY() > Arena.FLOOR - .01 && one.at.getY() < Arena.FLOOR + 45, () -> who + " is at height " + one.at.getY());
+                // Only who is climbing out of the ground, or stuck in it for show, may be below it.
+                var called = arena.hub.summons().get(one.body); double lowest = called == null || called.free() ? Arena.FLOOR - .01 : Arena.FLOOR - 10;
+                assertTrue(one.at.getY() > lowest && one.at.getY() < Arena.FLOOR + 45, () -> who + " is at height " + one.at.getY());
                 assertTrue(one.velocity.length() < 6, () -> who + " is thrown with " + one.velocity);
                 if (own.contains(one) || foes.contains(one)) assertFalse(!one.dead() && one.buried(), () -> who + " stands in a wall at " + one.at.toVector());
             }

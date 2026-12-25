@@ -17,6 +17,7 @@ import org.bukkit.entity.Player;
 import org.bukkit.event.*;
 
 import java.util.*;
+import java.util.function.Predicate;
 import java.util.random.RandomGenerator;
 
 /** Keeps the monster areas of the map populated while somebody is there, and sends the elite of an area to those who have slain enough. */
@@ -24,6 +25,7 @@ public final class AreaSpawner implements CrownPart, Listener {
     /** Tells whether the boss of an area is being fought right now. */
     @FunctionalInterface public interface Fights { boolean busy(String area); }
 
+    private static final String OWNER = "area";
     /** Seconds between two looks at the areas. */
     private static final int BEAT = 2;
     /** Blocks around an area, and around the arena of a boss, that still belong to it. */
@@ -52,6 +54,7 @@ public final class AreaSpawner implements CrownPart, Listener {
     private final Map<String, State> states = new LinkedHashMap<>();
     private final RandomGenerator dice;
     private Fights fights = area -> false;
+    private Predicate<Location> scenes = at -> false;
     private Spots spots;
     private int now;
 
@@ -59,6 +62,8 @@ public final class AreaSpawner implements CrownPart, Listener {
     AreaSpawner(CustomRPG plugin, CrownModule crown, RandomGenerator dice) { this.plugin = plugin; this.crown = crown; this.dice = dice; }
     /** While the boss of an area is fought, its arena stays free and no elite shows up. */
     public void fights(Fights fights) { this.fights = fights; }
+    /** Places where a scene of the main quest is being played have monsters of their own. */
+    public void scenes(Predicate<Location> scenes) { this.scenes = scenes; }
 
     @Override public void start() {
         spots = new Spots(plugin.getMobManager(), dice);
@@ -83,7 +88,12 @@ public final class AreaSpawner implements CrownPart, Listener {
     }
     @EventHandler public void onSlain(MobSlainEvent event) {
         State state = states.get(CrownTags.area(event.mob()));
-        if (state != null && state.elite == null && event.tier().equals(Tier.NORMAL.name()) && !plugin.getMobManager().isSummoned(event.mob())) state.kills++;
+        if (state == null || state.elite != null) return;
+        if (CrownTags.owner(event.mob()).equals(OWNER)) {
+            if (event.tier().equals(Tier.NORMAL.name()) && !plugin.getMobManager().isSummoned(event.mob())) state.kills++;
+        }
+        // A scene of the main quest brings foes of its own. Nobody wants to meet its elite twice in a row.
+        else if (event.tier().equals(Tier.ELITE.name())) { state.kills = 0; state.eliteFrom = now + ELITE_REST; }
     }
 
     private void tend(State state, World world, List<Player> people) {
@@ -99,10 +109,10 @@ public final class AreaSpawner implements CrownPart, Listener {
             return;
         }
         state.visited = now;
-        // Whoever fights the boss has enough to do.
-        var free = here.stream().filter(player -> !inArena(fight, player.getLocation())).toList();
+        // Whoever fights the boss or plays a scene has enough to do.
+        var free = here.stream().filter(player -> !closed(fight, player.getLocation())).toList();
         if (!free.isEmpty()) populate(state, world, free, fight);
-        if (fight == null) callElite(state, world, here);
+        if (fight == null && !free.isEmpty()) callElite(state, world, free);
     }
     private static boolean near(MobArea area, Location at) {
         var circle = area.area();
@@ -115,12 +125,13 @@ public final class AreaSpawner implements CrownPart, Listener {
     private static boolean inArena(Boss boss, Location at) {
         return boss != null && boss.at().distance(at.getX(), at.getZ()) <= boss.radius() + ARENA_EDGE;
     }
-    /** Dead, or taken away because visitors will not meet it any more, or because it is in the way of a boss fight. */
-    private static boolean gone(State state, Mob mob, List<Player> here, Boss fight) {
+    private boolean closed(Boss fight, Location at) { return inArena(fight, at) || scenes.test(at); }
+    /** Dead, or taken away because visitors will not meet it any more, or because it is in the way of a boss fight or a scene. */
+    private boolean gone(State state, Mob mob, List<Player> here, Boss fight) {
         if (!mob.isValid()) return true;
         Location at = mob.getLocation();
         boolean lost = !here.isEmpty() && mob.getTarget() == null && here.stream().noneMatch(player -> player.getLocation().distanceSquared(at) <= LOST * LOST);
-        if (!lost && !inArena(fight, at)) return false;
+        if (!lost && !closed(fight, at)) return false;
         mob.remove();
         state.full = false;
         return true;
@@ -153,10 +164,10 @@ public final class AreaSpawner implements CrownPart, Listener {
     }
     private int between(int from, int to) { return dice.nextInt(from, to + 1); }
     private Mob put(State state, World world, MobKind kind, int level, List<Player> here, Boss fight) {
-        Location spot = spots.find(world, state.area, kind.body().swims(), here, at -> !inArena(fight, at));
+        Location spot = spots.find(world, state.area, kind.body().swims(), here, at -> !closed(fight, at));
         var mob = spot == null ? null : plugin.getMobManager().spawnReservedMob(kind.id(), spot, level, made -> {
             made.setPersistent(false);
-            CrownTags.own(made, "area");
+            CrownTags.own(made, OWNER);
             CrownTags.area(made, state.area.id());
             plugin.getMobLeashManager().recordHome(made, spot, Math.clamp(state.area.area().radius() * .8, 18, 40));
         });

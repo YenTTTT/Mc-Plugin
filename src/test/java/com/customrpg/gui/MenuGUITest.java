@@ -103,6 +103,15 @@ class MenuGUITest {
         desk.click(MenuGUI.PANEL); verify(desk.plugin.getSidebar()).hide(desk.player, true);
         desk.click(MenuGUI.BACK); assertEquals(45, desk.size());
     }
+    @Test void theMusicIsSwitchedInTheStoryWorld() {
+        var crown = mock(com.customrpg.crown.CrownModule.class, RETURNS_DEEP_STUBS); when(desk.plugin.getCrownModule()).thenReturn(crown);
+        when(crown.running()).thenReturn(true); when(crown.world().is(any())).thenReturn(true); when(crown.quests().step(desk.player)).thenReturn(null);
+        var music = new com.customrpg.crown.music.Music(desk.plugin, crown); when(crown.music()).thenReturn(music);
+        command("music", mock(CommandExecutor.class));
+        menu.open(desk.player); desk.click(MenuGUI.SETTINGS);
+        assertEquals("配樂：開", desk.name(MenuGUI.MUSIC)); desk.click(MenuGUI.MUSIC); assertEquals("配樂：關", desk.name(MenuGUI.MUSIC)); assertFalse(music.on(desk.player));
+        desk.click(MenuGUI.MUSIC); assertTrue(music.on(desk.player));
+    }
     @Test void theCompassIsHandedOutOnceAndOpensTheMenu() {
         var command = new MenuCommand(desk.plugin, menu);
         var refs = desk.plugin.getItemRefs();

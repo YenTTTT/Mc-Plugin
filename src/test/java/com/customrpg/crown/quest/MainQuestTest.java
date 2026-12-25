@@ -3,6 +3,7 @@ package com.customrpg.crown.quest;
 import com.customrpg.crown.CrownData.*;
 import com.customrpg.crown.StoryStage;
 import com.customrpg.crown.npc.Conversation.Sign;
+import com.customrpg.crown.quest.play.PlayStage;
 import org.junit.jupiter.api.*;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -16,10 +17,20 @@ class MainQuestTest {
     @TempDir Path folder;
     private StoryStage stage;
     private StoryStage.Hero hero;
-    @BeforeEach void setup() {
-        stage = new StoryStage(folder).start();
-        hero = stage.join("阿拾");
+    private PlayStage scenes;
+    @BeforeEach void setup() { open(UUID.randomUUID()); }
+    private void open(UUID id) {
+        scenes = new PlayStage(new StoryStage(folder));
+        stage = scenes.stage.start();
+        hero = scenes.hero = stage.join("阿拾", id);
         stage.tick(200);
+    }
+    /** As if the owner had taken the scenes away: steps are done by counting. */
+    private void plain() throws java.io.IOException {
+        stage.stop();
+        java.nio.file.Files.createDirectories(folder.resolve("crown"));
+        java.nio.file.Files.writeString(folder.resolve("crown/plays.yml"), "steps: {}\n");
+        open(hero.id);
     }
     private Step step() { return stage.crown.quests().step(hero.player); }
     /** Does what the present step asks for, the way a player would. */
@@ -28,6 +39,7 @@ class MainQuestTest {
         switch (step.goal()) {
             case TALK -> {
                 talk(step.npc());
+                if (step.equals(step())) scene();
                 if (step.number() == 2 && hero.race == null) { assertEquals(2, hero.log().step(), "小蘭 waits for a race"); hero.race = "elf"; talk(step.npc()); }
             }
             case REACH -> {
@@ -35,7 +47,7 @@ class MainQuestTest {
                 stage.tick(40);
                 if (step.number() == 3) { assertEquals(3, hero.log().step(), "The garden waits for a talent"); learn(); stage.tick(40); }
             }
-            case KILL -> hero.slays(step.area(), step.count() - hero.log().count());
+            case KILL -> { if (!scene()) hero.slays(step.area(), step.count() - hero.log().count()); }
             case BOSS -> hero.slays("boss_" + step.boss(), step.area(), List.of(hero.player));
         }
         stage.tick(600);
@@ -43,6 +55,17 @@ class MainQuestTest {
         stage.tick(5);
     }
     private void talk(String npc) { hero.talkTo(npc); }
+    /** Plays the scene that waits for the hero, if there is one, and tells whoever asked for it. */
+    private boolean scene() {
+        var plan = stage.crown.plays().due(hero.player);
+        if (plan == null) return false;
+        Step step = step();
+        hero.walk(plan.stages().get((int) hero.log().number("play." + step.number())).start());
+        scenes.through(plan);
+        scenes.tick(400);
+        if (step.equals(step())) talk(step.npc());
+        return true;
+    }
     private void learn() {
         assertEquals(1, hero.stats.getTalentPoints(), "The first talent point is a gift of the garden");
         hero.stats.setTalentPoints(0);
@@ -74,25 +97,36 @@ class MainQuestTest {
         long expected = 0;
         for (int number = 1; number <= 40; number++) {
             Step step = step();
-            if (step.goal() == Goal.KILL) hero.slays(step.area(), step.count() / 2);
+            boolean played = stage.crown.plays().covers(step);
+            if (step.goal() == Goal.KILL && !played) hero.slays(step.area(), step.count() / 2);
+            if (played) half(step);
             if (step.number() == 2) talk(step.npc());
             var before = hero;
             stage.crown.shutdown();
             int spent = stage.talents(hero).getTotalPointsSpent();
-            stage = new StoryStage(folder).start();
-            hero = stage.join("阿拾", before.id);
+            open(before.id);
             hero.xp = before.xp; hero.race = before.race; hero.stats.setTalentPoints(before.stats.getTalentPoints());
             stage.talents(hero).setTotalPointsSpent(spent);
-            stage.tick(200);
             assertEquals(number, hero.log().step());
-            if (step.goal() == Goal.KILL) assertEquals(step.count() / 2, hero.log().count());
+            if (step.goal() == Goal.KILL && !played) assertEquals(step.count() / 2, hero.log().count());
+            if (played) assertEquals(1, hero.log().number("play." + number), "The second stage of step " + number);
             play();
             assertEquals(number + 1, hero.log().step());
             expected += stage.crown.quests().script().step(number).reward().xp();
             assertEquals(expected, hero.xp);
         }
     }
-    @Test void onlyTheRightMonstersCountAndPartiesShareThem() {
+    /** Begins the scene of this step and gets through its first stage. */
+    private void half(Step step) {
+        if (step.goal() == Goal.TALK) talk(step.npc());
+        hero.walk(stage.crown.plays().book().of(step.number()).start());
+        scenes.seconds(2);
+        hero.allowed.add("customrpg.admin");
+        stage.crown.command().onCommand(hero.player, null, "crown", new String[]{"play", hero.name, "next"});
+        scenes.seconds(1);
+    }
+    @Test void withoutAScenePlayersCountAndPartiesShare() throws java.io.IOException {
+        plain();
         hero.log().step(7);
         var friend = stage.join("小石"); friend.log().step(7);
         var early = stage.join("小慢"); early.log().step(5);
@@ -104,6 +138,8 @@ class MainQuestTest {
         assertEquals(0, early.log().count());
         hero.slays("mill_rat", "mill", List.of(hero.player));
         assertEquals(1, friend.log().count());
+        stage.tick(20);
+        assertTrue(stage.board(hero).lines().contains("■■□□□□□□ 2/8"), stage.board(hero).lines().toString());
     }
     @Test void aGiftIsChosenOnceAndWaitsWhenTheWindowIsClosed() {
         hero.log().step(4);

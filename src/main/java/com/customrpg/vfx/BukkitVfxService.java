@@ -95,6 +95,10 @@ public final class BukkitVfxService implements Listener,VisualStage {
         }catch(RuntimeException error){report(id,error);return null;}
     }
     @Override public void cancel(UUID owner){runtime.cancel(owner,Mode.COMBAT);}
+    /** Takes one effect away. */
+    public void cancelInstance(UUID effect){runtime.cancelInstance(effect);}
+    /** Whether an effect is still running. The engine drops some when the server lags or a chunk goes to sleep. */
+    public boolean showing(UUID effect){return runtime.active(effect);}
     private void report(String id,RuntimeException error){faults.report(plugin.getLogger(),"特效 "+id+" 出錯，先停掉了",error);}
     public void stopPreview(Player player){runtime.cancel(player.getUniqueId(),Mode.PREVIEW);}
     public void shutdown(){if(task!=null){task.cancel();task=null;}runtime.shutdown();quality.clear();particleData.clear();}

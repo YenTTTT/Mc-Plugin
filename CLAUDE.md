@@ -13,6 +13,9 @@
 - 跟人物說話、領獎勵、逛商店的時候，怪物不能打人（2026-12-23）。
 - 組隊的時候，任務以外的經驗都平分給隊友（2026-12-23）。48 格內的隊友才算。
 - 武器和裝備都要能提升玩家的屬性。天賦不要一系綁一種主屬性，有些招式把兩種屬性加起來算。技能傷害要比普攻高（2026-12-25）。規則和公式在 `docs/BALANCE.md`，有測試把關。
+- 主線玩法要豐富，要有配樂（2026-12-25 晚上）。四十步裡有十六步是在現場玩的一段事，每一段玩法都不一樣，規則在 `docs/MAIN_QUEST.md`，有測試把關。配樂只用原版內建的曲子，見 `docs/MUSIC.md`。
+- 新玩家剛加入時不給石製武器（2026-12-25）。那是 EssentialsX 的新手包，已經關掉；第一把武器在主線第 4 步自己挑。
+- 死靈法師叫出來的只能是原版的殭屍和骷髏（2026-12-25）。
 - 劇情風格：種族戰爭加經典冒險。
 - 所有種族都從同一座新手村出生。出村後沿路遇到村莊、城堡、野外副本，由主線帶著慢慢推進，最後打最終首領。
 - 任務、NPC、怪物由插件處理，地圖提供場景和座標資料。
@@ -31,7 +34,8 @@
 - 2026-12-23 每系再加 3 招主動和 3 個「變招」（花 1 點，讓練滿的舊技能多一種玩法），天賦從 187 個變成 289 個。
 - 2026-12-23 晚上：說話時不會再被打；每族從一個技能變成一個天性加三個技能；每把武器都有絕招，也都能再按一次；組隊平分經驗。
 - 2026-12-25 技能傷害整體 2.2 倍（`config/config.yml` 的 `balance.skill-damage`），首領血量 1.4 倍；武器拿在手上和身上每一件裝備都加屬性；89 招看兩種屬性；說明直接寫打多少傷害。
-- 地圖和插件一起在真正的 Paper 1.21.11 伺服器上用假玩家跑過。**新的大絕、小技能、武器絕招、種族技能都還沒有人用真正的客戶端看過。**
+- 2026-12-25 晚上：主線的 11 步「打倒幾隻」和 5 次談話換成 16 段現場玩法；地方、首領、事件和玩法都有配樂；死靈法師的僕從改成原版殭屍和骷髏。
+- 地圖和插件一起在真正的 Paper 1.21.11 伺服器上用假玩家跑過。**新的大絕、小技能、武器絕招、種族技能、主線玩法和配樂，都還沒有人用真正的客戶端看過、聽過。**
 - 下一步：使用者實測後回報，再修正。
 
 ## 劇情（含結局）
@@ -102,6 +106,8 @@ mvn test -Dtest=TalentListing -Dtalents.list=docs/TALENT_LIST.md        重做�
 mvn test -Dtest=AbilityListing -Dabilities.list=docs/MOB_ABILITIES.md   重做怪物招式清單
 mvn test -Dtest=RaceListing -Draces.list=docs/RACES.md                  重做種族清單
 mvn test -Dtest=ArtListing -Darts.list=docs/WEAPON_ARTS.md              重做武器絕招清單
+mvn test -Dtest=PlaysTest -Dplays.only=7                                只測主線第 7 步的玩法。拍照的寫法見 docs/MAIN_QUEST.md
+python tools/plays/blocks.py                                 準備主線玩法照片的背景，要先跑過 make.py all
 python tools/docs/plugin_spec.py                             重做 docs/plugin-spec.md
 ```
 - 不要用 `mvn clean`：`target/` 裡有使用者自己的筆記和紀錄。要重來的話只刪 `target/classes` 和 `target/test-classes`；刪掉或改名資源檔以後也要這樣做，不然舊檔還會包進 jar。
@@ -109,11 +115,11 @@ python tools/docs/plugin_spec.py                             重做 docs/plugin-
 - 改了 `src/story.py` 再跑 `make.py quests`，插件的 `crown-era-data.yml` 會一起更新，然後要重新打包插件。
 
 ## 常見修改
-- **改台詞、任務順序、首領數值**：`src/story.py`，再跑 `quests`。任務步數有變時，要一起檢查 `WAYQ`、`pack.py` 的 `REW` 和 `hub`（都用步數當索引），以及 `yamlout.py` 裡寫死的第 37 步。
+- **改台詞、任務順序、首領數值**：`src/story.py`，再跑 `quests`。任務步數有變時，要一起檢查 `WAYQ`、`pack.py` 的 `REW` 和 `hub`、插件的 `crown/quests.yml` 和 `crown/plays.yml`（都用步數當索引），以及 `yamlout.py` 裡寫死的第 37 步。
 - **新增種族或天賦**：在 `src/s1.py` 的 `RACE/RSK/RCOL/RBLK` 或 `TAL` 後面加一筆，會自動用掉空位（上限 16 族、20 系）；種族另外要在 `yamlout.py` 的 `RID` 加英文代號。再跑 `build`。冠都的 12 張王座跟劇情綁定，不會跟著變。插件那邊：種族在 `config/races.yml`（一個天性、三個技能，新的打法寫在 `races/people/`），天賦一系一個檔案 `config/talents/<系>.yml`，寫法見 `docs/TALENTS.md`。
 - **調技能強弱、換一招看的屬性**：整體改 `balance.skill-damage`；單一招改 `power` 和 `stats`（天賦檔）、`skill-stats`（`races.yml`）、武器檔的 `stats`。單位分兩種：天賦、種族技能、絕招用「技能 100%」，只掛在普攻上的特效用「打一秒普攻」，見 `docs/BALANCE.md`。
 - **改插件的內容**（怪物、武器、裝備、商店、首領、支線）：大多只要改 YAML，哪個檔案管什麼見 `README.md` 的「改內容」。伺服器上沒人動過的設定檔會跟著新的 jar 更新，改過的不會（`config/ContentFiles.java`）。
-- **搬動據點**：改 `terrain.py` 的 `SITES` 和 `ROUTE`，同時改對應建築函式裡的中心座標，再跑 `all`。
+- **搬動據點**：改 `terrain.py` 的 `SITES` 和 `ROUTE`，同時改對應建築函式裡的中心座標，再跑 `all`。主線玩法的座標寫在插件的 `crown/plays.yml` 和 `crown/quest/play/kinds/`，要一起改。
 - **搬動 NPC**：建築檔裡的 `F.pt('npc.xxx', x, y, z, 面向)`，座標是該據點的相對座標。
 
 ## 程式慣例

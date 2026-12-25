@@ -6,6 +6,7 @@ import com.customrpg.vfx.VfxRuntime.*;
 import com.customrpg.vfx.VfxRuntime.Effect;
 import org.bukkit.*;
 import org.bukkit.entity.Player;
+import org.bukkit.entity.Zombie;
 import org.bukkit.event.player.*;
 import org.bukkit.scheduler.*;
 import org.bukkit.util.Vector;
@@ -47,6 +48,26 @@ class BukkitVfxServiceTest {
         verify(player).spawnParticle(eq(Particle.DUST_COLOR_TRANSITION), any(Location.class), eq(1), eq(0d), eq(0d), eq(0d), eq(0d), isA(Particle.DustTransition.class));
         verify(player).spawnParticle(eq(Particle.CRIT), any(Location.class), eq(0), anyDouble(), anyDouble(), anyDouble(), eq(.12));
         verify(world, never()).getNearbyPlayers(any(Location.class), anyDouble());
+    }
+    @Test void aLivingBodyIsOnlyALookAndOnlyForItsViewer() {
+        Zombie body = mock(Zombie.class); var data = com.customrpg.testing.TestItems.container(); List<Boolean> tagged = new ArrayList<>();
+        when(body.getPersistentDataContainer()).thenReturn(data); when(body.isValid()).thenReturn(true); when(body.getWorld()).thenReturn(world);
+        when(world.spawn(any(Location.class), eq(Zombie.class), eq(org.bukkit.event.entity.CreatureSpawnEvent.SpawnReason.CUSTOM), eq(false), any())).thenAnswer(call -> {
+            call.<java.util.function.Consumer<Zombie>>getArgument(4).accept(body); tagged.add(com.customrpg.utils.ControlledSummons.is(body) && DisplayModels.tagged(body)); return body;
+        });
+        assertNotNull(show(new Effect() {
+            public int duration() { return 5; }
+            public void frame(int age, VfxRuntime.Canvas canvas) { canvas.model(0, Look.actor("zombie", age > 1, age > 1 ? 1 : 0), new V(0, 0, 2), 1); }
+        }, Mode.PREVIEW));
+        service.runtime().tick();
+        assertEquals(List.of(true), tagged, "marked before anybody hears of it");
+        verify(body).setAI(false); verify(body).setGravity(false); verify(body).setCollidable(false); verify(body).setInvulnerable(true); verify(body).setSilent(true); verify(body).setPersistent(false);
+        verify(body).setShouldBurnInDay(false); verify(body).setVisibleByDefault(false); verify(player).showEntity(plugin, body);
+        for (int i = 0; i < 3; i++) service.runtime().tick();
+        verify(body).swingMainHand(); verify(body).setAggressive(true); verify(body, atLeastOnce()).teleport(any(Location.class));
+        for (int i = 0; i < 3; i++) service.runtime().tick();
+        verify(body).remove();
+        assertTrue(Arrays.stream(Costume.values()).allMatch(one -> Costume.of(one.id) == one));
     }
     @Test void everyParticleKindCanBeSent() {
         var data = mock(org.bukkit.block.data.BlockData.class);

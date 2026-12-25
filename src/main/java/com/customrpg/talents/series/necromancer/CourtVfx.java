@@ -11,7 +11,7 @@ import static com.customrpg.vfx.VfxShapes.*;
 
 /**
  * Everything lasting around one necromancer in a single thin effect: six places for flames, the graves, and a
- * small light in the chest of every servant. The series tells it what exists, the effect decides how it moves.
+ * small flame over the head of every servant. The series tells it what exists, the effect decides how it moves.
  */
 final class CourtVfx {
     static final int LIFE = 5900, SINK = 12;
@@ -77,8 +77,8 @@ final class CourtVfx {
                 Servant servant = servants.get(i);
                 V at = servant.at.at().sub(anchor.at());
                 if (at.length() > 27) continue;
-                flame(c, 100 + i, at.add(new V(0, servant.strong ? 1.25 : .98, 0)), (servant.strong ? .7 : .5) * open, age * .2 + i);
-                if (servant.strong && (age + i * 5) % 12 == 0) c.point(Layer.DECORATION, Paint.moving(ParticleKind.SOUL_FLAME, V.UP, .03), at.add(new V(0, 2.2, 0)));
+                sign(c, 100 + i, at, 1, (servant.strong ? LARGE : SMALL) * open, age + i * 7);
+                if (servant.strong && (age + i * 5) % 12 == 0) c.point(Layer.DECORATION, Paint.moving(ParticleKind.SOUL_FLAME, V.UP, .03), at.add(new V(0, 2.5, 0)));
             }
         }
     }

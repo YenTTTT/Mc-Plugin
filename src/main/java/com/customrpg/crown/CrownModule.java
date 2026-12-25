@@ -6,8 +6,10 @@ import com.customrpg.crown.field.AreaSpawner;
 import com.customrpg.crown.keep.Keeper;
 import com.customrpg.crown.keep.Treasures;
 import com.customrpg.crown.keep.Truce;
+import com.customrpg.crown.music.Music;
 import com.customrpg.crown.npc.NpcService;
 import com.customrpg.crown.quest.QuestService;
+import com.customrpg.crown.quest.play.Plays;
 import com.customrpg.crown.road.RoadsideEvents;
 import com.customrpg.crown.road.SideQuests;
 import com.customrpg.crown.travel.Travel;
@@ -29,11 +31,13 @@ public final class CrownModule implements Listener {
     private final Progress progress;
     private final NpcService npcs;
     private final QuestService quests;
+    private final Plays plays;
     private final Travel travel;
     private final AreaSpawner areas;
     private final BossService bosses;
     private final SideQuests sideQuests;
     private final RoadsideEvents roadside;
+    private final Music music;
     private final CrownCommand command;
     private final List<CrownPart> parts = new ArrayList<>(), running = new ArrayList<>();
     private final Faults faults = new Faults();
@@ -47,24 +51,30 @@ public final class CrownModule implements Listener {
         command = new CrownCommand(plugin, this);
         npcs = new NpcService(plugin, this);
         quests = new QuestService(plugin, this);
+        plays = new Plays(plugin, this);
         travel = new Travel(plugin, this);
         areas = new AreaSpawner(plugin, this);
         bosses = new BossService(plugin, this);
         areas.fights(bosses::busy);
+        areas.scenes(plays::occupied);
         sideQuests = new SideQuests(plugin, this);
         roadside = new RoadsideEvents(plugin, this);
-        parts.addAll(List.of(new Keeper(plugin, this), new Truce(plugin, this), new Treasures(plugin, this), npcs, quests, travel, areas, bosses, sideQuests, roadside));
+        music = new Music(plugin, this);
+        parts.addAll(List.of(new Keeper(plugin, this), new Truce(plugin, this), new Treasures(plugin, this), npcs, quests, plays, travel, areas, bosses, sideQuests, roadside, music));
     }
     public CrownWorld world() { return world; }
     public CrownData data() { return world.data(); }
     public Progress progress() { return progress; }
     public NpcService npcs() { return npcs; }
     public QuestService quests() { return quests; }
+    /** Steps of the main quest that are played. */
+    public Plays plays() { return plays; }
     public Travel travel() { return travel; }
     public AreaSpawner areas() { return areas; }
     public BossService bosses() { return bosses; }
     public SideQuests sideQuests() { return sideQuests; }
     public RoadsideEvents roadside() { return roadside; }
+    public Music music() { return music; }
     /** Admin words of the features live here. */
     public CrownCommand command() { return command; }
     public boolean running() { return clock != null; }

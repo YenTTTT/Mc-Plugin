@@ -66,6 +66,8 @@ public class MobManager {
     /** Called into a fight by another monster. Such a creature is worth nothing, or whoever calls would be a mine. */
     public void setSummoned(LivingEntity entity) { entity.getPersistentDataContainer().set(SUMMONED, PersistentDataType.BYTE, (byte) 1); }
     public boolean isSummoned(Entity entity) { return entity.getPersistentDataContainer().has(SUMMONED, PersistentDataType.BYTE); }
+    /** It waits until somebody strikes it. */
+    public boolean isPatient(Entity entity) { return getMobData(getCustomMobKey(entity)) instanceof MobKind kind && kind.is(MobKind.PATIENT); }
 
     // ---- bringing one into the world
 

@@ -1,0 +1,154 @@
+# 配樂。全部是原版內建的曲子，玩家不用裝東西。改完打 /crown reload。
+#
+# 換曲子：把 cues 或 places 裡的代號換成 tracks 列出來的另一個。想用沒列出來的，先在 tracks 加一筆。
+# 試聽：/crown music <玩家> <場合>，例如 /crown music 阿拾 boss.mill；聽夠了打 /crown music 阿拾 stop。
+#
+# 哪些可以無縫重播：沒寫 pieces 的。它們只有一首，插件知道什麼時候播完，隔一秒就從頭再來。
+# 寫了 pieces 的是一袋曲子，玩家的電腦自己從裡面抽一首，插件只能等到最長的那首該播完。
+# 拿來當打鬥的配樂會中間安靜好幾分鐘，所以只適合放在地方。
+
+# 音量，0 到 1。個別的場合或地方可以另外寫 volume。
+volumes: {cues: 0.8, places: 0.45}
+# 一個地方的曲子播完，隔幾秒播下一首：最少、最多。
+pause: [40, 90]
+
+# 曲子的資料。title 和 by 是 /music 顯示的字；seconds 是長度，寧可多一秒，不要少一秒。
+tracks:
+  music_disc.5: {title: '5', by: 'Samuel Åberg', seconds: 179}
+  music_disc.11: {title: '11', by: 'C418', seconds: 72}
+  music_disc.13: {title: '13', by: 'C418', seconds: 179}
+  music_disc.blocks: {title: 'blocks', by: 'C418', seconds: 346}
+  music_disc.cat: {title: 'cat', by: 'C418', seconds: 186}
+  music_disc.chirp: {title: 'chirp', by: 'C418', seconds: 186}
+  music_disc.creator: {title: 'Creator', by: 'Lena Raine', seconds: 177}
+  music_disc.creator_music_box: {title: 'Creator（音樂盒）', by: 'Lena Raine', seconds: 74}
+  music_disc.far: {title: 'far', by: 'C418', seconds: 175}
+  music_disc.lava_chicken: {title: 'Lava Chicken', by: 'Hyper Potions', seconds: 135}
+  music_disc.mall: {title: 'mall', by: 'C418', seconds: 198}
+  music_disc.mellohi: {title: 'mellohi', by: 'C418', seconds: 97}
+  music_disc.otherside: {title: 'otherside', by: 'Lena Raine', seconds: 196}
+  music_disc.pigstep: {title: 'Pigstep', by: 'Lena Raine', seconds: 149}
+  music_disc.precipice: {title: 'Precipice', by: 'Aaron Cherof', seconds: 300}
+  music_disc.relic: {title: 'Relic', by: 'Aaron Cherof', seconds: 219}
+  music_disc.stal: {title: 'stal', by: 'C418', seconds: 151}
+  music_disc.strad: {title: 'strad', by: 'C418', seconds: 189}
+  music_disc.tears: {title: 'Tears', by: 'Amos Roddy', seconds: 176}
+  music_disc.wait: {title: 'wait', by: 'C418', seconds: 238}
+  music_disc.ward: {title: 'ward', by: 'C418', seconds: 252}
+  music.dragon: {title: 'Boss', by: 'C418', seconds: 345}
+  music.credits: {title: 'Alpha', by: 'C418', seconds: 604}
+  item.goat_horn.sound.4: {title: '山羊角', seconds: 7}
+
+  music.creative: {title: '創造模式的曲子', by: 'C418、Lena Raine 等人', seconds: 516, pieces: 33}
+  music.game: {title: '平常的曲子', by: 'C418、Lena Raine 等人', seconds: 345, pieces: 27}
+  music.overworld.badlands: {title: '惡地的曲子', by: 'C418、Aaron Cherof、Lena Raine', seconds: 345, pieces: 13}
+  music.overworld.cherry_grove: {title: '櫻花林的曲子', by: 'C418、Aaron Cherof 等人', seconds: 345, pieces: 8}
+  music.overworld.deep_dark: {title: '深淵的曲子', by: 'Lena Raine', seconds: 344, pieces: 2}
+  music.overworld.desert: {title: '沙漠的曲子', by: 'C418、Aaron Cherof 等人', seconds: 279, pieces: 9}
+  music.overworld.dripstone_caves: {title: '鐘乳石洞的曲子', by: 'C418、Lena Raine、Kumi Tanioka', seconds: 403, pieces: 11}
+  music.overworld.flower_forest: {title: '繁花森林的曲子', by: 'C418、Aaron Cherof、Lena Raine', seconds: 345, pieces: 10}
+  music.overworld.forest: {title: '森林的曲子', by: 'C418、Lena Raine 等人', seconds: 344, pieces: 21}
+  music.overworld.frozen_peaks: {title: '霜凍山峰的曲子', by: 'C418、Lena Raine 等人', seconds: 309, pieces: 9}
+  music.overworld.grove: {title: '雪林的曲子', by: 'C418、Lena Raine、Kumi Tanioka 等人', seconds: 403, pieces: 13}
+  music.overworld.jagged_peaks: {title: '尖峭山峰的曲子', by: 'C418、Lena Raine、Kumi Tanioka', seconds: 403, pieces: 13}
+  music.overworld.jungle: {title: '叢林的曲子', by: 'C418、Aaron Cherof、Lena Raine', seconds: 344, pieces: 11}
+  music.overworld.lush_caves: {title: '蒼鬱洞窟的曲子', by: 'C418、Lena Raine、Kumi Tanioka 等人', seconds: 345, pieces: 14}
+  music.overworld.meadow: {title: '草甸的曲子', by: 'C418、Lena Raine', seconds: 344, pieces: 6}
+  music.overworld.old_growth_taiga: {title: '原始針葉林的曲子', by: 'C418、Lena Raine、Kumi Tanioka', seconds: 344, pieces: 19}
+  music.overworld.snowy_slopes: {title: '雪坡的曲子', by: 'C418、Lena Raine、Kumi Tanioka', seconds: 332, pieces: 7}
+  music.overworld.stony_peaks: {title: '裸岩山峰的曲子', by: 'C418、Lena Raine', seconds: 403, pieces: 11}
+  music.overworld.swamp: {title: '沼澤的曲子', by: 'Lena Raine', seconds: 325, pieces: 3}
+  music.nether.basalt_deltas: {title: '玄武岩三角洲的曲子', by: 'Lena Raine、C418', seconds: 319, pieces: 5}
+  music.nether.crimson_forest: {title: '緋紅森林的曲子', by: 'Lena Raine、C418', seconds: 304, pieces: 5}
+  music.nether.nether_wastes: {title: '地獄荒原的曲子', by: 'Lena Raine、C418', seconds: 313, pieces: 5}
+  music.nether.soul_sand_valley: {title: '靈魂砂谷的曲子', by: 'Lena Raine、C418', seconds: 319, pieces: 5}
+
+# 場合：有事情發生的時候。馬上開始，播完重來，事情結束就停。
+# track 曲子，寫 none 就是這段時間什麼都不播；volume 音量；loop: false 只播一次；last 首領最後一個階段換這首。
+cues:
+  boss.mill: {track: music_disc.stal}
+  boss.tree: {track: music_disc.ward}
+  boss.mine: {track: music_disc.5}
+  boss.crypt: {track: music_disc.precipice}
+  boss.arena: {track: music_disc.pigstep}
+  boss.forge: {track: music_disc.tears}
+  boss.marshal: {track: music_disc.creator}
+  # 剩下最後一口氣的時候，他想起自己有過名字。
+  boss.nameless: {track: music.dragon, last: music_disc.relic}
+
+  # 主線的玩法，plays.yml 的 cue。
+  play.mill: {track: music_disc.11, volume: 0.6}
+  play.bandit: {track: music_disc.lava_chicken, volume: 0.6}
+  play.drill: {track: music_disc.chirp, volume: 0.5}
+  play.roots: {track: music_disc.mall, volume: 0.6}
+  play.bridge: {track: music_disc.otherside, volume: 0.6}
+  play.powder: {track: music_disc.far, volume: 0.6}
+  play.riddles: {track: music_disc.13, volume: 0.6}
+  play.catapult: {track: music_disc.blocks, volume: 0.6}
+  play.tracks: {track: music_disc.strad, volume: 0.6}
+  play.furnace: {track: music_disc.mellohi, volume: 0.6}
+  play.lamps: {track: music_disc.creator_music_box, volume: 0.6}
+  play.carving: {track: music_disc.relic, volume: 0.5}
+  # 有些事要在安靜裡做。
+  play.quiet: {track: none}
+
+  # 世界事件，代號跟 config/world_events.yml 一樣。
+  event.faceless_raid: {track: music_disc.mellohi}
+  event.caravan: {track: music_disc.strad, volume: 0.6}
+  event.lamp_run: {track: music_disc.mall, volume: 0.6}
+  event.star_night: {track: music_disc.far, volume: 0.6}
+  event.fog_bell: {track: music_disc.13}
+  event.hen_parade: {track: music_disc.lava_chicken}
+  event.meteor: {track: music_disc.otherside}
+  event.blood_moon: {track: music_disc.5, volume: 0.6}
+
+  ending: {track: music.credits}
+
+  # 這兩個是短的，只播一次：翻到新的一章、打贏首領。
+  chapter: {track: music_disc.creator_music_box, volume: 0.6}
+  victory: {track: item.goat_horn.sound.4, volume: 0.5}
+
+# 地方：沒有事情的時候。代號是 crown-era-data.yml 的地點和怪物區，沒寫到的用 default。
+# tracks 輪著播，寫 [] 就是安靜；night 晚上換這一份；volume 音量；
+# strong: true 進出的時候馬上換曲子（副本和戰場），其他地方會讓播到一半的那首播完。
+places:
+  default: {tracks: [music.overworld.forest], night: [music.overworld.swamp, music.game]}
+
+  start: {tracks: [music.overworld.meadow]}
+  training: {tracks: [music.overworld.meadow]}
+  slime: {tracks: [music.overworld.old_growth_taiga]}
+  mill: {tracks: [music.overworld.dripstone_caves], strong: true}
+  half: {tracks: [music.overworld.flower_forest]}
+  bandit: {tracks: [music.overworld.old_growth_taiga]}
+  human: {tracks: [music.overworld.snowy_slopes]}
+  # 旅店有一台唱片機。老闆只有三張。
+  inn: {tracks: [music_disc.wait, music_disc.cat, music_disc.chirp]}
+  spider: {tracks: [music.overworld.old_growth_taiga]}
+  elf: {tracks: [music.overworld.cherry_grove]}
+  tree: {tracks: [music.overworld.lush_caves], strong: true}
+  angel: {tracks: [music.overworld.frozen_peaks]}
+  north: {tracks: [music.overworld.jagged_peaks], strong: true}
+
+  dwarf: {tracks: [music.overworld.stony_peaks]}
+  mine: {tracks: [music_disc.13], strong: true}
+  golem: {tracks: [music.overworld.grove]}
+  delf: {tracks: [music.overworld.lush_caves]}
+  undead: {tracks: [music.overworld.swamp]}
+  bog: {tracks: [music.overworld.swamp]}
+  crypt: {tracks: [music.nether.soul_sand_valley], strong: true}
+  west: {tracks: [music.overworld.badlands], strong: true}
+
+  beast: {tracks: [music.overworld.jungle]}
+  hunt: {tracks: [music.overworld.jungle]}
+  orc: {tracks: [music.overworld.desert]}
+  arena: {tracks: [music_disc.mellohi], strong: true}
+  dragon: {tracks: [music.nether.basalt_deltas]}
+  scorch: {tracks: [music.nether.basalt_deltas]}
+  forge: {tracks: [music.nether.nether_wastes], strong: true}
+  demon: {tracks: [music.nether.crimson_forest]}
+  imp: {tracks: [music.nether.crimson_forest]}
+  treaty: {tracks: [music.overworld.badlands], strong: true}
+
+  crown: {tracks: [music.creative]}
+  nameless: {tracks: [music.overworld.deep_dark], strong: true}
+  hen: {tracks: [music_disc.lava_chicken]}

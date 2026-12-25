@@ -1,7 +1,7 @@
 package com.customrpg.crown.road.side;
 
 import com.customrpg.CustomRPG;
-import com.customrpg.crown.CrownTags;
+import com.customrpg.crown.Pack;
 import com.customrpg.crown.road.side.Errands.Now;
 import com.customrpg.crown.road.side.SideQuest.Carry;
 import com.customrpg.gui.ActionBar;
@@ -12,8 +12,6 @@ import org.bukkit.entity.*;
 import org.bukkit.event.*;
 import org.bukkit.event.entity.*;
 import org.bukkit.event.player.*;
-import org.bukkit.util.Transformation;
-import org.joml.*;
 
 import java.util.*;
 
@@ -26,7 +24,7 @@ final class Burdens implements Listener {
     private static final class Load {
         private final Now now;
         private final Carry carry;
-        private ItemDisplay body;
+        private Pack pack;
         private int left, care;
         private boolean hurt;
         private Load(Now now, Carry carry) { this.now = now; this.carry = carry; left = carry.seconds(); care = carry.care(); }
@@ -54,21 +52,7 @@ final class Burdens implements Listener {
         errands.crown().quests().guide().refresh(player);
     }
     private void show(Player player, Load load) {
-        if (load.body != null && load.body.isValid()) return;
-        load.body = player.getWorld().spawn(back(player), ItemDisplay.class, body -> {
-            body.setPersistent(false);
-            CrownTags.own(body, "side");
-            body.setItemStack(plugin.getItemRefs().create("vanilla:" + load.carry.look(), 1));
-            body.setTeleportDuration(3);
-            body.setTransformation(new Transformation(new Vector3f(), new Quaternionf(), new Vector3f(.65f), new Quaternionf()));
-        });
-    }
-    private static Location back(Player player) {
-        Location at = player.getLocation();
-        double turn = java.lang.Math.toRadians(at.getYaw());
-        at.add(java.lang.Math.sin(turn) * .42, player.isSneaking() ? .95 : 1.2, -java.lang.Math.cos(turn) * .42);
-        at.setPitch(0);
-        return at;
+        if (load.pack == null) load.pack = new Pack(player, plugin.getItemRefs().create("vanilla:" + load.carry.look(), 1), .65, "side"); else load.pack.show();
     }
     /** What the side panel says about it. */
     String state(Player player, SideQuest quest) {
@@ -79,10 +63,7 @@ final class Burdens implements Listener {
     }
     /** Every other tick: the load stays on the back. */
     void tick() {
-        loads.forEach((id, load) -> {
-            Player player = plugin.getServer().getPlayer(id);
-            if (player != null && load.body != null && load.body.isValid()) load.body.teleport(back(player));
-        });
+        for (Load load : loads.values()) load.pack.follow();
     }
     void second(Player player, List<Now> active) {
         Load load = loads.get(player.getUniqueId());
@@ -116,7 +97,7 @@ final class Burdens implements Listener {
     }
     /** Takes the load away without a word. */
     void drop(Player player, SideQuest quest) { if (holds(player, quest)) put(player.getUniqueId()); }
-    private void put(UUID player) { Load load = loads.remove(player); if (load != null && load.body != null) load.body.remove(); }
+    private void put(UUID player) { Load load = loads.remove(player); if (load != null && load.pack != null) load.pack.remove(); }
     void clear() { List.copyOf(loads.keySet()).forEach(this::put); }
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true) public void onHurt(EntityDamageEvent event) {

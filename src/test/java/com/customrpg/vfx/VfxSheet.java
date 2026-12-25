@@ -277,7 +277,10 @@ public final class VfxSheet {
         private void body(Body b) {
             switch (b.look.kind()) {
                 case BLOCK -> faces(shapes().block(b.look.id()), b.at, b.scale, b.rotation, b.look.light() < 8);
+                case ACTOR -> actor(b);
                 case ITEM -> {
+                    // A skull lies in the hand of the game's item model as a cube of half a block, a little below the middle.
+                    if (b.look.id().endsWith("_skull") || b.look.id().endsWith("_head")) { box(b.look.id().startsWith("zombie") ? 0x5C8A4E : 0xC9C9C2, b.at.add(b.rotation.rotate(new V(0, -.25, 0).scale(b.scale))), b.scale.mul(.5), b.rotation); return; }
                     Texture sprite = shapes().item(b.look.id());
                     if (sprite == null) { faces(shapes().block(b.look.id()), b.at, b.scale.mul(.5), b.rotation, false); return; }
                     flat(b, sprite, .5, .5, .031, false); flat(b, sprite, .5, .5, -.031, false);
@@ -288,6 +291,42 @@ public final class VfxSheet {
                 }
                 case PANEL, SHEET -> flat(b, Texture.plain(b.look.color()), .5, .5, 0, b.look.kind() == Look.Kind.SHEET);
             }
+        }
+        private void box(int rgb, V at, V scale, Quat turn) { faces(BlockShapes.solid(0xFF000000 | rgb), at, scale, turn, true); }
+        /** A figure of boxes with the size and the colours of the vanilla body, enough to judge where it stands and what it holds. */
+        private void actor(Body b) {
+            Costume wears = Costume.of(b.look.id()); boolean zombie = wears.zombie(), bow = wears.hand == org.bukkit.Material.BOW, aims = b.look.aims();
+            double s = b.scale.y() * 1.95 / 32; // one pixel of the model
+            V sight = b.rotation.rotate(V.FORWARD);
+            Quat body = Quat.look(new V(sight.x(), 0, sight.z()).length() < 1e-6 ? V.FORWARD : new V(sight.x(), 0, sight.z())), head = b.rotation;
+            int skin = zombie ? 0x5C8A4E : 0xC9C9C2, shirt = zombie ? 0x2E9C9C : 0xB4B4AC, legs = zombie ? 0x3B3E8C : 0xB4B4AC; double limb = zombie ? 4 : 2;
+            for (int side = -1; side <= 1; side += 2) box(legs, b.at.add(body.rotate(new V(side * 2 * s, 6 * s, 0))), new V(limb, 12, limb).mul(s), body);
+            box(shirt, b.at.add(body.rotate(new V(0, 18 * s, 0))), new V(8, 12, zombie ? 4 : 3).mul(s), body);
+            if (wears.chest != null) box(metal(wears.chest), b.at.add(body.rotate(new V(0, 18.5 * s, 0))), new V(9.4, 11, 5.4).mul(s), body);
+            V neck = b.at.add(new V(0, 24 * s, 0));
+            box(skin, neck.add(head.rotate(new V(0, 4 * s, 0))), new V(8, 8, 8).mul(s), head);
+            for (int side = -1; side <= 1; side += 2) box(0x15181A, neck.add(head.rotate(new V(side * 2 * s, 4 * s, 4 * s))), new V(2, 1.6, .4).mul(s), head);
+            if (wears.head == org.bukkit.Material.CYAN_BANNER) {
+                box(0x7A5A30, neck.add(head.rotate(new V(0, 10 * s, -5 * s))), new V(1, 24, 1).mul(s), head);
+                box(0x169C9C, neck.add(head.rotate(new V(0, 6 * s, -6 * s))), new V(12, 26, .8).mul(s), head);
+            } else if (wears.head != null) box(metal(wears.head), neck.add(head.rotate(new V(0, 6.6 * s, 0))), new V(9.6, 4.6, 9.6).mul(s), head);
+            for (int side = -1; side <= 1; side += 2) {
+                // Zombies always stretch their arms out; the rest does it when it aims.
+                double angle = zombie ? aims ? 2.1 : 1.4 : aims ? Math.PI / 2 : .08;
+                V arm = body.rotate(new V(0, -Math.cos(angle), Math.sin(angle))), shoulder = b.at.add(body.rotate(new V(side * (zombie ? 6 : 5) * s, 22 * s, 0))), hand = shoulder.add(arm.mul(10 * s));
+                box(skin, shoulder.add(arm.mul(5 * s)), new V(limb, 12, limb).mul(s), Quat.stand(arm));
+                org.bukkit.Material held = side < 0 ? wears.hand : wears.off;
+                if (held == null) continue;
+                if (held == org.bukkit.Material.SHIELD) { box(0x7A5A30, hand.add(body.rotate(new V(side * 2.5 * s, 0, 0))), new V(1, 20, 11).mul(s), body); continue; }
+                V up = body.rotate(new V(0, Math.sin(angle), Math.cos(angle)));
+                if (bow) { box(0x7A5A30, hand, new V(1, 20, 1.6).mul(s), Quat.stand(aims ? V.UP : arm.cross(body.rotate(new V(1, 0, 0))))); continue; }
+                box(0x7A5A30, hand.add(up.mul(5 * s)), new V(1.2, 12, 1.2).mul(s), Quat.stand(up));
+                box(metal(held), hand.add(up.mul(13 * s)), (held == org.bukkit.Material.MACE ? new V(6, 6, 6) : new V(1.2, 11, 3)).mul(s), Quat.stand(up));
+            }
+        }
+        private static int metal(org.bukkit.Material made) {
+            String name = made.name();
+            return name.startsWith("NETHERITE") ? 0x3F3A3C : name.startsWith("CHAIN") ? 0x7F8486 : name.startsWith("STONE") ? 0x808080 : name.equals("MACE") ? 0x4C5058 : 0xD8D8D8;
         }
         /** A square in the local XY plane; u grows with x, v downward. */
         private void flat(Body b, Texture texture, double halfX, double halfY, double z, boolean oneSided) {

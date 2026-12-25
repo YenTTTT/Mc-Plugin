@@ -114,30 +114,13 @@ final class BonesVfx {
             }
         }
     }
-    /** An archer's arrow: a thin bone with a pale head. */
+    /** An archer's arrow, as every skeleton shoots it. */
     static final class Arrow extends TrackedEffect {
-        Arrow(Anchor shot) { super(shot, 20, 3); }
+        Arrow(Anchor shot) { super(shot, 20, 2); }
         @Override protected void draw(int age, double closing, Canvas c) {
-            double size = 1 - closing;
-            c.model(0, BONE, V.ZERO, new V(.1, .1, 1.1).mul(size), Quat.IDENTITY);
-            c.model(1, PALE, new V(0, 0, .6 * size), new V(.24, .07, .28).mul(size), Quat.axis(V.FORWARD, age * .5));
-            c.model(2, DARK, new V(0, 0, -.45 * size), new V(.28, .04, .24).mul(size), Quat.axis(V.FORWARD, age * .5));
-            if (closing == 0) c.point(Layer.DECORATION, Paint.of(ParticleKind.SOUL_FLAME), new V(0, 0, -.5));
-            if (age == 0) c.sound(Layer.BODY, "entity.skeleton.shoot", .5f, .7f);
-            if (closing > 0 && closing < .4) c.sound(Layer.IMPACT, "entity.arrow.hit", .5f, .8f);
-        }
-    }
-    /** The bow in the hands of a figure of a demonstration; real archers carry a real one. */
-    static final class Bow implements Effect {
-        private final int ticks;
-        Bow(int ticks) { this.ticks = ticks; }
-        @Override public int duration() { return ticks; }
-        @Override public void frame(int age, Canvas c) {
-            double size = envelope(age, 4, ticks, 8), drawn = age < 9 ? age / 9.0 : (age - 9) % 20 / 20.0;
-            for (int side = -1; side <= 1; side += 2) {
-                bone(c, side < 0 ? 0 : 1, BONE, new V(0, 0, .34), new V(0, side * .82 * size, 0), .1 * size);
-                bone(c, side < 0 ? 2 : 3, PALE, new V(0, side * .82 * size, 0), new V(0, 0, -.5 * drawn * size), .03);
-            }
+            if (closing == 0) arrow(c, 0, V.ZERO, V.FORWARD, .95);
+            if (age == 0) c.sound(Layer.BODY, "entity.skeleton.shoot", .6f, 1f);
+            if (closing > 0 && closing < .6) c.sound(Layer.IMPACT, "entity.arrow.hit", .5f, 1.1f);
         }
     }
     /** Bones that come home from where servants and graves went off, and close over the ribs. */

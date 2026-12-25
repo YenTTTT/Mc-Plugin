@@ -211,6 +211,11 @@ public final class WorldEventManager implements Listener {
         World world = unload.getWorld();
         for (WorldEvent event : List.copyOf(events)) if (event.site().world().equals(world)) guard(event, event::close);
     }
+    /** The event this player is in the middle of, or null. One that has a place goes before one that is everywhere. */
+    public WorldEvent around(Player player) {
+        return events.stream().filter(event -> event.running() && event.site().world().equals(player.getWorld()) && event.around(player))
+                .min(Comparator.comparing(event -> event.site().everywhere())).orElse(null);
+    }
     /** For others who look for room: an event is going on close to this place. */
     public boolean busy(Location at, double radius) {
         return events.stream().anyMatch(event -> !event.site().everywhere() && event.site().world().equals(at.getWorld()) && event.site().distance(at) < radius);

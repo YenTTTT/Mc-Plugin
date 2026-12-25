@@ -4,7 +4,6 @@ import com.customrpg.CustomRPG;
 import com.customrpg.balance.CombatBalance;
 import com.customrpg.balance.VirtualHealthProjection;
 import com.customrpg.managers.MobManager;
-import com.customrpg.mobs.MobKind;
 import com.customrpg.mobs.MobRewards;
 import com.customrpg.utils.ControlledSummons;
 import org.bukkit.entity.*;
@@ -56,8 +55,7 @@ public final class MobListener implements Listener {
     }
     /** Somebody patient who picks a fight without having been struck. */
     private boolean begins(Entity hunter, EntityTargetEvent.TargetReason why) {
-        return why != EntityTargetEvent.TargetReason.TARGET_ATTACKED_ENTITY && why != EntityTargetEvent.TargetReason.CUSTOM
-                && mobs.getMobData(mobs.getCustomMobKey(hunter)) instanceof MobKind kind && kind.is(MobKind.PATIENT);
+        return why != EntityTargetEvent.TargetReason.TARGET_ATTACKED_ENTITY && why != EntityTargetEvent.TargetReason.CUSTOM && mobs.isPatient(hunter);
     }
     @EventHandler(priority = EventPriority.LOW, ignoreCancelled = true) public void onHarm(EntityDamageEvent event) {
         if (!ours(event.getEntity())) return;
