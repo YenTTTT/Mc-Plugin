@@ -30,7 +30,7 @@ public final class TalentRuntimes implements Listener {
     private final Summons summons;
     private final Stealth stealth;
     private final Taunts taunts;
-    private final Physique physique = new Physique();
+    private final Physique physique;
     private final LentFlight flight;
     private final Nights nights;
     private final Fallen fallen;
@@ -52,7 +52,7 @@ public final class TalentRuntimes implements Listener {
     public TalentRuntimes(CustomRPG plugin, Supplier<VisualStage> stage, Function<TalentRuntimes, List<? extends TalentRuntime>> series, Shields.Access absorption, Summons.Bodies bodies) {
         this.plugin = plugin; this.stage = stage; summons = new Summons(this, bodies); stealth = new Stealth(this);
         targeting = new Targeting(plugin); controls = new Controls(plugin); taunts = new Taunts(controls);
-        flight = new LentFlight(plugin, System::currentTimeMillis); nights = new Nights(plugin.getServer()); fallen = new Fallen(this);
+        physique = new Physique(plugin.getServer()); flight = new LentFlight(plugin, System::currentTimeMillis); nights = new Nights(plugin.getServer()); fallen = new Fallen(this);
         shields = new Shields(absorption != null ? absorption : new Shields.Access() {
             public double amount(Player player) { return player.getAbsorptionAmount(); }
             public void amount(Player player, double value) { player.setAbsorptionAmount(value); }
@@ -174,7 +174,8 @@ public final class TalentRuntimes implements Listener {
         for (TalentRuntime runtime : everyone) { var keys = runtime.keys(player); if (keys != null) return key < keys.size() && runtime.press(player, key); }
         return false;
     }
-    public boolean overlooked(LivingEntity monster, Player prey) { return all().stream().anyMatch(runtime -> runtime.overlooked(monster, prey)); }
+    /** Whether a monster misses this player: it is running for its life, or a skill or a garment hides them. */
+    public boolean overlooked(LivingEntity monster, Player prey) { return taunts.scared(monster) || all().stream().anyMatch(runtime -> runtime.overlooked(monster, prey)); }
     public double shieldLeft(Player source, Player target, String skill) { return shields.left(target, source.getUniqueId(), skill); }
 
     // ---- movement
@@ -189,6 +190,10 @@ public final class TalentRuntimes implements Listener {
         } finally { if (added) moving.remove(player.getUniqueId()); }
     }
     public boolean moving(Player player) { return moving.contains(player.getUniqueId()); }
+    /** Whether a teleport takes a player away from what they are doing. The game also calls it one when somebody gets out of a saddle or a bed. */
+    public boolean leaving(PlayerTeleportEvent event) {
+        return !moving(event.getPlayer()) && event.getCause() != PlayerTeleportEvent.TeleportCause.DISMOUNT && event.getCause() != PlayerTeleportEvent.TeleportCause.EXIT_BED;
+    }
 
     // ---- life cycle
 
@@ -202,14 +207,14 @@ public final class TalentRuntimes implements Listener {
     private void forget(LivingEntity target) { controls.forget(target); for (TalentRuntime runtime : everyone) runtime.forget(target); }
     public void clear() {
         for (TalentRuntime runtime : everyone) guarded(runtime, runtime::clear);
-        reactions.clear(); controls.clear(); shields.clear(); summons.clear(); stealth.clear(); taunts.clear(); physique.clear(plugin.getServer()); nights.clear(); fallen.clear();
+        reactions.clear(); controls.clear(); shields.clear(); summons.clear(); stealth.clear(); taunts.clear(); physique.clear(); nights.clear(); fallen.clear();
         moving.clear(); nextMana.clear(); usable.clear();
     }
     public void tick() {
         now++; usable.clear();
         guarded("控制效果", () -> controls.tick(now)); guarded("護盾", () -> shields.tick(now));
         guarded("召喚物", () -> summons.tick(now)); guarded("隱身", () -> stealth.tick(now)); guarded("挑釁", () -> taunts.tick(now));
-        guarded("天色", () -> nights.tick(now)); guarded("復活", () -> fallen.tick(now));
+        guarded("天色", () -> nights.tick(now)); guarded("復活", () -> fallen.tick(now)); guarded("體型", () -> physique.tick(now));
         if (!reactions.isEmpty()) {
             List<Runnable> due = List.copyOf(reactions);
             reactions.clear();
@@ -253,11 +258,12 @@ public final class TalentRuntimes implements Listener {
 
     // ---- events
 
-    /** Enemies look past whoever a skill or a garment hides from them. Whoever was struck still knows. */
+    /** Enemies look past whoever a skill or a garment hides from them. Whoever was struck still knows, unless it is too frightened. */
     @EventHandler(ignoreCancelled = true)
     public void onTarget(EntityTargetLivingEntityEvent event) {
         boolean noticed = event.getReason() == EntityTargetEvent.TargetReason.CLOSEST_PLAYER || event.getReason() == EntityTargetEvent.TargetReason.CLOSEST_ENTITY;
-        if (noticed && event.getEntity() instanceof LivingEntity monster && event.getTarget() instanceof Player prey && overlooked(monster, prey)) event.setCancelled(true);
+        if (event.getTarget() != null && taunts.scared(event.getEntity())) event.setCancelled(true);
+        else if (noticed && event.getEntity() instanceof LivingEntity monster && event.getTarget() instanceof Player prey && overlooked(monster, prey)) event.setCancelled(true);
     }
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onBow(EntityShootBowEvent event) {
@@ -297,7 +303,7 @@ public final class TalentRuntimes implements Listener {
     @EventHandler public void onLoad(EntitiesLoadEvent event) { event.getEntities().forEach(entity -> { Controls.repair(entity); summons.sweep(entity); }); }
     @EventHandler public void onQuit(PlayerQuitEvent event) { leave(event.getPlayer()); fallen.leave(event.getPlayer()); }
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
-    public void onTeleport(PlayerTeleportEvent event) { if (!moving(event.getPlayer())) { cancel(event.getPlayer()); controls.cleanse(event.getPlayer()); } }
+    public void onTeleport(PlayerTeleportEvent event) { if (leaving(event)) { cancel(event.getPlayer()); controls.cleanse(event.getPlayer()); } }
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onMode(PlayerGameModeChangeEvent event) { cancel(event.getPlayer()); }
     @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)

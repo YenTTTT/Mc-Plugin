@@ -19,15 +19,17 @@ import java.util.*;
  * lines helps friends and burns enemies. The other skills flare the lines, travel along them, or pull them shut.
  */
 public final class LightSeries extends SeriesRuntime {
-    private static final int LIFE = 300, BLOWS = 5;
+    private static final int LIFE = 300, BLOWS = 5, BURNS = 10;
     private static final double GAP = 2.6, RING = 3, WIDE = 4.5, GLOW = .14, MEND = .01, GUARD = .08;
+    /** This far from its plan the flight of a friend is over. A slow connection alone never makes that much. */
+    private static final double ASTRAY = 16;
     private static final Vector NORTH = new Vector(0, 0, 1);
 
     /** What the sigils of one player draw at the moment. */
     private static final class Field {
-        final Player owner; List<Placed.Item<Integer>> sigils = List.of(); Zone zone; Cast cast; Anchor anchor; long next;
+        final Player owner; List<Placed.Item<Integer>> sigils = List.of(); Zone zone; Cast cast; Anchor anchor; LightVfx.Sanctum lines; long next;
         Field(Player owner) { this.owner = owner; }
-        void close() { if (anchor != null) anchor.end(); anchor = null; zone = null; }
+        void close() { if (anchor != null) anchor.end(); anchor = null; lines = null; zone = null; }
     }
     /** Somebody the sunrise shines on. The value of the body is the share of time left in which nothing can hurt them, its phase counts what bounced off. */
     private static final class Lit {
@@ -45,14 +47,31 @@ public final class LightSeries extends SeriesRuntime {
         boolean over(long now) { return mode.over() && lit.values().stream().allMatch(l -> l.safe <= now) && (expected.isEmpty() || patience <= now); }
     }
     private static final class Ward {
-        final Cast cast; final Anchor anchor; final long until; int left = 3; long next;
-        Ward(Cast cast, Anchor anchor, long until) { this.cast = cast; this.anchor = anchor; this.until = until; }
+        final Cast cast; final Player wearer; final Anchor anchor; final long until; int left = 3; long next;
+        /** Whether it flashes at its end, and whether something struck its wearer since the last look at it. */
+        final boolean flashes; boolean struck;
+        Ward(Cast cast, Player wearer, Anchor anchor, long until, boolean flashes) { this.cast = cast; this.wearer = wearer; this.anchor = anchor; this.until = until; this.flashes = flashes; }
+    }
+    /** A price on somebody's head. The value of the anchor is the share of time left, its phase counts the hits that burned. */
+    private static final class Bounty {
+        final Cast cast; final LivingEntity target; final Anchor poster; final long since, until; int burned;
+        final Map<UUID, Long> next = new HashMap<>(); final Map<UUID, Double> earned = new HashMap<>();
+        Bounty(Cast cast, LivingEntity target, Anchor poster, long since, int ticks) { this.cast = cast; this.target = target; this.poster = poster; this.since = since; until = since + ticks; }
+    }
+    /** A friend in the air. Falling does not hurt them until they stand again, whatever becomes of the caster. */
+    private static final class Soft {
+        final Cast cast; final Player friend; final long landed; boolean dropped;
+        Soft(Cast cast, Player friend, long landed) { this.cast = cast; this.friend = friend; this.landed = landed; }
     }
     private final Placed<Integer> sigils = placed();
     private final Map<UUID, Field> fields = new HashMap<>();
     private final Map<UUID, Dawn> dawns = new HashMap<>();
     /** The shielded person, then the caster of the shield. */
     private final Map<UUID, Map<UUID, Ward>> wards = new HashMap<>();
+    private final Map<UUID, Bounty> bounties = new HashMap<>();
+    /** Sundials, and how much health their owner had. */
+    private final Placed<Double> dials = placed();
+    private final Map<UUID, Soft> soft = new HashMap<>();
     private final Map<UUID, Integer> blows = new HashMap<>();
     /** When somebody's light can catch a falling friend again. It outlives death. */
     private final Map<UUID, Long> caught = new HashMap<>();
@@ -67,6 +86,13 @@ public final class LightSeries extends SeriesRuntime {
         active("light_aegis", this::aegis).value("radius", 3, 12).value("shield", .03, .15).value("duration", 2, 10).value("dazzle", 0, .3);
         active("light_purge", this::purge).value("radius", 1, 5);
         ultimate("light_daybreak", this::daybreak).value("radius", 8, 32).value("heal", .1, .6).value("safe", 1, 4).value("duration", 4, 12).value("blade", .05, .4);
+        active("light_tether", this::tether).value("range", 8, 30).value("drag", 6, 20).value("shield", .02, .15);
+        active("light_rewind", this::rewind).value("window", 3, 10).value("most", .05, .35);
+        active("light_bounty", this::bounty).value("range", 8, 28).value("duration", 4, 12).value("heal", 0, .02).value("most", 0, .12).value("reward", 0, .08);
+        passive("light_mend_chain").value("radius", 3, 16).value("first", 0, 1).value("second", 0, 1).value("back", 0, 1).value("wait", 1, 5);
+        passive("light_pillar_sweep").value("stay", .6, 3).value("more", 0, .08);
+        passive("light_aegis_flash").value("radius", 1, 5).value("dazzle", 0, .3).value("heal", 0, .08);
+        dials.onExpire(dial -> hasten(dial.owner(), "light_rewind", dial.cast.talent.cooldown() / 2));
         passive("light_fourth").value("linger", 0, 8);
         passive("light_overflow").value("share", 0, 1);
         passive("light_catch").value("health", .05, .4).value("cooldown", 60, 300);
@@ -155,12 +181,17 @@ public final class LightSeries extends SeriesRuntime {
             Zone zone = Zone.of(standing.stream().map(i -> i.at).toList());
             if (zone == null) field.close();
             else if (fresh || !zone.corners().equals(field.zone.corners())) {
-                field.close();
-                field.zone = zone; field.cast = proc(owner, null);
-                if (fresh) field.next = now() + LightVfx.Sanctum.DRAW;
                 Location centre = zone.centre();
-                field.anchor = new Anchor(v(centre));
-                show(field.cast, centre, NORTH, new LightVfx.Sanctum(field.anchor, locals(centre, NORTH, zone.corners()), locals(centre, NORTH, ridges(zone)), fresh), VisualStage.STATUS);
+                List<V> corners = locals(centre, NORTH, zone.corners()), tops = locals(centre, NORTH, ridges(zone));
+                // An effect reaches only so far from where it began.
+                if (!fresh && zone.world().equals(field.zone.world()) && field.anchor.start().sub(v(centre)).length() < 10) { field.zone = zone; field.anchor.move(v(centre)); field.lines.shape(corners, tops); }
+                else {
+                    field.close();
+                    field.zone = zone; field.cast = proc(owner, null);
+                    if (fresh) field.next = now() + LightVfx.Sanctum.DRAW;
+                    field.anchor = new Anchor(v(centre)); field.lines = new LightVfx.Sanctum(field.anchor, corners, tops, fresh);
+                    show(field.cast, centre, NORTH, field.lines, VisualStage.STATUS);
+                }
             }
         }
         if (field.zone == null || field.next > now()) return;
@@ -277,14 +308,38 @@ public final class LightSeries extends SeriesRuntime {
     private boolean mend(Cast cast) {
         Player friend = targeting.aimAlly(cast.source, cast.value("range"));
         Anchor body = follow(cast, friend, 0);
-        show(cast, friend.getLocation(), Targeting.flat(friend), new LightVfx.Mend(body));
+        boolean passes = knows(cast.source, "light_mend_chain");
+        int round = (int) (passive(cast.source, "light_mend_chain", "wait", 2) * 20);
+        var light = new LightCraft.Passing(body, v(Targeting.flat(friend)), Math.max(round, 2 * LightCraft.Relay.HOP));
+        show(cast, friend.getLocation(), Targeting.flat(friend), passes ? light : new LightVfx.Mend(body));
         later(cast, LightVfx.Mend.TOUCH, () -> {
             if (!targeting.ally(cast.source, friend)) return;
-            restore(cast, friend, cast.value("heal") * (blessed(cast.source, friend.getLocation()) ? 1.3 : 1));
+            soothe(cast, friend, 1);
+            if (passes) pass(cast, light, friend, round);
             Location feet = friend.getLocation(), back = feet.clone().subtract(Targeting.flat(friend).multiply(1.1));
             plant(cast, targeting.clear(feet.clone().add(0, 1, 0), back.clone().add(0, 1, 0)) && targeting.ground(back) != null ? back : feet, feet);
         });
         return true;
+    }
+
+    private void soothe(Cast cast, Player friend, double share) { restore(cast, friend, share * cast.value("heal") * (blessed(cast.source, friend.getLocation()) ? 1.3 : 1)); }
+    /** The light leaps on to the two worst wounds near by. Finding none it circles once and comes back to the caster. */
+    private void pass(Cast cast, LightCraft.Passing light, Player from, int round) {
+        Player source = cast.source;
+        List<Player> next = targeting.allies(source, from.getLocation(), passive(source, "light_mend_chain", "radius", 8)).stream()
+                .filter(friend -> !friend.equals(from) && friend.getHealth() < friend.getMaxHealth() - .01)
+                .sorted(Comparator.comparingDouble(friend -> friend.getHealth() / friend.getMaxHealth())).limit(2).toList();
+        if (next.isEmpty()) { leap(cast, light, from, source, round, passive(source, "light_mend_chain", "back", 0), () -> {}); return; }
+        leap(cast, light, from, next.getFirst(), LightCraft.Relay.HOP, passive(source, "light_mend_chain", "first", 0), () -> {
+            if (next.size() > 1) leap(cast, light, next.getFirst(), next.getLast(), LightCraft.Relay.HOP, passive(source, "light_mend_chain", "second", 0), () -> {});
+        });
+    }
+    private void leap(Cast cast, LightCraft.Passing light, Player from, Player to, int ticks, double share, Runnable then) {
+        Location start = from.getLocation();
+        Vector way = to.getLocation().toVector().subtract(start.toVector()).setY(0);
+        if (way.lengthSquared() < .01) way = Targeting.flat(from);
+        light.leap(new Anchor(v(start)), v(way.normalize()), follow(cast, to, 0), ticks);
+        later(cast, ticks, () -> { if (targeting.ally(cast.source, to)) soothe(cast, to, share); then.run(); });
     }
 
     private boolean pillar(Cast cast) {
@@ -294,9 +349,12 @@ public final class LightSeries extends SeriesRuntime {
         Zone zone = zone(cast.source);
         List<V> corners = zone != null && zone.holds(at, .3) ? zone.corners() : List.of();
         Vector facing = Targeting.flat(cast.source);
-        show(cast, at, facing, new LightVfx.Judgement(radius, locals(at, facing, corners)));
+        int stay = (int) (passive(cast.source, "light_pillar_sweep", "stay", 0) * 20), still = corners.isEmpty() ? 0 : LightVfx.Judgement.GLIDE + 1;
+        Anchor shaft = new Anchor(v(at));
+        show(cast, at, facing, stay > 0 ? new LightCraft.Stride(shaft, v(facing), radius, locals(at, facing, corners), stay) : new LightVfx.Judgement(radius, locals(at, facing, corners)));
         later(cast, LightVfx.Judgement.FALL, () -> {
             Set<LivingEntity> seen = new HashSet<>(hitAll(cast, targeting.around(cast.source, at, radius, 6), cast.power()));
+            if (stay > 0) sweep(cast, at, shaft, seen, stay, still);
             if (corners.isEmpty()) return;
             int steps = LightVfx.Judgement.GLIDE / 2;
             every(cast, 1, 2, steps + 1, i -> {
@@ -307,6 +365,24 @@ public final class LightSeries extends SeriesRuntime {
             });
         });
         return true;
+    }
+
+    /** The pillar follows the crosshair on foot. It burns whom it covers at an even beat, and strikes everybody it had not met before. */
+    private void sweep(Cast cast, Location from, Anchor shaft, Set<LivingEntity> seen, int stay, int still) {
+        double radius = cast.value("radius"), more = passive(cast.source, "light_pillar_sweep", "more", 0);
+        Location[] spot = {from.clone()};
+        every(cast, 1, 1, stay, i -> {
+            if (i < still) return;
+            Location goal = targeting.aimGround(cast.source, cast.value("range"));
+            double far = goal == null ? 0 : flat(goal, spot[0]);
+            if (far > .1) {
+                Vector way = goal.toVector().subtract(spot[0].toVector()).setY(0).normalize().multiply(Math.min(LightCraft.Stride.PACE, far));
+                Location next = targeting.ground(spot[0].clone().add(way), 1, 3);
+                if (next != null && !targeting.protectedAt(next) && targeting.clear(spot[0].clone().add(0, 1.3, 0), next.clone().add(0, 1.3, 0))) { spot[0] = next; shaft.move(v(next)); }
+            }
+            if (i % 2 == 0) for (LivingEntity target : targeting.around(cast.source, spot[0], radius, 6)) if (seen.add(target)) hit(cast, target, cast.power() * SECONDARY);
+            if (i % LightCraft.Stride.BEAT == LightCraft.Stride.BEAT - 1) { shaft.phase++; hitAll(cast, targeting.around(cast.source, spot[0], radius, 6), cast.power() * more); }
+        });
     }
 
     private boolean step(Cast cast) {
@@ -352,7 +428,7 @@ public final class LightSeries extends SeriesRuntime {
             shield(cast, friend, cast.value("shield"), ticks);
             Anchor body = follow(cast, friend, 0);
             bodies.add(body);
-            Ward old = wards.computeIfAbsent(friend.getUniqueId(), id -> new HashMap<>()).put(cast.source.getUniqueId(), new Ward(cast, body, now() + ticks));
+            Ward old = wards.computeIfAbsent(friend.getUniqueId(), id -> new HashMap<>()).put(cast.source.getUniqueId(), new Ward(cast, friend, body, now() + ticks, knows(cast.source, "light_aegis_flash")));
             if (old != null) old.anchor.end();
         }
         for (var item : sigils.of(cast.source)) item.renew(now(), life(cast.source));
@@ -392,6 +468,175 @@ public final class LightSeries extends SeriesRuntime {
             hitAll(cast, List.copyOf(struck), cast.power() * tight);
         });
         return true;
+    }
+
+    private boolean tether(Cast cast) {
+        Player source = cast.source, friend = targeting.aimAlly(source, cast.value("range"));
+        LivingEntity foe = targeting.aim(source, cast.value("drag"));
+        String no = "準星上沒有隊友，也沒有敵人。";
+        // A friend who stands here already gives way to an enemy.
+        if (!friend.equals(source) && (foe == null || flat(friend.getLocation(), source.getLocation()) > 3)) {
+            Location side = friend.isSneaking() || friend.isInsideVehicle() ? null : aside(source, friend);
+            if (side != null) { fetch(cast, friend, side); return true; }
+            no = friend.isSneaking() ? "他蹲著，不想被拉。" : friend.isInsideVehicle() ? "他騎著東西，拉不動。" : "中間有東西擋著，他過不來。";
+        }
+        if (foe == null) return refuse(source, no);
+        drag(cast, foe);
+        return true;
+    }
+    /** How high above the straight line the flight of a friend goes. */
+    private static double hop(double distance, double t) { return Math.min(1.4, .12 * distance) * 4 * t * (1 - t) + .15 * Math.min(1, 8 * Math.min(t, 1 - t)); }
+    /** A place beside the caster, on the side the friend comes from, that they can really fly to. */
+    private Location aside(Player source, Player friend) {
+        Location from = friend.getLocation(), feet = source.getLocation();
+        Vector way = from.toVector().subtract(feet.toVector()).setY(0);
+        if (way.lengthSquared() < .01) way = Targeting.flat(source);
+        double toward = Math.atan2(way.getX(), way.getZ());
+        for (int turn : new int[]{50, -50, 80, -80, 20, -20, 110, -110}) {
+            V out = VfxMath.polar(1.7, toward + Math.toRadians(turn), 0);
+            Location at = targeting.landing(friend, feet.clone().add(out.x(), 0, out.z()));
+            if (at == null || !targeting.clear(feet.clone().add(0, 1, 0), at.clone().add(0, 1, 0))) continue;
+            Vector path = at.toVector().subtract(from.toVector());
+            int steps = (int) Math.ceil(path.length() / .5);
+            boolean free = true;
+            for (int i = 1; i < steps && free; i++) {
+                double t = i / (double) steps;
+                Location spot = from.clone().add(path.clone().multiply(t)).add(0, hop(path.length(), t) + .1, 0);
+                free = !friend.collidesAt(spot) && !targeting.protectedAt(spot);
+            }
+            if (free) return at;
+        }
+        return null;
+    }
+    private void fetch(Cast cast, Player friend, Location side) {
+        Player source = cast.source;
+        Location from = friend.getLocation();
+        Vector path = side.toVector().subtract(from.toVector());
+        double far = path.length();
+        int ticks = Math.clamp(Math.round(far / 1.7), 5, 15);
+        shield(cast, friend, cast.value("shield"), 100);
+        // Whoever is held cannot fly; the ribbon frees them.
+        if (controls.held(friend)) controls.cleanse(friend);
+        Anchor hand = follow(cast, source, 0), body = follow(cast, friend, 0);
+        show(cast, new LightCraft.Ribbon(hand, v(Targeting.flat(source)), body, friend.getWidth(), LightCraft.Ribbon.THROW + ticks));
+        soft.put(friend.getUniqueId(), new Soft(cast, friend, now() + LightCraft.Ribbon.THROW + ticks));
+        later(cast, LightCraft.Ribbon.THROW, () -> { if (sigils.of(source).size() < most(source)) plant(cast, from, null); });
+        every(cast, LightCraft.Ribbon.THROW, 1, ticks + 1, i -> {
+            if (body.ended()) return;
+            if (i == ticks || friend.isSneaking() || !targeting.ally(source, friend)) { body.move(v(friend.getLocation())); body.end(); friend.setVelocity(new Vector()); return; }
+            // Along the plan, with a gentle pull back to it: what the server knows of a player is always a little old.
+            Vector here = from.clone().add(path.clone().multiply(i / (double) ticks)).add(0, hop(far, i / (double) ticks), 0).toVector();
+            Vector there = from.clone().add(path.clone().multiply((i + 1) / (double) ticks)).add(0, hop(far, (i + 1) / (double) ticks), 0).toVector();
+            // Something else has taken them away: a waystone, a door, a skill of their own.
+            if (here.distanceSquared(friend.getLocation().toVector()) > ASTRAY * ASTRAY) { body.end(); return; }
+            Vector velocity = there.subtract(here).add(here.clone().subtract(friend.getLocation().toVector()).multiply(.2));
+            if (velocity.length() > 2.4) velocity.normalize().multiply(2.4);
+            friend.setVelocity(velocity);
+        });
+    }
+    /** An enemy goes where light burns: into the sanctuary, else to a sigil, else a few steps toward the caster. */
+    private void drag(Cast cast, LivingEntity foe) {
+        Player source = cast.source;
+        Location at = foe.getLocation(), chest = Targeting.chest(foe);
+        Zone zone = zone(source);
+        Location middle = zone == null ? null : targeting.ground(zone.centre(), 3, 4);
+        var near = sigils.near(source, at, 16).stream().filter(item -> targeting.clear(chest, item.at.clone().add(0, 1, 0))).findFirst().orElse(null);
+        Location goal;
+        if (middle != null && flat(middle, at) <= 24 && targeting.clear(chest, middle.clone().add(0, 1, 0))) goal = middle;
+        else if (near != null) { goal = near.at; near.renew(now(), life(source)); }
+        else {
+            Vector way = source.getLocation().toVector().subtract(at.toVector()).setY(0);
+            double far = Math.max(0, Math.min(5, way.length() - 1.6));
+            goal = far < .1 ? at : at.clone().add(way.normalize().multiply(far));
+        }
+        boolean boss = controls.boss(foe);
+        int ticks = boss ? 5 : Math.clamp((int) Math.ceil(flat(goal, at) / 1.1), 4, 14);
+        Anchor hand = follow(cast, source, 0), body = follow(cast, foe, 0);
+        show(cast, new LightCraft.Ribbon(hand, v(Targeting.flat(source)), body, foe.getWidth(), LightCraft.Ribbon.THROW + ticks));
+        every(cast, LightCraft.Ribbon.THROW, 1, ticks, i -> {
+            if (foe.isDead() || !foe.getWorld().equals(goal.getWorld())) return;
+            Vector left = goal.toVector().subtract(foe.getLocation().toVector());
+            double lift = Math.clamp(left.getY() / (ticks - i), -.5, .5) + (i == 0 ? .2 : 0), far = left.setY(0).length();
+            // Bosses feel a fifth of a throw: five of these are the one block they give way.
+            if (far > .3) controls.push(foe, left.multiply((boss ? 1 : Math.min(1.8, far / (ticks - i))) / far).setY(boss ? 0 : lift));
+        });
+        later(cast, LightCraft.Ribbon.THROW + ticks, () -> {
+            body.move(v(foe.getLocation())); body.end();
+            controls.push(foe, new Vector());
+            Location end = foe.getLocation();
+            if (hit(cast, foe, cast.power()) && zone(source) == null && sigils.of(source).size() < most(source)) plant(cast, behind(foe, Targeting.flat(source)), end);
+        });
+    }
+
+    private boolean rewind(Cast cast) {
+        Player source = cast.source;
+        int ticks = cast.ticks("window");
+        Location floor = targeting.ground(cast.origin);
+        var dial = dials.add(cast, cast.origin, source.getHealth(), 1, ticks);
+        dial.anchor.value = source.getHealth() / source.getMaxHealth();
+        show(cast, floor == null ? cast.origin : floor, Targeting.flat(source), new LightCraft.Dial(dial.anchor, ticks));
+        again(cast, ticks, () -> turnBack(cast, dial));
+        return true;
+    }
+    private void turnBack(Cast cast, Placed.Item<Double> dial) {
+        Player source = cast.source;
+        dial.anchor.phase = 1;
+        dials.remove(dial);
+        double gain = Math.min(cast.value("most"), (dial.data - source.getHealth()) / source.getMaxHealth());
+        // Spirit makes healing stronger, but nobody gets more than what they had.
+        if (gain > 0) heal(cast, source, gain / support(source));
+        wash(source);
+        for (var item : sigils.of(source)) item.renew(now(), life(source));
+        Location left = source.getLocation(), place = left.distance(dial.at) > 40 ? null : targeting.landing(source, dial.at);
+        if (place == null || !blink(cast, place)) {
+            source.sendMessage("§e那裡回不去了，只把傷勢倒轉回來。");
+            show(cast, new LightVfx.Rinse());
+            return;
+        }
+        Vector way = place.toVector().subtract(left.toVector());
+        if (way.lengthSquared() > 1) show(cast, left, way, new LightCraft.Unwind(way.length()));
+    }
+
+    private boolean bounty(Cast cast) {
+        Player source = cast.source;
+        LivingEntity target = targeting.aim(source, cast.value("range"));
+        if (target == null) return noTarget(source);
+        lift(bounties.remove(source.getUniqueId()));
+        // Posters of several players on one head hang above each other.
+        long above = bounties.values().stream().filter(other -> other.target.equals(target)).count();
+        Bounty made = new Bounty(cast, target, follow(cast, target, 0), now(), cast.ticks("duration"));
+        made.poster.value = 1;
+        face(made);
+        bounties.put(source.getUniqueId(), made);
+        show(cast, target.getLocation(), Targeting.flat(source).multiply(-1), new LightCraft.Poster(made.poster, target.getHeight() + above * 1.7, cast.ticks("duration")));
+        return true;
+    }
+    private static void lift(Bounty bounty) { if (bounty != null) bounty.poster.end(); }
+    /** The poster looks at whoever hung it up. */
+    private static void face(Bounty bounty) { bounty.poster.turn(v(bounty.cast.source.getLocation().toVector().subtract(bounty.target.getLocation().toVector()).setY(0))); }
+    /** Somebody struck a head with a price on it: the caster's light burns, and the one who struck is healed. */
+    private void collect(Bounty bounty, Player striker) {
+        Cast cast = bounty.cast;
+        if (bounty.until <= now() || !alive(cast) || !targeting.ally(cast.source, striker) || bounty.next.getOrDefault(striker.getUniqueId(), 0L) > now()) return;
+        double had = bounty.earned.getOrDefault(striker.getUniqueId(), 0.0), gain = Math.min(cast.value("heal"), cast.value("most") - had);
+        if (bounty.burned >= BURNS && gain <= 1e-9) return;
+        bounty.next.put(striker.getUniqueId(), now() + 10);
+        if (bounty.burned < BURNS && hit(cast, bounty.target, cast.power() / BURNS)) { bounty.burned++; bounty.poster.phase++; }
+        if (gain > 1e-9) { heal(cast, striker, gain); bounty.earned.put(striker.getUniqueId(), had + gain); }
+        Location chest = Targeting.chest(bounty.target);
+        Vector way = striker.getLocation().add(0, 1, 0).toVector().subtract(chest.toVector());
+        if (way.lengthSquared() > .3) show(proc(striker, null), chest, way, new LightCraft.Toll(way.length()), VisualStage.SKILL);
+    }
+    private void pay(Bounty bounty) {
+        Cast cast = bounty.cast;
+        if (bounty.until <= now() || !alive(cast)) return;
+        Location body = bounty.target.getLocation(), floor = targeting.ground(body, 1, 12), at = floor == null ? body : floor;
+        List<Player> winners = targeting.allies(cast.source, at, 10);
+        Vector way = cast.source.getLocation().toVector().subtract(at.toVector()).setY(0);
+        if (way.lengthSquared() < .01) way = Targeting.flat(cast.source);
+        show(cast, at, way, new LightCraft.Payday(body.getY() - at.getY() + bounty.target.getHeight(), locals(at, way, winners.stream().map(friend -> v(friend.getLocation())).toList())));
+        plant(cast, at, null);
+        later(cast, LightCraft.Payday.LAND, () -> { for (Player friend : winners) if (targeting.ally(cast.source, friend)) heal(cast, friend, cast.value("reward")); });
     }
 
     private boolean daybreak(Cast cast) {
@@ -499,6 +744,7 @@ public final class LightSeries extends SeriesRuntime {
 
     @Override public void basicHit(Player source, LivingEntity target, double damage) {
         for (Dawn dawn : List.copyOf(dawns.values())) cutWithLight(dawn, source, target);
+        for (Bounty bounty : List.copyOf(bounties.values())) if (bounty.target.equals(target)) collect(bounty, source);
         if (!invested(source) || sigils.of(source).size() >= 3) { blows.remove(source.getUniqueId()); return; }
         if (blows.merge(source.getUniqueId(), 1, Integer::sum) < BLOWS) return;
         blows.remove(source.getUniqueId());
@@ -527,7 +773,9 @@ public final class LightSeries extends SeriesRuntime {
         }
         for (Field field : fields.values()) if (targeting.ally(field.owner, victim) && blessed(field.owner, victim.getLocation())) { TalentMitigation.reduce(event, GUARD); break; }
         Map<UUID, Ward> worn = wards.get(victim.getUniqueId());
-        if (worn == null || attacker == null) return;
+        if (worn == null) return;
+        for (Ward ward : worn.values()) ward.struck = true;
+        if (attacker == null || lingering(event, attacker)) return;
         for (Ward ward : List.copyOf(worn.values())) {
             if (ward.until <= now() || ward.next > now() || ward.left <= 0 || !alive(ward.cast) || !targeting.enemy(ward.cast.source, attacker)) continue;
             ward.next = now() + 10; ward.left--;
@@ -552,7 +800,29 @@ public final class LightSeries extends SeriesRuntime {
         }
         return false;
     }
+    /** What is left of a light shield flies apart: enemies reel back half blind, and its wearer breathes again. */
+    private void flash(Ward ward) {
+        Player source = ward.cast.source, wearer = ward.wearer;
+        if (!targeting.ally(source, wearer)) return;
+        double radius = passive(source, "light_aegis_flash", "radius", 3), dazzle = passive(source, "light_aegis_flash", "dazzle", 0);
+        Location at = wearer.getLocation();
+        show(ward.cast, at, Targeting.flat(wearer), new LightCraft.Shatter(radius));
+        for (LivingEntity target : targeting.around(source, at, radius, 3)) {
+            controls.weaken(source, target, dazzle, 60);
+            shove(ward.cast, target, at, .75, .22);
+        }
+        heal(ward.cast, wearer, passive(source, "light_aegis_flash", "heal", 0));
+    }
     @Override public String gauge(Player player) {
+        StringJoiner parts = new StringJoiner(" ");
+        String light = shining(player);
+        if (light != null) parts.add(light);
+        for (var dial : dials.of(player)) parts.add("§f日晷 " + (dial.left(now()) + 19) / 20);
+        Bounty bounty = bounties.get(player.getUniqueId());
+        if (bounty != null) parts.add("§6懸賞 " + (bounty.until - now() + 19) / 20);
+        return parts.length() == 0 ? null : parts.toString();
+    }
+    private String shining(Player player) {
         Mode own = mode(player);
         if (own != null) return own.bar("§e§l拂曉");
         for (Dawn dawn : dawns.values()) if (dawn.lit.containsKey(player.getUniqueId()) && !dawn.mode.over()) return dawn.mode.bar("§e光刃");
@@ -568,25 +838,51 @@ public final class LightSeries extends SeriesRuntime {
             dawn.expected.remove(entry.getKey()); stand(dawn, friend, entry.getValue());
         }
         dawns.values().removeIf(dawn -> dawn.over(now) || !alive(dawn.cast));
+        List<Ward> burst = new ArrayList<>();
         for (var worn : wards.values()) worn.values().removeIf(ward -> {
-            boolean over = ward.until <= now || ward.left <= 0 && ward.next <= now || !alive(ward.cast) || ward.anchor.ended();
+            boolean gone = !alive(ward.cast) || ward.anchor.ended();
+            // A shield can only be used up by a blow, so nobody asks for it between blows.
+            boolean spent = ward.until <= now || ward.flashes && ward.struck && hub.shieldLeft(ward.cast.source, ward.wearer, ward.cast.skill) <= 1e-6;
+            ward.struck = false;
+            if (ward.flashes && spent && !gone) burst.add(ward);
+            boolean over = gone || spent || !ward.flashes && ward.left <= 0 && ward.next <= now;
             if (over) ward.anchor.end();
             return over;
         });
         wards.values().removeIf(Map::isEmpty);
+        burst.forEach(this::flash);
+        bounties.values().removeIf(bounty -> {
+            boolean over = bounty.until <= now || !alive(bounty.cast) || bounty.poster.ended();
+            if (over) lift(bounty); else { bounty.poster.value = (bounty.until - now) / (double) (bounty.until - bounty.since); face(bounty); }
+            return over;
+        });
+        soft.values().removeIf(fall -> {
+            fall.friend.setFallDistance(0);
+            // Nobody holds the ribbon any more: the friend drops here instead of flying on.
+            if (!fall.dropped && now <= fall.landed && !alive(fall.cast)) { fall.dropped = true; fall.friend.setVelocity(new Vector()); }
+            return fall.landed + 100 <= now || fall.friend.isDead() || !fall.friend.isOnline() || now > fall.landed && ((Entity) fall.friend).isOnGround();
+        });
         if (now % 200 == 0) caught.values().removeIf(at -> at <= now);
     }
     @Override protected void onCancel(Player player) {
         UUID id = player.getUniqueId();
         Field field = fields.remove(id);
         if (field != null) field.close();
-        dawns.remove(id); blows.remove(id);
+        dawns.remove(id); blows.remove(id); lift(bounties.remove(id));
         for (Dawn dawn : dawns.values()) { Lit lit = dawn.lit.remove(id); if (lit != null) lit.body.end(); dawn.expected.remove(id); }
         for (var worn : wards.values()) { Ward ward = worn.remove(id); if (ward != null) ward.anchor.end(); }
     }
-    @Override protected void onForget(LivingEntity target) { for (Dawn dawn : dawns.values()) { dawn.spent.remove(target.getUniqueId()); if (dawn.prey == target) dawn.prey = null; } }
+    @Override protected void onForget(LivingEntity target) {
+        for (Bounty bounty : List.copyOf(bounties.values())) if (bounty.target.equals(target)) {
+            bounties.remove(bounty.cast.source.getUniqueId()); lift(bounty);
+            // Forgotten because it fell, not because it was unloaded.
+            if (target.getHealth() <= 0) pay(bounty);
+        }
+        for (Dawn dawn : dawns.values()) { dawn.spent.remove(target.getUniqueId()); if (dawn.prey == target) dawn.prey = null; }
+    }
     @Override protected void onClear() {
         fields.values().forEach(Field::close); fields.clear(); dawns.clear(); blows.clear();
+        bounties.values().forEach(LightSeries::lift); bounties.clear(); soft.clear();
         wards.values().forEach(worn -> worn.values().forEach(ward -> ward.anchor.end())); wards.clear();
     }
 

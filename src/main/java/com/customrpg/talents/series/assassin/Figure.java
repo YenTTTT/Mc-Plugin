@@ -25,6 +25,8 @@ final class Figure {
             PROUD = {.02, -.06, .0, .10, .28, .10, .28, .10, -.10, .10, .0};
     private static final V LEFT = new V(1, 0, 0);
 
+    /** Low, arms trailing, the legs far apart: one moment of a run. */
+    static double[] run(double stride) { double leg = .62 * Math.sin(stride); return new double[]{.20, .85, .22 * Math.sin(stride), -.95, .35, -.95, .35, leg, -leg, -.62, .1}; }
     static double[] mix(double[] a, double[] b, double t) {
         double[] out = new double[a.length];
         for (int i = 0; i < out.length; i++) out[i] = a[i] + (b[i] - a[i]) * t;
@@ -36,7 +38,8 @@ final class Figure {
      */
     static void draw(Canvas c, int slot, V feet, V facing, double[] p, double open, double tall, double speed, boolean eyes, int age) { draw(c, slot, feet, facing, p, open, tall, speed, eyes, false, age); }
     /** A worn body is only glass any more. */
-    static void draw(Canvas c, int slot, V feet, V facing, double[] p, double open, double tall, double speed, boolean eyes, boolean worn, int age) {
+    static void draw(Canvas c, int slot, V feet, V facing, double[] p, double open, double tall, double speed, boolean eyes, boolean worn, int age) { draw(c, slot, feet, facing, p, open, tall, speed, eyes, worn, STEEL, age); }
+    static void draw(Canvas c, int slot, V feet, V facing, double[] p, double open, double tall, double speed, boolean eyes, boolean worn, Look steel, int age) {
         if (open < .04) return;
         Quat turn = Quat.look(new V(facing.x(), 0, facing.z()).length() < 1e-6 ? V.FORWARD : new V(facing.x(), 0, facing.z()), V.UP);
         double breath = Math.sin(age * .16) * .012;
@@ -61,7 +64,7 @@ final class Figure {
         V tail = new V(.16 * Math.sin(age * .23) + .1, -.42 + .5 * Math.min(1, speed) + .05 * Math.sin(age * .31), -.34 - .65 * speed);
         limb(c, slot + 7, SCARF, feet, turn, neck.add(look.rotate(new V(.08, .02, -.16))), neck.add(look.rotate(new V(.08, .02, -.16))).add(tail), .10, open, tall);
         V edge = Quat.axis(chest.rotate(LEFT), p[10]).rotate(reach);
-        limb(c, slot + 8, STEEL, feet, turn, hand.sub(edge.mul(.08)), hand.add(edge.mul(.62)), .05, open, tall);
+        limb(c, slot + 8, steel, feet, turn, hand.sub(edge.mul(.08)), hand.add(edge.mul(.62)), .05, open, tall);
     }
     private static V arm(double forward, double out) { return new V(Math.sin(out), -Math.cos(forward) * Math.cos(out), Math.sin(forward) * Math.cos(out)); }
     private static V fold(V at, double open, double tall) { return new V(at.x() * open, at.y() * tall, at.z() * (.3 + .7 * open)); }

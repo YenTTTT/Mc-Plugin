@@ -5,6 +5,7 @@ import com.customrpg.vfx.VfxMath.*;
 import com.customrpg.vfx.VfxRuntime.*;
 
 import java.util.*;
+import java.util.function.IntSupplier;
 
 import static com.customrpg.vfx.VfxShapes.*;
 
@@ -15,7 +16,7 @@ final class BowVfx {
     /** Ticks a held breath lasts before the heavy arrow leaves. */
     static final int HOLD = 10;
     static final Look CLAY = Look.block("white_terracotta"), BULL = Look.block("target"), GLASS = Look.block("white_stained_glass"), AIR = Look.block("light_blue_stained_glass"),
-            WOOD = Look.block("stripped_birch_log[axis=y]"), RED = Look.block("red_terracotta"), SNOW = Look.block("snow_block");
+            WOOD = Look.block("stripped_birch_log[axis=y]"), RED = Look.block("red_terracotta"), SNOW = Look.block("snow_block"), MINT = Look.block("verdant_froglight[axis=y]");
     private static final int PALE = 0xEAF8FF, SKY = 0x9FDCF2;
     private static final V SIDE = new V(1, 0, 0);
 
@@ -36,7 +37,7 @@ final class BowVfx {
     // ---- parts
 
     /** One slot per side: a hoop that may be squeezed to a slit. */
-    private static void hoop(Canvas c, int slot, Look look, V center, Quat turn, double rx, double ry, int sides, double width, double angle) {
+    static void hoop(Canvas c, int slot, Look look, V center, Quat turn, double rx, double ry, int sides, double width, double angle) {
         if (width < .012 || Math.max(rx, ry) < .03) return;
         V before = null;
         for (int i = 0; i <= sides; i++) {
@@ -47,11 +48,11 @@ final class BowVfx {
         }
     }
     /** One slot per piece: a ribbon along an arc that is thick at its head and runs out into nothing. */
-    private static void ribbon(Canvas c, int slot, Look look, V center, Quat turn, double radius, double head, double degrees, int pieces, double width, double drift) {
+    static void ribbon(Canvas c, int slot, Look look, V center, Quat turn, double radius, double head, double degrees, int pieces, double width, double drift) {
         ribbon(c, slot, look, center, turn, radius, head, degrees, pieces, width, drift, 0, false);
     }
     /** Coil is the share of the radius lost toward the tail. A blade lies in the plane of its arc, a band stands across it. */
-    private static void ribbon(Canvas c, int slot, Look look, V center, Quat turn, double radius, double head, double degrees, int pieces, double width, double drift, double coil, boolean blade) {
+    static void ribbon(Canvas c, int slot, Look look, V center, Quat turn, double radius, double head, double degrees, int pieces, double width, double drift, double coil, boolean blade) {
         if (width < .012 || radius < .03) return;
         V axis = turn.rotate(V.FORWARD);
         for (int i = 0; i < pieces; i++) {
@@ -69,7 +70,7 @@ final class BowVfx {
         }
     }
     /** 4 slots: shaft, head and two crossed vanes in the colours of a target. */
-    private static void arrow(Canvas c, int slot, V tip, V way, double length, double thick, double roll) {
+    static void arrow(Canvas c, int slot, V tip, V way, double length, double thick, double roll) {
         if (length < .05) return;
         V d = way.unit(), end = tip.sub(d.mul(length));
         Quat q = Quat.look(d).mul(Quat.axis(V.FORWARD, roll));
@@ -84,7 +85,7 @@ final class BowVfx {
      * 7 slots: a bow made of wind, and 4 more for the arrow on its string. Pull runs from 0 to 1 and may fall below
      * zero for the moment after the shot, when the limbs swing through.
      */
-    private static void bow(Canvas c, int slot, V grip, V way, V up, double size, double pull, boolean loaded) {
+    static void bow(Canvas c, int slot, V grip, V way, V up, double size, double pull, boolean loaded) {
         if (size < .05) return;
         V d = way.unit(), u = up.sub(d.mul(up.dot(d))).unit();
         c.beam(slot, BULL, grip.sub(u.mul(.16 * size)), grip.add(u.mul(.16 * size)), .13 * size);
@@ -104,10 +105,12 @@ final class BowVfx {
     /** A standing wind gate. The phase of its anchor counts arrows that went through, its value says from which side. */
     static final class Gate extends TrackedEffect {
         static final int OPEN = 6;
-        private final double gust; private final boolean plain; private int seen; private int kick = -100;
+        private final double gust; private final boolean plain; private IntSupplier barbs = () -> 0; private int seen; private int kick = -100;
         Gate(Anchor anchor, int ticks, double gust) { this(anchor, ticks, gust, false); }
         /** Plain gates leave room for several of them in one demonstration. */
         Gate(Anchor anchor, int ticks, double gust, boolean plain) { super(anchor, ticks, 9); this.gust = gust; this.plain = plain; }
+        /** Red feathers on top: as many arrows of enemies as it still turns round. */
+        Gate barbs(IntSupplier left) { barbs = left; return this; }
         @Override protected void draw(int age, double closing, Canvas c) {
             if (anchor.phase != seen) { seen = anchor.phase; kick = age; }
             int since = age - kick;
@@ -121,6 +124,10 @@ final class BowVfx {
             }
             // Two studs, so it always has a top and a bottom.
             if (!plain) for (int s = -1; s <= 1; s += 2) c.model(s < 0 ? 14 : 15, BULL, new V(0, s * (r - .06) * tall, 0), (.24 + .14 * hit) * Math.min(1, wide) * (1 - bye) + .001, Quat.axis(V.FORWARD, Math.PI / 4 + hit * 2));
+            for (int i = 0; i < Math.min(3, barbs.getAsInt()); i++) {
+                V out = VfxMath.rotate(V.UP, V.FORWARD, (i == 0 ? 0 : i == 1 ? .3 : -.3) + .08 * Math.sin(age * .2 + i));
+                c.model(16 + i, RED, out.mul((r + .32) * tall), new V(.2, .55, .06).mul(Math.min(1, wide) * (1 - bye) + .001), orient(out, V.FORWARD));
+            }
             if (since < 9) {
                 // What went through drags a collar of wind out of the gate.
                 double t = out(span(since, 0, 9)), way = anchor.value < 0 ? -1 : 1;
@@ -147,9 +154,9 @@ final class BowVfx {
 
     /** One arrow as the effect sees it. Combat moves the anchor and raises the level; the flock draws the rest. */
     static final class Dart {
-        enum Kind { MAIN(9), SIDE(6), HEAVY(30), REAL(6), GALE(11); final int cost; Kind(int cost) { this.cost = cost; } }
+        enum Kind { MAIN(9), SIDE(6), HEAVY(30), REAL(6), GALE(11), SPIRIT(5); final int cost; Kind(int cost) { this.cost = cost; } }
         final Kind kind; final Anchor anchor; final V start; final double seed;
-        double speed, gust; int level; boolean struck;
+        double speed, gust; int level; boolean struck, taken;
         private int born = -1, ended = -1, changed = -100, drawn, place; private V before;
         Dart(Kind kind, Anchor anchor, double speed) { this.kind = kind; this.anchor = anchor; this.speed = speed; start = anchor.at(); seed = start.x() * 3.7 + start.z() * 1.3; }
     }
@@ -178,7 +185,8 @@ final class BowVfx {
             for (Dart dart : darts) {
                 if (dart.born < 0) { dart.born = age; if (dart.kind != Dart.Kind.REAL && dart.kind != Dart.Kind.SIDE) twang(c, dart); }
                 if (dart.drawn != dart.level) { dart.drawn = dart.level; dart.changed = age; }
-                if (dart.ended < 0 && dart.anchor.ended()) { dart.ended = age; impact(c, dart); }
+                if (dart.ended < 0 && dart.anchor.ended()) { dart.ended = dart.taken ? age - OVER : age; if (!dart.taken) impact(c, dart); }
+                if (dart.taken) continue;
                 V at = dart.anchor.at().sub(root.start());
                 if (at.length() > REACH || used + dart.kind.cost > BUDGET) continue;
                 used += dart.kind.cost;
@@ -235,6 +243,12 @@ final class BowVfx {
                     if (gone > 4) c.beam(slot + 4, AIR, at.sub(d.mul(.6)), at.sub(d.mul(.6 + Math.min(gone - 3, tail * .8))), .06);
                     for (int i = 0; i < Math.min(2, dart.level); i++) ribbon(c, slot + 5 + i * 3, i == 0 ? GLASS : SNOW, at.add(d.mul(.1)), Quat.look(d), .24 + .3 * flash, age * 1.4 + i * Math.PI, 190, 3, .13, -1.5);
                 }
+                case SPIRIT -> {
+                    c.beam(slot, SNOW, at.sub(d.mul(.5)), at.add(d.mul(.3)), .075);
+                    c.model(slot + 1, SNOW, at.add(d.mul(.36)), new V(.24, .07, .24), Quat.look(d).mul(Quat.axis(V.UP, .785)));
+                    c.model(slot + 2, MINT, at.sub(d.mul(.42)), new V(.3, .04, .3), Quat.look(d).mul(Quat.axis(V.FORWARD, age * .5)));
+                    if (tail > .3) c.beam(slot + 3, AIR, at.sub(d.mul(.5)), at.sub(d.mul(.5 + tail * .8)), .06 + .03 * Math.min(2, dart.level));
+                }
                 case REAL -> {
                     Quat q = Quat.look(d);
                     for (int i = 0; i < Math.min(2, dart.level); i++) ribbon(c, slot + i * 3, i == 0 ? GLASS : AIR, at, q, .24, age * 1.3 + i * Math.PI, 170, 3, .13, -1.5);
@@ -255,13 +269,13 @@ final class BowVfx {
         private void rest(Canvas c, Dart dart, V at, int age) {
             if (dart.kind == Dart.Kind.REAL) return;
             int slot = dart.place * 40;
-            double left = 1 - in(span(age, 4, OVER)), t = out(span(age, 0, 6)), size = dart.kind == Dart.Kind.SIDE ? .45 : dart.kind == Dart.Kind.HEAVY ? 1.6 : .85;
+            double left = 1 - in(span(age, 4, OVER)), t = out(span(age, 0, 6)), size = dart.kind == Dart.Kind.SIDE || dart.kind == Dart.Kind.SPIRIT ? .45 : dart.kind == Dart.Kind.HEAVY ? 1.6 : .85;
             V d = way(dart), shaken = VfxMath.rotate(d, V.UP, Math.sin(age * 2.4) * .16 * left);
-            if (dart.kind == Dart.Kind.SIDE || dart.kind == Dart.Kind.GALE) c.beam(slot, GLASS, at, at.sub(shaken.mul(.7 * left)), .06 * left + .005);
+            if (dart.kind == Dart.Kind.SIDE || dart.kind == Dart.Kind.GALE || dart.kind == Dart.Kind.SPIRIT) c.beam(slot, GLASS, at, at.sub(shaken.mul(.7 * left)), .06 * left + .005);
             else arrow(c, slot, at.add(d.mul(.2)), shaken, (dart.kind == Dart.Kind.HEAVY ? 2.2 : 1.05) * left, (dart.kind == Dart.Kind.HEAVY ? .14 : .07) * left, 0);
             if (age < 6 && (dart.struck || dart.kind == Dart.Kind.HEAVY)) {
                 double r = dart.gust > 0 ? .4 + dart.gust * t : .12 + size * t;
-                hoop(c, slot + 5, dart.kind == Dart.Kind.SIDE ? AIR : SNOW, at.sub(d.mul(.1)), dart.gust > 0 ? flat(0) : Quat.look(d), r, r, dart.kind == Dart.Kind.HEAVY ? 8 : 4, (dart.gust > 0 ? .16 : .1) * (1 - t), age * .3);
+                hoop(c, slot + (dart.kind == Dart.Kind.SPIRIT ? 1 : 5), dart.kind == Dart.Kind.SIDE ? AIR : SNOW, at.sub(d.mul(.1)), dart.gust > 0 ? flat(0) : Quat.look(d), r, r, dart.kind == Dart.Kind.HEAVY ? 8 : 4, (dart.gust > 0 ? .16 : .1) * (1 - t), age * .3);
             }
         }
     }
@@ -299,8 +313,10 @@ final class BowVfx {
         static final int FIRST = 16, BEAT = 7, WAVES = 6, FALL = 5;
         static final double LENS = 5.5;
         private static final int EACH = 3;
-        private final double radius, height; private final boolean lens;
-        Rain(double radius, boolean lens, double height) { this.radius = radius; this.lens = lens; this.height = height; }
+        private final double radius, height; private final boolean lens; private final int waves;
+        Rain(double radius, boolean lens, double height) { this(radius, lens, height, WAVES); }
+        /** Fewer waves when something else comes down instead of the last. */
+        Rain(double radius, boolean lens, double height, int waves) { this.waves = waves; this.radius = radius; this.lens = lens; this.height = height; }
         @Override public int duration() { return FIRST + BEAT * WAVES + 14; }
         @Override public double extent() { return 24; }
         @Override public int modelBudget() { return 64; }
@@ -311,7 +327,7 @@ final class BowVfx {
             hoop(c, 12, RED, new V(0, .04, 0), down, radius * .52 * grow, radius * .52 * grow, 6, .14 * (1 - gone), .4);
             c.model(20, BULL, new V(0, .03, 0), new V(.9 * life + .01, .05, .9 * life + .01), Quat.axis(V.UP, .4));
             int last = age - FIRST;
-            for (int w = 0; w < WAVES; w++) for (int j = 0; j < EACH; j++) {
+            for (int w = 0; w < waves; w++) for (int j = 0; j < EACH; j++) {
                 int i = w * EACH + j, land = w * BEAT - (j == 0 ? 0 : j % 2), t = last - land;
                 if (t < -FALL) continue;
                 double a = i * 2.4 + .5 * jitter(c.seed(), i), r = radius * (i == 0 ? .12 : Math.sqrt((i + .5) / (WAVES * EACH)) * .92);
@@ -330,7 +346,7 @@ final class BowVfx {
                     if (j == 0) c.soundAt(Layer.IMPACT, foot, "entity.arrow.hit", .7f, .8f + .05f * w);
                 }
             }
-            if (last >= 0 && last % BEAT == 0 && last < BEAT * WAVES) wave(c, Layer.OUTLINE, lens ? ParticleKind.CLOUD : ParticleKind.POOF, new V(0, .1, 0), 8, .1);
+            if (last >= 0 && last % BEAT == 0 && last < BEAT * waves) wave(c, Layer.OUTLINE, lens ? ParticleKind.CLOUD : ParticleKind.POOF, new V(0, .1, 0), 8, .1);
             if (lens && last >= -4 && last < BEAT * WAVES && last % 2 == 0) circle(c, Layer.BODY, Paint.dust(SKY, 1f), new V(0, height, 0), V.UP, RADIUS * .7, 6, age * .3);
             if (age == 8) c.sound(Layer.WARNING, "item.elytra.flying", .3f, 1.8f);
         }

@@ -20,6 +20,8 @@ final class TechVfx {
     private static final V LEFT = new V(1, 0, 0);
     /** Ticks an overloaded machine shakes before it goes, and how much later the next one along the cable follows. */
     static final int FUSE = 12, HOP = 5;
+    /** Ticks a crate is in the air. */
+    static final int LANDED = 7;
 
     private static Look lamp(boolean lit) { return lit ? LAMP : OFF; }
     /** A bolt that runs like a trace on a circuit board: level, across, level again. */
@@ -36,7 +38,7 @@ final class TechVfx {
         for (int i = 0; i < 4; i++) c.beam(slot + i, look, center.add(VfxMath.polar(half * 1.414, angle + Math.PI / 4 + i * Math.PI / 2, 0)), center.add(VfxMath.polar(half * 1.414, angle + Math.PI / 4 + (i + 1) * Math.PI / 2, 0)), width);
     }
     /** Eight slots. The four corners of a square on the ground. */
-    private static void brackets(Canvas c, int slot, Look look, V center, double half, double arm, double width, double angle) {
+    static void brackets(Canvas c, int slot, Look look, V center, double half, double arm, double width, double angle) {
         for (int i = 0; i < 4; i++) {
             V corner = center.add(VfxMath.polar(half * 1.414, angle + Math.PI / 4 + i * Math.PI / 2, 0)), a = VfxMath.polar(1, angle + (i + 2) * Math.PI / 2, 0), b = VfxMath.polar(1, angle + (i + 3) * Math.PI / 2, 0);
             c.beam(slot + i * 2, look, corner, corner.add(a.mul(arm)), width);
@@ -61,13 +63,14 @@ final class TechVfx {
             case SHIELD -> new Projector(rig, duration);
             case DRONE -> new Drone(rig, duration);
             case WALKER -> new WalkerVfx(rig, duration);
+            case GATE -> new GateVfx(rig, duration);
             case PEG -> throw new IllegalArgumentException("A peg is drawn with its cable");
         };
     }
 
     /** What all machines share: the crate that flies in, the overload, and the two ways to end. */
     abstract static class Machine implements Effect {
-        private static final int FLIGHT = 7, FOLD = 10, TAIL = 18;
+        private static final int FLIGHT = LANDED, FOLD = 10, TAIL = 18;
         final Rig rig;
         private final int duration;
         private int gone = -1, seen, criticalAt = -1;
@@ -84,7 +87,7 @@ final class TechVfx {
         V heart() { return new V(0, .6, 0); }
 
         @Override public final void frame(int age, Canvas c) {
-            if (gone < 0 && (rig.anchor.ended() || age >= duration - TAIL)) gone = age;
+            if (gone < 0 && (rig.ended() || age >= duration - TAIL)) gone = age;
             if (rig.fired != seen) { seen = rig.fired; shots++; shotAt = age; }
             if (rig.critical && criticalAt < 0) criticalAt = age;
             if (gone >= 0 && rig.blown) { burst(age - gone, c); return; }
@@ -129,7 +132,7 @@ final class TechVfx {
 
         void burst(int t, Canvas c) {
             V at = heart(); double size = size(), open = out(span(t, 0, 7)), fade = 1 - in(span(t, 5, 13));
-            blast(c, 100, 6, at, size * .62, t / 15.0, WHITE, CORE, ORANGE, RED, FUME);
+            blast(c, 100, 6, at, size * .62, t / 10.0, WHITE, CORE, ORANGE, RED, FUME);
             rays(c, 140, 6, at, size * 1.5, t);
             square(c, 110, t < 4 ? CORE : PLATE, new V(0, .1, 0), size * (.35 + 1.35 * open), .13 * fade, 0);
             debris(c, 116, COPPER, 2, at, .24, .34, t, .34 * (1 - span(t, 12, 18)) + .01);
@@ -156,7 +159,10 @@ final class TechVfx {
 
     /** A tripod, a head that follows its target, two barrels that recoil in turn. */
     static final class Turret extends Machine {
-        private V heading = V.FORWARD;
+        /** Ticks until a second floor stands, and where its rockets leave. */
+        static final int STOREY = 15;
+        static final V RACK = new V(0, 1.95, 0);
+        private V heading = V.FORWARD; private int raised = -1, rockets, rocketAt = -99;
         Turret(Rig rig, int duration) { super(rig, duration); }
         @Override void draw(int age, int since, double fold, double shrink, double heat, Canvas c) {
             double legs = pop(span(since, 1, 6)) * (1 - fold), up = pop(span(since, 3, 8)) * (1 - fold), head = pop(span(since, 5, 10)) * (1 - fold);
@@ -185,6 +191,37 @@ final class TechVfx {
             if (fold == 0) tracer(c, 12, s, at.add(turn.rotate(new V(shots % 2 == 0 ? -.125 : .125, .01, .95))), .085);
             if (s == 0) { c.sound(Layer.IMPACT, "item.crossbow.shoot", .35f, 1.8f); c.sound(Layer.BODY, "block.piston.extend", .22f, 2f); }
             if (age == 18) c.sound(Layer.BODY, "block.note_block.pling", .35f, 1.6f);
+            if (rig.storeyed()) storey(age, neck, fold, c);
+        }
+        /** A rack with four rockets on a mast above the head. It arrives in a crate of its own. */
+        private void storey(int age, V neck, double fold, Canvas c) {
+            if (raised < 0) { raised = age; c.sound(Layer.BODY, "block.dispenser.launch", .6f, .9f); }
+            int t = age - raised;
+            V seat = neck.add(new V(0, .34, 0));
+            if (t < LANDED) {
+                double u = t / (double) LANDED;
+                V at = local(rig.crate).lerp(seat, u).add(new V(0, 1.5 * swell(u), 0)); Quat turn = Quat.axis(LEFT, (1 - u) * 7);
+                c.model(14, COPPER, at, .3 + .1 * u, turn); c.model(15, IRON, at, new V(.33 + .11 * u, .08, .33 + .11 * u), turn);
+                return;
+            }
+            if (t == LANDED) { for (int i = 0; i < 8; i++) c.point(Layer.BODY, Paint.moving(ParticleKind.POOF, VfxMath.polar(1, i * .79, .1), .06), seat); c.soundAt(Layer.IMPACT, seat, "block.copper.place", .8f, .9f); }
+            if (t == LANDED + 4) c.soundAt(Layer.BODY, seat, "block.piston.extend", .5f, 1.8f);
+            if (rig.rockets != rockets) { rockets = rig.rockets; rocketAt = age; }
+            double up = pop(span(t, LANDED, LANDED + 6)) * (1 - fold), wide = pop(span(t, LANDED + 3, STOREY)) * (1 - fold), kick = age - rocketAt < 8 ? 1 - out((age - rocketAt) / 8.0) : 0;
+            if (up < .05) return;
+            Quat yaw = Quat.look(new V(heading.x(), 0, heading.z())), turn = yaw.mul(Quat.axis(LEFT, -.5 - .25 * kick));
+            V rack = seat.add(new V(0, .04 + .36 * up - .08 * kick, 0));
+            for (int i = 0; i < 2; i++) c.beam(14 + i, IRON, seat.add(yaw.rotate(new V(i == 0 ? .2 : -.2, -.2, -.1))), rack.add(yaw.rotate(new V(i == 0 ? .2 : -.2, -.04, -.1))), .08);
+            // A floor of its own, and a pod with two rockets on each side.
+            c.model(16, COPPER, rack, new V(.5 + .62 * wide, .09, .5).mul(up), yaw);
+            for (int i = 0; i < 2; i++) c.model(17 + i, DARK, rack.add(yaw.rotate(new V((i == 0 ? .38 : -.38) * wide, .22, 0))), new V(.34, .3, .62).mul(wide), turn);
+            // A tube is empty after its shot, until the next rocket has slid in.
+            for (int i = 0; i < 4; i++) {
+                boolean spent = rockets > 0 && i == (rockets - 1) % 4 && age - rocketAt < 26;
+                V tube = rack.add(yaw.rotate(new V((i % 2 == 0 ? .38 : -.38) * wide, .22, 0))).add(turn.rotate(new V(i < 2 ? .08 : -.08, 0, .3 + (spent ? 0 : .07 * wide))));
+                c.model(19 + i, spent ? SOOT : HOT, tube, new V(.13, .13, .16).mul(wide), turn.mul(Quat.axis(V.FORWARD, Math.PI / 4)));
+            }
+            if (age == rocketAt) for (int i = 0; i < 5; i++) c.point(Layer.BODY, Paint.moving(ParticleKind.CLOUD, turn.rotate(new V(.3 * jitter(c.seed() + age, i), 0, -1)), .16), rack);
         }
     }
 
@@ -290,7 +327,8 @@ final class TechVfx {
 
     /** Four rotors, one eye, one small barrel. It banks when it moves and clamps a sight around what it has locked. */
     static final class Drone extends Machine {
-        private V last, lean = V.ZERO, aim = V.FORWARD, sight; private int lockedAt = -1;
+        private static final Look MINT = Look.block("lime_concrete");
+        private V last, lean = V.ZERO, aim = V.FORWARD, sight; private int lockedAt = -1, nursed, nursedAt = -99;
         Drone(Rig rig, int duration) { super(rig, duration); }
         @Override boolean crate() { return false; }
         @Override double size() { return 1.6; }
@@ -316,6 +354,7 @@ final class TechVfx {
             if (fold == 0) tracer(c, 10, s, muzzle, .055);
             if (s == 0) c.sound(Layer.IMPACT, "block.dispenser.launch", .35f, 1.9f);
             if (age == 2) { c.sound(Layer.BODY, "block.copper_trapdoor.open", .7f, 1.5f); c.sound(Layer.BODY, "block.beacon.ambient", .3f, 2f); }
+            if (rig.care > 0 || rig.nursed > 0) nurse(age, at, tilt, size, c);
             if (rig.locked == null || fold > 0 || heat > 0) { lockedAt = -1; sight = null; return; }
             // The sight: four bars that snap in around the enemy and keep turning.
             V mark = rig.locked.add(new V(0, rig.lockedHeight * .5, 0));
@@ -326,6 +365,58 @@ final class TechVfx {
                 V way = VfxMath.polar(1, i * Math.PI / 2 + age * .05, 0), from = local(mark.add(way.mul(far))), to = local(mark.add(way.mul(far + .42)));
                 c.beam(12 + i, s < 3 ? CORE : HOT, from, to, .085);
             }
+        }
+        /** Two slots for a cross. */
+        private static void cross(Canvas c, int slot, V at, double size, Quat turn) {
+            c.model(slot, MINT, at, new V(size, size * .32, size * .24), turn); c.model(slot + 1, MINT, at, new V(size * .32, size, size * .22), turn);
+        }
+        /** A green cross on its back, and a jet of medicine for whoever needs it. */
+        private void nurse(int age, V at, Quat tilt, double size, Canvas c) {
+            if (rig.nursed != nursed) { nursed = rig.nursed; nursedAt = age; }
+            int t = age - nursedAt; boolean spraying = t < 14 && rig.patient != null;
+            double proud = spraying && rig.own ? swell(t / 14.0) : 0;
+            c.model(20, WHITE, at.add(tilt.rotate(new V(0, .14, -.08))), new V(.13, .1, .26).mul(size), tilt);
+            cross(c, 21, at.add(tilt.rotate(new V(0, .26 + .12 * proud, -.08))), (.2 + .16 * proud) * size, tilt);
+            if (!spraying) return;
+            V feet = local(rig.patient.at()), goal = feet.add(new V(0, rig.own ? .8 : 1.1, 0)), nozzle = at.add(new V(0, -.12, 0));
+            if (t < 9) for (int i = 0; i < 5; i++) {
+                V drop = goal.add(scatter(c.seed() + age, i).mul(.3)).sub(nozzle);
+                c.point(Layer.BODY, Paint.trail(i % 2 == 0 ? 0x8CE05A : 0xF4FFF0, drop, 6 + i), nozzle);
+            }
+            if (!rig.own) {
+                double pop = pop(span(t, 2, 7)) * (1 - in(span(t, 10, 14)));
+                if (pop > .03) cross(c, 23, feet.add(new V(0, 2.25 + .03 * t, 0)), .5 * pop, Quat.look(feet.scale(new V(1, 0, 1)).length() < .1 ? V.FORWARD : feet.scale(new V(1, 0, 1))));
+            }
+            // Four corners close in on the patient and scan upwards; never in front of the pilot's own eyes.
+            double scan = span(t, 1, 13), thin = .06 * swell(scan);
+            if (thin > .012) brackets(c, 25, MINT, feet.add(new V(0, .1 + (rig.own ? .7 : 1.75) * out(scan), 0)), 1 - .35 * out(span(t, 1, 6)), .34, thin, t * .06);
+            if (t == 6) for (int i = 0; i < 4; i++) c.point(Layer.BODY, Paint.of(ParticleKind.GROWTH), goal.add(scatter(c.seed(), i + 40).mul(.45)));
+            if (t == 0) { c.sound(Layer.BODY, "block.fire.extinguish", .25f, 2f); c.soundAt(Layer.BODY, goal, "block.brewing_stand.brew", .5f, 1.6f); }
+            if (t == 6) c.soundAt(Layer.BODY, goal, "block.note_block.chime", .4f, 1.6f);
+        }
+    }
+
+    /** Somebody thrown up by their own mine: the plate under the feet, two jets below it. */
+    static final class Leap extends TrackedEffect {
+        Leap(Anchor anchor) { super(anchor, 26, 6); }
+        @Override protected void draw(int age, double closing, Canvas c) {
+            double size = 1 - closing, jet = (1 - in(span(age, 3, 18))) * size;
+            Quat turn = Quat.axis(V.UP, age * .7);
+            V plate = new V(0, -.16 - .5 * closing, 0);
+            c.model(0, DARK, plate, new V(.72, .09, .72).mul(size), turn); c.model(1, COPPER, plate.add(new V(0, .01, 0)), new V(.66, .11, .66).mul(size), turn.mul(Quat.axis(V.UP, Math.PI / 4)));
+            if (jet > .05) for (int i = 0; i < 3; i++) {
+                V nozzle = plate.add(VfxMath.polar(.26, i * Math.PI * 2 / 3 + age * .7, -.05)); double far = (.9 + .4 * noise(c.seed() + age, i)) * jet;
+                c.beam(2 + i, age % 2 == 0 ? CORE : ORANGE, nozzle, nozzle.sub(new V(0, far, 0)), .15 * jet);
+            }
+            // Rings of pressure slide down the jet and open, one after another.
+            for (int i = 0; i < 3; i++) {
+                double u = span(age, 1 + i * 4, 10 + i * 4), wide = .3 + .75 * out(u), thin = .09 * (1 - in(u));
+                if (u <= 0 || thin < .015) continue;
+                V center = plate.sub(new V(0, .3 + 2.4 * u, 0));
+                for (int k = 0; k < 6; k++) c.beam(5 + i * 6 + k, i == 0 ? WHITE : ORANGE, center.add(VfxMath.polar(wide, k * Math.PI / 3, 0)), center.add(VfxMath.polar(wide, (k + 1) * Math.PI / 3, 0)), thin);
+            }
+            if (age < 16) for (int i = 0; i < 2; i++) c.point(Layer.BODY, Paint.moving(i == 0 ? ParticleKind.CLOUD : ParticleKind.SMOKE, new V(.3 * jitter(c.seed() + age, i), -1, .3 * jitter(c.seed() + age, i + 5)), .1), plate);
+            if (age == 0) { c.sound(Layer.IMPACT, "entity.firework_rocket.launch", .9f, .8f); c.sound(Layer.BODY, "block.piston.extend", .9f, 1.2f); }
         }
     }
 
@@ -346,17 +437,19 @@ final class TechVfx {
                 boolean critical = wire.a.critical || wire.b.critical, hot = wire.a.hot;
                 // A new cable shoots across, snaps taut and swings out.
                 double swing = t < Wires.GROW ? 1 - grown : .55 * Math.exp(-(t - Wires.GROW) / 5.0) * Math.cos((t - Wires.GROW) * .9);
-                double sag = Math.min(.1 + length * .045, .42) * (1 + swing) + cut * .5, width = (critical ? .1 : .065) * (1 - cut) * (1 - closing);
+                // Between two pads it runs close above the ground, in the colours of both.
+                boolean link = wire.slot == Wires.LINK;
+                double sag = (link ? .1 : Math.min(.1 + length * .045, .42)) * (1 + swing) + cut * .5, width = (critical ? .1 : .065) * (1 - cut) * (1 - closing);
                 if (width < .008 || length < .1) continue;
                 // What the hook has left behind: a peg in the ground, the claw in what it caught.
-                if (wire.until > 0) {
+                if (wire.slot == Wires.LOOSE) {
                     double hold = (1 - cut) * (1 - closing);
                     column(c, slot + 8, IRON, a.sub(new V(0, .52, 0)), new V(.12, 1, 0), .6 * hold, .13, .4);
                     if (wire.b.kind == Kind.PEG) c.model(slot + 9, DARK, b, .24 * hold, Quat.look(b.sub(a)).mul(Quat.axis(V.FORWARD, Math.PI / 4)));
                 }
                 int sparked = t - wire.sparkedAt;
                 Look look = critical && t % 4 < 2 ? HOT : sparked < 4 ? CORE : PLATE;
-                for (int i = 0; i < PARTS; i++) c.beam(slot + i, look, hang(a, b, sag, grown * i / PARTS), hang(a, b, sag, grown * (i + 1) / PARTS), width);
+                for (int i = 0; i < PARTS; i++) c.beam(slot + i, link && look == PLATE ? i < PARTS / 2 ? CORE : GateVfx.BLUE : look, hang(a, b, sag, grown * i / PARTS), hang(a, b, sag, grown * (i + 1) / PARTS), width);
                 if (t == Wires.GROW) {
                     c.soundAt(Layer.BODY, b, "block.chain.place", .5f, 1.4f); c.soundAt(Layer.BODY, b, "block.copper_bulb.turn_on", .6f, 1.5f);
                     for (int i = 0; i < 5; i++) c.point(Layer.BODY, Paint.of(ParticleKind.ELECTRIC), b.add(scatter(c.seed(), i).mul(.2)));

@@ -48,10 +48,10 @@ public class TalentSkillManager {
     public long remaining(Player player, String id) {
         return Math.max(0, ready.getOrDefault(player.getUniqueId(), Map.of()).getOrDefault(id, 0L) - clock.getAsLong());
     }
-    /** Shortens a running cooldown; a branch may reward good play with it. */
+    /** Shortens a running cooldown; a branch may reward good play with it. Negative seconds make it longer. One that is over or was reset stays that way. */
     public void reduceCooldown(Player player, String id, double seconds) {
         var own = ready.get(player.getUniqueId());
-        if (own != null) own.computeIfPresent(id, (key, at) -> at - Math.round(seconds * 1000));
+        if (own != null) own.computeIfPresent(id, (key, at) -> at <= clock.getAsLong() ? at : at - Math.round(seconds * 1000));
     }
     /** Cooldowns survive relogging; only finished ones are dropped. */
     public void prune() {

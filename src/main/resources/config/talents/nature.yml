@@ -2,9 +2,10 @@
 # 威力 power：整招全部命中一個目標時，相當於幾秒的普攻傷害（1.0 = 一秒）。植物的份以滿開計算。
 # 百花齊放的威力包含花本身：每朵追加的花瓣是威力的兩成，最多三次。
 # 植物每 2 秒長大一階：新芽 → 花苞 → 滿開。新芽綻放只有滿開的四成威力，花苞七成。
+# changes：這個天賦改的是哪個技能，只有學了才會不一樣。
 # 說明 text 可以寫 {數值名稱}，例如 {range}；加 % 會顯示成百分比，例如 {slow%}。
 branch: NATURE
-version: 2
+version: 3
 focus: FLOWERING_AZALEA
 signature:
   name: 花期
@@ -211,3 +212,116 @@ talents:
     values:
       shield: [0.03, 0.04, 0.05]
       duration: [4, 5, 6]
+  nature_petal_burst:
+    name: 落英
+    type: PASSIVE
+    changes: nature_petal
+    icon: PINK_PETALS
+    slot: 18
+    max-rank: 1
+    points: 3
+    after: ['nature_petal:3']
+    text:
+      - '花刃打中花苞或滿開的種子，當場用滿開綻放。'
+      - '落下的花瓣在他腳邊長出一株新芽，每次最多一株。'
+    values:
+      # 新芽的份，相當於飛花威力的幾成。
+      share: 0.2
+  nature_rain_fruit:
+    name: 結果子
+    type: PASSIVE
+    changes: nature_rain
+    icon: SWEET_BERRIES
+    slot: 27
+    max-rank: 1
+    points: 8
+    after: ['nature_rain:3']
+    text:
+      - '雨裡滿開的植物各結一顆果子，一場雨最多 4 顆。'
+      - '自己和隊友走過去就吃掉，恢復 {heal%} 生命。'
+      - '果子放 {duration} 秒就爛了。'
+    values:
+      heal: 0.03
+      duration: 10
+  nature_vine_reel:
+    name: 收藤
+    type: PASSIVE
+    changes: nature_vine
+    icon: LEAD
+    slot: 36
+    max-rank: 1
+    points: 15
+    after: ['nature_vine:3']
+    text:
+      - '纏住敵人後 {window} 秒內再按一次，荊棘往回收。'
+      - '把纏住的敵人拖到你面前，再痛一下。'
+      - '拖不動首領，不過他一樣會痛。'
+    values:
+      window: 3
+      # 拖回來的傷害，相當於荊棘奔行威力的幾成。
+      share: 0.2
+  nature_drift:
+    name: 蒲公英
+    type: ACTIVE
+    kind: 位移
+    icon: DANDELION
+    slot: 26
+    max-rank: 3
+    points: 3
+    cooldown: 14
+    mana: 10
+    power: [0.55, 0.62, 0.70]
+    text:
+      - '抓著大蒲公英升空，往你看的方向飄 {duration} 秒。'
+      - '沿路掉下小傘：落地長成植物，'
+      - '落在敵人身上就打傷他，順便種下種子。'
+      - '蹲下放手。落地不會受傷。'
+    values:
+      duration: [2.7, 3.1, 3.5]
+      # 升多高、每秒飄幾格。
+      height: 5
+      speed: 5
+  nature_trap:
+    name: 捕蠅草
+    type: ACTIVE
+    kind: 束縛
+    icon: PITCHER_PLANT
+    slot: 35
+    max-rank: 3
+    points: 8
+    cooldown: 13
+    mana: 12
+    power: [1.15, 1.32, 1.50]
+    text:
+      - '種一株捕蠅草，佔一株植物的位置，等 {wait} 秒。'
+      - '一口吞住靠近的敵人 {hold} 到 {most} 秒，嚼 3 下吐出來。'
+      - '長得越大，咬得越久越痛。首領吞不下，只能咬。'
+      - '百花齊放讓它一次咬住身邊的敵人，最多 5 個。'
+    values:
+      range: [14, 15, 16]
+      wait: 15
+      # 新芽咬多久、滿開咬多久。
+      hold: [1.0, 1.2, 1.4]
+      most: [1.8, 2.0, 2.2]
+  nature_treant:
+    name: 樹人
+    type: ACTIVE
+    kind: 召喚
+    icon: OAK_SAPLING
+    slot: 44
+    max-rank: 3
+    points: 15
+    cooldown: 18
+    mana: 14
+    power: [1.30, 1.50, 1.70]
+    text:
+      - '準星旁的植物拔腿站起來，植物多大它就多大。'
+      - '沒有植物就當場種一棵小的。'
+      - '它追你打的敵人，每 2 秒砸地。有空位就長出新芽。'
+      - '{duration} 秒後原地扎根，變回一株滿開的花。'
+    values:
+      range: 16
+      duration: 10
+      radius: 2.5
+      # 生命，相當於你的幾成。小的只有一半。
+      health: [0.8, 1.0, 1.2]

@@ -19,11 +19,14 @@ final class StormVfx {
         static final int MODELS = 14;
         private static final Look ROD = Look.block("waxed_oxidized_lightning_rod[facing=up,powered=false]"), HOT_ROD = Look.block("waxed_oxidized_lightning_rod[facing=up,powered=true]");
         private final Pole first; private final double radius, high;
-        private int seen, flash = -100;
-        Stake(Anchor anchor, Pole first, double radius, double high, int life) { super(anchor, life + 12, 12); this.first = first; this.radius = radius; this.high = high; }
+        private final boolean grounds;
+        /** Written by the combat clock: it is ready to take a blow, and it still holds the last one. */
+        boolean waits, loaded;
+        private int seen, flash = -100, full; private boolean strong;
+        Stake(Anchor anchor, Pole first, double radius, double high, int life, boolean grounds) { super(anchor, life + 12, 12); this.grounds = grounds; this.first = first; this.radius = radius; this.high = high; }
         @Override public int modelBudget() { return 60; }
         @Override protected void draw(int age, double closing, Canvas c) {
-            if (anchor.phase != seen) { seen = anchor.phase; flash = age; }
+            if (anchor.phase != seen) { seen = anchor.phase; flash = age; strong = loaded; }
             Pole next = seen % 2 == 0 ? first : first.other(), drawn = next.other();
             int t = age - flash, lit = (int) (anchor.value * 3 + .01);
             double fall = 5 * (1 - in(span(age, 0, 4))), sink = 2.8 * in(closing), sway = age < 4 ? 0 : .2 * Math.exp((4 - age) * .22) * Math.sin((age - 4) * .9);
@@ -39,7 +42,7 @@ final class StormVfx {
                 c.model(3 + i, hot ? Volt.WHITE : i < lit ? next.bright : Volt.DARK, foot.add(lean.rotate(new V(0, .6 + i * .42, 0))), new V(wide, .15, wide), lean.mul(Quat.axis(V.UP, i * .5)));
             }
             c.model(6, hot ? HOT_ROD : ROD, foot.add(lean.rotate(new V(0, 2.05, 0))), new V(1.35, 1.1, 1.35), lean);
-            if (closing == 0 && t >= 4) Volt.plate(c, 7, new V(0, 2.98 + .05 * Math.sin(age * .1), 0), next, .5 * pop(span(Math.min(age - 4, t - 4), 0, 6)), Quat.axis(V.UP, age * .04), next.bright);
+            if (closing == 0 && t >= 4) Volt.plate(c, 7, new V(0, 2.98 + .05 * Math.sin(age * .1), 0), next, (loaded ? .8 : .5) * pop(span(Math.min(age - 4, t - 4), 0, 6)), Quat.axis(V.UP, age * .04), next.bright);
             // Ground wires mark how far it reaches.
             double run = out(span(age, 4, 14)) * (1 - closing);
             for (int i = 0; i < 5 && run > .05; i++) {
@@ -47,17 +50,28 @@ final class StormVfx {
                 V near = VfxMath.polar(.45, a, .04), far = VfxMath.polar(.45 + (radius - .45) * run, a, .04);
                 c.beam(10 + i, t < 6 ? drawn.bright : Volt.GREEN, near, far, t < 6 ? .1 : .065);
             }
+            if (grounds && closing == 0) grounding(c, age, next);
             if (t >= 0 && t < 14) {
                 Volt.Beat beat = Volt.beat(t, 14);
                 int own = 100 + beat.shape() * 30, steps = Math.clamp(Math.round(high * .7), 3, 7);
                 List<V> way = Volt.path(new V(1.2 * jitter(c.seed(), seen), high, .9 * jitter(c.seed(), seen + 9)), new V(0, TIP, 0), steps, .75, 0, c.seed() + seen * 31L + beat.shape());
-                Volt.bolt(c, own, way, 1, .22, .2, drawn, drawn, beat, beat.gone() == 0, c.seed() + seen);
+                Volt.bolt(c, own, way, 1, strong ? .34 : .22, .2, drawn, drawn, beat, beat.gone() == 0, c.seed() + seen);
                 if (t < 8) Volt.fork(c, own + 20, way, 1 + beat.shape() * steps / 2, 1.9, beat.hot() ? .28 : .16, drawn.bright, c.seed() + beat.shape());
             } else if (full && age % 12 < 4) Volt.star(c, 60, new V(0, TIP, 0), .4, 4, age % 12 / 4.0, next.bright, c.seed() + age / 12);
             if (t == 0) { c.soundAt(Layer.IMPACT, new V(0, TIP, 0), "entity.lightning_bolt.impact", .55f, 1.05f); c.soundAt(Layer.BODY, new V(0, 1, 0), "block.copper_bulb.turn_on", .9f, .8f); burst(c, Layer.BODY, ParticleKind.ELECTRIC, new V(0, TIP, 0), 8, .35); }
             if (age == 0) c.sound(Layer.WARNING, "item.trident.throw", .5f, .7f);
             if (age == 4) { c.sound(Layer.IMPACT, "block.copper.place", 1f, .5f); c.sound(Layer.IMPACT, "item.trident.hit_ground", .7f, .7f); wave(c, Layer.BODY, ParticleKind.POOF, new V(0, .1, 0), 10, .1); }
             if (age % 40 == 30 && closing == 0) c.sound(Layer.DECORATION, "block.beacon.ambient", .35f, 1.8f);
+        }
+        /** The sign for earth, three bars on the ground, waits at its foot. A blow it has taken crawls round the pole until the next bolt. */
+        private void grounding(Canvas c, int age, Pole next) {
+            for (int i = 0; i < 3; i++) {
+                double wide = (1.15 - .36 * i) * pop(span(age, 8 + i * 2, 14 + i * 2));
+                if (wide > .03) c.model(90 + i, waits ? Volt.WHITE : Volt.DARK, new V(0, .07, -.95 - i * .3), new V(wide, .07, .13), Quat.IDENTITY);
+            }
+            full = loaded ? full + 1 : 0;
+            if (loaded) Volt.crawl(c, 200 + age / 3 % 2 * 4, new V(0, .1, 0), 2.6, .42, .15, next.bright, c.seed() + age / 3);
+            if (full == 1) c.sound(Layer.IMPACT, "block.copper_bulb.turn_on", .9f, .5f);
         }
     }
 

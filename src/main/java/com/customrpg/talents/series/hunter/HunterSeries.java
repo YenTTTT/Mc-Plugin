@@ -10,6 +10,7 @@ import org.bukkit.*;
 import org.bukkit.attribute.*;
 import org.bukkit.entity.*;
 import org.bukkit.event.entity.EntityDamageEvent;
+import org.bukkit.potion.PotionEffectType;
 import org.bukkit.util.Vector;
 
 import java.util.*;
@@ -33,6 +34,8 @@ public final class HunterSeries extends SeriesRuntime {
      * watches, and how long the last blow waits for somebody to hit.
      */
     private static final double PALMS = .54, ZERO = .54;
+    /** Speeds that carry a body on open ground: per block of a short drag, and over eight blocks in one throw. */
+    private static final double FLY = 8;
     private static final int CLICK = 4, REST = 9, IDLE = 14, WAIT = 40;
 
     private final Gauge air = store(FULL, 100, 15);
@@ -67,6 +70,9 @@ public final class HunterSeries extends SeriesRuntime {
     private final Map<UUID, Charge> charges = new HashMap<>();
     private final Map<UUID, Kannon> statues = new HashMap<>();
     private final List<Judged> judged = new ArrayList<>();
+    private final Map<UUID, Ken> kens = new HashMap<>();
+    private final Map<UUID, Winding> arms = new HashMap<>();
+    private final Map<UUID, Debt> debts = new HashMap<>();
 
     public HunterSeries(TalentRuntimes hub) {
         super(hub, TalentBranch.HUNTER);
@@ -78,6 +84,12 @@ public final class HunterSeries extends SeriesRuntime {
         active("nen_ko", this::ko).value("charge", .8, 2).value("open", 0, .5).value("reach", 3, 8);
         active("nen_godspeed", this::godspeed).value("range", 4, 14).value("duration", 2, 10).value("speed", 0, .5);
         ultimate("nen_kannon", this::kannon).value("palms", 8, 30).value("seconds", 4, 10).value("range", 8, 20);
+        active("nen_ken", this::ken).value("guard", .1, .4).value("burn", 2, 20).value("hold", 10, 20).value("radius", 2, 5).value("burst", .2, .6);
+        active("nen_loan", this::loan).value("range", 8, 24).value("seconds", 5, 15).value("start", .1, .4).value("rate", 0, .1).value("blow", 0, .1).value("paid", 0, .1);
+        active("nen_wind", this::wind).value("turns", 5, 12).value("start", .1, .5).value("turn", .02, .1).value("reach", 3, 6);
+        passive("nen_cards_joker").value("radius", 1, 3).value("aura", 0, 25).value("heal", 0, .04).value("stun", 0, 1);
+        passive("nen_en_pull").value("pull", 1, 4).value("feed", 0, 10);
+        passive("nen_chain_holy").value("heal", 0, .1).value("more", 0, .05);
         passive("nen_ten").value("guard", 0, .08);
         passive("nen_zetsu").value("wait", 1, 5).value("heal", 0, .04);
         passive("nen_vow").value("haste", 0, 1.5);
@@ -100,6 +112,7 @@ public final class HunterSeries extends SeriesRuntime {
         air.take(cast.source, FULL);
         Flow flow = flow(cast.source);
         if (form > 0) flow.breath.spends++;
+        burst(kens.get(cast.source.getUniqueId()));
         flow.busy = Math.max(flow.busy, now() + SPENT); flow.still = now();
         return form;
     }
@@ -109,6 +122,8 @@ public final class HunterSeries extends SeriesRuntime {
         flow(cast.source).facing.add(anchor);
         return anchor;
     }
+    /** Follows at a height from the first frame on. */
+    private Anchor over(Cast cast, LivingEntity entity, double height) { return follow(cast, entity, height).move(v(entity.getLocation()).add(new V(0, height, 0))); }
     private void breathe(Flow flow, long now) {
         Player p = flow.player;
         if (!hub.usable(p) || !invested(p)) { drop(p); return; }
@@ -117,7 +132,7 @@ public final class HunterSeries extends SeriesRuntime {
         flow.facing.removeIf(Anchor::ended);
         flow.facing.forEach(anchor -> anchor.turn(facing));
         if (flow.place == null || !flow.place.getWorld().equals(at.getWorld()) || flow.place.distanceSquared(at) > .01) { flow.place = at; flow.still = now; if (flow.breath.hushed) hub.stealth().reveal(p); }
-        boolean oath = low(p) && knows(p, "nen_vow"), gathering = p.isSneaking() && now >= flow.busy && !controls.stunned(p);
+        boolean oath = low(p) && knows(p, "nen_vow"), gathering = p.isSneaking() && !kens.containsKey(p.getUniqueId()) && now >= flow.busy && !controls.stunned(p);
         if (gathering) { air.add(p, GATHER * (1 + (oath ? passive(p, "nen_vow", "haste", 0) : 0))); flow.active = now; }
         int step = step(p);
         if (step > flow.breath.step) flow.breath.surges++;
@@ -126,7 +141,7 @@ public final class HunterSeries extends SeriesRuntime {
             if (!p.isSneaking()) hub.stealth().reveal(p);
             else if ((now - flow.hushed) % 20 == 0) { Cast cast = proc(p, "nen_zetsu"); heal(cast, p, cast.value("heal")); }
         } else if (gathering && knows(p, "nen_zetsu") && now - flow.still >= passive(p, "nen_zetsu", "wait", 3) * 20 && !hub.stealth().hidden(p)) hush(flow);
-        boolean seen = now >= flow.veiled && (step > 0 || gathering) && now - flow.active < SHOWN;
+        boolean seen = now >= flow.veiled && !kens.containsKey(p.getUniqueId()) && (step > 0 || gathering) && now - flow.active < SHOWN;
         if (!seen || flow.aura != null && now - flow.shown >= HunterVfx.Aura.LIFE - 10) { if (flow.aura != null) flow.aura.end(); flow.aura = null; }
         if (seen && flow.aura == null && now >= flow.shown) {
             flow.aura = new Anchor(v(at)).turn(facing); flow.shown = now;
@@ -189,7 +204,8 @@ public final class HunterSeries extends SeriesRuntime {
         LivingEntity target = prey(p, cast.value("range"));
         int cards = cast.count("cards");
         Anchor body = body(cast);
-        var deck = new HunterVfx.Deck(body, cards, false);
+        var joker = knows(p, "nen_cards_joker") ? JokerVfx.Trick.drawn(cast.seed) : null;
+        var deck = new HunterVfx.Deck(body, cards, false, joker);
         show(cast, deck);
         every(cast, HunterVfx.Deck.FIRST, HunterVfx.Deck.GAP, cards, i -> deal(cast, target, i, cards, deck));
         later(cast, deck.duration(), body::end);
@@ -214,7 +230,9 @@ public final class HunterSeries extends SeriesRuntime {
             if (goal != null && !goal.isDead() && !met.equals(goal)) return false;
             boolean back = card.anchor.phase > 0;
             deck.cut(v(card.at()), v(card.velocity()), back);
-            if (hit(cast, met, cast.power() / cards * (back ? .5 : 1))) { air.add(p, cast.value("aura")); flow(p); }
+            if (land(cast, met, cast.power() / cards * (back ? .5 : 1))) { air.add(p, cast.value("aura")); flow(p); }
+            // The joker plays its trick where it lands, so no string throws it back.
+            if (i == cards - 1 && deck.joker != null) { trick(cast, met, deck.joker); return true; }
             if (back || !met.equals(goal) || !tied(p, met)) return true;
             // It rises while it overshoots, or it would be stopped by the ground.
             Vector on = card.velocity();
@@ -223,6 +241,22 @@ public final class HunterSeries extends SeriesRuntime {
             return false;
         });
         if (launch(shot)) deck.fly(i, shot.anchor);
+    }
+
+    private void trick(Cast cast, LivingEntity met, JokerVfx.Trick trick) {
+        Player p = cast.source;
+        double radius = passive(p, "nen_cards_joker", "radius", 2);
+        show(cast, Targeting.chest(met), p.getLocation().subtract(met.getLocation()).toVector().setY(0), new JokerVfx.Played(trick, over(cast, p, .9), radius, met.getHeight(), met.getWidth(), false));
+        switch (trick) {
+            case BANG -> {
+                List<LivingEntity> near = targeting.around(p, met.getLocation(), radius);
+                land(cast, met, cast.power() * .125);
+                for (LivingEntity other : near) if (!other.equals(met)) land(cast, other, cast.power() * .4);
+            }
+            case AURA -> { air.add(p, passive(p, "nen_cards_joker", "aura", 0)); flow(p); }
+            case LIFE -> heal(cast, p, passive(p, "nen_cards_joker", "heal", 0));
+            case STARS -> controls.stun(p, met, (int) (passive(p, "nen_cards_joker", "stun", 0) * 20));
+        }
     }
 
     private boolean janken(Cast cast) {
@@ -242,7 +276,7 @@ public final class HunterSeries extends SeriesRuntime {
             goal.end();
             if (!within(p, target, cast.value("rock") + 3)) return;
             List<LivingEntity> met = first(target, form == 0 ? List.of() : targeting.around(p, target.getLocation(), form + 1, 3));
-            for (LivingEntity struck : hitAll(cast, met, cast.power() * MIGHT[form])) {
+            for (LivingEntity struck : landAll(cast, met, cast.power() * MIGHT[form])) {
                 shove(cast, struck, p.getLocation(), .7 + .35 * form, .3 + .07 * form);
                 if (form == 2) controls.stun(p, struck, 20);
             }
@@ -258,7 +292,7 @@ public final class HunterSeries extends SeriesRuntime {
         later(cast, HandVfx.Scissors.SNIP, () -> {
             List<LivingEntity> between = targeting.cone(p, cast.origin.clone().add(0, 1.1, 0), flat, reach, degrees);
             if (between.contains(target)) between = first(target, between);
-            for (LivingEntity struck : hitAll(cast, between, cast.power() * MIGHT[form])) effect.cut.add(v(Targeting.chest(struck)));
+            for (LivingEntity struck : landAll(cast, between, cast.power() * MIGHT[form])) effect.cut.add(v(Targeting.chest(struck)));
         });
     }
     private void paper(Cast cast, LivingEntity target, int form) {
@@ -274,7 +308,7 @@ public final class HunterSeries extends SeriesRuntime {
             // A crowd gets one great print and two small ones, or it would fill the whole stage.
             if (landed[0] < 3) show(cast, Targeting.chest(met), palm.velocity(), new HandVfx.Slap(landed[0] == 0 ? form : 0));
             List<LivingEntity> near = form != 1 ? List.of() : targeting.around(p, met.getLocation(), 1.8, 2);
-            for (LivingEntity struck : hitAll(cast, first(met, near), cast.power() * MIGHT[form] * (landed[0] > 0 ? SECONDARY : 1))) controls.push(struck, palm.velocity().normalize().multiply(.65 + .25 * form).setY(.28));
+            for (LivingEntity struck : landAll(cast, first(met, near), cast.power() * MIGHT[form] * (landed[0] > 0 ? SECONDARY : 1))) controls.push(struck, palm.velocity().normalize().multiply(.65 + .25 * form).setY(.28));
             landed[0]++;
             if (met.equals(target)) palm.homing(null, 0);
             return form < 2;
@@ -288,9 +322,12 @@ public final class HunterSeries extends SeriesRuntime {
         double radius = cast.value("radius") * new double[]{1, 1.35, 1.75}[form], share = cast.value("expose");
         Location at = cast.origin;
         flow(p);
-        show(cast, at, Targeting.flat(p), new HunterVfx.En(radius, hold, form == 2));
+        var circle = new HunterVfx.En(radius, hold, form == 2, false);
+        show(cast, at, Targeting.flat(p), circle);
         Set<UUID> known = new HashSet<>();
+        if (knows(p, "nen_en_pull")) later(cast, HunterVfx.En.GROW, () -> again(cast, hold, () -> snapBack(cast, circle)));
         every(cast, 1, 2, (HunterVfx.En.GROW + hold) / 2, i -> {
+            if (circle.home != null) return;
             double front = HunterVfx.En.front(radius, i * 2 + 1);
             int room = Targeting.MAX_TARGETS;
             // Feeling needs no sight, so this does not ask for a clear line.
@@ -305,6 +342,19 @@ public final class HunterSeries extends SeriesRuntime {
             }
         });
         return true;
+    }
+
+    /** The circle closes around its owner, wherever they stand by now, and brings along whom it feels. */
+    private void snapBack(Cast cast, HunterVfx.En circle) {
+        Player p = cast.source;
+        circle.home = follow(cast, p, 0);
+        for (LivingEntity each : felt.targets(p)) {
+            boolean heavy = controls.boss(each);
+            double far = each.getLocation().toVector().subtract(p.getLocation().toVector()).setY(0).length() - 1.4;
+            if (!heavy && far > .3) controls.hurl(each, p.getLocation().toVector().subtract(each.getLocation().toVector()), Math.min(far, passive(p, "nen_en_pull", "pull", 0)), .2);
+            air.add(p, passive(p, "nen_en_pull", "feed", 0) * (heavy ? 3 : 1));
+        }
+        flow(p);
     }
 
     private boolean tied(Player p, LivingEntity target) {
@@ -330,7 +380,7 @@ public final class HunterSeries extends SeriesRuntime {
             drop.onHit((shot, met) -> {
                 if (!met.equals(each)) return false;
                 strand.end = follow(cast, each, each.getHeight() * .55); strand.stuck = true;
-                hit(cast, each, cast.power() * MIGHT[form] * .25 * (each.equals(target) ? 1 : SECONDARY));
+                land(cast, each, cast.power() * MIGHT[form] * .25 * (each.equals(target) ? 1 : SECONDARY));
                 return true;
             }).onWall(at -> lose(bond, strand)).onEnd(at -> lose(bond, strand));
             launch(drop);
@@ -376,7 +426,7 @@ public final class HunterSeries extends SeriesRuntime {
         if (!heavy) shove(cast, target, p.getLocation(), -Math.clamp((length - 1.6) / 7.5, .15, 1.8), .26 + .02 * Math.min(length, 12));
         later(cast, heavy ? 5 : 6, () -> {
             show(cast, Targeting.chest(target), Targeting.flat(p), new BondVfx.Splash(heavy ? 1.5 : 1.15));
-            hit(cast, target, k * pain);
+            land(cast, target, k * pain);
             loosen(bond);
         });
     }
@@ -394,13 +444,17 @@ public final class HunterSeries extends SeriesRuntime {
         }
         later(cast, BondVfx.Gum.CRASH, () -> {
             show(cast, middle.clone().add(0, 1, 0), Targeting.flat(p), new BondVfx.Splash(1.5 + .2 * held.size()));
-            for (int i = 0; i < held.size(); i++) if (hit(cast, held.get(i), k * pain[i] * (i == 0 ? 1 : SECONDARY))) controls.stun(p, held.get(i), 10);
+            for (int i = 0; i < held.size(); i++) if (land(cast, held.get(i), k * pain[i] * (i == 0 ? 1 : SECONDARY))) controls.stun(p, held.get(i), 10);
             loosen(bond);
         });
     }
 
     private boolean chain(Cast cast) {
         Player p = cast.source;
+        if (knows(p, "nen_chain_holy")) {
+            Player friend = p.isSneaking() ? p : targeting.aimAlly(p, cast.value("range"));
+            if ((friend != p || p.isSneaking()) && suffering(friend)) { bless(cast, friend); return true; }
+        }
         LivingEntity target = prey(p, cast.value("range"));
         if (target == null) return noTarget(p);
         int form = release(cast), hold = cast.ticks("hold");
@@ -412,15 +466,33 @@ public final class HunterSeries extends SeriesRuntime {
         head.onHit((shot, met) -> {
             grip.end = follow(cast, met, 0); grip.width = met.getWidth(); grip.height = met.getHeight(); grip.closed = true;
             double k = cast.power() * MIGHT[form];
-            hit(cast, met, k * .4);
+            land(cast, met, k * .4);
             controls.root(p, met, hold);
             if (form > 0) controls.weaken(p, met, cast.value("weaken"), hold);
             if (form == 2) judge(cast, met);
-            every(cast, hold / 3, hold / 3, 3, i -> { if (met.isDead()) { body.end(); return; } grip.squeezes++; hit(cast, met, k * .2); });
+            every(cast, hold / 3, hold / 3, 3, i -> { if (met.isDead()) { body.end(); return; } grip.squeezes++; land(cast, met, k * .2); });
             later(cast, hold + 2, () -> { body.end(); grip.end.end(); });
             return true;
         }).onWall(at -> body.end()).onEnd(at -> body.end());
         return launch(head);
+    }
+    private static boolean harmful(org.bukkit.potion.PotionEffect effect) { return effect.getType().getEffectCategory() == PotionEffectType.Category.HARMFUL; }
+    /** Wounded, or under something the chain could take away. */
+    private boolean suffering(Player friend) {
+        return friend.getHealth() < friend.getMaxHealth() - .01 || controls.slowed(friend) > 0 || controls.held(friend) || controls.outgoing(friend) < 1 || controls.incoming(friend) > 1 || controls.healing(friend) < 1
+                || friend.getActivePotionEffects().stream().anyMatch(HunterSeries::harmful);
+    }
+    private void bless(Cast cast, Player friend) {
+        Player p = cast.source;
+        int form = release(cast);
+        boolean own = friend.equals(p);
+        show(cast, new BondVfx.Holy(body(cast), follow(cast, friend, 0), own, form, false));
+        later(cast, BondVfx.Holy.TOUCH, () -> {
+            if (friend.isDead() || !friend.getWorld().equals(p.getWorld())) return;
+            heal(cast, friend, passive(p, "nen_chain_holy", "heal", 0) + form * passive(p, "nen_chain_holy", "more", 0));
+            controls.cleanse(friend);
+            for (var effect : List.copyOf(friend.getActivePotionEffects())) if (harmful(effect)) friend.removePotionEffect(effect.getType());
+        });
     }
     private void judge(Cast cast, LivingEntity target) {
         judged.removeIf(old -> { boolean same = old.cast.source.equals(cast.source) && old.target.equals(target); if (same) old.nail.end(); return same; });
@@ -446,7 +518,7 @@ public final class HunterSeries extends SeriesRuntime {
             later(cast, HandVfx.Ko.HIT, () -> {
                 List<LivingEntity> met = targeting.along(p, from, way, targeting.reach(from, way, reach), width / 2).stream()
                         .filter(t -> t.getLocation().toVector().subtract(from.toVector()).setY(0).dot(way) > -.2 && targeting.clear(from, Targeting.chest(t))).toList();
-                for (LivingEntity struck : hitAll(cast, met, cast.power() * MIGHT[form])) {
+                for (LivingEntity struck : landAll(cast, met, cast.power() * MIGHT[form])) {
                     controls.push(struck, way.clone().multiply(.9 + .35 * form).setY(.35 + .05 * form));
                     if (form == 2) controls.stun(p, struck, 20);
                 }
@@ -483,7 +555,7 @@ public final class HunterSeries extends SeriesRuntime {
             List<LivingEntity> met = first(target, targeting.around(p, target.getLocation(), 5, 4).stream().filter(t -> !t.equals(target)).limit(new int[]{0, 2, 5}[form]).toList());
             var frame = VfxMath.Frame.facing(v(chest), v(face), 0);
             show(cast, chest, face, new HunterVfx.Jolt(1.15 + .25 * form, met.stream().skip(1).map(t -> frame.local(v(Targeting.chest(t)))).toList()));
-            for (LivingEntity struck : hitAll(cast, met, cast.power() * MIGHT[form] * .55)) if (struck.equals(target)) shove(cast, struck, p.getLocation(), .35, .18);
+            for (LivingEntity struck : landAll(cast, met, cast.power() * MIGHT[form] * .55)) if (struck.equals(target)) shove(cast, struck, p.getLocation(), .35, .18);
         });
         slowDown(p);
         Anchor body = body(cast);
@@ -506,7 +578,7 @@ public final class HunterSeries extends SeriesRuntime {
         Vector way = attacker.getLocation().toVector().subtract(from.toVector());
         if (way.length() > 14 || way.lengthSquared() < .01 || !targeting.clear(p.getEyeLocation(), Targeting.chest(attacker))) return;
         show(state.cast, from, way, new HunterVfx.Reflex(way.length() - attacker.getWidth() / 2));
-        later(state.cast, 3, () -> { if (hit(state.cast, attacker, state.cast.power() * .15)) shove(state.cast, attacker, from, .4, .15); });
+        later(state.cast, 3, () -> { if (land(state.cast, attacker, state.cast.power() * .15)) shove(state.cast, attacker, from, .4, .15); });
     }
 
     private boolean kannon(Cast cast) {
@@ -580,7 +652,7 @@ public final class HunterSeries extends SeriesRuntime {
             goal.end();
             // Somebody else was faster: those palms may be thrown again.
             if (!reachable(state, target)) { state.thrown -= hands; return; }
-            hit(cast, target, weight(state) * PALMS * hands / palms);
+            land(cast, target, weight(state) * PALMS * hands / palms);
         });
     }
     /** The power of the whole, by the same steps as every other technique; hardened aura makes it full. */
@@ -623,15 +695,179 @@ public final class HunterSeries extends SeriesRuntime {
         }
         if (now() - state.closing < KannonVfx.Zero.STROKE) return;
         state.body.phase = KannonVfx.Statue.STRUCK;
-        if (state.held != null) hit(state.cast, state.held, weight(state) * ZERO * state.share);
+        if (state.held != null) land(state.cast, state.held, weight(state) * ZERO * state.share);
         state.mode.stop();
+    }
+
+    // ---- all aura outside
+
+    private boolean ken(Cast cast) {
+        Player p = cast.source;
+        if (air.get(p) < WRAP) return refuse(p, "身上的氣不到 10 點，撐不起來。");
+        int hold = cast.ticks("hold");
+        Ken state = new Ken(cast, body(cast), now() + hold);
+        kens.put(p.getUniqueId(), state);
+        flow(p).still = now();
+        hub.physique().lend(p, cast.skill, Attribute.KNOCKBACK_RESISTANCE, 1, AttributeModifier.Operation.ADD_NUMBER, hold + 20);
+        state.body.value = air.share(p);
+        show(cast, new KenVfx.Shell(state.body, hold + 10));
+        again(cast, Ken.GUARD, () -> {});
+        later(cast, Ken.GUARD, () -> { if (kens.get(p.getUniqueId()) == state) again(cast, hold, () -> burst(state)); });
+        return true;
+    }
+    private void burn(Ken state) {
+        Player p = state.cast.source;
+        // Taking alone would let the store believe that nobody uses it.
+        air.add(p, 0); air.take(p, state.cast.value("burn") / 20);
+        state.body.value = air.share(p);
+        if (air.get(p) <= 0 || now() >= state.until) burst(state);
+    }
+    private void burst(Ken state) {
+        if (state == null || !unshell(state)) return;
+        Cast cast = state.cast; Player p = cast.source;
+        double share = state.share(), radius = cast.value("radius");
+        show(cast, new KenVfx.Burst(radius, share));
+        later(cast, KenVfx.Burst.OUT, () -> {
+            List<LivingEntity> near = targeting.around(p, p.getLocation(), radius, 3);
+            landAll(cast, near, cast.value("burst") * share);
+            for (LivingEntity each : near) shove(cast, each, p.getLocation(), .55 + .6 * share, .3);
+        });
+    }
+    /** Gives everything back and starts the cooldown, however the shell came to its end. */
+    private boolean unshell(Ken state) {
+        Player p = state.cast.source;
+        if (!kens.remove(p.getUniqueId(), state)) return false;
+        close(state.cast); state.body.end(); hub.physique().giveBack(p, state.cast.skill);
+        Flow flow = flows.get(p.getUniqueId());
+        if (flow != null) { flow.still = now(); flow.shown = Math.max(flow.shown, now() + 6); }
+        var skills = plugin.getTalentSkillManager();
+        if (skills != null) hasten(p, state.cast.skill, Math.max(0, skills.remaining(p, state.cast.skill) / 1000.0 - state.cast.talent.cooldown()));
+        return true;
+    }
+    /** While it is worn it does not cool down: the key would only be ready for nothing. The end of the shell sets the real time. */
+    @Override public double cooling(Player player, com.customrpg.talents.Talent talent) { return talent.id().equals("nen_ken") ? 1 + talent.value("hold", Math.max(1, rank(player, talent.id()))) / talent.cooldown() : 1; }
+
+    // ---- lent aura
+
+    private boolean loan(Cast cast) {
+        Player p = cast.source;
+        LivingEntity target = prey(p, cast.value("range"));
+        if (target == null) return noTarget(p);
+        if (air.get(p) < Debt.LENT) return refuse(p, "身上的氣不到 20 點，借不出去。");
+        forgive(debts.remove(p.getUniqueId()));
+        air.take(p, Debt.LENT); flow(p).still = now();
+        int ticks = cast.ticks("seconds");
+        Debt debt = new Debt(cast, over(cast, p, 1), target, now() + ticks);
+        debts.put(p.getUniqueId(), debt);
+        write(debt, hand(p));
+        again(cast, Debt.GUARD, () -> {});
+        later(cast, Debt.GUARD, () -> { if (debts.get(p.getUniqueId()) == debt) again(cast, ticks, () -> collect(debt)); });
+        return true;
+    }
+    /** Opens the ledger over the debtor; it comes flying from where the aura was before. */
+    private void write(Debt debt, Location from) {
+        LivingEntity debtor = debt.debtor;
+        debt.ledger = over(debt.cast, debtor, debtor.getHeight());
+        debt.ledger.value = debt.share();
+        // The anchor began at the feet, and so does the effect that is carried by it.
+        show(debt.cast, debtor.getLocation(), Targeting.flat(debt.cast.source).multiply(-1), new LoanVfx.Ledger(debt.ledger, debt.lender, v(from), (int) Math.max(20, debt.until - now() + 50), false));
+    }
+    private void owe(Player source, LivingEntity target) {
+        Debt debt = debts.get(source.getUniqueId());
+        if (debt == null || !debt.debtor.equals(target)) return;
+        debt.grow(debt.cast.value("blow")); debt.ledger.phase++;
+    }
+    private void accrue(Debt debt) {
+        Player p = debt.cast.source;
+        if (!alive(debt.cast)) { debts.remove(p.getUniqueId(), debt); debt.ledger.end(); return; }
+        LivingEntity debtor = debt.debtor;
+        if (debtor.isDead() || !debtor.isValid()) { inherit(debt); return; }
+        if (!within(p, debtor, Debt.REACH) || !targeting.enemy(p, debtor)) { debts.remove(p.getUniqueId(), debt); close(debt.cast); forgive(debt); return; }
+        debt.grow(debt.cast.value("rate") / 20);
+        // Stunned, they could not hurt anybody, so the debt waits for them.
+        if (now() >= debt.until && !controls.stunned(p)) collect(debt);
+    }
+    /** Debts do not die with the debtor. Without an heir only what was lent comes back. */
+    private void inherit(Debt debt) {
+        Player p = debt.cast.source;
+        LivingEntity dead = debt.debtor;
+        Location at = dead.getLocation();
+        LivingEntity heir = targeting.around(p, at, Debt.HEIR).stream().filter(t -> !t.equals(dead)).findFirst().orElse(null);
+        debt.ledger.end();
+        if (heir == null) { debts.remove(p.getUniqueId(), debt); close(debt.cast); forgive(debt); return; }
+        debt.debtor = heir;
+        write(debt, at.add(0, dead.getHeight(), 0));
+    }
+    private void forgive(Debt debt) {
+        if (debt == null) return;
+        debt.ledger.end();
+        air.add(debt.cast.source, Debt.LENT); flow(debt.cast.source);
+    }
+    private void collect(Debt debt) {
+        Cast cast = debt.cast; Player p = cast.source;
+        if (!debts.remove(p.getUniqueId(), debt)) return;
+        // A second press meant for this one shall not be answered with a refusal.
+        close(cast); again(cast, 8, () -> {});
+        LivingEntity debtor = debt.debtor;
+        debt.ledger.end();
+        show(cast, debtor.getLocation(), p.getLocation().subtract(debtor.getLocation()).toVector().setY(0), new LoanVfx.Collect(over(cast, debtor, debtor.getHeight()), debt.lender, debt.share(), debtor.getHeight(), false));
+        later(cast, LoanVfx.Collect.STAMP, () -> { land(cast, debtor, cast.power() * debt.share()); air.add(p, debt.aura()); flow(p); });
+    }
+
+    // ---- the wound-up arm
+
+    private boolean wind(Cast cast) {
+        Player p = cast.source;
+        int form = release(cast);
+        Winding state = new Winding(cast, body(cast), form * 2, cast.count("turns"), now());
+        arms.put(p.getUniqueId(), state);
+        flow(p).busy = now() + Winding.PAUSE + SPENT;
+        show(cast, new WindVfx.Arm(state.arm, cast.count("turns"), Winding.WINDOW + 50));
+        offer(state);
+        return true;
+    }
+    private void offer(Winding state) {
+        again(state.cast, Winding.WINDOW, () -> {
+            state.press(now());
+            flow(state.cast.source).busy = now() + Winding.PAUSE + SPENT;
+            offer(state);
+        });
+    }
+    private void swing(Winding state) {
+        Cast cast = state.cast; Player p = cast.source;
+        arms.remove(p.getUniqueId(), state); state.arm.end();
+        // Whoever still hammers the key gets no refusal for it.
+        close(cast); again(cast, 12, () -> {});
+        double share = Math.min(1, cast.value("start") + cast.value("turn") * state.turns()), reach = cast.value("reach");
+        boolean far = state.turns() >= WindVfx.FAR;
+        Location from = p.getLocation().add(0, 1, 0);
+        Vector way = Targeting.flat(p);
+        show(cast, new WindVfx.Blow(reach, share, far));
+        later(cast, WindVfx.Blow.HIT, () -> {
+            List<LivingEntity> met = targeting.along(p, from, way, targeting.reach(from, way, reach), 1.1).stream()
+                    .filter(t -> t.getLocation().toVector().subtract(from.toVector()).setY(0).dot(way) > -.2 && targeting.clear(from, Targeting.chest(t))).toList();
+            for (LivingEntity struck : landAll(cast, met, cast.power() * share)) if (far) controls.hurl(struck, way, FLY, .45); else controls.push(struck, way.clone().multiply(.3 + .07 * state.turns()).setY(.22));
+        });
     }
 
     // ---- what happens by itself
 
+    /** A blow of this player landed: whoever owes them aura now owes more. */
+    private boolean land(Cast cast, LivingEntity target, double k) { return land(cast, target, k, cast.pool); }
+    private boolean land(Cast cast, LivingEntity target, double k, DamagePool pool) {
+        if (!hit(cast, target, k, pool)) return false;
+        owe(cast.source, target);
+        return true;
+    }
+    private List<LivingEntity> landAll(Cast cast, List<LivingEntity> targets, double k) {
+        List<LivingEntity> hurt = hitAll(cast, targets, k);
+        hurt.forEach(target -> owe(cast.source, target));
+        return hurt;
+    }
+
     @Override public void basicHit(Player source, LivingEntity target, double damage) {
         if (!invested(source)) return;
-        air.add(source, BLOW); flow(source);
+        air.add(source, BLOW); flow(source); owe(source, target);
     }
     @Override public void swung(Player source) {
         if (!invested(source)) return;
@@ -650,10 +886,12 @@ public final class HunterSeries extends SeriesRuntime {
     @Override public void hurt(Player victim, LivingEntity attacker, double damage) {
         for (Judged verdict : List.copyOf(judged)) if (verdict.target.equals(attacker) && verdict.next <= now() && verdict.until > now()) {
             verdict.next = now() + 10; verdict.nail.phase++;
-            hit(verdict.cast, attacker, verdict.cast.power() * .12, DamagePool.PROC);
+            land(verdict.cast, attacker, verdict.cast.power() * .12, DamagePool.PROC);
             if (++verdict.stabs >= 5) { verdict.nail.end(); judged.remove(verdict); }
         }
         if (!invested(victim)) return;
+        Debt debt = debts.get(victim.getUniqueId());
+        if (debt != null && debt.debtor.equals(attacker)) debt.grow(-debt.cast.value("paid"));
         Flow flow = flow(victim);
         flow.still = now();
         if (!victim.isSneaking() || air.get(victim) <= 0 || now() - flow.scattered < 10 || low(victim) && knows(victim, "nen_vow")) return;
@@ -665,16 +903,22 @@ public final class HunterSeries extends SeriesRuntime {
         Charge charge = charges.get(victim.getUniqueId());
         if (charge != null) event.setDamage(event.getDamage() * (1 + charge.cast.value("open")));
         Quick state = quick.get(victim.getUniqueId());
-        if (state != null && state.until > now() && state.left > 0 && state.next <= now()) {
+        if (state != null && state.until > now() && state.left > 0 && state.next <= now() && !lingering(event, attacker)) {
             TalentMitigation.reduce(event, .5);
             state.next = now() + 8; state.body.value = --state.left;
             later(state.cast, 1, () -> answer(state, attacker));
+        }
+        Ken shell = kens.get(victim.getUniqueId());
+        if (shell != null) {
+            double guard = shell.cast.value("guard");
+            shell.keep(event.getDamage() * guard / victim.getMaxHealth());
+            TalentMitigation.reduce(event, guard);
         }
         if (!knows(victim, "nen_ten")) return;
         int step = step(victim);
         TalentMitigation.reduce(event, step * passive(victim, "nen_ten", "guard", 0));
         Flow flow = flow(victim);
-        if (now() - flow.warded < 12 || flow.breath.hushed) return;
+        if (now() - flow.warded < 12 || flow.breath.hushed || shell != null) return;
         flow.warded = now();
         Vector from = attacker.getLocation().toVector().subtract(victim.getLocation().toVector()).setY(0);
         show(proc(victim, "nen_ten"), victim.getLocation(), from.lengthSquared() < .01 ? Targeting.flat(victim) : from, new HunterVfx.Ward(step), VisualStage.STATUS);
@@ -684,10 +928,14 @@ public final class HunterSeries extends SeriesRuntime {
         Kannon state = statues.get(player.getUniqueId());
         if (state != null) return state.closing >= 0 ? "§f§l零式" : "§6觀音 " + (Math.max(0, state.until - now()) + 19) / 20 + " §e剩 " + (state.cast.count("palms") - state.thrown) + " 掌";
         int aura = (int) aura(player);
+        if (kens.containsKey(player.getUniqueId())) return "§b§l氣・堅 " + aura;
         return aura == 0 ? null : new String[]{"§7氣 ", "§a氣・纏 ", "§e氣・練 ", "§f§l氣・硬 "}[step(player)] + aura;
     }
     @Override protected void onTick(long now) {
         for (Flow flow : List.copyOf(flows.values())) breathe(flow, now);
+        for (Ken state : List.copyOf(kens.values())) if (alive(state.cast)) burn(state); else unshell(state);
+        for (Debt debt : List.copyOf(debts.values())) accrue(debt);
+        for (Winding state : List.copyOf(arms.values())) if (!alive(state.cast)) unwind(state); else if (state.ready(now) && !controls.stunned(state.cast.source)) swing(state);
         charges.values().forEach(charge -> charge.body.move(v(charge.cast.source.getLocation())).turn(v(Targeting.flat(charge.cast.source))));
         judged.removeIf(verdict -> { boolean over = verdict.until <= now || verdict.nail.ended(); if (over) verdict.nail.end(); return over; });
     }
@@ -695,11 +943,19 @@ public final class HunterSeries extends SeriesRuntime {
         drop(player);
         loosen(bonds.get(player.getUniqueId()));
         slowDown(player);
+        Ken shell = kens.get(player.getUniqueId());
+        if (shell != null) unshell(shell);
+        Winding arm = arms.get(player.getUniqueId());
+        if (arm != null) unwind(arm);
+        Debt debt = debts.remove(player.getUniqueId());
+        if (debt != null) debt.ledger.end();
         Charge charge = charges.remove(player.getUniqueId());
         if (charge != null) { charge.body.end(); pace(player, HEAVY, 0); }
         judged.removeIf(verdict -> { boolean own = verdict.cast.source.equals(player); if (own) verdict.nail.end(); return own; });
     }
+    private void unwind(Winding state) { arms.remove(state.cast.source.getUniqueId(), state); state.arm.end(); }
     @Override protected void onForget(LivingEntity target) {
+        for (Debt debt : List.copyOf(debts.values())) if (debt.debtor.equals(target)) inherit(debt);
         judged.removeIf(verdict -> { boolean gone = verdict.target.equals(target); if (gone) verdict.nail.end(); return gone; });
         for (Bond bond : bonds.values()) bond.held.forEach((strand, held) -> { if (held.equals(target) && !strand.lost) lose(bond, strand); });
     }
@@ -707,6 +963,9 @@ public final class HunterSeries extends SeriesRuntime {
         for (Flow flow : List.copyOf(flows.values())) onCancel(flow.player);
         for (Quick state : List.copyOf(quick.values())) onCancel(state.cast.source);
         for (Charge charge : List.copyOf(charges.values())) onCancel(charge.cast.source);
+        for (Ken state : List.copyOf(kens.values())) unshell(state);
+        for (Winding state : List.copyOf(arms.values())) unwind(state);
+        debts.values().forEach(debt -> debt.ledger.end()); debts.clear();
         for (Bond bond : List.copyOf(bonds.values())) loosen(bond);
         judged.forEach(verdict -> verdict.nail.end()); judged.clear();
     }

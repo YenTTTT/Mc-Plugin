@@ -6,7 +6,7 @@ import com.customrpg.vfx.*;
 import com.customrpg.vfx.VfxMath.V;
 
 import java.util.*;
-import java.util.function.IntConsumer;
+import java.util.function.*;
 
 import static com.customrpg.talents.runtime.TalentRuntime.Stand.*;
 
@@ -46,6 +46,30 @@ final class FrostDemo {
             if (count > spot.count) { spot.count = count; spot.since = 0; } else spot.since++;
             FrostVfx.frost(c, spot, age);
         }
+    }
+    /** Somebody nobody sees walks about; the frost at his feet shows where he is. */
+    private record Walker(int ticks, IntFunction<V> at, IntUnaryOperator layers, MarkField.Spot spot) implements VfxRuntime.Effect {
+        Walker(int ticks, IntFunction<V> at, IntUnaryOperator layers) { this(ticks, at, layers, new MarkField.Spot(V.ZERO, 42)); }
+        @Override public int duration() { return ticks; }
+        @Override public void frame(int age, VfxRuntime.Canvas c) {
+            int count = layers.applyAsInt(age);
+            if (count > spot.count) { spot.count = count; spot.since = 0; } else spot.since++;
+            if (count > 0) FrostVfx.frost(c.child(0, at.apply(age), null), spot, age);
+        }
+    }
+    /** A bit of wall for light to come back from. */
+    private record Wall(int ticks, V at) implements VfxRuntime.Effect {
+        @Override public int duration() { return ticks; }
+        @Override public void frame(int age, VfxRuntime.Canvas c) {
+            double up = VfxShapes.pop(VfxShapes.span(age, 0, 6)) * (1 - VfxShapes.in(VfxShapes.span(age, ticks - 8, ticks)));
+            for (int i = 0; i < 6 && up > .05; i++) c.model(i, VfxRuntime.Look.block(i % 4 == 1 ? "cracked_stone_bricks" : "stone_bricks"), at.add(new V(i % 3 - 1, (i / 3 + .5) * up, 0)), new V(1, up, .5), VfxMath.Quat.IDENTITY);
+        }
+    }
+    /** An effect at a place that is known only when it begins. */
+    private record Moved(VfxRuntime.Effect effect, Supplier<V> at) implements VfxRuntime.Effect {
+        @Override public int duration() { return effect.duration(); }
+        @Override public V offset() { return at.get(); }
+        @Override public void frame(int age, VfxRuntime.Canvas c) { effect.frame(age, c); }
     }
     private static V heart(Crystal crystal) { return crystal.at.add(new V(0, crystal.kind.heart, 0)); }
 
@@ -133,6 +157,76 @@ final class FrostDemo {
             case "frost_remnant" -> {
                 stage.add(Kind.CLUSTER, 0, 0, 26, 50);
                 yield new Preview(stage.play(94, t -> {}).add(0, new Frozen(24)).add(24, new Shatter(List.of(new Shatter.Block(V.ZERO, .6, 1.8, List.of())))), AHEAD);
+            }
+            case "frost_slide" -> {
+                List<FrostLane.Piece> pieces = new ArrayList<>();
+                for (int i = 0; i < 12; i++) pieces.add(new FrostLane.Piece(0, FrostLane.HALF, FrostLane.HALF));
+                FrostLane.View lane = new FrostLane.View(anchor, V.FORWARD, pieces, 104);
+                Rays rays = new Rays(); V hand = new V(-.45, 1.24, .95);
+                IntFunction<V> slides = t -> new V(.3, 0, Math.min(11.4, 2.5 + .5 * Math.max(0, t - 16)));
+                yield new Preview(Timeline.of(118).each(t -> {
+                    lane.laid = t * 1.5; lane.wakes.clear();
+                    if (t == 16) lane.slip(slides.apply(t));
+                    if (t > 16 && t < 34) lane.wakes.add(slides.apply(t));
+                    if (t == 34) lane.thud(slides.apply(t));
+                    if (t == 62) rays.lens(hand, new V(.05, -.05, 1));
+                    if (t == 64) { rays.ray(hand, new V(.2, .7, 12), 0, 1); lane.shine(); }
+                    if (t == 104) anchor.end();
+                }).add(0, lane).add(10, new Walker(68, t -> slides.apply(t + 10), t -> t < 8 ? 0 : Math.min(5, 1 + (t - 8) / 4))).add(62, rays).add(78, new Shatter(List.of(new Shatter.Block(new V(.3, 0, 11.4), .6, 1.8, List.of())))), FEET);
+            }
+            case "frost_snowball" -> {
+                V start = new V(0, 0, 1.4); Anchor roll = new Anchor(start);
+                FrostSnowball.View ball = new FrostSnowball.View(roll, 72);
+                Crystal glass = stage.add(Kind.CLUSTER, 3.2, 8.4, 0, 37);
+                Rays rays = new Rays(); V[] place = {start}; double[] heading = {0, 0}; V[] end = {V.ZERO};
+                Timeline line = stage.play(110, t -> {
+                    if (t < 72) {
+                        double size = Math.min(1, heading[1] / 18), pace = .3 + .12 * size;
+                        heading[0] = t < 14 ? 0 : t < 30 ? heading[0] + .075 : heading[0] - .085; heading[1] += pace;
+                        V way = VfxMath.polar(1, heading[0], 0); place[0] = place[0].add(way.mul(pace));
+                        ball.move(place[0], FrostSnowball.radius(size), way, pace);
+                        if (t == 12 || t == 52) { ball.legs++; ball.taken = true; heading[1] += 2; }
+                        if (t == 37) { ball.glass++; heading[1] += 4; }
+                        end[0] = place[0].add(new V(0, 1.2, 0));
+                    }
+                    if (t == 72) roll.end();
+                    if (t == 74) rays.ray(end[0], end[0].add(new V(-4, -.4, 3)), 0, 1);
+                }).add(0, ball, start).add(74, rays);
+                yield new Preview(line.add(72, new Moved(new FrostSnowball.Splash(FrostSnowball.LARGE, FrostSnowball.LARGE + FrostSnowball.SPLASH), () -> place[0])), FEET);
+            }
+            case "frost_ring" -> {
+                double radius = 5; FrostRing.View ring = new FrostRing.View(anchor, radius, new double[10], 116);
+                Rays rays = new Rays().plain(); V far = new V(-1, 1.4, -8), bend = new V(-.7, 1.1, -4.95);
+                IntFunction<V> walk = t -> new V(1.4, 0, Math.max(4.6, 8 - .12 * Math.max(0, t - 14)));
+                yield new Preview(Timeline.of(130).each(t -> {
+                    if (t == 40) ring.snap(walk.apply(t), .6, 32);
+                    if (t == 82) rays.lens(far, bend.sub(far));
+                    if (t == 84) rays.ray(far, new V(.6, .5, 4.6), 0, 1);
+                    if (t == 86) { ring.flash(5); rays.ray(bend, new V(-3, 1, 1.5), 0, .75).ray(bend, new V(3, 1, -1), 0, .75); }
+                    if (t == 116) anchor.end();
+                }).add(0, ring).add(20, new Walker(62, t -> walk.apply(t + 20), t -> t < 2 ? 0 : t < 20 ? 1 : 3)).add(82, rays), AHEAD);
+            }
+            case "frost_shard_echo" -> {
+                Rays wall = new Rays(), floor = new Rays(); V hand = new V(-.45, 1.24, .95), hit = new V(-2.4, 1, 8.7), dip = new V(1.6, .06, 6);
+                yield new Preview(Timeline.of(84).each(t -> {
+                    if (t == 14) wall.lens(hand, hit.sub(hand));
+                    if (t == 16) wall.ray(hand, hit, 0, 1).pane(hit, new V(0, 0, -1));
+                    if (t == 18) wall.ray(hit, new V(-5.6, 1, 1.4), 0, .8);
+                    if (t == 46) floor.lens(hand, dip.sub(hand));
+                    if (t == 48) floor.ray(hand, dip, 0, 1).pane(dip, V.UP);
+                    if (t == 50) floor.ray(dip, new V(3.4, 1.3, 11.4), 0, .8);
+                }).add(0, new Wall(78, new V(-2.4, 0, 9))).add(14, wall).add(46, floor), FEET);
+            }
+            case "frost_block_gift" -> new Preview(Timeline.of(84).each(t -> { if (t == 24 || t == 38) anchor.phase++; if (t == 50) anchor.end(); })
+                    .add(0, new Handed(new V(0, 1.1, -5.2), new V(0, 1, 0))).add(3, new Casing(anchor, 60)).add(50, new Thaw(3)), AHEAD);
+            case "frost_step_twin" -> {
+                Crystal statue = stage.add(Kind.STATUE, 3.4, .6, 0, 58); statue.lens = true;
+                Rays rays = new Rays(), twin = new Rays().plain(); V hand = new V(-.45, 1.24, .95), held = statue.at.add(FrostVfx.LENS_HAND), foe = new V(-.6, 1, 8);
+                yield new Preview(stage.play(74, t -> {
+                    for (int shot : new int[]{20, 44}) {
+                        if (t == shot) { rays.ray(hand, foe, 0, 1); statue.lit = statue.age; twin.ray(held, foe, 0, .8); }
+                    }
+                }).add(18, rays.lens(hand, foe.sub(hand))).add(20, twin).add(58, new Burst(3), statue.at), FEET);
             }
             default -> null;
         };

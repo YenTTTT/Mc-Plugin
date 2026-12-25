@@ -8,6 +8,8 @@ import com.customrpg.vfx.VfxMath.V;
 
 import java.util.*;
 
+import static com.customrpg.vfx.VfxShapes.*;
+
 /** Acts out the skills without a world. Arrows and gates follow the same geometry as in a fight. */
 final class BowStage {
     private BowStage() {}
@@ -15,7 +17,7 @@ final class BowStage {
 
     /** Where a demonstration arrow is, what it wants and what it went through. */
     private static final class Flyer {
-        final Dart dart; V at, speed; final V goal; double turning; int life; final Set<Stand> crossed = new HashSet<>(); final boolean splits;
+        final Dart dart; V at, speed; final V goal; double turning; int life; Runnable met = () -> {}; final Set<Stand> crossed = new HashSet<>(); final boolean splits;
         Flyer(Dart.Kind kind, V at, V speed, V goal, double turning, int life) { dart = new Dart(kind, new Anchor(at).turn(speed), speed.length()); this.at = at; this.speed = speed; this.goal = goal; this.turning = turning; this.life = life; splits = kind != Dart.Kind.SIDE; }
     }
     /** A gate on the stage, and where it was a tick ago. */
@@ -71,7 +73,7 @@ final class BowStage {
                 }
                 flyer.at = next;
                 flyer.dart.anchor.move(next).turn(flyer.speed);
-                if (met) { flyer.dart.struck = true; flyer.dart.gust = flyer.dart.level >= 3 ? gust : 0; }
+                if (met) { flyer.met.run(); flyer.dart.struck = true; flyer.dart.gust = flyer.dart.level >= 3 ? gust : 0; }
                 if (met || --flyer.life <= 0) flyer.dart.anchor.end();
             }
         }
@@ -171,6 +173,81 @@ final class BowStage {
                 play.others = new V(2.5, 1, 10);
                 play.cues.put(40, () -> { body.end(); play.split(play.shoot(Dart.Kind.MAIN, HAND, toward(0, 0, 1.5), FOE, .12, 16), HAND); });
                 yield new Preview(play.timeline(70).add(0, new BowVfx.Breath(body, 60)).add(40, draw(0, 1, 1, 1)), TalentRuntime.Stand.FEET);
+            }
+            case "bow_kick" -> {
+                V gate = new V(0, 1.62, 5.2);
+                Anchor foe = new Anchor(new V(0, 0, 1.9)), chest = new Anchor(new V(0, 1, 1.9)).turn(V.FORWARD);
+                Anchor ring = play.gate(gate, V.FORWARD);
+                int strike = WindVfx.Kick.LAND;
+                play.cues.put(strike + 9, () -> play.shoot(Dart.Kind.MAIN, HAND, toward(0, 0, 2.1), new V(0, 1, 13.6), .25, 14));
+                yield new Preview(play.timeline(64).each(t -> {
+                    double q = t - strike, z = 1.9 + (q < 4 ? 3.3 * out(span(q, 0, 5)) / out(.8) : 3.3 + 8 * out(span(q, 4, 14))), y = 1.1 * swell(span(q, 0, 14));
+                    if (q < 0) return;
+                    foe.move(new V(0, y, z)); chest.move(new V(0, 1 + y, z));
+                    if (q == 4) { chest.phase++; ring.phase++; ring.value = 1; }
+                    if (q == 14) chest.end();
+                }).add(0, new BowVfx.Gate(ring, 52, 0, true), gate).add(0, new WindVfx.Kick()).add(0, new Rider(foe, 60), new V(0, 0, 1.9)).add(strike, new WindVfx.Thrown(chest, 1.8), new V(0, 1, 1.9)), TalentRuntime.Stand.FEET);
+            }
+            case "bow_vortex" -> {
+                V at = new V(0, 1.7, 6.5);
+                Whirl whirl = new Whirl(at);
+                Anchor[] foes = {new Anchor(new V(3.6, 0, 7.5)), new Anchor(new V(-3, 0, 9)), new Anchor(new V(-1.2, 0, 3.6))};
+                for (int i = 0; i < 3; i++) play.cues.put(16 + i * 13, () -> { Flyer shot = play.shoot(Dart.Kind.MAIN, HAND, toward(0, .03, 1.5), at, .2, 16); shot.met = () -> { shot.dart.taken = true; whirl.hold(shot.dart.kind); }; });
+                int let = 58, burst = let + Whirl.PULL;
+                play.cues.put(burst, () -> { for (int i = 0; i < 3; i++) { V from = whirl.seat(i), goal = foes[i].at().add(new V(0, 1.6, 0)); play.shoot(Dart.Kind.MAIN, from, goal.sub(from).unit().mul(1.5), goal, .4, 8); } });
+                Timeline line = play.timeline(104).each(t -> {
+                    whirl.tick();
+                    if (t == let) whirl.letting = true;
+                    if (t == burst) whirl.anchor.end();
+                    for (Anchor foe : foes) foe.move(foe.start().lerp(new V(at.x(), 0, at.z()), .72 * smooth(span(t, let, burst))).add(new V(0, 1.9 * swell(span(t, burst, burst + 20)), 0)));
+                }).add(0, new WindVfx.Ball(whirl, 100, 5), at);
+                for (Anchor foe : foes) line.add(0, new Rider(foe, 100), foe.start());
+                yield new Preview(line, TalentRuntime.Stand.FEET);
+            }
+            case "bow_spirits" -> {
+                V center = new V(0, 1.62, 3.6);
+                Anchor body = still(), gate = play.gate(new V(0, -50, 0), V.FORWARD);
+                Ring ring = new Ring(center, V.FORWARD, BowVfx.RADIUS);
+                Anchor[] bows = {new Anchor(Spirits.shoulder(V.ZERO, V.FORWARD, 0, false)).turn(V.FORWARD), new Anchor(Spirits.shoulder(V.ZERO, V.FORWARD, 1, false)).turn(V.FORWARD)};
+                int opened = 44; int[] rounds = {16, 30, 62, 78};
+                play.others = new V(2.5, 1, 10);
+                play.cues.put(opened, () -> { play.gates.clear(); play.gates.add(new Stand(center, V.FORWARD, BowVfx.RADIUS)); });
+                for (int round : rounds) {
+                    play.cues.put(round - 1, () -> play.shoot(Dart.Kind.MAIN, HAND, toward(0, 0, 1.5), FOE, .12, 16));
+                    for (int i = 0; i < 2; i++) { int bow = i; play.cues.put(round + Spirits.LOOSE[i], () -> play.shoot(Dart.Kind.SPIRIT, bows[bow].at(), bows[bow].direction().mul(Spirits.SPEED), FOE, round > opened ? .03 : .25, 16)); }
+                }
+                yield new Preview(play.timeline(112).each(t -> {
+                    boolean drawing = false;
+                    for (int round : rounds) { if (t == round) for (Anchor bow : bows) bow.phase++; drawing |= t >= round && t <= round + Spirits.LOOSE[1]; }
+                    for (int i = 0; i < 2; i++) {
+                        V at = bows[i].at().lerp(t > opened ? Spirits.beside(ring, 1, i) : Spirits.shoulder(V.ZERO, V.FORWARD, i, drawing), .45);
+                        bows[i].move(at).turn(!drawing ? V.FORWARD : t > opened ? center.add(new V(0, 0, .4)).sub(at) : FOE.sub(at));
+                    }
+                }).add(0, new WindVfx.Guardians(body, bows, 106)).add(opened, ring(gate, 60, 0), center), TalentRuntime.Stand.FEET);
+            }
+            case "bow_gate_turn" -> {
+                V at = new V(0, 1.62, 3.5);
+                Anchor gate = new Anchor(at).turn(V.FORWARD);
+                int[] left = {3};
+                for (int i = 0; i < 3; i++) {
+                    V from = new V((i - 1) * 2.4, 1.5, 11), way = at.add(new V((i - 1) * .5, 0, 0)).sub(from);
+                    int start = 14 + i * 16, turned = start + (int) (way.length() / 1.1);
+                    play.cues.put(start, () -> play.shoot(Dart.Kind.MAIN, from, way.unit().mul(1.1), from.add(way), 0, 20));
+                    play.cues.put(turned + 1, () -> { left[0]--; gate.phase++; gate.value = 1; play.shoot(Dart.Kind.MAIN, from.add(way), way.unit().mul(-1.6), from, .1, 10); });
+                }
+                yield new Preview(play.timeline(86).add(0, ring(gate, 80, 4.5).barbs(() -> left[0]), at), TalentRuntime.Stand.FEET);
+            }
+            case "bow_fan_spread" -> {
+                play.cues.put(3, () -> { for (int i = 0; i < 5; i++) { V way = toward(Math.toRadians(60) * (i / 4.0 - .5), 0, 1.5); play.shoot(Dart.Kind.MAIN, HAND, way, way.unit().mul(8 + i % 2 * 2).add(new V(0, 1, 0)), .1, 16); } });
+                yield new Preview(play.timeline(30).add(0, draw(0, 3, 1, 1)), TalentRuntime.Stand.FEET);
+            }
+            case "bow_rain_pole" -> {
+                int waves = 3, land = BowVfx.Rain.FIRST + BowVfx.Rain.BEAT * waves;
+                V at = new V(0, 1.62, 0);
+                Anchor gate = new Anchor(at).turn(V.FORWARD);
+                WindVfx.Pole pole = new WindVfx.Pole(1.8, 14);
+                pole.gate = gate;
+                yield new Preview(Timeline.of(130).each(t -> { if (t == 118) gate.end(); }).add(0, new BowVfx.Rain(3.6, false, BowVfx.Rain.LENS, waves)).add(land - WindVfx.Pole.FALL, pole).add(land, ring(gate, 200, 0), at), TalentRuntime.Stand.AHEAD);
             }
             default -> null;
         };

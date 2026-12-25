@@ -14,13 +14,14 @@ import org.bukkit.inventory.ItemStack;
 import org.bukkit.util.Vector;
 
 import java.util.*;
+import java.util.function.Consumer;
 
 /**
  * Whoever falls gets up again. Hits and kills set soul flames free, the fallen leave graves, and both are fuel:
  * for servants, for explosions, for the gate of the underworld. A servant that is spent leaves a grave of its own, so the same
  * bones go round and round even against a single enemy.
  */
-public final class NecromancerSeries extends SeriesRuntime {
+public final class NecromancerSeries extends NecromancerRites {
     static final int FLAMES = 6, GRAVES = 6, GRAVE_TICKS = 300, SERVANTS = 3;
     static final String KIND = "bones";
     /** Blows one summoning is worth: two servants land about 23 in their life, the usual three about 35. */
@@ -57,7 +58,7 @@ public final class NecromancerSeries extends SeriesRuntime {
     /** A soul on its way out of somebody. */
     private static final class Leech {
         final Cast cast; final LivingEntity prey; final Anchor body, hand, heart; final int ticks;
-        Location last, stood; int age, blind; boolean reaped;
+        Location last, stood; int age, blind;
         Leech(Cast cast, LivingEntity prey, Anchor body, Anchor hand, Anchor heart, int ticks) {
             this.cast = cast; this.prey = prey; this.body = body; this.hand = hand; this.heart = heart; this.ticks = ticks; last = prey.getLocation(); stood = cast.source.getLocation();
         }
@@ -74,6 +75,9 @@ public final class NecromancerSeries extends SeriesRuntime {
     private final Map<UUID, Giant> giants = new HashMap<>();
     private final Map<UUID, Legion> legions = new HashMap<>();
     private final Map<UUID, Leech> leeches = new HashMap<>();
+    /** The dead somebody has just dug a grave for, and when. */
+    private record Burial(UUID source, UUID body) {}
+    private final Map<Burial, Long> burials = new HashMap<>();
     /** Casts that have already set their flame free. */
     private final Set<Cast> lit = Collections.newSetFromMap(new WeakHashMap<>());
     /** When a servant may die for its master again. It outlives death, or dying would reset it. */
@@ -92,27 +96,34 @@ public final class NecromancerSeries extends SeriesRuntime {
         passive("necro_return").value("flames", 1, 3).value("mana", 0, 4);
         passive("necro_legion").value("extra", 0, 2).value("linger", 0, 8).value("tough", 0, 1);
         passive("necro_vessel").value("health", .05, .5).value("cooldown", 30, 300);
+        active("necro_plague", this::plague).value("range", 6, 24).value("last", 4, 12).value("spread", 2, 6);
+        active("necro_bones", this::bones).value("range", 4, 20).value("bones", 2, BonesVfx.MOST).value("last", 4, 20).value("guard", .1, .5);
+        active("necro_reap", this::reap).value("range", 3, 7).value("low", .1, .5).value("back", 0, .6);
+        passive("necro_lance_graves").value("range", 4, 20).value("graves", 1, BonesVfx.Spines.MOST).value("share", .02, .15);
+        passive("necro_summon_archers").value("reach", 6, 12);
+        passive("necro_sacrifice_bones").value("each", .01, .04).value("most", .02, .1).value("last", 2, 12);
     }
 
     // ---- flames and graves
 
     private int flames(Player source) { return (int) (flames.get(source) + 1e-6); }
-    private void kindle(Player source, int amount) { host(source); flames.add(source, amount); }
+    @Override void kindle(Player source, int amount) { host(source); flames.add(source, amount); }
     /** Whole flames only; returns how many burned. */
     private int burnFlames(Player source, int most) { int used = Math.min(most, flames(source)); flames.take(source, used); return used; }
     /** A blow of a skill. The first one that lands sets a soul free. */
-    private boolean smite(Cast cast, LivingEntity target, double k) {
+    @Override boolean smite(Cast cast, LivingEntity target, double k) {
         if (!hit(cast, target, k)) return false;
-        if (lit.add(cast)) kindle(cast.source, 1);
+        free(cast);
         struck(cast.source, target);
         return true;
     }
+    @Override void free(Cast cast) { if (lit.add(cast)) kindle(cast.source, 1); }
     private List<LivingEntity> smiteAll(Cast cast, List<LivingEntity> targets, double k) {
         List<LivingEntity> hurt = new ArrayList<>();
         for (LivingEntity target : targets) if (smite(cast, target, hurt.isEmpty() ? k : k * SECONDARY)) hurt.add(target);
         return hurt;
     }
-    private void bury(Cast cast, Location at) {
+    @Override void bury(Cast cast, Location at) {
         Location floor = targeting.ground(at, 1, 6);
         if (floor == null || targeting.protectedAt(floor)) return;
         host(cast.source);
@@ -124,6 +135,10 @@ public final class NecromancerSeries extends SeriesRuntime {
         }
         graves.add(cast, floor, 0, GRAVES, GRAVE_TICKS);
     }
+    @Override void inter(Player source, LivingEntity body, Location at) {
+        if (burials.putIfAbsent(new Burial(source.getUniqueId(), body.getUniqueId()), now()) == null) bury(proc(source, null), at);
+    }
+    @Override List<Placed.Item<Integer>> graves(Player source, Location at, double radius) { return graves.near(source, at, radius); }
     private Host host(Player source) {
         Host host = hosts.get(source.getUniqueId());
         if (host != null && !host.anchor.ended() && now() - host.shown < CourtVfx.LIFE - 40) return host;
@@ -153,7 +168,7 @@ public final class NecromancerSeries extends SeriesRuntime {
 
     // ---- servants
 
-    private List<Summon> servants(Player source) { return hub.summons().of(source, KIND); }
+    @Override List<Summon> servants(Player source) { return hub.summons().of(source, KIND); }
     private int most(Player source) { return SERVANTS + (int) passive(source, "necro_legion", "extra", 0); }
     private static boolean raised(Summon servant) { return servant.body instanceof WitherSkeleton; }
     /** Digs up to this many servants out of the ground, graves near the place first. Returns how many will come. */
@@ -178,12 +193,13 @@ public final class NecromancerSeries extends SeriesRuntime {
             Spot spot = spots.get(i);
             later(cast, NecromancerVfx.Rise.OUT + i * NecromancerVfx.Rise.STEP, () -> {
                 if (servants(source).size() >= most(source)) return;
-                Nature nature = new Nature(KIND, (spot.grave ? .33 : .22) * tough, blow * (spot.grave ? better : 1), INTERVAL, 2.6, 1.3, lifetime);
+                boolean archer = wantsArcher(source);
+                Nature nature = new Nature(KIND, (spot.grave ? .33 : .22) * tough, blow * (spot.grave ? better : 1), INTERVAL, archer ? passive(source, "necro_summon_archers", "reach", 0) : 2.6, 1.3, lifetime);
                 Location at = spot.at.clone(); at.setYaw(source.getLocation().getYaw()); at.setPitch(0);
                 host(source);
-                Summon servant = spot.grave ? hub.summons().call(cast, WitherSkeleton.class, at, nature, body -> {})
-                        : hub.summons().call(cast, Skeleton.class, at, nature, body -> { if (body.getEquipment() != null) body.getEquipment().clear(); });
-                if (servant != null) servant.brave().onEnd(this::fallen);
+                Summon servant = spot.grave ? hub.summons().call(cast, WitherSkeleton.class, at, nature, body -> { if (archer) arm(body); })
+                        : hub.summons().call(cast, Skeleton.class, at, nature, body -> { if (body.getEquipment() != null) body.getEquipment().clear(); if (archer) arm(body); });
+                if (servant != null) { servant.brave().onEnd(this::fallen); if (archer) train(servant); }
             });
         }
         return spots.size();
@@ -201,6 +217,7 @@ public final class NecromancerSeries extends SeriesRuntime {
     /** Servants are fast when somebody needs them to be. */
     private void leap(Summon servant, LivingEntity prey) {
         Location to = prey.getLocation();
+        charge(servant);
         servant.body.getPathfinder().moveTo(prey, 1.6);
         Vector way = to.toVector().subtract(servant.body.getLocation().toVector()).setY(0);
         double far = way.length();
@@ -225,13 +242,17 @@ public final class NecromancerSeries extends SeriesRuntime {
         Set<LivingEntity> seen = new LinkedHashSet<>();
         int grow = NecromancerVfx.Lance.GROW;
         every(cast, 1, 1, grow, i -> {
-            for (LivingEntity target : targeting.along(cast.source, eye, aim, length * (i + 1) / grow, .45)) if (seen.add(target)) smite(cast, target, cast.power() * (seen.size() == 1 ? 1 : SECONDARY));
+            for (LivingEntity target : targeting.along(cast.source, eye, aim, length * (i + 1) / grow, .45)) if (seen.add(target)) pierce(cast, target, seen.size() == 1);
         });
         later(cast, grow + 1, () -> {
             Location tip = eye.clone().add(aim.clone().multiply(length - .3)).subtract(0, .9, 0);
-            for (LivingEntity target : targeting.around(cast.source, tip, burst, 2.2)) if (seen.add(target)) smite(cast, target, cast.power() * (seen.size() == 1 ? 1 : SECONDARY));
+            for (LivingEntity target : targeting.around(cast.source, tip, burst, 2.2)) if (seen.add(target)) pierce(cast, target, seen.size() == 1);
         });
         return true;
+    }
+    private void pierce(Cast cast, LivingEntity target, boolean first) {
+        smite(cast, target, cast.power() * (first ? 1 : SECONDARY));
+        if (first) spines(cast, target);
     }
     private boolean summon(Cast cast) {
         Player source = cast.source;
@@ -248,9 +269,11 @@ public final class NecromancerSeries extends SeriesRuntime {
         double range = cast.value("range"), radius = cast.value("radius");
         List<Summon> bodies = servants(source).stream().filter(s -> s.body.getLocation().distance(cast.origin) <= range).toList();
         List<Placed.Item<Integer>> holes = graves.near(source, cast.origin, range);
-        if (bodies.isEmpty() && holes.isEmpty()) return refuse(source, "附近沒有僕從，也沒有墳。");
+        Location dug = bodies.isEmpty() && holes.isEmpty() ? unearth(source, range) : null;
+        if (bodies.isEmpty() && holes.isEmpty() && dug == null) return refuse(source, "附近沒有僕從，也沒有墳。");
         List<NecromancerVfx.Charge> charges = new ArrayList<>();
         Map<UUID, Integer> taken = new HashMap<>();
+        Consumer<Location> gather = harvest(cast);
         int step = NecromancerVfx.Blasts.STEP, fuse = NecromancerVfx.Blasts.FUSE, turn = 0;
         for (Summon servant : bodies) {
             charges.add(new NecromancerVfx.Charge(servant.anchor, turn * step, true));
@@ -262,12 +285,17 @@ public final class NecromancerSeries extends SeriesRuntime {
                     Location at = servant.body.getLocation();
                     hub.summons().dismiss(servant);
                     shatter(cast, at, radius, taken);
+                    gather.accept(at);
                 });
             });
         }
         for (var grave : holes) {
             charges.add(new NecromancerVfx.Charge(new Anchor(v(grave.at)), turn * step, false));
-            later(cast, turn++ * step + fuse, () -> { if (!grave.gone()) { graves.remove(grave); shatter(cast, grave.at, radius, taken); } });
+            later(cast, turn++ * step + fuse, () -> { if (!grave.gone()) { graves.remove(grave); shatter(cast, grave.at, radius, taken); gather.accept(grave.at); } });
+        }
+        if (dug != null) {
+            charges.add(new NecromancerVfx.Charge(new Anchor(v(dug)), 0, false));
+            later(cast, fuse, () -> { shatter(cast, dug, radius, taken); gather.accept(dug); });
         }
         show(cast, cast.origin, new Vector(0, 0, 1), new NecromancerVfx.Blasts(new Anchor(v(cast.origin)).turn(V.FORWARD), charges, radius));
         return true;
@@ -354,8 +382,7 @@ public final class NecromancerSeries extends SeriesRuntime {
         leech.age++;
         if (prey.isDead()) {
             kindle(source, 2);
-            // A kill of the caster's own has dug the grave already.
-            if (!leech.reaped) bury(proc(source, null), leech.last);
+            inter(source, prey, leech.last);
             leech.body.phase = NecromancerVfx.Drain.REAPED;
             release(leech);
             return;
@@ -493,7 +520,7 @@ public final class NecromancerSeries extends SeriesRuntime {
         return best;
     }
     /** Whom the caster strikes, the dead strike too. */
-    private void point(Player source, LivingEntity prey) {
+    @Override void point(Player source, LivingEntity prey) {
         Legion legion = legions.get(source.getUniqueId());
         if (legion != null && prey != null && !legion.shut) hub.summons().order(source, prey, 120);
     }
@@ -658,9 +685,7 @@ public final class NecromancerSeries extends SeriesRuntime {
     @Override public void killed(Player source, LivingEntity victim) {
         if (Summons.is(victim) || !invested(source)) return;
         kindle(source, 2);
-        Leech leech = leeches.get(source.getUniqueId());
-        if (leech != null && leech.prey.equals(victim)) leech.reaped = true;
-        bury(proc(source, null), victim.getLocation());
+        inter(source, victim, victim.getLocation());
         Legion legion = legions.get(source.getUniqueId());
         if (legion != null) rise(legion, victim);
     }
@@ -692,10 +717,13 @@ public final class NecromancerSeries extends SeriesRuntime {
         Mode mode = mode(player);
         Legion legion = legions.get(player.getUniqueId());
         String gate = mode == null || legion == null ? "" : mode.bar("§3冥府開門") + " §f亡兵 " + legion.men.stream().filter(man -> !man.done).count() + " ";
+        String more = super.gauge(player);
+        if (more != null) gate += more + " ";
         if (burning + dug + up == 0) return gate.isEmpty() ? null : gate.trim();
         return gate + "§b魂火 " + burning + (dug > 0 ? " §7墳 " + dug : "") + (up > 0 ? " §f僕從 " + up : "");
     }
     @Override protected void onTick(long now) {
+        super.onTick(now);
         for (var entry : List.copyOf(hosts.entrySet())) {
             Host host = entry.getValue();
             Player source = plugin.getServer().getPlayer(entry.getKey());
@@ -705,9 +733,10 @@ public final class NecromancerSeries extends SeriesRuntime {
             host.empty = host.court.empty() ? host.empty + 1 : 0;
             if (host.empty > CourtVfx.SINK) { host.anchor.end(); hosts.remove(entry.getKey()); }
         }
-        if (now % 200 == 0) vessels.values().removeIf(at -> at <= now);
+        if (now % 200 == 0) { vessels.values().removeIf(at -> at <= now); burials.values().removeIf(at -> at + 100 <= now); }
     }
     @Override protected void onCancel(Player player) {
+        super.onCancel(player);
         UUID id = player.getUniqueId();
         Host host = hosts.remove(id); if (host != null) host.anchor.end();
         Giant giant = giants.remove(id); if (giant != null) giant.body.end();
@@ -715,9 +744,10 @@ public final class NecromancerSeries extends SeriesRuntime {
         Legion legion = legions.get(id); if (legion != null) disband(legion);
     }
     @Override protected void onClear() {
+        super.onClear();
         hosts.values().forEach(host -> host.anchor.end()); giants.values().forEach(giant -> giant.body.end());
         List.copyOf(leeches.values()).forEach(this::release); List.copyOf(legions.values()).forEach(this::disband);
-        hosts.clear(); giants.clear(); lit.clear();
+        hosts.clear(); giants.clear(); lit.clear(); burials.clear();
     }
 
     // ---- demonstrations
@@ -763,7 +793,7 @@ public final class NecromancerSeries extends SeriesRuntime {
             }
             case "necro_legion" -> new Preview(new NecromancerVfx.Rise(List.of(spot(1.6, 0, false), spot(0, .7, true), spot(-1.6, 0, false)), 30), Stand.AHEAD);
             case "necro_vessel" -> new Preview(new NecromancerVfx.Vessel(new V(2.4, 0, 2.2)), Stand.FEET);
-            default -> null;
+            default -> super.preview(skill, seed);
         };
     }
 }

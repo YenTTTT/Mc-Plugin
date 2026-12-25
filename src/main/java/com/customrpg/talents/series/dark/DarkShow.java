@@ -28,6 +28,19 @@ final class DarkShow {
         }
     }
 
+    /** A friend with a sword. The menu shows no second player, so this is a wooden one. */
+    private record Friend(int duration) implements Effect {
+        private static final Look WOOL = Look.block("light_blue_wool");
+        @Override public void frame(int age, Canvas c) {
+            int t = (age - 22 + 160) % 16; double swing = age < 18 || age > 80 ? 0 : swell(span(t >= 12 ? t - 16 : t, -4, 5));
+            c.model(0, WOOL, new V(0, 1.6, 0), .44, Quat.IDENTITY); c.model(1, PALE, new V(0, 1.03, 0), new V(.48, .66, .24), Quat.IDENTITY);
+            for (int s = -1; s <= 1; s += 2) c.model(s < 0 ? 2 : 3, WOOL, new V(s * .13, .35, 0), new V(.2, .7, .22), Quat.IDENTITY);
+            V shoulder = new V(-.34, 1.28, 0), way = VfxMath.rotate(new V(0, -1, .1), new V(1, 0, 0), -.5 - 1.5 * swing).unit(), hand = shoulder.add(way.mul(.6));
+            c.beam(4, PALE, shoulder, hand, .2); c.beam(5, PALE, new V(.34, 1.3, 0), new V(.38, .72, .05), .2);
+            tool(c, 6, "iron_sword", hand.add(way.lerp(V.FORWARD, .6).unit().mul(.45)), way.lerp(V.FORWARD, .6).unit(), new V(1, 0, 0), .9);
+        }
+    }
+
     private final Timeline line; private final Web web = Web.sample(); private final List<Anchor> dolls = new ArrayList<>(); private final Map<Integer, List<Runnable>> cues = new HashMap<>(); private final Web.Knot[] knots;
     private DarkShow(int ticks, V... spots) {
         line = Timeline.of(ticks); knots = new Web.Knot[spots.length];
@@ -52,6 +65,13 @@ final class DarkShow {
             for (Web.Knot to : living) if (to != from || living.size() == 1) web.pulse(from, to);
         }).at(tick + Web.PULSE, () -> { for (int i = 0; i < knots.length; i++) if (knots[i] != null && knots[doll] != null && (i != doll || web.living().size() == 1)) { dolls.get(i).phase++; knots[i].wounded = 0; } });
     }
+    /** The shadow of a doll stays behind, as after the real cut. */
+    private void cutOff(int doll) {
+        Web.Knot own = knots[doll], shadow = web.add(null, own.seed, own.at.add(own.side.mul(Shadows.Threads.tear(own))));
+        shadow.side = own.side; shadow.front = own.front; shadow.alone = shadow.cut = true; shadow.ticks = 80; shadow.until = web.now + 80; own.lent = shadow.until;
+    }
+    /** The shadow of a doll stays on the ground, and out of sight while another picture has it. */
+    private DarkShow low(int until, boolean taken) { line.each(t -> { if (knots[0] != null && t < until) { knots[0].low = t + 2; if (taken) knots[0].lent = t + 2; } }); return this; }
     private DarkShow loosen(int tick) { return at(tick, () -> { for (Web.Knot knot : knots) if (knot != null) web.loosen(knot); }); }
     private Preview from(Stand stand) { return new Preview(line, stand); }
 
@@ -139,6 +159,81 @@ final class DarkShow {
                 show.sew(2, 0).sew(6, 1);
                 for (int t : new int[]{24, 44}) show.at(t, () -> web(show).pulse(null, show.knots[0])).at(t + Web.PULSE, () -> { show.dolls.getFirst().phase++; show.knots[0].wounded = 0; });
                 yield show.from(Stand.FEET);
+            }
+            case "dark_pin" -> {
+                V start = new V(.4, 0, 6), side = VfxMath.rotate(new V(0, 0, -1), V.UP, 1.1); V hole = start.add(side.mul(1.1));
+                DarkShow show = new DarkShow(126, start);
+                Anchor doll = show.dolls.getFirst(); a.move(hole); Anchor nail = new Anchor(hole);
+                int fly = Needlework.Nail.flight(6);
+                // It walks off twice and is thrown once; every time the needle brings it back.
+                show.line.each(t -> {
+                    V away = new V(-side.x(), 0, -side.z() * .3).unit(), edge = hole.add(away.mul(2.7)), in = hole.add(away.mul(1.2));
+                    if (t == fly) nail.phase = 1;
+                    if (t > 16 && t <= 34) doll.move(start.lerp(edge, span(t, 16, 34))); else if (t > 34 && t <= 40) doll.move(edge.lerp(in, out(span(t, 34, 40))));
+                    else if (t > 44 && t <= 58) doll.move(in.lerp(edge, span(t, 44, 58))); else if (t > 58 && t <= 64) doll.move(edge.lerp(in, out(span(t, 58, 64))));
+                    else if (t > 74 && t <= 80) doll.move(in.lerp(hole.add(away.mul(3.6)), span(t, 74, 80))); else if (t > 80 && t <= 87) doll.move(hole.add(away.mul(3.6)).lerp(in, out(span(t, 80, 87))));
+                    if (t == 34) nail.phase = 2; if (t == 58) nail.phase = 3; if (t == 80) { nail.phase = 5; nail.end(); }
+                }).add(0, new Needlework.Nail(nail, doll, new V(-.55, 1.3, .9), fly, 110, 2.5, 4), hole);
+                yield show.low(80, true).hit(fly, 0).sew(fly + 1, 0).hit(34, 0).hit(58, 0).hit(80, 0).from(Stand.FEET);
+            }
+            case "dark_mend" -> {
+                V[] spots = {new V(-3, 0, 4.6), new V(.4, 0, 6.4), new V(3, 0, 5)};
+                DarkShow show = new DarkShow(118, spots);
+                a.turn(V.FORWARD);
+                List<V> shadows = new ArrayList<>(List.of(spots));
+                show.line.each(t -> { if (t == 88) { a.phase = 1; a.end(); } }).add(16, new Needlework.Mend(a, shadows, 90));
+                for (int i = 0; i < 3; i++) show.sew(1 + i * 3, i);
+                yield show.from(Stand.FEET);
+            }
+            case "dark_puppet" -> {
+                V start = new V(-2.2, 0, 5), victim = new V(2, 0, 5.6), stop = new V(.3, 0, 5.4), mark = new V(-3.4, 0, 9.4);
+                int ticks = 70, jerk = Strings.BIND + 62, off = jerk + Strings.PULL, down = off + Strings.FLY;
+                DarkShow show = new DarkShow(down + 28, start, victim);
+                Anchor doll = show.dolls.getFirst(), cross = new Anchor(start).turn(new V(0, 0, -1)), aim = new Anchor(start), goal = new Anchor(start);
+                cross.value = 1.8;
+                show.line.each(t -> {
+                    if (t >= Strings.BIND && t < jerk) { doll.move(start.lerp(stop, smooth(span(t, Strings.BIND, Strings.BIND + 22)))); goal.move(stop); goal.phase = t < Strings.BIND + 22 ? 1 : 0; }
+                    if (t > off && t <= down) doll.move(stop.lerp(mark, span(t, off, down)).add(new V(0, 1.1 * swell(span(t, off, down)), 0)));
+                    for (int b = 1; b <= 4; b++) if (t == Strings.tick(b, false) - Strings.SWING) cross.phase = b;
+                    aim.phase = t < Strings.tick(1, false) + 6 ? 0 : 1; aim.move((aim.phase == 0 ? doll.at() : victim).add(new V(0, 1, 0)));
+                    V face = t < jerk ? (aim.phase == 0 ? stop.sub(start) : victim.sub(stop)) : mark.sub(stop);
+                    if (t >= Strings.BIND) cross.turn(cross.direction().lerp(new V(face.x(), 0, face.z()).unit(), .3));
+                    if (t == jerk) cross.phase = Strings.THROW;
+                    cross.move(doll.at());
+                    if (t == down) { cross.phase = Strings.LAND; cross.end(); }
+                }).add(0, new Strings(cross, aim, goal, ticks, .6, false), start);
+                show.low(down, false).sew(1, 0).hit(Strings.tick(1, false), 0);
+                for (int b = 2; b <= 4; b++) show.hit(Strings.tick(b, false), 1);
+                yield show.sew(Strings.tick(2, false) + 1, 1).hit(down, 0).from(Stand.FEET);
+            }
+            case "dark_rend_cut" -> {
+                List<V> way = new ArrayList<>();
+                for (int i = 1; i <= 9; i++) way.add(new V(0, 0, i));
+                V last = new V(.6, 0, 7.6); int end = DarkVfx.Rend.WIND + DarkVfx.Rend.ticks(9);
+                DarkShow show = new DarkShow(104, new V(-.7, 0, 4), last);
+                show.line.add(0, new DarkVfx.Rend(way, false)).add(end, new Needlework.Snip(VfxMath.rotate(new V(0, 0, -1), V.UP, -1.1), 1.8), last)
+                        // Without its shadow it walks on.
+                        .each(t -> { if (t > end + 14 && t <= end + 40) show.dolls.get(1).move(last.lerp(new V(3.2, 0, 5.4), smooth(span(t, end + 14, end + 40)))); });
+                yield show.hit(6, 0).sew(7, 0).hit(9, 1).sew(9, 1).at(end, () -> show.cutOff(1)).hit(72, 0).from(Stand.FEET);
+            }
+            case "dark_curtain_wrap" -> {
+                V[] spots = {new V(-2.6, 0, .6), new V(2.4, 0, -.7), new V(.3, 0, 1.2)};
+                int press = 40, tied = press + Wrap.ROLL + 1;
+                DarkShow show = new DarkShow(press + 50, spots);
+                show.line.each(t -> {
+                    if (t == press) { a.phase = 1; a.end(); }
+                    if (t > press && t <= press + Wrap.ROLL) for (int i = 0; i < 3; i++) show.dolls.get(i).move(spots[i].lerp(VfxMath.polar(.55, i * 2.1 + 4.2, 0), smooth(span(t, press, press + Wrap.ROLL))));
+                }).add(0, new DarkVfx.Veil(a, 4, 92, List.of(), false)).add(press, new Wrap(4, 0, 16));
+                for (int i = 0; i < 3; i++) show.hit(8, i).sew(9, i);
+                yield show.hit(tied, 0).from(Stand.AHEAD);
+            }
+            case "dark_servant_friend" -> {
+                V friend = new V(-1.3, 0, 4.6), foe = new V(1, 0, 5);
+                DarkShow show = new DarkShow(104, foe);
+                Anchor pal = new Anchor(friend).turn(foe.sub(friend)), aim = new Anchor(foe.add(new V(0, 1, 0))); pal.value = 1;
+                show.line.add(0, new Friend(104), friend, foe.sub(friend)).add(4, new Shadows.Lent(pal, aim, 88, false), friend);
+                for (int i = 0; i < 4; i++) { int left = 3 - i; show.at(22 + i * 16, () -> { pal.phase++; pal.value = left / 4.0; }).hit(22 + i * 16 + Shadows.Lent.REACH, 0); }
+                yield show.low(104, false).at(90, pal::end).sew(27, 0).from(Stand.FEET);
             }
             default -> null;
         };

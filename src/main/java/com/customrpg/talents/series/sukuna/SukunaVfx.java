@@ -47,7 +47,7 @@ final class SukunaVfx {
     }
 
     /** One line on a body that stands at the origin. The sleeping line and the wound it becomes share it. */
-    private record Cut(V at, V way, V part, double length) {
+    record Cut(V at, V way, V part, double length) {
         private static final double[] HEIGHT = {.6, .44, .75, .29, .52, .88, .18}, TILT = {.34, -.46, .2, .5, -.14, -.3, -.62}, TURN = {.3, -.45, .6, -.25, .5, -.6, .15}, LENGTH = {1.25, 1, .8, 1.1, .7, .75, 1.4};
         /** Toward is level and points from the body to whoever cut it. Every body has its own set, mirrored on half of them. */
         static Cut on(long seed, int i, double width, double height, V toward) {
@@ -93,6 +93,8 @@ final class SukunaVfx {
      */
     static final class Opening implements Effect {
         static final int ROOM = 60;
+        /** Nearer than this a body hides the shape of light behind itself, and its wounds open thinner and close sooner. */
+        private static final double CLOSE = 3;
         private final List<Site> sites; private final boolean burning; private final int room;
         Opening(List<Site> sites, boolean burning, int room) { this.sites = sites.size() > 15 ? sites.subList(0, 15) : sites; this.burning = burning; this.room = room; }
         @Override public int duration() { return 24; }
@@ -110,20 +112,21 @@ final class SukunaVfx {
         /** Draws the parts of one wound by importance, as many as fit into its share of the models. */
         private void wound(int t, Canvas c, Site s, int room) {
             int n = s.lines;
-            boolean full = n >= SukunaSeries.FULL;
+            boolean full = n >= SukunaSeries.FULL, close = Math.hypot(s.feet.x(), s.feet.z()) - s.width * .5 < CLOSE;
             V side = V.UP.cross(s.toward).unit(), front = s.toward.mul(s.width * .5 + .09);
             Cut[] cuts = new Cut[n];
             for (int i = 0; i < n; i++) cuts[i] = Cut.on(s.seed, i, s.width, s.height, s.toward);
             for (int i = 0; i < n && t < 11; i++) {
                 Cut cut = cuts[i];
-                double whole = (s.width * 2.2 + .9) * cut.length * (t == 0 ? .9 : 1.05), gone = in(span(t, 2 + i * .25, 9 + i * .2)), left = whole * (1 - gone);
-                double part = .03 + .13 * out(span(t, 1, 7)), thick = t < 2 ? .06 : .036 - .016 * span(t, 2, 8);
+                double whole = (s.width * 2.2 + .9) * cut.length * (t == 0 ? .9 : 1.05), gone = in(span(t, close ? 1 : 2 + i * .25, close ? 6 + i * .2 : 9 + i * .2)), left = whole * (1 - gone);
+                double part = .03 + .13 * out(span(t, 1, 7)), thick = (t < 2 ? .06 : .036 - .016 * span(t, 2, 8)) * (close ? .6 : 1);
                 V at = cut.at.add(front), way = cut.open(i), away = way.mul(whole * gone * .5 * (i % 2 == 0 ? 1 : -1));
                 // The two lips part and leave in opposite directions.
                 if (i < room) plate(c, i, WHITE, at.add(cut.part.mul(t < 2 ? 0 : part)).add(away), way, s.toward, left, thick, thick);
                 if (n + i < room) plate(c, n + i, RED, at.sub(cut.part.mul(t < 2 ? 0 : part)).sub(away), way, s.toward, left * .9, thick * .5, thick * (t < 2 ? 2.8 : 1.5));
             }
-            slices(t, c, s, cuts, 2 * n + 4, room, front);
+            // Right in front of the one who cut, the white shape stands at the back of the body, or it would be all he sees.
+            slices(t, c, s, cuts, 2 * n + 4, room, close ? front.mul(-1) : front);
             for (int i = 0; i < n; i++) {
                 Cut cut = cuts[i];
                 int chip = 2 * n + 10 + i;
@@ -136,7 +139,7 @@ final class SukunaVfx {
             }
             if (!full) return;
             // The last one leaves toward both sides, and the body shows again between its ends.
-            double far = (1.9 + s.width * 1.6) * (.85 + .35 * out(span(t, 0, 6))), near = far * in(span(t, 1, 9)), thin = .075 - .055 * span(t, 0, 8);
+            double far = (1.9 + s.width * 1.6) * (.85 + .35 * out(span(t, 0, 6))), near = far * in(span(t, 1, 9)), thin = (.075 - .055 * span(t, 0, 8)) * (close ? .6 : 1);
             V waist = new V(0, s.height * .55, 0).add(front);
             for (int k = 0; k < 2 && 2 * n + 3 < room && t < 9; k++) {
                 V half = side.mul(k == 0 ? 1 : -1);
@@ -226,6 +229,38 @@ final class SukunaVfx {
         }
     }
 
+    /** One level cut as wide as a house. It opens to its full width at once, crosses the whole field and leaves toward both sides. */
+    static final class Row implements Effect {
+        static final double SPEED = 4, START = 1.5;
+        private static final int RUNGS = 4;
+        private final double length, half;
+        /** It starts at the eye and looks along the way of the cut. */
+        Row(double length, double half) { this.length = length; this.half = half; }
+        @Override public int duration() { return (int) Math.ceil(length / SPEED) + 12; }
+        @Override public double extent() { return Math.min(32, length + half + 4); }
+        @Override public void frame(int age, Canvas c) {
+            double flown = START + (age + 1) * SPEED, head = Math.min(length, flown), past = span(flown, length, length + 8 * SPEED), tail = START + (head - START) * in(span(flown, START + 2 * SPEED, length + 5 * SPEED));
+            double wide = 2 * half * (.45 + .55 * out(span(age, -1, 2))), thin = (.02 + .0045 * head) * (1 - .6 * past);
+            // Below the eye that looks along it, or its maker would see nothing but an edge.
+            double low = -.45;
+            for (int k = 0; k < 2 && past < 1; k++) {
+                V side = LEFT.mul(k == 0 ? 1 : -1);
+                double from = half * in(past), to = wide / 2 + half * .35 * in(past);
+                stroke(c, k * 2, side.mul((from + to) / 2).add(new V(0, low * (1 - head / length), head)), side, V.UP, to - from, thin);
+                // Its ends bend back like the tips of a drawn bow.
+                V tip = side.mul(to).add(new V(0, low * (1 - head / length), head));
+                c.beam(4 + k, WHITE, tip, tip.add(side.mul(.35)).add(new V(0, 0, -1.7 * (1 - past))), thin * .7);
+            }
+            if (head - tail > .2) veil(c, 6, Look.panel((int) (0x38 * (1 - past)) << 24 | 0xFF3347), new V(0, low * .5, (head + tail) / 2), LEFT, V.FORWARD, wide * .96, head - tail);
+            for (int i = 0; i < RUNGS; i++) {
+                double z = START + (length - START) * (i + .5) / RUNGS;
+                flash(c, 8 + i * 2, new V(0, low * (1 - z / length), z), LEFT.mul(i % 2 == 0 ? 1 : -1), V.UP, 2 * half, .012 + .003 * z, age + 1 - (z - START) / SPEED, 8);
+            }
+            if (age == 0) { c.sound(Layer.IMPACT, "entity.player.attack.sweep", 1f, .55f); c.sound(Layer.IMPACT, "item.trident.throw", .8f, .7f); }
+            if (age == (int) (length / SPEED)) c.soundAt(Layer.BODY, new V(0, 0, length), "item.shears.snip", 1f, .6f);
+        }
+    }
+
     /** A body is measured on a chopping board, then one stroke goes through body, board and floor at once. */
     static final class Cleave implements Effect {
         static final int CUT = 5;
@@ -264,9 +299,10 @@ final class SukunaVfx {
                 double start = width * .5 + .5, groove = (1.1 + 1.1 * noise(c.seed(), i + 9)) * out(span(t, 0, 3)), closed = groove * in(span(t, 14, 26));
                 if (groove - closed > .03) c.beam(40 + i, SLIT, new V(x * 1.4, .012, start + closed), new V(x * 1.8, .012, start + groove), .05);
             }
+            // The shape of light falls apart behind the body: whoever cuts stands right in front of it and wants to see him.
             if (t >= 0 && t < 8) for (int i = 0; i <= lines; i++) {
                 double odd = i % 2 == 0 ? 1 : -1, shift = .36 * out(span(t, 0, 7)), fade = 1 - span(t, 0, 8);
-                veil(c, 50 + i, Look.panel((int) (0xC8 * fade) << 24 | 0xFFFFFF), new V((i - lines / 2.0) * pitch * (1 + .5 * shift), height * .52 + odd * shift, front + .06), LEFT, V.UP, pitch * .9 * (1 - .35 * span(t, 2, 8)), height);
+                veil(c, 50 + i, Look.panel((int) (0xC8 * fade) << 24 | 0xFFFFFF), new V((i - lines / 2.0) * pitch * (1 + .5 * shift), height * .52 + odd * shift, -front), LEFT, V.UP, pitch * .9 * (1 - .35 * span(t, 2, 8)), height);
             }
             if (age == 0) { c.sound(Layer.WARNING, "block.wood.place", .9f, .6f); c.sound(Layer.WARNING, "ui.stonecutter.select_recipe", .8f, .8f); }
             if (t == 0) {
@@ -580,8 +616,9 @@ final class SukunaVfx {
     /** White threads run from opened wounds to the one who is mending. */
     static final class Threads implements Effect {
         private static final int RUN = 8;
-        private final List<Site> sites; private final int count;
-        Threads(List<Site> sites, int count) { this.sites = sites; this.count = count; }
+        private final List<Site> sites; private final int count; private final V patient;
+        /** The patient is where the threads go, at the feet. */
+        Threads(List<Site> sites, int count, V patient) { this.sites = sites; this.count = count; this.patient = patient; }
         @Override public int duration() { return RUN + 6; }
         @Override public double extent() { return 32; }
         @Override public void frame(int age, Canvas c) {
@@ -589,13 +626,37 @@ final class SukunaVfx {
                 Site site = sites.get(i % sites.size());
                 double t = age - 1 - i * .6, head = in(span(t, 0, RUN)), tail = in(span(t, 2.5, RUN + 2));
                 if (t < 0 || tail >= 1) continue;
-                V from = site.feet.add(new V(0, site.height * (.3 + .5 * noise(site.seed, i)), 0)), to = new V(0, .6 + .1 * i, 0), bow = V.UP.cross(to.sub(from)).unit().mul(.7 * jitter(site.seed, i + 4));
+                V from = site.feet.add(new V(0, site.height * (.3 + .5 * noise(site.seed, i)), 0)), to = patient.add(new V(0, .6 + .1 * i, 0)), bow = V.UP.cross(to.sub(from)).unit().mul(.7 * jitter(site.seed, i + 4));
                 V a = arc(from, to, bow, tail), b = arc(from, to, bow, (tail + head) / 2), d = arc(from, to, bow, head);
                 c.beam(i * 2, WHITE, a, b, .02); c.beam(i * 2 + 1, WHITE, b, d, .03);
             }
             if (age == 2) c.sound(Layer.BODY, "block.amethyst_block.resonate", .6f, 1.9f);
         }
         private static V arc(V from, V to, V bow, double t) { return from.lerp(to, t).add(bow.mul(Math.sin(Math.PI * t))); }
+    }
+
+    /** A white thread is sewn through the air to a friend, stitch by stitch; its other end comes back. */
+    static final class Stitch implements Effect {
+        private static final int STITCHES = 9, RUN = 9;
+        private final V friend;
+        /** Seen from the feet of the healer to those of the friend. */
+        Stitch(V friend) { this.friend = friend; }
+        @Override public int duration() { return Reverse.CLOSED + 14; }
+        @Override public double extent() { return 24; }
+        @Override public void frame(int age, Canvas c) {
+            V side = V.UP.cross(friend).unit(), from = new V(0, .95, 0).add(friend.unit().mul(.9)).sub(side.mul(.5)), to = friend.add(new V(0, 1.05, 0)), way = to.sub(from);
+            for (int i = 0; i < STITCHES; i++) {
+                double at = (i + .5) / STITCHES, born = age - 1 - at * RUN, back = age - Reverse.CLOSED - (1 - at) * RUN;
+                double size = pop(span(born, -1, 3)) * (1 - in(span(back, 0, 4)));
+                if (born < 0 || size < .03) continue;
+                // Above and below the thread by turns, as a needle goes.
+                V dip = new V(0, (i % 2 == 0 ? .13 : -.13) + .25 * Math.sin(Math.PI * at), 0), run = way.mul(.62 / STITCHES * size);
+                V middle = from.add(way.mul(at)).add(dip), tilt = new V(0, i % 2 == 0 ? -.1 : .1, 0);
+                stroke(c, i * 2, middle, run.add(tilt), side, run.length(), (.007 + .0022 * middle.length()) * (back > -2 || born < 3 ? 2 : 1));
+            }
+            if (age == 2 || age == 5 || age == 8) c.sound(Layer.BODY, "block.wool.place", .7f, 1.5f + .1f * age / 2);
+            if (age == Reverse.CLOSED + RUN) c.sound(Layer.BODY, "block.amethyst_block.resonate", .6f, 1.9f);
+        }
     }
 
     /** Lines that have no body left jump to the next ones. */

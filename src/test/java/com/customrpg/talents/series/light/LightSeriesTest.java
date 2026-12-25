@@ -402,4 +402,238 @@ class LightSeriesTest {
         assertEquals(0, arena.recorder.models());
         sound(arena);
     }
+
+    // ---- the ribbon, the sundial and the bounty
+
+    /** Only these talents, but the variants among them with their one rank. */
+    private static Arena with(String... known) {
+        Arena arena = beginner(known);
+        for (String id : known) if (arena.tree.talent(id).variant()) arena.talents.getPlayerTalents(arena.player).setTalentLevel(id, 1);
+        return arena;
+    }
+
+    @Test void theRibbonHaulsAnEnemyIntoTheSanctuaryOrToTheNearestSigilOrCloser() {
+        Arena arena = beginner("light_lance", "light_tether");
+        triangle(arena);
+        Fighter foe = arena.foe(0, 15);
+        arena.lookAt(foe); assertTrue(arena.cast("light_tether")); arena.tick(24);
+        assertTrue(foe.at.distance(at(arena, 0, 64, 7.33)) < 1.2, "in the middle: " + foe.at);
+        assertEquals(power(arena, "light_tether"), foe.taken(DamagePool.TALENT), CLOSE);
+        assertEquals("§e§l聖域 3", gauge(arena));
+
+        Arena one = beginner("light_lance", "light_tether");
+        sigil(one, 6, 9);
+        Fighter lone = one.foe(0, 10); one.lookAt(lone); assertTrue(one.cast("light_tether")); one.tick(24);
+        assertTrue(lone.at.distance(at(one, 6, 64, 9)) < 1.2, "at the sigil: " + lone.at);
+        assertEquals("§f聖印 2/3", gauge(one), "and another one is lit behind him");
+
+        Arena none = beginner("light_tether");
+        Fighter far = none.foe(0, 12); none.lookAt(far); assertTrue(none.cast("light_tether")); none.tick(24);
+        assertEquals(7, far.at.getZ(), .6); assertEquals("§f聖印 1/3", gauge(none));
+        sound(arena); sound(one); sound(none);
+    }
+
+    @Test void aBossGivesWayByOneBlockAndWallsStopTheRibbon() {
+        Arena arena = beginner("light_tether");
+        Fighter boss = arena.foe(0, 10); boss.boss = true; arena.lookAt(boss);
+        assertTrue(arena.cast("light_tether")); arena.tick(30);
+        assertEquals(9, boss.at.getZ(), .35); assertEquals(power(arena, "light_tether"), boss.taken(), CLOSE);
+        arena.wall(-9, 5, 9, 5.5, 6); arena.messages.clear();
+        assertFalse(arena.cast("light_tether")); assertFalse(arena.messages.isEmpty(), "it says why nothing happened");
+        sound(arena);
+    }
+
+    @Test void aFriendFliesToTheCasterShieldedAndLandsSoftly() {
+        Arena arena = beginner("light_tether");
+        Fighter friend = arena.friend(0, 20), foe = arena.foe(0, 23);
+        arena.lookAt(friend); assertTrue(arena.cast("light_tether"));
+        assertEquals(8, friend.absorption, CLOSE);
+        boolean soft = false, high = false;
+        for (int i = 0; i < 30; i++) { friend.memory.put("FallDistance", 9f); arena.tick(1); soft |= Float.valueOf(0).equals(friend.memory.get("FallDistance")); high |= friend.at.getY() > 64.5; }
+        assertTrue(soft && high, "over the ground, and falling does not count");
+        assertTrue(friend.at.distance(arena.hero.at) < 2.6, "beside the caster: " + friend.at); assertTrue(friend.at.distance(arena.hero.at) > 1);
+        assertTrue(foe.hits.isEmpty() && friend.hits.isEmpty()); assertEquals("§f聖印 1/3", gauge(arena), "a sigil shines where the friend stood");
+        arena.tick(100); assertEquals(0, friend.absorption, CLOSE);
+        friend.memory.put("FallDistance", 9f); arena.tick(1); assertEquals(9f, friend.memory.get("FallDistance"), "only this one fall is free");
+        sound(arena);
+    }
+
+    @Test void nobodyIsPulledWhoCrouchesOrHasNoWay() {
+        Arena arena = beginner("light_tether");
+        Fighter friend = arena.friend(0, 10); friend.memory.put("sneaking", true);
+        arena.lookAt(friend); assertFalse(arena.cast("light_tether")); arena.tick(10);
+        assertEquals(10, friend.at.getZ(), CLOSE); assertEquals(0, friend.absorption, CLOSE);
+        // Crouching in the air lets go of the ribbon.
+        friend.memory.put("sneaking", false); assertTrue(arena.cast("light_tether")); arena.tick(LightCraft.Ribbon.THROW + 1);
+        friend.memory.put("sneaking", true); arena.tick(20);
+        assertTrue(friend.at.distance(arena.hero.at) > 4, "let go on the way: " + friend.at);
+        // A beam at head height leaves the view free but not the flight.
+        Arena low = beginner("light_tether");
+        Fighter behind = low.friend(0, 10); low.walls.add(new org.bukkit.util.BoundingBox(-9, 65.95, 4, 9, 70, 5)); low.look(0, 3);
+        assertFalse(low.cast("light_tether"), "no room to fly: " + behind.at); assertFalse(low.messages.isEmpty()); low.tick(10); assertEquals(10, behind.at.getZ(), CLOSE);
+        sound(arena); sound(low);
+    }
+
+    @Test void theFlightOfAFriendStaysSoftWhenTheCasterIsGone() {
+        Arena arena = beginner("light_tether");
+        Fighter friend = arena.friend(0, 20); arena.lookAt(friend);
+        assertTrue(arena.cast("light_tether")); arena.tick(LightCraft.Ribbon.THROW + 5);
+        arena.hub.cancel(arena.player); friend.memory.put("FallDistance", 9f); arena.tick(1);
+        assertEquals(0f, friend.memory.get("FallDistance"));
+        arena.tick(20); assertTrue(friend.at.distance(arena.hero.at) > 5); assertEquals(0, arena.recorder.models());
+        sound(arena);
+    }
+
+    @Test void theSundialBringsBackPlaceAndHealthButNeverTakesAny() {
+        Arena arena = beginner("light_lance", "light_rewind");
+        sigil(arena, 0, 9); arena.tick(200);
+        arena.hero.health = 80;
+        assertTrue(arena.cast("light_rewind")); arena.tick(40);
+        arena.hero.at = at(arena, 9, 64, 9); arena.hero.health = 40;
+        arena.hub.controls().slow(null, arena.player, .4, 200);
+        assertTrue(gauge(arena).contains("日晷 4"), gauge(arena));
+        assertTrue(arena.again("light_rewind")); assertFalse(arena.open("light_rewind"));
+        assertTrue(arena.hero.at.distance(at(arena, 0, 64, 0)) < .2, "back at " + arena.hero.at);
+        assertEquals(65, arena.hero.health, CLOSE, "a quarter at most"); assertEquals(0, arena.hub.controls().slowed(arena.player), CLOSE);
+        arena.tick(200); assertEquals("§f聖印 1/3", gauge(arena), "the sigil began its time anew");
+        arena.hero.health = 50; assertTrue(arena.cast("light_rewind")); arena.tick(5); arena.hero.health = 90; assertTrue(arena.again("light_rewind"));
+        assertEquals(90, arena.hero.health, CLOSE);
+        arena.tick(40); sound(arena);
+    }
+
+    @Test void theSundialOnlyHealsWhenThePlaceIsFarOrTaken() {
+        for (boolean taken : new boolean[]{true, false}) {
+            Arena arena = beginner("light_rewind");
+            assertTrue(arena.cast("light_rewind")); arena.tick(10);
+            Location now = at(arena, 0, 64, taken ? 12 : 45);
+            arena.hero.at = now.clone(); arena.hero.health = 90;
+            if (taken) arena.wall(-3, -3, 3, 3, 9);
+            assertTrue(arena.again("light_rewind")); arena.tick(3);
+            assertEquals(0, arena.hero.at.distance(now), CLOSE); assertEquals(100, arena.hero.health, CLOSE);
+            arena.tick(40); sound(arena); assertEquals(0, arena.recorder.models());
+        }
+    }
+
+    @Test void anUnusedSundialGivesHalfTheCooldownBack() {
+        Arena arena = beginner("light_rewind");
+        var cooldowns = mock(com.customrpg.managers.TalentSkillManager.class);
+        when(arena.plugin.getTalentSkillManager()).thenReturn(cooldowns);
+        assertTrue(arena.cast("light_rewind")); arena.tick(125);
+        verify(cooldowns).reduceCooldown(arena.player, "light_rewind", 11); assertFalse(arena.open("light_rewind"));
+        assertTrue(arena.cast("light_rewind")); arena.tick(20); assertTrue(arena.again("light_rewind")); arena.tick(140);
+        verify(cooldowns, times(1)).reduceCooldown(any(), any(), anyDouble());
+        sound(arena);
+    }
+
+    @Test void aBountyPaysWhoeverStrikesButOnlySoMuch() {
+        Arena arena = beginner("light_bounty");
+        Fighter friend = arena.friend(2, 2), boss = arena.foe(0, 4), other = arena.foe(3, 4); boss.boss = true;
+        arena.hero.health = friend.health = 50;
+        arena.lookAt(boss); assertTrue(arena.cast("light_bounty")); arena.tick(1);
+        assertEquals(0, boss.taken(), CLOSE);
+        arena.basic(friend, boss); arena.basic(friend, boss); arena.basic(friend, other); arena.tick(2);
+        assertEquals(power(arena, "light_bounty") / 10, boss.taken(), CLOSE, "once in half a second"); assertTrue(other.hits.isEmpty());
+        assertEquals(.8, friend.healed, CLOSE); assertEquals(0, arena.hero.healed, CLOSE);
+        for (int i = 0; i < 14; i++) { arena.tick(10); arena.basic(boss); arena.basic(friend, boss); }
+        arena.tick(2);
+        assertEquals(power(arena, "light_bounty"), boss.taken(DamagePool.TALENT), CLOSE); assertEquals(8, friend.healed, CLOSE); assertEquals(8, arena.hero.healed, CLOSE);
+        arena.tick(30); double before = boss.taken(DamagePool.TALENT);
+        arena.basic(boss); arena.tick(2); assertEquals(before, boss.taken(DamagePool.TALENT), CLOSE, "the time is over");
+        sound(arena);
+    }
+
+    @Test void aFallenHeadPaysEverybodyNearAndLeavesASigil() {
+        Arena arena = beginner("light_bounty");
+        Fighter near = arena.friend(3, 6), far = arena.friend(20, 6), foe = arena.foe(0, 6);
+        near.health = far.health = arena.hero.health = 50;
+        arena.lookAt(foe); assertTrue(arena.cast("light_bounty")); arena.tick(10);
+        assertEquals("§6懸賞 8", gauge(arena));
+        arena.kill(foe); arena.tick(20);
+        assertEquals(54, near.health, CLOSE); assertEquals(54, arena.hero.health, CLOSE); assertEquals(50, far.health, CLOSE);
+        assertEquals("§f聖印 1/3", gauge(arena));
+        // Neither a cancelled bounty nor a creature that is only unloaded pays.
+        Fighter second = arena.foe(0, 5); arena.lookAt(second); assertTrue(arena.cast("light_bounty")); arena.tick(5);
+        arena.hub.of(TalentBranch.LIGHT).forget(second.body); arena.tick(20);
+        assertEquals(54, near.health, CLOSE); assertFalse(gauge(arena).contains("懸賞"));
+        assertTrue(arena.cast("light_bounty")); arena.tick(5); arena.hub.cancel(arena.player); arena.kill(second); arena.tick(20);
+        assertEquals(54, near.health, CLOSE); assertEquals(0, arena.recorder.models());
+        sound(arena);
+    }
+
+    @Test void twoBountiesOnOneHeadArePaidByTheirOwnCasters() {
+        Arena arena = beginner("light_bounty");
+        Fighter other = arena.friend(1, 0), foe = arena.foe(0, 5); Player second = (Player) other.body;
+        arena.talents.getPlayerTalents(second).setTalentLevel("light_bounty", 3);
+        arena.lookAt(foe); other.at.setYaw(10);
+        assertTrue(arena.cast("light_bounty")); assertTrue(arena.hub.cast(second, arena.tree.talent("light_bounty"), 3)); arena.tick(4);
+        arena.basic(foe); arena.tick(2);
+        assertEquals(power(arena, "light_bounty") / 10 * 2, foe.taken(), CLOSE);
+        arena.hub.cancel(arena.player); foe.hits.clear(); arena.tick(10); arena.basic(other, foe); arena.tick(2);
+        assertEquals(power(arena, "light_bounty") / 10, foe.taken(), CLOSE);
+        sound(arena);
+    }
+
+    // ---- variants
+
+    @Test void theHealingLeapsToTheTwoWorstWoundsOrComesHome() {
+        Arena arena = with("light_mend", "light_mend_chain");
+        Fighter first = arena.friend(0, 6), worst = arena.friend(3, 8), bad = arena.friend(-3, 8), fine = arena.friend(2, 5), slight = arena.friend(-2, 5);
+        first.health = 50; worst.health = 20; bad.health = 40; slight.health = 90;
+        arena.lookAt(first); assertTrue(arena.cast("light_mend")); arena.tick(40);
+        assertEquals(10, first.healed, CLOSE); assertEquals(6, worst.healed, CLOSE); assertEquals(4, bad.healed, CLOSE);
+        assertEquals(0, fine.healed + slight.healed, CLOSE);
+        Arena alone = with("light_mend", "light_mend_chain");
+        alone.hero.health = 50; assertTrue(alone.cast("light_mend"));
+        alone.tick(LightVfx.Mend.TOUCH + 1); assertEquals(10, alone.hero.healed, CLOSE);
+        alone.tick(30); assertEquals(10, alone.hero.healed, CLOSE); alone.tick(12); assertEquals(14, alone.hero.healed, CLOSE);
+        alone.tick(30); sound(arena); sound(alone);
+    }
+
+    @Test void thePillarWalksAfterTheCrosshairAndStaysWithinItsLimit() {
+        Arena arena = with("light_pillar", "light_pillar_sweep");
+        Fighter first = arena.foe(0, 8), late = arena.foe(5, 8);
+        arena.lookAt(first); assertTrue(arena.cast("light_pillar")); arena.tick(LightVfx.Judgement.FALL + 1);
+        assertEquals(0, late.taken(), CLOSE);
+        arena.lookAt(late); arena.tick(40);
+        double k = power(arena, "light_pillar");
+        assertTrue(late.taken() >= k * .6 && late.taken() < k, "met on the way: " + late.taken()); assertTrue(first.taken() < k * 1.2, "left behind: " + first.taken());
+        Arena still = with("light_pillar", "light_pillar_sweep");
+        Fighter boss = still.foe(0, 8); boss.boss = true; still.lookAt(boss); still.cast("light_pillar"); still.tick(60);
+        assertEquals(k * 1.25, boss.taken(), CLOSE);
+        Arena inside = with("light_lance", "light_pillar", "light_pillar_sweep");
+        triangle(inside); Fighter held = inside.foe(0, 8); inside.lookAt(held); inside.tick(1); held.hits.clear();
+        inside.cast("light_pillar"); inside.tick(60);
+        assertEquals(k * 1.5, held.taken(DamagePool.TALENT), CLOSE);
+        sound(arena); sound(still); sound(inside);
+    }
+
+    @Test void aLightShieldFlashesWhenItBreaksOrEnds() {
+        Arena arena = with("light_aegis", "light_aegis_flash");
+        Fighter friend = arena.friend(6, 0), foe = arena.foe(6, 2), far = arena.foe(0, 9);
+        friend.health = arena.hero.health = 50;
+        assertTrue(arena.cast("light_aegis")); arena.tick(10);
+        struck(arena, (Player) friend.body, foe, 5); friend.absorption = 2; arena.tick(2);
+        assertEquals(0, friend.healed, CLOSE, "it still holds");
+        struck(arena, (Player) friend.body, foe, 5); friend.absorption = 0; arena.tick(2);
+        assertEquals(3, friend.healed, CLOSE); assertEquals(0, arena.hero.healed, CLOSE);
+        arena.tick(8); assertTrue(foe.at.getZ() > 2.8, "staggers back: " + foe.at); assertEquals(.84, arena.hub.controls().outgoing(foe.body), CLOSE);
+        assertEquals(1, arena.hub.controls().outgoing(far.body), CLOSE);
+        arena.tick(120);
+        assertEquals(3, friend.healed, CLOSE, "once for each shield"); assertEquals(3, arena.hero.healed, CLOSE, "the caster's own ran out");
+        sound(arena);
+        Arena gone = with("light_aegis", "light_aegis_flash");
+        gone.hero.health = 50; assertTrue(gone.cast("light_aegis")); gone.tick(10); gone.hub.cancel(gone.player); gone.tick(140);
+        assertEquals(0, gone.hero.healed, CLOSE); sound(gone);
+    }
+    // ---- what a review found
+
+    /** A waystone, a dungeon door or a skill of his own took the friend away while the ribbon still pulled. */
+    @Test void theRibbonLetsGoOfAFriendWhoIsSuddenlyElsewhere() {
+        Arena arena = beginner("light_tether");
+        Fighter friend = arena.friend(0, 20); arena.lookAt(friend);
+        assertTrue(arena.cast("light_tether")); arena.tick(LightCraft.Ribbon.THROW + 3);
+        friend.at = at(arena, 60, 64, 60); friend.velocity.zero(); arena.tick(20);
+        assertEquals(0, friend.at.distance(at(arena, 60, 64, 60)), .5, "nobody drags him about there");
+        sound(arena);
+    }
 }

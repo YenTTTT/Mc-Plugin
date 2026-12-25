@@ -181,4 +181,156 @@ class FireSeriesTest {
         Arena single = Arena.of(TalentBranch.FIRE); single.lookAt(single.foe(0, 9)); Fighter cold = single.foe(4.6, 8.4);
         single.cast(STAR); single.tick(FALL + 12); assertTrue(cold.hits.isEmpty());
     }
+
+    // ---- breath, keg, stove
+
+    private static final String BREATH = "fire_breath", FUSE = "fire_fuse", HEARTH = "fire_hearth";
+    private static double pace(Arena arena) { var speed = arena.player.getAttribute(org.bukkit.attribute.Attribute.MOVEMENT_SPEED); return speed.getValue() / speed.getBaseValue(); }
+
+    @Test void aLongerBreathReachesFartherAndBurnsHotter() {
+        double[] near = new double[2], away = new double[2]; int[] left = new int[2];
+        for (int i = 0; i < 2; i++) {
+            Arena arena = knowing(3, BREATH); Fighter close = arena.foe(0, 4), far = arena.foe(0, 9), behind = arena.foe(0, -3);
+            arena.look(0, 5); assertTrue(arena.cast(BREATH)); arena.tick(2);
+            assertEquals(.5, pace(arena), 1e-6);
+            if (i == 0) { arena.again(BREATH); arena.tick(6); assertTrue(close.hits.isEmpty(), "half a second is the least"); }
+            arena.tick(70);
+            assertEquals(1, pace(arena), 1e-6); assertTrue(behind.hits.isEmpty());
+            near[i] = close.taken(); away[i] = far.taken(); left[i] = embers(arena);
+        }
+        double power = power(knowing(3, BREATH), BREATH);
+        assertEquals(.55 * power, near[0], 1e-6); assertEquals(0, away[0]); assertEquals(1, left[0]);
+        assertEquals(power, near[1], 1e-6); assertTrue(away[1] >= .45 * power); assertTrue(left[1] >= 5, "three and at least two: " + left[1]);
+    }
+    @Test void theStreamFollowsTheCrosshairAndStopsAtWalls() {
+        Arena arena = knowing(3, BREATH); Fighter left = arena.foe(5, 5), right = arena.foe(-5, 5);
+        arena.lookAt(left); arena.cast(BREATH); arena.tick(46); assertFalse(left.hits.isEmpty()); assertTrue(right.hits.isEmpty());
+        arena.lookAt(right); arena.tick(20); assertFalse(right.hits.isEmpty()); assertTrue(left.taken() < power(arena, BREATH));
+        Arena walled = knowing(3, BREATH); Fighter hidden = walled.foe(0, 6); walled.wall(-3, 3, 3, 3.5, 4); walled.look(0, 0);
+        walled.cast(BREATH); walled.tick(70); assertTrue(hidden.hits.isEmpty());
+    }
+    @Test void aStunMakesTheBreathGoDownTheWrongWay() {
+        Arena arena = knowing(3, BREATH); Fighter foe = arena.foe(0, 4);
+        var cooldowns = mock(TalentSkillManager.class); when(arena.plugin.getTalentSkillManager()).thenReturn(cooldowns);
+        arena.cast(BREATH); arena.tick(15); arena.hub.controls().stun(null, arena.player, 10); arena.tick(60);
+        assertTrue(foe.hits.isEmpty()); assertFalse(arena.open(BREATH)); assertEquals(1, pace(arena), 1e-6);
+        verify(cooldowns).reduceCooldown(arena.player, BREATH, 4.5);
+        assertTrue(arena.cast(BREATH), "one can try again");
+        arena.tick(5); arena.hub.cancel(arena.player); arena.tick(80);
+        assertTrue(foe.hits.isEmpty()); assertEquals(1, pace(arena), 1e-6); assertFalse(gauge(arena, arena.player).contains("吸氣"));
+    }
+    @Test void aStunInTheMiddleOfTheStreamEndsIt() {
+        Arena arena = knowing(3, BREATH); Fighter foe = arena.foe(0, 4);
+        arena.lookAt(foe); arena.cast(BREATH); arena.tick(46); int before = foe.hits.size(); assertTrue(before > 0 && before < 4);
+        arena.hub.controls().stun(null, arena.player, 6); arena.tick(40);
+        assertEquals(before, foe.hits.size()); assertEquals(1, pace(arena), 1e-6); assertTrue(arena.cast(BREATH));
+    }
+    private static long bang(Fighter foe) { return foe.hits.stream().mapToLong(Hit::tick).min().orElse(-1); }
+    @Test void embersEatTheCordAndMakeTheBangLarger() {
+        Arena slow = knowing(3, FUSE), fed = knowing(3, FUSE); Fighter calm = boss(slow, 0, 5), hot = boss(fed, 0, 5);
+        for (Arena arena : List.of(slow, fed)) { arena.lookAt(arena == slow ? calm : hot); assertTrue(arena.cast(FUSE)); assertFalse(arena.cast(FUSE), "one keg on a body"); }
+        fed.tick(20); hits(fed, hot, 8);
+        slow.tick(200); fed.tick(200);
+        double power = power(slow, FUSE);
+        assertEquals(power, calm.taken(), 1e-6); assertEquals(power * 1.3, hot.taken(), 1e-6);
+        assertTrue(Math.abs(bang(calm) - bang(hot) - 64) <= 1, bang(calm) + " " + bang(hot));
+    }
+    @Test void theBangHandsOutShortCordsThatEndThere() {
+        Arena arena = Arena.of(TalentBranch.FIRE); List<Fighter> crowd = new ArrayList<>();
+        for (int i = 0; i < 5; i++) crowd.add(arena.foe(-1 + i * .5, 5 + i % 2 * .8));
+        arena.lookAt(crowd.getFirst()); assertTrue(arena.cast(FUSE));
+        for (int t = 0; t < 300; t++) { arena.tick(1); if (t % 12 == 0 && t < 100) arena.basic(crowd.getFirst()); }
+        double power = power(arena, FUSE), all = crowd.stream().mapToDouble(Fighter::taken).sum();
+        System.out.printf("fuse, five close together: %.2f of its power at most, %.2f in all%n", crowd.stream().mapToDouble(Fighter::taken).max().orElseThrow() / power, all / power);
+        for (Fighter foe : crowd) assertTrue(foe.hits.size() <= 2 && foe.taken() <= power * 1.6, foe.hits.size() + " hits, " + foe.taken());
+        arena.tick(300); assertEquals(all, crowd.stream().mapToDouble(Fighter::taken).sum(), 1e-9, "it is over");
+    }
+    /** Heart, keg, breath, stove and detonation on five enemies who stand on each other's feet: every chain has to end. */
+    @Test void nothingFeedsItselfForEver() {
+        Arena arena = Arena.of(TalentBranch.FIRE); List<Fighter> crowd = new ArrayList<>();
+        for (int i = 0; i < 5; i++) crowd.add(arena.foe(-1 + i * .5, 4 + i % 2 * .8));
+        arena.lookAt(crowd.getFirst()); assertTrue(arena.cast(HEART));
+        for (String id : List.of(FUSE, HEARTH, "fire_wave", BREATH, "fire_spark", "fire_detonate")) { arena.cast(id); arena.tick(18); }
+        arena.tick(260);
+        for (Fighter foe : crowd) assertTrue(own(foe).size() <= 6, own(foe).size() + " times");
+        double before = crowd.stream().mapToDouble(Fighter::taken).sum(); arena.tick(300);
+        assertEquals(before, crowd.stream().mapToDouble(Fighter::taken).sum(), 1e-9); assertEquals(0, arena.refused);
+        System.out.printf("everything on five enemies: %.1f for each of them, %.1f of it by the heart%n", before / 5, crowd.stream().mapToDouble(foe -> foe.taken(DamagePool.ULTIMATE)).sum() / 5);
+    }
+    @Test void aKegIsLeftBehindByWhoeverGoesToAnotherWorld() {
+        Arena arena = Arena.of(TalentBranch.FIRE); Fighter bearer = arena.foe(0, 5), beside = arena.foe(1, 5.5);
+        arena.lookAt(bearer); assertTrue(arena.cast(FUSE)); arena.tick(10); arena.depart(bearer); arena.tick(160);
+        assertEquals(0, bearer.taken(), 1e-9); assertEquals(0, beside.taken(), 1e-9); assertEquals(0, arena.recorder.models());
+    }
+    @Test void aKegGoesOffWhenItsBearerFalls() {
+        Arena arena = knowing(3, FUSE); Fighter bearer = arena.foe(0, 5), near = arena.foe(2, 5), far = arena.foe(6, 5);
+        arena.lookAt(bearer); arena.cast(FUSE); arena.tick(20); assertTrue(near.hits.isEmpty());
+        arena.kill(bearer); arena.tick(3);
+        assertEquals(.6 * power(arena, FUSE), near.taken(), 1e-6); assertTrue(far.hits.isEmpty());
+        arena.tick(80); assertEquals(power(arena, FUSE), near.taken(), 1e-6);
+        // Whoever cancels takes the kegs along.
+        arena.lookAt(near); arena.cast(FUSE); arena.tick(10); arena.hub.cancel(arena.player); double before = near.taken(); arena.tick(200); assertEquals(before, near.taken(), 1e-9);
+        arena.settle(100); assertEquals(0, arena.recorder.models());
+    }
+    @Test void everybodyAtTheStoveLeavesEmbersOfItsHost() {
+        Arena arena = knowing(3, HEARTH); Fighter foe = boss(arena, 0, 6), friend = arena.friend(1, 2), stranger = arena.friend(12, 0);
+        friend.health = arena.hero.health = 50;
+        assertTrue(arena.cast(HEARTH)); arena.tick(1);
+        arena.basic(friend, foe); arena.basic(friend, foe); arena.basic(stranger, foe); arena.tick(2); assertEquals(1, embers(arena), "one in twelve ticks, and only from those who sit there");
+        arena.tick(12); arena.basic(friend, foe); arena.tick(2); assertEquals(2, embers(arena));
+        arena.basic(foe); arena.tick(2); assertEquals(4, embers(arena), "the host leaves his own and one more");
+        arena.tick(200);
+        assertEquals(58, friend.health, 1e-6); assertEquals(58, arena.hero.health, 1e-6); assertEquals(0, stranger.healed);
+        assertTrue(foe.taken() < .25 * power(arena, HEARTH)); assertFalse(arena.open(HEARTH));
+    }
+    @Test void embersNeverStickToFriends() {
+        Arena arena = knowing(3, HEARTH); Fighter friend = arena.friend(1, 2), other = arena.friend(0, 3);
+        assertTrue(arena.cast(HEARTH)); arena.tick(1);
+        arena.basic(friend, other); arena.basic(other); arena.tick(3);
+        assertEquals(0, embers(arena));
+    }
+    @Test void theKickCarriesMostOfItAndGoesWhereOneLooks() {
+        Arena arena = knowing(3, HEARTH); Fighter ahead = arena.foe(0, 7), side = arena.foe(7, 2), friend = arena.friend(0, 4);
+        arena.cast(HEARTH); arena.tick(4); assertTrue(arena.again(HEARTH)); arena.tick(10); assertTrue(ahead.hits.isEmpty() && arena.open(HEARTH), "not at once");
+        arena.hero.at.setX(20); arena.again(HEARTH); arena.tick(20); assertTrue(ahead.hits.isEmpty() && arena.open(HEARTH), "not from afar");
+        arena.hero.at.setX(0); arena.look(0, 10); arena.again(HEARTH); arena.tick(20);
+        assertTrue(ahead.taken() >= .85 * power(arena, HEARTH) - 1e-6); assertTrue(side.taken() < .1); assertTrue(friend.hits.isEmpty()); assertFalse(arena.open(HEARTH));
+        double healed = friend.healed; arena.tick(100); assertEquals(healed, friend.healed, 1e-9);
+        assertEquals(0, arena.recorder.models() - embers(arena), 5, "only the embers are left");
+    }
+
+    // ---- variants
+
+    @Test void aSparkSkipsToTwoMoreButNotToTheSameOne() {
+        Arena arena = Arena.of(TalentBranch.FIRE), plain = Arena.of(TalentBranch.FIRE).without("fire_spark_skip");
+        double power = power(arena, "fire_spark");
+        for (Arena one : List.of(arena, plain)) {
+            Fighter first = one.foe(0, 6), second = one.foe(2.5, 7), third = one.foe(-1, 9), late = one.foe(-3, 10);
+            one.lookAt(first); one.cast("fire_spark"); one.tick(70);
+            assertEquals(power, first.taken(), 1e-6);
+            for (Fighter other : List.of(second, third)) assertEquals(one == arena ? .4 * power : 0, other.taken(), 1e-6);
+            assertTrue(late.hits.isEmpty());
+        }
+    }
+    @Test void theReturningWallBringsThemHalfWayBack() {
+        for (double far : new double[]{4, 6}) {
+            Arena arena = Arena.of(TalentBranch.FIRE), plain = Arena.of(TalentBranch.FIRE).without("fire_wave_back");
+            Fighter foe = arena.foe(0, far), other = plain.foe(0, far);
+            for (Arena one : List.of(arena, plain)) { one.look(0, 0); one.cast("fire_wave"); one.tick(50); }
+            System.out.printf("wall from %.0f: back at %.1f, without %.1f%n", far, foe.at.getZ(), other.at.getZ());
+            assertTrue(foe.at.getZ() > 1 && foe.at.getZ() < far * .75, "stands at " + foe.at.getZ()); assertTrue(other.at.getZ() > far);
+            assertEquals(1.25, foe.taken() / other.taken(), .001);
+        }
+    }
+    @Test void theFootprintsGoOffInOrder() {
+        Arena arena = Arena.of(TalentBranch.FIRE); Fighter early = arena.foe(1.6, 1), late = arena.foe(1.6, 7), wide = arena.foe(4, 4);
+        arena.look(0, 0); assertTrue(arena.cast("fire_rush")); arena.tick(3); assertFalse(arena.open("fire_rush"));
+        arena.tick(6); early.hits.clear(); late.hits.clear(); int marks = embers(arena);
+        assertTrue(arena.again("fire_rush")); arena.tick(24);
+        assertEquals(1, early.hits.size()); assertEquals(1, late.hits.size()); assertTrue(wide.hits.isEmpty());
+        assertTrue(late.hits.getFirst().tick() - early.hits.getFirst().tick() >= 6);
+        assertEquals(.3 * power(arena, "fire_rush"), early.taken(), 1e-6); assertTrue(embers(arena) > marks); assertFalse(arena.open("fire_rush"));
+        int now = embers(arena); arena.tick(60); assertEquals(now, embers(arena), "burnt out prints lay no more embers");
+        Arena plain = Arena.of(TalentBranch.FIRE).without("fire_rush_trail"); plain.cast("fire_rush"); plain.tick(10); assertFalse(plain.open("fire_rush"));
+    }
 }

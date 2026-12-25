@@ -5,6 +5,7 @@ import com.customrpg.talents.runtime.TalentControlEvent.Kind;
 import org.bukkit.NamespacedKey;
 import org.bukkit.attribute.*;
 import org.bukkit.entity.*;
+import org.bukkit.potion.PotionEffectType;
 import org.bukkit.util.Vector;
 
 import java.util.*;
@@ -111,6 +112,25 @@ public final class Controls {
         Vector v = velocity.clone();
         if (v.length() > 2.5) v.normalize().multiply(2.5);
         target.setVelocity(v.multiply(boss(target) ? .2 : target instanceof Player player ? 1 - steady(player) : 1));
+    }
+    /** Throws a target so that it comes to rest about so many blocks away, if nothing is in its way. Bosses barely move. */
+    public void hurl(LivingEntity target, Vector way, double blocks, double lift) {
+        Vector flat = way.clone().setY(0);
+        if (flat.lengthSquared() < 1e-6 || blocks <= 0) { push(target, new Vector(0, lift, 0)); return; }
+        double weight = !target.hasGravity() || target instanceof Flying ? 0 : .08;
+        push(target, flat.normalize().multiply(blocks / glide(lift, ((Entity) target).isOnGround(), weight, target.hasPotionEffect(PotionEffectType.SLOW_FALLING) ? Math.min(.01, weight) : weight)).setY(lift));
+    }
+    /** How far a body gets in all for each block per tick it is thrown with. Whoever stood on the ground loses nearly half of the speed with the first step, the air takes 9% a tick, and the ground stops the slide. Slow falling makes a body lighter on its way down only. */
+    static double glide(double lift, boolean stood, double weight, double falling) {
+        double way = 0, speed = 1, high = 0, rise = lift; boolean ground = stood;
+        for (int tick = 0; tick < 80 && speed > .003; tick++) {
+            way += speed; high += rise;
+            speed *= ground ? .546 : .91;
+            rise = (rise - (rise > 0 ? weight : falling)) * .98;
+            ground = high <= 0;
+            if (ground) { high = 0; rise = Math.max(0, rise); }
+        }
+        return way;
     }
     /** The share of a throw that a player does not feel. */
     private static double steady(Player player) {

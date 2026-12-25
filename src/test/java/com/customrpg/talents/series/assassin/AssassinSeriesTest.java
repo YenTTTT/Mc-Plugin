@@ -65,6 +65,7 @@ class AssassinSeriesTest {
         assertTrue(arena.cast("assassin_step")); assertEquals(there.getZ(), arena.hero.at.getZ(), .01); assertEquals(1, standing());
     }
     @Test void crescentsComeFromEveryDoubleThatCanSeeTheEnemy() {
+        arena.without("assassin_cross_caltrops");
         Fighter foe = arena.foe(0, 8);
         leaveAt(7, 8); leaveAt(-7, 8); leaveAt(0, 15); stand(0, 0);
         arena.wall(-4.5, 5, -4, 11, 5);
@@ -288,5 +289,229 @@ class AssassinSeriesTest {
         assertEquals(0, standing()); assertEquals(1, series.standing(other));
         foe.hits.clear(); arena.kill(foe); arena.tick(2);
         assertEquals(1, standing(), "a kill leaves a double where the enemy fell");
+    }
+
+    // ---- poison
+
+    private static final String VENOM = "assassin_venom", DECOY = "assassin_decoy", PACK = "assassin_pack";
+    private int doses(Fighter foe) { return series.doses(arena.player, foe.body); }
+    private double poison(Fighter foe) { return foe.taken(com.customrpg.balance.DamagePool.DOT); }
+
+    @Test void wetBladesLeaveDosesThatEatForFourSeconds() {
+        Fighter foe = arena.foe(0, 2.5);
+        arena.basic(foe); arena.tick(1); assertEquals(0, doses(foe), "dry blades leave nothing");
+        assertTrue(arena.cast(VENOM)); arena.tick(1);
+        arena.basic(foe); arena.tick(1); assertEquals(1, doses(foe));
+        arena.tick(90); assertEquals(0, doses(foe)); assertEquals(power(VENOM) * Venom.DOSE, poison(foe), EPS, "one dose to the end");
+        assertTrue(arena.cast(VENOM)); arena.basics(foe, 9); assertEquals(Venom.MOST, doses(foe), "five and no more");
+        arena.tick(160); assertEquals(0, doses(foe));
+        arena.basic(foe); arena.tick(1); assertEquals(0, doses(foe), "the blades have run dry");
+    }
+    @Test void doublesPoisonTooAndABackstabBurstsFiveDosesOnce() {
+        Fighter foe = arena.foe(0, 3), near = arena.foe(2.5, 4), far = arena.foe(0, 12);
+        assertTrue(arena.cast(VENOM)); arena.basics(foe, 4); assertEquals(4, doses(foe));
+        stand(0, 4.5); arena.basic(foe); arena.tick(1);
+        assertEquals(5, doses(foe), "the stab that brings the fifth dose does not burst it");
+        double before = poison(foe); arena.tick(9); arena.basic(foe); arena.tick(1);
+        assertTrue(poison(foe) - before > power(VENOM) * Venom.DOSE * Venom.MOST * .7, "what was still to come is paid at once");
+        assertEquals(1, doses(foe), "only the dose of the bursting blow is left");
+        arena.tick(VenomVfx.Burst.FLIGHT); assertEquals(2, doses(near)); assertEquals(0, doses(far));
+        arena.tick(200); leaveAt(5, 3); stand(0, 0); foe.hits.clear();
+        assertTrue(arena.cast(VENOM)); arena.lookAt(foe); assertTrue(arena.cast("assassin_cross")); arena.tick(14);
+        assertEquals(1, doses(foe), "the blade of the double was wet");
+    }
+    /** One enemy, hit twice a second from the front or from behind, with doubles around. */
+    private double venomous(boolean behind) {
+        Arena own = Arena.of(TalentBranch.ASSASSIN); 
+        Fighter boss = own.monster(Warden.class, EntityType.WARDEN, 0, 3);
+        if (behind) for (double x : new double[]{5, -5}) { own.hero.at = new Location(own.world, x, Arena.FLOOR, 5); own.tick(1); own.look(x > 0 ? -90 : 90, -60); own.cast("assassin_cross"); own.tick(16); }
+        own.hero.at = new Location(own.world, 0, Arena.FLOOR, behind ? 5 : 1); own.tick(1); own.lookAt(boss);
+        boss.hits.clear(); assertTrue(own.cast(VENOM));
+        for (int i = 0; i < 300; i++) { if (i % 10 == 5) own.basic(boss); own.tick(1); }
+        return boss.taken(com.customrpg.balance.DamagePool.DOT) / own.tree.talent(VENOM).power(3);
+    }
+    @Test void poisonIsWorthItsPowerAndBackstabsMakeItBetter() {
+        double front = venomous(false), back = venomous(true);
+        assertTrue(front > .6 && front < 1.1, "front " + front); assertTrue(back > front * 1.1 && back < 1.6, "back " + back);
+    }
+    @Test void poisonAmongFiveDoesNotFeedItself() {
+        List<Fighter> crowd = new ArrayList<>();
+        for (int i = 0; i < 5; i++) crowd.add(arena.foe(Math.sin(i * 1.26) * 1.6, 5 + Math.cos(i * 1.26) * 1.6));
+        arena.look(0, 15); assertTrue(arena.cast("assassin_smoke")); arena.tick(12);
+        crowd.forEach(f -> f.hits.clear());
+        assertTrue(arena.cast(VENOM)); stand(0, 2.4);
+        for (int i = 0; i < 400; i++) {
+            if (i % 10 == 0) arena.basic(crowd.get(i / 10 % 5));
+            if (i % 40 == 10) { arena.look(0, 0); arena.cast("assassin_flurry"); }
+            if (i % 100 == 99) { arena.look(0, 15); arena.cast("assassin_smoke"); }
+            arena.tick(1);
+            if (i > 160 + VenomVfx.Burst.FLIGHT + Venom.EATS) for (Fighter one : crowd) assertEquals(0, doses(one), "tick " + i);
+        }
+        double most = crowd.stream().mapToDouble(this::poison).max().orElseThrow() / power(VENOM);
+        assertTrue(most < 1.6, "" + most);
+    }
+
+    // ---- the straw man
+
+    @Test void theBlowHitsStrawAndItsOwnerStandsBehindTheAttacker() {
+        Fighter boss = arena.foe(0, 6); boss.boss = true;
+        arena.lookAt(boss); assertTrue(arena.cast(DECOY)); arena.tick(10);
+        assertEquals("§e草人", series.gauge(arena.player));
+        arena.without("assassin_feint"); assertEquals(0, blow(boss).getDamage(), EPS);
+        arena.tick(2);
+        assertTrue(arena.hero.at.getZ() > 6.5, "behind him"); assertTrue(Math.abs(Math.abs(arena.hero.at.getYaw()) - 180) < 1);
+        arena.tick(14); assertEquals(1, standing()); assertEquals(0, series.places(arena.player).getFirst().getZ(), .01, "a double where the blow fell");
+        arena.hurt(boss, 1); boss.hits.clear(); arena.tick(16);
+        arena.basic(boss); arena.tick(1);
+        assertEquals((.06 + power(DECOY)) * BACK, boss.hits.stream().filter(h -> h.tick() == arena.now()).mapToDouble(Hit::k).sum(), EPS, "an ambush, also after being hurt");
+        assertEquals(10, blow(boss).getDamage(), EPS, "one blow only");
+    }
+    @Test void withoutRoomOrFromAfarOnlyTheBlowIsLost() {
+        Fighter archer = arena.foe(0, 20);
+        assertTrue(arena.cast(DECOY)); arena.tick(5);
+        assertEquals(0, blow(archer).getDamage(), EPS); arena.tick(3);
+        assertEquals(0, arena.hero.at.getZ(), EPS); assertEquals(0, standing());
+        assertEquals(10, blow(archer).getDamage(), EPS, "used up");
+        Fighter jailed = arena.foe(0, 8);
+        arena.wall(-4, 5.8, -.35, 11, 5); arena.wall(.35, 5.8, 4, 11, 5); arena.wall(-4, 8.35, 4, 11, 5);
+        assertTrue(arena.cast(DECOY)); arena.tick(5);
+        assertEquals(0, blow(jailed).getDamage(), EPS); arena.tick(3); assertEquals(0, arena.hero.at.getZ(), EPS);
+        arena.tick(60); jailed.hits.clear(); stand(0, 6.5); arena.basic(jailed); arena.tick(1); assertTrue(jailed.taken() < .2, "no ambush either");
+    }
+    @Test void anUnusedStrawManHoldsMonstersUntilTheyAreStruck() {
+        Fighter one = arena.foe(4, 6), two = arena.foe(-4, 6), boss = arena.foe(0, 9); boss.boss = true;
+        for (Fighter each : List.of(one, two, boss)) ((Mob) each.body).setTarget(arena.player);
+        arena.look(180, 0); assertTrue(arena.cast(DECOY)); arena.tick(33);
+        assertNull(series.gauge(arena.player));
+        assertNull(((Mob) one.body).getTarget()); assertEquals(arena.player, ((Mob) boss.body).getTarget(), "a boss is not fooled");
+        assertTrue(arena.hub.overlooked(one.body, arena.player)); assertFalse(arena.hub.overlooked(boss.body, arena.player));
+        stand(8, -6); arena.tick(30);
+        assertTrue(one.at.distance(new Location(arena.world, 0, Arena.FLOOR, Straw.BEHIND)) < 3.5, "it goes for the straw: " + one.at);
+        ((Mob) two.body).setTarget(arena.player); arena.tick(1); assertFalse(arena.hub.overlooked(two.body, arena.player), "who was struck knows better");
+        arena.tick(60);
+        assertFalse(arena.hub.overlooked(one.body, arena.player)); assertEquals(arena.player, ((Mob) one.body).getTarget(), "and then it remembers"); assertEquals(0, arena.recorder.models());
+    }
+
+    // ---- the pack
+
+    @Test void doublesRunOverTheGroundEachToItsOwnEnemyAndStabItsBack() {
+        Fighter left = arena.foe(5, 8), right = arena.foe(-5, 8);
+        leaveAt(4, 0); leaveAt(-4, 0); stand(0, -2);
+        for (Fighter foe : List.of(left, right)) foe.hits.clear();
+        assertTrue(arena.cast(PACK));
+        List<Location> before = series.places(arena.player);
+        for (int i = 0; i < 70; i++) {
+            arena.tick(1);
+            List<Location> now = series.places(arena.player);
+            for (int d = 0; d < 2; d++) assertTrue(now.get(d).distance(before.get(d)) < Pack.SPEED + .05, "they run, they do not jump");
+            before = now;
+        }
+        arena.tick(10);
+        for (Fighter foe : List.of(left, right)) {
+            assertTrue(foe.hits.size() >= 3, "" + foe.hits.size());
+            double k = power(PACK) * (AssassinSeries.PACK_FIRST + AssassinSeries.PACK_EACH) / 5 * BACK;
+            assertEquals(k * foe.hits.size(), foe.taken(), EPS, "every one from behind");
+            assertTrue(series.places(arena.player).stream().anyMatch(at -> at.distance(foe.at) < 2 && AssassinSeries.behind(foe.body, at)), "and there they stay");
+        }
+        // From there everything else works as ever.
+        assertEquals(2, standing()); right.removed = true; left.hits.clear();
+        arena.lookAt(left); assertTrue(arena.cast("assassin_cross")); arena.tick(12); assertTrue(left.hits.size() >= 2);
+        left.hits.clear(); arena.lookAt(left); assertTrue(arena.cast("assassin_rush")); arena.tick(40); assertTrue(left.hits.size() >= 2); assertEquals(1, standing());
+    }
+    @Test void severalOnOneBossAreWorthThePower() {
+        Fighter boss = arena.monster(Warden.class, EntityType.WARDEN, 0, 8);
+        assertTrue(arena.cast(PACK)); assertEquals(1, standing(), "one steps out of its owner"); arena.tick(90);
+        double alone = boss.taken() / power(PACK);
+        arena.tick(300); for (int i = 0; i < 4; i++) leaveAt(i < 2 ? 5 : -5, i % 2 * 5); stand(0, 0); boss.hits.clear();
+        assertTrue(arena.cast(PACK)); arena.tick(90);
+        double four = boss.taken() / power(PACK);
+        assertTrue(alone > .5 && four > alone * 1.4 && four < 1.6, alone + " " + four);
+    }
+    @Test void theNextOneIsHuntedWhenOneFallsAndSwappingWorksOnTheRun() {
+        Fighter first = arena.foe(0, 5).health(5), second = arena.foe(6, 9);
+        assertTrue(arena.cast(PACK)); arena.tick(60);
+        assertTrue(first.dead()); assertFalse(second.hits.isEmpty(), "it went on");
+        arena.tick(30); Location there = series.places(arena.player).stream().filter(at -> at.distance(second.at) < 2.2).findFirst().orElseThrow();
+        second.removed = true;
+        var d = there.clone().add(0, 1.2, 0).toVector().subtract(arena.player.getEyeLocation().toVector());
+        arena.look(Math.toDegrees(Math.atan2(-d.getX(), d.getZ())), -Math.toDegrees(Math.atan2(d.getY(), Math.hypot(d.getX(), d.getZ()))));
+        assertTrue(arena.cast("assassin_step")); assertTrue(arena.hero.at.distance(there) < .2);
+    }
+    @Test void theyGoRoundAWallAndNotThroughIt() {
+        Fighter foe = arena.foe(0, 9);
+        arena.wall(-2, 4, 2, 5, 1);
+        assertTrue(arena.cast(PACK));
+        for (int i = 0; i < 74; i++) {
+            arena.tick(1); Location at = series.places(arena.player).getFirst();
+            assertFalse(at.getX() > -1.9 && at.getX() < 1.9 && at.getZ() > 4.1 && at.getZ() < 4.9 && at.getY() < Arena.FLOOR + .9, "inside the wall at tick " + i);
+        }
+        assertFalse(foe.hits.isEmpty());
+    }
+
+    // ---- variants
+
+    @Test void caltropsPrickThreeTimesAndSlow() {
+        Fighter foe = arena.foe(0, 7);
+        assertTrue(cast("assassin_cross", foe)); arena.tick(16 + Caltrops.FALL);
+        assertTrue(arena.hub.controls().slowed(foe.body) > .25); arena.tick(110);
+        assertEquals(3, foe.hits.stream().filter(h -> Math.abs(h.k() - power("assassin_cross") * AssassinSeries.PRICK) < EPS).count());
+        assertEquals(0, arena.hub.controls().slowed(foe.body), EPS);
+    }
+    @Test void litSmokeStunsPaysTheRestAndIsGone() {
+        Fighter foe = arena.foe(0, 7); Arena watched = arena.twin(); Fighter other = watched.foe(0, 7);
+        for (Arena one : List.of(arena, watched)) { one.look(0, 12); assertTrue(one.cast("assassin_smoke")); one.tick(50); }
+        assertTrue(arena.again("assassin_smoke")); arena.tick(AssassinVfx.Smoke.FUSE + 1);
+        assertTrue(arena.hub.controls().stunned(foe.body)); double paid = foe.taken();
+        watched.tick(120); assertEquals(other.taken(), paid, .02, "neither more nor less than watching would have given");
+        arena.tick(60); assertEquals(paid, foe.taken(), EPS); assertEquals(0, arena.hub.controls().slowed(foe.body), EPS); assertFalse(arena.open("assassin_smoke"));
+    }
+    @Test void backstabsKeepTheFlurryGoingAndDistanceIsNoExcuse() {
+        Fighter foe = arena.foe(0, 3);
+        assertTrue(cast("assassin_flurry", foe)); arena.tick(40); assertEquals(8, foe.hits.size(), "from the front nothing is added");
+        stand(0, 5); foe.hits.clear(); arena.lookAt(foe); assertTrue(arena.cast("assassin_flurry")); arena.tick(40);
+        assertEquals(11, foe.hits.size()); assertTrue(foe.taken() < power("assassin_flurry") * 1.5, "" + foe.taken() / power("assassin_flurry"));
+        stand(0, -3.5); foe.hits.clear(); assertTrue(cast("assassin_flurry", foe)); arena.tick(40); assertEquals(8, foe.hits.size()); assertTrue(arena.hero.at.getZ() > 0);
+        arena.without("assassin_flurry_more"); stand(0, -3.5); arena.lookAt(foe); assertFalse(arena.cast("assassin_flurry"));
+    }
+    @Test void twoAssassinsKeepTheirPoisonAndStrawApart() {
+        Fighter friend = arena.friend(3, 0), foe = arena.foe(0, 3); Player other = (Player) friend.body;
+        for (String id : arena.tree.talents().keySet()) arena.talents.getPlayerTalents(other).setTalentLevel(id, 1);
+        assertTrue(arena.cast(VENOM)); arena.basic(friend, foe); arena.tick(1); assertEquals(0, doses(foe)); assertEquals(0, series.doses(other, foe.body));
+        arena.basic(foe); arena.tick(1); assertEquals(1, doses(foe)); assertEquals(0, series.doses(other, foe.body));
+        assertTrue(arena.hub.cast(other, arena.tree.talent(DECOY), 1)); arena.tick(3);
+        assertEquals(10, blow(foe).getDamage(), EPS, "a friend's straw man is not mine");
+        arena.hub.cancel(arena.player); arena.tick(1); assertEquals(0, doses(foe)); assertEquals("§e草人", series.gauge(other));
+    }
+
+    // ---- what the straw man is no use against
+
+    @Test void burnsAndBlowsAlreadyDodgedDoNotCutTheStraw() {
+        Fighter foe = arena.foe(0, 6);
+        arena.lookAt(foe); assertTrue(arena.cast(DECOY)); arena.tick(5);
+        EntityDamageEvent burn = mock(EntityDamageEvent.class); when(burn.getDamage()).thenReturn(2.0); when(burn.getCause()).thenReturn(EntityDamageEvent.DamageCause.FIRE_TICK);
+        series.mitigate(burn, arena.player, foe.body, 2); verify(burn, never()).setCancelled(true);
+        EntityDamageEvent dodged = mock(EntityDamageEvent.class); when(dodged.isCancelled()).thenReturn(true);
+        series.mitigate(dodged, arena.player, foe.body, 0); arena.tick(2);
+        assertEquals("§e草人", series.gauge(arena.player), "still waiting for a real blow"); assertEquals(0, arena.hero.at.getZ(), EPS);
+        assertEquals(0, blow(foe).getDamage(), EPS); arena.tick(2); assertTrue(arena.hero.at.getZ() > 6.5);
+    }
+    @Test void nobodySlipsThroughAWallBehindWhoeverStruck() {
+        Fighter foe = arena.foe(0, 6);
+        arena.wall(-9, 3, 9, 4, 5);
+        assertTrue(arena.cast(DECOY)); arena.tick(5);
+        assertEquals(0, blow(foe).getDamage(), EPS); arena.tick(3);
+        assertEquals(0, arena.hero.at.getZ(), EPS); assertEquals(0, standing());
+    }
+    @Test void withAWallAtTheBackTheStrawManStaysInTheSameRoom() {
+        arena.wall(-9, -1, 9, -.5, 5);
+        arena.look(0, 0); assertTrue(arena.cast(DECOY)); arena.tick(33);
+        assertTrue(series.straw(arena.player).getZ() > -.5, "" + series.straw(arena.player));
+    }
+    @Test void doublesDoNotStabThroughAWall() {
+        Fighter foe = arena.foe(0, 9);
+        assertTrue(cast(PACK, foe)); arena.tick(2);
+        // Doors fall shut on all sides of him before his hunter arrives.
+        for (double[] w : new double[][]{{-1, 7.9, 1, 8.3}, {-1, 9.7, 1, 10.1}, {-1, 7.9, -.7, 10.1}, {.7, 7.9, 1, 10.1}}) arena.wall(w[0], w[1], w[2], w[3], 3);
+        arena.tick(90); assertTrue(foe.hits.isEmpty(), foe.hits.size() + " stabs through the wall");
     }
 }

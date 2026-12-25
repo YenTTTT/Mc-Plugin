@@ -74,6 +74,19 @@ class TalentMenusTest {
         scheduled.getLast().run(); assertTrue(screen.title().contains("流派"));
         menu.onInventoryClick(screen.click(player, slot, ClickType.LEFT)); assertTrue(screen.title().contains("烈焰"));
     }
+    @Test void aVariantAndItsSkillKnowEachOther() {
+        TalentTree tree = new TalentTree(TalentBranch.FIRE, 1, "BLAZE_POWDER", FIRE.signature(), Map.of("fire_spark", spark, "skip", new Talent("skip", "彈火", List.of("打中之後再跳 {hops} 個敵人。"), TalentType.PASSIVE, "",
+                TalentBranch.FIRE, 1, 18, "MAGMA_CREAM", 3, List.of(new Talent.Prerequisite("fire_spark", 3)), 0, 0, new double[0], Map.of("hops", new double[]{2}), "fire_spark")));
+        when(talents.getTalentTree(TalentBranch.FIRE)).thenReturn(tree);
+        trees.open(player, TalentBranch.FIRE); assertTrue(screen.name(TalentCatalog.VARIANT_SLOT).contains("變招"));
+        assertTrue(screen.lore(18).getFirst().contains("火種彈"), screen.lore(18).toString()); assertTrue(screen.lore(18).stream().anyMatch(line -> line.contains("按 Q")));
+        assertTrue(screen.lore(spark.slot()).stream().anyMatch(line -> line.contains("彈火") && line.contains("還沒學")), screen.lore(spark.slot()).toString());
+        assertTrue(screen.lore(spark.slot()).stream().noneMatch(line -> line.contains("再跳")));
+        own.setTalentLevel("fire_spark", 3); own.setTalentLevel("skip", 1); trees.open(player, TalentBranch.FIRE);
+        assertTrue(screen.lore(spark.slot()).stream().anyMatch(line -> line.replaceAll("§.", "").equals("打中之後再跳 2 個敵人。")), screen.lore(spark.slot()).toString());
+        tree(TalentCatalog.VARIANT_SLOT, ClickType.LEFT); verify(talents, never()).upgradeTalent(any(), any());
+        when(talents.getTalentTree(TalentBranch.FIRE)).thenReturn(TalentTree.empty(TalentBranch.FIRE)); trees.open(player, TalentBranch.FIRE); assertNull(screen.open.getItem(TalentCatalog.VARIANT_SLOT), "a tree without variants says nothing about them");
+    }
     @Test void withoutAnAnimationTheMenuStaysOpen() {
         trees.open(player, TalentBranch.FIRE); Inventory before = screen.open; tree(spark.slot(), ClickType.DROP);
         assertSame(before, screen.open); assertTrue(scheduled.isEmpty());

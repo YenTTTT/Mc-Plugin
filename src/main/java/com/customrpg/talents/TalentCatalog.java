@@ -12,10 +12,10 @@ import java.util.*;
  */
 public final class TalentCatalog {
     private static final Set<String> KEYS = Set.of("name", "type", "kind", "icon", "slot", "max-rank", "points", "after", "cooldown", "mana",
-            "power", "text", "values");
+            "power", "text", "values", "changes");
     private static final Set<String> SKILL_KEYS = Set.of("name", "icon", "cooldown", "mana", "power", "text", "values");
-    /** The tree view keeps these for navigation, the signature card and the player card. */
-    public static final int SIGNATURE_SLOT = 4, BACK_SLOT = 45, PLAYER_SLOT = 53;
+    /** The tree view keeps these for navigation, the signature card, the word about variants and the player card. */
+    public static final int SIGNATURE_SLOT = 4, VARIANT_SLOT = 9, BACK_SLOT = 45, PLAYER_SLOT = 53;
 
     private TalentCatalog() {}
 
@@ -29,7 +29,7 @@ public final class TalentCatalog {
         var list = root.getConfigurationSection("talents");
         if (list == null || list.getKeys(false).isEmpty()) throw bad("talents", "沒有寫");
         Map<String, Talent> talents = new LinkedHashMap<>();
-        Set<Integer> slots = new HashSet<>(Set.of(SIGNATURE_SLOT, BACK_SLOT, PLAYER_SLOT));
+        Set<Integer> slots = new HashSet<>(Set.of(SIGNATURE_SLOT, VARIANT_SLOT, BACK_SLOT, PLAYER_SLOT));
         for (String id : list.getKeys(false)) {
             if (!id.matches("[a-z][a-z0-9_]{2,40}")) throw bad("talents." + id, "代號只能用小寫英文、數字和底線，3 到 41 個字");
             var section = list.getConfigurationSection(id);
@@ -41,6 +41,11 @@ public final class TalentCatalog {
         for (Talent talent : talents.values()) for (var pre : talent.after()) {
             Talent needed = talents.get(pre.talent());
             if (needed == null || pre.rank() < 1 || pre.rank() > needed.maxRank()) throw bad("talents." + talent.id() + ".after", "沒有「" + pre.talent() + "」這個天賦，或它沒有 " + pre.rank() + " 級");
+        }
+        for (Talent talent : talents.values()) if (talent.variant()) {
+            Talent changed = talents.get(talent.changes());
+            if (changed == null || !changed.type().castable()) throw bad("talents." + talent.id() + ".changes", "沒有「" + talent.changes() + "」這個可以施放的技能");
+            if (talent.after().stream().noneMatch(pre -> pre.talent().equals(changed.id()))) throw bad("talents." + talent.id() + ".after", "變招要先學會它改變的技能，加上 " + changed.id());
         }
         for (String id : talents.keySet()) acyclic(talents, id, new HashSet<>());
         return new TalentTree(branch, version, focus, signature, talents);
@@ -72,10 +77,11 @@ public final class TalentCatalog {
         }
         boolean active = type.castable();
         if (!active) for (String key : List.of("kind", "cooldown", "mana", "power")) if (s.contains(key)) throw bad(id + "." + key, "被動天賦用不到，拿掉");
+        if (active && s.contains("changes")) throw bad(id + ".changes", "只有被動天賦能改變別的技能");
         return new Talent(id, text(s, "name"), lines(s, "text"), type, active ? kind(s) : "", branch, ranks, (int) number(s, "slot", 0, 53), item(s, "icon"),
                 s.contains("points") ? (int) number(s, "points", 0, 59) : 0, after,
                 active ? number(s, "cooldown", .5, 300) : 0, active ? number(s, "mana", 0, 200) : 0,
-                active ? ranked(s, "power", ranks) : new double[0], values(s, ranks));
+                active ? ranked(s, "power", ranks) : new double[0], values(s, ranks), s.contains("changes") ? text(s, "changes") : "");
     }
     private static void acyclic(Map<String, Talent> talents, String id, Set<String> path) {
         if (!path.add(id)) throw bad("talents." + id + ".after", "前置天賦繞成一圈，永遠學不到");

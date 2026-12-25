@@ -45,6 +45,7 @@ class TalentManagerTest {
                   b_one: {name: 一, type: ACTIVE, kind: 投射, icon: BOOK, slot: 10, max-rank: 3, cooldown: 5, mana: 5, power: 1, text: [一]}
                   b_two: {name: 二, type: ACTIVE, kind: 投射, icon: BOOK, slot: 11, max-rank: 3, cooldown: 5, mana: 5, power: 1, text: [二], after: ['b_one:2']}
                   b_aura: {name: 氣, type: PASSIVE, icon: BOOK, slot: 12, max-rank: 2, text: [氣]}
+                  b_twist: {name: 扭, type: PASSIVE, icon: BOOK, slot: 18, max-rank: 1, changes: b_one, after: ['b_one:3'], text: [扭]}
                   b_last: {name: 終, type: ULTIMATE, kind: 爆發, icon: BOOK, slot: 13, max-rank: 1, points: 3, cooldown: 100, mana: 60, power: 6, text: [終]}
                 """ + (extra ? "  b_extra: {name: 多, type: PASSIVE, icon: BOOK, slot: 14, max-rank: 3, text: [多]}\n" : "");
         return text.replace("BRANCH", branch.toUpperCase(Locale.ROOT)).replace("VERSION", String.valueOf(release)).replace("b_", branch + "_");
@@ -99,6 +100,13 @@ class TalentManagerTest {
         own = talents.getPlayerTalents(player);
         assertEquals(Map.of("fire_one", 2, "dark_one", 1, "fire_two", 1, "fire_last", 1), own.getTalentLevels());
         assertEquals("fire_last", own.getUltimateSkill()); assertEquals(5, own.getTotalPointsSpent()); assertEquals(5, own.getAvailablePoints());
+    }
+    @Test void aSkillAtItsHighestRankNamesItsVariant() {
+        give(10); learn("fire_one", 2); learn("fire_two", 3);
+        assertTrue(messages.stream().noneMatch(line -> line.contains("變招")), "not yet, and not for a skill without one: " + messages);
+        assertFalse(talents.upgradeTalent(player, "fire_twist"), "its skill comes first");
+        learn("fire_one", 1); assertTrue(messages.getLast().contains("變招") && messages.getLast().contains("扭"), messages.getLast());
+        learn("fire_twist", 1); assertEquals(3, points());
     }
     @Test void whatIsLockedCostsNothing() {
         give(4);

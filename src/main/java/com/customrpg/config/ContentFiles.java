@@ -8,6 +8,7 @@ import java.security.NoSuchAlgorithmException;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.*;
+import java.util.regex.Pattern;
 import java.util.zip.ZipFile;
 
 /**
@@ -18,6 +19,7 @@ import java.util.zip.ZipFile;
  */
 public final class ContentFiles {
     static final String RECORD = "data/content-files.txt", FRESH = "data/new-content";
+    private static final Pattern VERSION = Pattern.compile("(?m)^version:\\s*(\\d{1,6})\\b");
     /** What one start did, as paths below the plugin folder. */
     public record Report(List<String> renewed, List<String> kept, List<String> retired) {
         /** For the log. Empty when there is nothing to tell. */
@@ -55,9 +57,11 @@ public final class ContentFiles {
             after.put(path, fresh);
             Path here = home.resolve(path);
             if (!Files.exists(here)) continue; // the service that reads it puts it there
-            String found = print(Files.readAllBytes(here));
+            byte[] mine = Files.readAllBytes(here);
+            String found = print(mine);
             if (found.equals(fresh)) continue;
             if (found.equals(put)) { write(here, file.getValue()); report.renewed().add(path); }
+            else if (outdated(path, mine, file.getValue())) continue;
             else if (!fresh.equals(put)) { write(home.resolve(FRESH).resolve(path), file.getValue()); report.kept().add(path); }
         }
         Path archive = home.resolve(ContentRelease.ARCHIVE).resolve(now.format(DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss")));
@@ -75,6 +79,15 @@ public final class ContentFiles {
             write(home.resolve(RECORD), text.toString().getBytes(StandardCharsets.UTF_8));
         }
         return report;
+    }
+    /**
+     * Talents of an older release do not fit the skills of this one, so the talent manager puts a copy aside and takes the
+     * new file. It says so itself; to call such a file kept would be wrong.
+     */
+    private static boolean outdated(String path, byte[] mine, byte[] fresh) { return path.startsWith("config/talents/") && version(mine) < version(fresh); }
+    private static int version(byte[] content) {
+        var line = VERSION.matcher(new String(content, StandardCharsets.UTF_8));
+        return line.find() ? Integer.parseInt(line.group(1)) : 0;
     }
     /** A line that makes no sense is left out. Its file then counts as changed by the owner, which is the safe side. */
     private static Map<String, String> read(Path record) throws IOException {

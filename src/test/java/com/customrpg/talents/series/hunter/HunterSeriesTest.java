@@ -177,12 +177,12 @@ class HunterSeriesTest {
     }
 
     @Test void cardsFindTheirManAndAStringThrowsThemBackThroughHim() {
-        Arena plain = arena();
+        Arena plain = arena().without("nen_cards_joker");
         Fighter bystander = plain.foe(1.2, 5), goal = plain.foe(0, 8); plain.lookAt(goal);
         assertTrue(plain.cast("nen_cards")); plain.tick(50);
         assertEquals(power(plain, "nen_cards"), goal.taken(), CLOSE); assertEquals(0, bystander.taken(), CLOSE, "they slip past everybody else");
 
-        Arena tied = arena();
+        Arena tied = arena().without("nen_cards_joker");
         Fighter held = tied.foe(0, 8); tied.lookAt(held);
         assertTrue(tied.cast("nen_bungee")); tied.tick(12); held.hits.clear();
         assertTrue(tied.cast("nen_cards")); tied.tick(60);
@@ -423,6 +423,228 @@ class HunterSeriesTest {
         assertTrue(foe.hits.size() >= 2, "the friend goes on");
         arena.hub.clear(); foe.hits.clear(); arena.tick(60);
         assertEquals(0, foe.taken(), CLOSE); assertEquals(0, arena.vfx.stats().active());
+        unharmed(arena);
+    }
+
+    // ---- all aura outside
+
+    @Test void theShellGuardsHoldsItsGroundAndGivesBackWhatItKept() {
+        Arena arena = arena();
+        Fighter foe = arena.foe(0, 2), far = arena.foe(0, 4.5); arena.lookAt(foe);
+        harden(arena);
+        double before = struck(arena, foe, 10);
+        assertTrue(arena.cast("nen_ken")); arena.tick(10);
+        assertTrue(gauge(arena).startsWith("§b§l氣・堅"), gauge(arena));
+        assertEquals(before * .7, struck(arena, foe, 10), .3);
+        assertEquals(1, Objects.requireNonNull(arena.player.getAttribute(Attribute.KNOCKBACK_RESISTANCE)).getValue(), CLOSE);
+        for (int i = 0; i < 5; i++) struck(arena, foe, 20);
+        assertTrue(arena.again("nen_ken")); arena.tick(12);
+        assertEquals(.6, foe.taken(), CLOSE, "never more than that"); assertEquals(0, far.taken(), CLOSE);
+        assertTrue(foe.at.getZ() > 3, "thrown back: " + foe.at.getZ());
+        assertEquals(0, Objects.requireNonNull(arena.player.getAttribute(Attribute.KNOCKBACK_RESISTANCE)).getValue(), CLOSE);
+        assertEquals(before, struck(arena, foe, 10), .7, "and the guard is gone");
+        unharmed(arena);
+    }
+    @Test void theShellBurnsAuraEvenWhoCrouchesAndEndsWithItOrWithTheNextTechnique() {
+        Arena arena = arena();
+        Fighter foe = arena.foe(0, 6); arena.lookAt(foe);
+        assertFalse(arena.cast("nen_ken"), "without aura there is nothing to wear");
+        harden(arena); assertTrue(arena.cast("nen_ken"));
+        arena.crouch(true); arena.tick(99); arena.crouch(false);
+        assertEquals("§b§l氣・堅 60", gauge(arena), "eight a second, and no breath comes in");
+        arena.tick(155);
+        assertFalse(arena.open("nen_ken")); assertFalse(gauge(arena).contains("堅"));
+        assertEquals(0, foe.taken(), CLOSE, "nobody struck, nothing to give back");
+        harden(arena); assertTrue(arena.cast("nen_ken")); arena.tick(20);
+        assertTrue(arena.cast("nen_janken")); arena.tick(1);
+        assertFalse(gauge(arena).contains("堅"), "one technique takes it all"); assertFalse(arena.open("nen_ken"));
+        unharmed(arena);
+    }
+    @Test void aShellInTheMiddleOfTheUltimateDoesNotEndIt() {
+        Arena arena = arena();
+        Fighter foe = arena.foe(0, 6); arena.lookAt(foe);
+        pray(arena); arena.basics(foe, 2);
+        assertTrue(arena.cast("nen_ken")); arena.tick(12);
+        assertTrue(gauge(arena).startsWith("§6觀音"), gauge(arena));
+        assertTrue(arena.again("nen_ken")); arena.tick(10);
+        assertTrue(gauge(arena).startsWith("§6觀音"), gauge(arena));
+        arena.hub.cancel(arena.player); arena.tick(2);
+        assertEquals(0, Objects.requireNonNull(arena.player.getAttribute(Attribute.KNOCKBACK_RESISTANCE)).getValue(), CLOSE);
+        unharmed(arena);
+    }
+
+    @Test void theShellCoolsDownOnlyFromItsEndOn() {
+        Arena arena = arena();
+        var skills = mock(com.customrpg.managers.TalentSkillManager.class);
+        when(arena.plugin.getTalentSkillManager()).thenReturn(skills); when(skills.remaining(arena.player, "nen_ken")).thenReturn(22_000L);
+        assertEquals(2.5, arena.hub.cooling(arena.player, arena.tree.talent("nen_ken")), CLOSE); assertEquals(1, arena.hub.cooling(arena.player, arena.tree.talent("nen_ko")), CLOSE);
+        harden(arena); assertTrue(arena.cast("nen_ken")); arena.tick(60);
+        verify(skills, never()).reduceCooldown(any(), eq("nen_ken"), anyDouble());
+        assertTrue(arena.again("nen_ken"));
+        verify(skills).reduceCooldown(arena.player, "nen_ken", 12);
+        unharmed(arena);
+    }
+
+    // ---- lent aura
+
+    @Test void aDebtGrowsWithTimeAndBlowsAndComesHomeWithInterest() {
+        double[] dealt = new double[3];
+        for (int way = 0; way < 3; way++) {
+            Arena arena = arena().without("nen_ten");
+            Fighter foe = arena.monster(Warden.class, EntityType.WARDEN, 0, 3); arena.lookAt(foe);
+            harden(arena);
+            assertTrue(arena.cast("nen_loan")); arena.tick(1);
+            assertEquals("§e氣・練 80", gauge(arena));
+            assertTrue(arena.cast("nen_ko")); arena.tick(40);
+            assertEquals("null", gauge(arena)); foe.hits.clear();
+            if (way == 2) for (int i = 0; i < 12; i++) { arena.basic(foe); arena.tick(12); }
+            if (way == 0) { assertTrue(arena.again("nen_loan")); arena.tick(10); assertTrue(gauge(arena).startsWith("§a氣・纏 2"), gauge(arena)); }
+            arena.tick(200);
+            dealt[way] = foe.taken(); assertEquals(1, foe.hits.size());
+            unharmed(arena);
+        }
+        double power = power(arena(), "nen_loan");
+        assertTrue(dealt[0] < .4 * power && dealt[0] > .24 * power, "early: " + dealt[0]);
+        assertEquals((.24 + .3 + .035) * power, dealt[1], .02 * power, "patience and one punch");
+        assertEquals(power, dealt[2], .03 * power, "and never more than its power");
+    }
+    @Test void whoOwesPaysWithBlowsAndTheNearestInherits() {
+        Arena arena = arena();
+        Fighter foe = arena.foe(0, 4), heir = arena.foe(2, 6), other = arena.foe(-4, 9); arena.lookAt(foe);
+        arena.basics(foe, 5);
+        assertTrue(arena.cast("nen_loan")); arena.tick(20);
+        for (int i = 0; i < 20; i++) arena.hurt(foe, 1);
+        arena.tick(2); arena.hero.health = 100;
+        arena.kill(foe); arena.tick(3);
+        assertTrue(arena.open("nen_loan")); assertTrue(arena.again("nen_loan")); arena.tick(10);
+        assertEquals(.1 * power(arena, "nen_loan"), heir.taken(), .02, "paid off down to the last tenth"); assertEquals(0, other.taken(), CLOSE);
+        unharmed(arena);
+    }
+    @Test void withoutAnHeirTheAuraComesBackAndNothingIsLentWithoutAura() {
+        Arena arena = arena().without("nen_ten");
+        Fighter foe = arena.foe(0, 4); arena.lookAt(foe);
+        arena.basics(foe, 2);
+        assertFalse(arena.cast("nen_loan"));
+        arena.basic(foe); arena.tick(1);
+        assertTrue(arena.cast("nen_loan")); arena.tick(1);
+        assertEquals("§7氣 4", gauge(arena));
+        arena.kill(foe); arena.tick(3);
+        assertEquals("§a氣・纏 24", gauge(arena)); assertFalse(arena.open("nen_loan"));
+        unharmed(arena);
+    }
+    @Test void twoLendersKeepTwoLedgers() {
+        Arena arena = arena();
+        Fighter foe = arena.foe(0, 5), friend = arena.friend(1, 0); arena.lookAt(foe);
+        arena.talents.getPlayerTalents((Player) friend.body).setTalentLevel("nen_loan", 1);
+        for (int i = 0; i < 3; i++) { arena.basic(foe); arena.basic(friend, foe); arena.tick(10); }
+        assertTrue(arena.cast("nen_loan")); assertTrue(arena.hub.cast((Player) friend.body, arena.tree.talent("nen_loan"), 1)); arena.tick(12);
+        assertTrue(arena.again("nen_loan")); arena.tick(10);
+        assertEquals(1, foe.hits.size());
+        arena.hub.cancel(arena.player); arena.tick(200);
+        assertEquals(2, foe.hits.size());
+        unharmed(arena);
+    }
+
+    // ---- the wound-up arm
+
+    /** Presses every so many ticks until the arm lets go; returns what one enemy took. */
+    private static double wound(Arena arena, Fighter foe, int gap, int presses) {
+        assertTrue(arena.cast("nen_wind"));
+        for (int t = 1; t < 80; t++) { if (t % gap == 0 && t / gap <= presses) arena.again("nen_wind"); arena.tick(1); }
+        return foe.taken();
+    }
+    @Test void everyPressIsATurnAndACalmHandGetsAsFarAsAFastOne() {
+        double power = power(arena(), "nen_wind");
+        for (int gap : new int[]{2, 3, 4, 5, 6, 7, 8, 9}) {
+            Arena arena = arena(); Fighter foe = arena.foe(0, 3); arena.lookAt(foe);
+            double dealt = wound(arena, foe, gap, 99);
+            assertTrue(dealt >= .92 * power && dealt <= power + CLOSE, "a press every " + gap + " ticks: " + dealt / power);
+            assertEquals(1, foe.hits.size()); unharmed(arena);
+        }
+        Arena arena = arena(); Fighter foe = arena.foe(0, 3); arena.lookAt(foe);
+        assertEquals(.325 * power, wound(arena, foe, 4, 0), CLOSE, "one press alone");
+        arena = arena(); foe = arena.foe(0, 3); arena.lookAt(foe);
+        assertEquals(.625 * power, wound(arena, foe, 4, 4), CLOSE, "five presses");
+        assertTrue(foe.at.getZ() < 7);
+    }
+    @Test void auraWindsTheArmAndAFullOneThrowsEightBlocks() {
+        Arena arena = arena(); Fighter foe = arena.foe(0, 3), behind = arena.foe(0, -2), out = arena.foe(0, 9); arena.lookAt(foe);
+        harden(arena);
+        assertEquals(.775 * power(arena, "nen_wind"), wound(arena, foe, 3, 2), CLOSE, "four turns for nothing");
+        assertEquals(0, behind.taken() + out.taken(), CLOSE);
+        arena = arena(); foe = arena.foe(0, 3); arena.lookAt(foe);
+        wound(arena, foe, 3, 99);
+        assertEquals(8, foe.at.getZ() - 3, 1, "it flies eight blocks");
+        unharmed(arena);
+    }
+    /** A stunned player deals no damage at all, so nothing that was paid for may go off meanwhile. */
+    @Test void whoIsStunnedKeepsTheArmAndTheDebtUntilItIsOver() {
+        Arena arena = arena(); Fighter foe = arena.foe(0, 3); arena.lookAt(foe); harden(arena);
+        assertTrue(arena.cast("nen_loan")); arena.tick(190);
+        foe.hits.clear();
+        assertTrue(arena.cast("nen_wind"));
+        arena.hub.controls().stun(null, arena.player, 30);
+        for (int t = 0; t < 29; t++) { arena.tick(1); assertEquals(0, foe.taken(), CLOSE, "tick " + t); }
+        arena.tick(20);
+        assertEquals(2, foe.hits.size(), "the arm and the debt");
+        unharmed(arena);
+    }
+    @Test void anArmCutOffStrikesNobody() {
+        Arena arena = arena(); Fighter foe = arena.foe(0, 3); arena.lookAt(foe);
+        assertTrue(arena.cast("nen_wind")); arena.tick(4); arena.hub.cancel(arena.player); arena.tick(40);
+        assertEquals(0, foe.taken(), CLOSE); assertFalse(arena.open("nen_wind"));
+        unharmed(arena);
+    }
+
+    // ---- variants
+
+    @Test void theJokerPlaysOneOfFourTricksAndIsNeverThrownBack() {
+        var seen = new java.util.HashSet<String>();
+        for (int i = 0; i < 40 && seen.size() < 4; i++) {
+            Arena arena = arena().without("nen_ten"); arena.hero.health = 50;
+            Fighter foe = arena.foe(0, 8), beside = arena.foe(1.2, 8.6); arena.lookAt(foe);
+            // Every cast is another draw.
+            for (int k = 0; k < i; k++) { arena.cast("nen_cards"); arena.tick(60); }
+            foe.hits.clear(); beside.hits.clear(); arena.tick(300); double life = arena.hero.health;
+            assertTrue(arena.cast("nen_cards"));
+            boolean stunned = false;
+            for (int t = 0; t < 50; t++) { arena.tick(1); stunned |= arena.hub.controls().stunned(foe.body); }
+            boolean bang = beside.taken() > 0, healed = arena.hero.health > life;
+            assertEquals(power(arena, "nen_cards") * (bang ? 1.125 : 1), foe.taken(), CLOSE);
+            String trick = bang ? "bang" : healed ? "life" : stunned ? "stars" : "aura";
+            if (trick.equals("aura")) assertEquals("§a氣・纏 35", gauge(arena));
+            seen.add(trick);
+            unharmed(arena);
+        }
+        assertEquals(java.util.Set.of("bang", "life", "stars", "aura"), seen);
+    }
+    @Test void theCircleSnapsHomeAndBringsThemAlong() {
+        Arena arena = arena().without("nen_ten");
+        Fighter near = arena.foe(0, 6), side = arena.foe(5, 0), boss = arena.monster(Warden.class, EntityType.WARDEN, -4, 4), outside = arena.foe(0, 14);
+        assertTrue(arena.cast("nen_en")); assertFalse(arena.again("nen_en")); arena.tick(20);
+        String before = gauge(arena);
+        assertEquals("§e氣・練 60", before);
+        assertTrue(arena.again("nen_en")); arena.tick(15);
+        assertEquals("§f§l氣・硬 90", gauge(arena), "six each, and a boss is worth three");
+        assertEquals(3.5, near.at.getZ(), .6, "dragged: " + near.at.getZ()); assertEquals(2.5, side.at.getX(), .6);
+        assertEquals(-4, boss.at.getX(), .1); assertEquals(14, outside.at.getZ(), CLOSE);
+        assertFalse(arena.again("nen_en"));
+        unharmed(arena);
+    }
+    @Test void theHolyChainHealsAFriendOrOneselfAndElseItStillBinds() {
+        Arena arena = arena();
+        Fighter foe = arena.foe(-3, 6), friend = arena.friend(2, 5);
+        friend.health = 40; arena.lookAt(friend); harden(arena);
+        assertTrue(arena.cast("nen_chain")); arena.tick(12);
+        double healed = friend.health - 40;
+        assertTrue(healed >= friend.maxHealth * .14 - CLOSE && healed < friend.maxHealth * .2, "with full aura: " + healed); assertEquals(0, foe.taken(), CLOSE);
+        arena = arena(); foe = arena.foe(0, 5); arena.lookAt(foe); arena.hero.health = 40;
+        arena.hub.controls().slow(null, arena.player, .3, 200); assertTrue(arena.hub.controls().slowed(arena.player) > 0);
+        arena.crouch(true); assertTrue(arena.cast("nen_chain")); arena.tick(8);
+        assertTrue(arena.hero.health >= 48 - CLOSE, "oneself: " + arena.hero.health); assertEquals(0, arena.hub.controls().slowed(arena.player), CLOSE); assertEquals(0, foe.taken(), CLOSE);
+        arena = arena(); foe = arena.foe(0, 5); arena.lookAt(foe); arena.crouch(true);
+        assertTrue(arena.cast("nen_chain")); arena.tick(60);
+        assertTrue(foe.taken() > 0, "unhurt, it binds as ever");
         unharmed(arena);
     }
 }

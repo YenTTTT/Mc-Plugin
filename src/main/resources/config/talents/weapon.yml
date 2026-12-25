@@ -3,8 +3,9 @@
 # 說明 text 可以寫 {數值名稱}，例如 {range}；加 % 會顯示成百分比，例如 {block%}。
 # 一個數字代表每一級都相同；寫成清單就是每一級各一個。
 # 固定寫在程式裡的數字：場上最多 6 把、各留 12 秒；普攻叫醒武器的距離 5 格，每次 0.07 秒普攻傷害。
+# 兵器一共八種：槍、斧、雙刃、弩、錘、盾、鎖鐮、巨劍。大絕只用前六種。
 branch: WEAPON
-version: 2
+version: 3
 focus: IRON_INGOT
 signature:
   name: 萬兵
@@ -61,6 +62,22 @@ talents:
       - '每多一種不同的武器，全部再加 {variety%} 威力。'
     values:
       variety: 0.05
+  weapon_spear_leap:
+    name: 提槍
+    type: PASSIVE
+    changes: weapon_spear
+    icon: IRON_BOOTS
+    slot: 18
+    max-rank: 1
+    points: 3
+    after: ['weapon_spear:3']
+    text:
+      - '出手 {seconds} 秒內，槍還插著就再按一次：躍到槍邊。'
+      - '拔槍掃一整圈，打 {radius} 格內的敵人，再插回去。'
+    values:
+      seconds: 3
+      radius: 2.5
+      share: 0.2
   weapon_rack:
     name: 兵器架
     type: PASSIVE
@@ -111,6 +128,42 @@ talents:
     values:
       range: 20
       slow: [0.20, 0.25, 0.30]
+  weapon_chain:
+    name: 鎖鐮
+    type: ACTIVE
+    kind: 牽引
+    icon: IRON_CHAIN
+    slot: 26
+    max-rank: 3
+    points: 3
+    cooldown: 9
+    mana: 8
+    power: [0.95, 1.10, 1.25]
+    text:
+      - '鎖鐮飛出 {range} 格，勾住第一個敵人，拖到你面前。'
+      - '首領和拖不動的大傢伙，換你飛過去。'
+      - '一碰面就橫割一刀，鐮刀插在他背後。'
+      - '歸位時絆倒沿路的敵人，讓他們慢 {trip%}。'
+    values:
+      range: [12, 13, 14]
+      trip: 0.3
+  weapon_shield_bounce:
+    name: 彈盾
+    type: PASSIVE
+    changes: weapon_shield
+    icon: SLIME_BALL
+    slot: 27
+    max-rank: 1
+    points: 8
+    after: ['weapon_shield:3']
+    text:
+      - '盾牌衝到底不停下，在敵人之間彈來彈去。'
+      - '最多彈 {times} 個，隔 {reach} 格也到，每人只彈一次。'
+      - '彈完才插在最後一個敵人身邊。'
+    values:
+      times: 3
+      reach: 7
+      share: 0.25
   weapon_shield:
     name: 鐵壁盾
     type: ACTIVE
@@ -162,9 +215,46 @@ talents:
     after: [weapon_recall]
     text:
       - '6 秒內換一種武器出招，威力多 {bonus%}，最多疊 3 次。'
-      - '連用同一招就從頭算。歸位吃加成但不算一招，大絕反過來。'
+      - '連用同一招就從頭算。歸位和借兵吃加成但不算一招，大絕反過來。'
     values:
       bonus: [0.04, 0.05, 0.06]
+  weapon_borrow:
+    name: 借兵
+    type: ACTIVE
+    kind: 強化
+    icon: GOLDEN_SWORD
+    slot: 35
+    max-rank: 3
+    points: 8
+    cooldown: 14
+    mana: 10
+    power: [0.92, 1.06, 1.20]
+    text:
+      - '上一把用過的武器跟著手，幫你 {hits} 下普攻，限 {duration} 秒。'
+      - '槍刺穿身後，斧掃兩旁，劍砍兩刀，弩射別人。'
+      - '盾補護盾，錘每兩下震暈一次，鐮把人勾過來。'
+      - '中途換武器，招式就跟著換；用完插在敵人背後。'
+    values:
+      hits: 6
+      duration: 10
+      guard: 0.015
+      stun: 0.4
+  weapon_twin_reach:
+    name: 收放
+    type: PASSIVE
+    changes: weapon_twin
+    icon: STRING
+    slot: 36
+    max-rank: 1
+    points: 15
+    after: ['weapon_twin:3']
+    text:
+      - '蹲下：雙刃放開，砍到 {wide} 格外，轉得慢一點。'
+      - '站著：雙刃收緊到 {tight} 格，轉快 {faster%}。'
+    values:
+      wide: 4.8
+      tight: 2.6
+      faster: 0.25
   weapon_host:
     name: 萬兵隨行
     type: ULTIMATE
@@ -202,3 +292,22 @@ talents:
     values:
       duration: [4, 5, 6]
       block: [0.20, 0.25, 0.30]
+  weapon_ride:
+    name: 御劍飛行
+    type: ACTIVE
+    kind: 位移
+    icon: ELYTRA
+    slot: 44
+    max-rank: 3
+    points: 15
+    cooldown: 18
+    mana: 14
+    power: [0.78, 0.89, 1.00]
+    text:
+      - '踩上巨劍，朝準心飛 {seconds} 秒，最高離地 {height} 格。'
+      - '擦過的敵人挨一刀。飛過的兵器會跟著你走。'
+      - '蹲下或再按一次：你跳下來，劍直射出去，插進敵人。'
+      - '撞牆就停，劍留在牆上。落地不會受傷。'
+    values:
+      seconds: [2, 2.25, 2.5]
+      height: 6

@@ -476,7 +476,8 @@ class BeastSeriesTest {
 
     @Test void nothingStaysAfterDeathOrLogout() {
         for (String way : List.of("death", "logout")) for (String last : List.of("beast_hunt", "beast_fox", "beast_sovereign", "beast_bees")) {
-            Arena arena = arena();
+            // Frightened prey would be out of reach for the last skill.
+            Arena arena = arena().without("beast_roar_fear");
             Fighter foe = arena.foe(0, 4);
             double speed = attribute(arena, Attribute.MOVEMENT_SPEED), firm = attribute(arena, Attribute.KNOCKBACK_RESISTANCE);
             arena.lookAt(foe);
@@ -501,6 +502,311 @@ class BeastSeriesTest {
             assertEquals(0, arena.recorder.models(), last + " leaves models after " + way);
             unharmed(arena);
         }
+    }
+
+    // ---- 誘餌
+
+    private static Fighter zombie(Arena arena, double x, double z) { return arena.monster(org.bukkit.entity.Zombie.class, org.bukkit.entity.EntityType.ZOMBIE, x, z); }
+    private static org.bukkit.entity.LivingEntity target(Fighter monster) { return ((org.bukkit.entity.Mob) monster.body).getTarget(); }
+
+    @Test void meatTurnsMonstersFromTheirPreyAndThePackTakesTheFirst() {
+        Arena arena = arena();
+        Fighter near = zombie(arena, 3, 7), late = zombie(arena, -6, 9), far = zombie(arena, 0, 20);
+        arena.look(0, 12);
+        assertTrue(arena.cast("beast_bait"));
+        arena.tick(WildVfx.Feast.FLIGHT - 1);
+        assertEquals(arena.player, target(near), "while the meat flies nobody has smelled it");
+        arena.tick(3);
+        assertNull(target(near)); assertNull(target(late)); assertEquals(arena.player, target(far), "it does not smell that far");
+        assertTrue(arena.hub.overlooked(near.body, arena.player), "their abilities find nobody either"); assertFalse(arena.hub.overlooked(far.body, arena.player));
+        // A wound does not end the meal.
+        ((org.bukkit.entity.Mob) late.body).setTarget(arena.player); arena.tick(1); assertNull(target(late));
+        arena.tick(40);
+        assertEquals(power(arena, "beast_bait"), near.taken(), LITTLE, "the pack takes the first that eats");
+        assertEquals("§c爪印 2/5", gauge(arena), "which is the prey from then on");
+        arena.tick(25);
+        assertTrue(late.at.distance(near.at) < 4, "the other one came as well");
+        arena.tick((int) value(arena, "beast_bait", "stay") * 20);
+        assertEquals(arena.player, target(near)); assertEquals(arena.player, target(late), "afterwards they remember whom they were after");
+        assertFalse(arena.hub.overlooked(near.body, arena.player));
+        unharmed(arena);
+    }
+
+    @Test void whoeverAPlayerHasCalledLeavesTheMeat() {
+        Arena arena = arena();
+        Fighter called = zombie(arena, 3, 9), eating = zombie(arena, -3, 9), friend = arena.friend(5, 0);
+        arena.hub.taunts().draw(called.body, (Player) friend.body, 60);
+        arena.look(0, 12);
+        assertTrue(arena.cast("beast_bait")); arena.tick(WildVfx.Feast.FLIGHT + 3);
+        assertEquals(friend.body, target(called)); assertFalse(arena.hub.overlooked(called.body, (Player) friend.body)); assertNull(target(eating));
+        // Called away in the middle of the meal.
+        arena.hub.taunts().draw(eating.body, (Player) friend.body, 40); arena.tick(3);
+        assertEquals(friend.body, target(eating)); assertFalse(arena.hub.overlooked(eating.body, (Player) friend.body));
+        unharmed(arena);
+    }
+
+    @Test void aBossOnlyLooksAndThatIsEnough() {
+        Arena arena = arena();
+        Fighter boss = zombie(arena, 2, 8); boss.boss = true;
+        org.bukkit.Location before = boss.at.clone();
+        arena.look(0, 12);
+        assertTrue(arena.cast("beast_bait")); arena.tick(60);
+        assertEquals(power(arena, "beast_bait"), boss.taken(), LITTLE);
+        assertEquals(arena.player, target(boss)); assertFalse(arena.hub.overlooked(boss.body, arena.player)); assertTrue(boss.at.distance(before) < .01, "it stays where it is");
+        unharmed(arena);
+    }
+
+    @Test void aMealThatIsCancelledGivesThePreyBack() {
+        Arena arena = arena();
+        Fighter one = zombie(arena, 3, 7);
+        arena.look(0, 12);
+        assertTrue(arena.cast("beast_bait")); arena.tick(16);
+        assertNull(target(one));
+        arena.hub.cancel(arena.player);
+        assertEquals(arena.player, target(one)); assertFalse(arena.hub.overlooked(one.body, arena.player));
+        // Two meals: whoever has begun at one of them stays there.
+        Arena two = arena();
+        Fighter friend = two.friend(5, 0), hungry = zombie(two, 2, 7); Player second = (Player) friend.body;
+        two.tree.talents().values().forEach(talent -> two.talents.getPlayerTalents(second).setTalentLevel(talent.id(), talent.maxRank()));
+        two.look(0, 12); friend.at.setPitch(12);
+        assertTrue(two.cast("beast_bait")); two.tick(3); assertTrue(two.hub.cast(second, two.tree.talent("beast_bait"), 3)); two.tick(20);
+        two.hub.cancel(two.player); two.tick(2);
+        assertNull(target(hungry), "now it goes to the other one");
+        two.tick(140);
+        assertEquals(two.player, target(hungry));
+        unharmed(arena); unharmed(two);
+    }
+
+    // ---- 巨蟒纏身
+
+    @Test void thePythonHoldsThePreyAndEverySqueezeIsAMark() {
+        Arena arena = arena();
+        Fighter prey = arena.foe(-3, 8), aimed = arena.foe(2, 6);
+        arena.basic(prey); arena.tick(10);
+        arena.lookAt(aimed);
+        assertTrue(arena.cast("beast_python"));
+        int way = WildVfx.Python.way(9);
+        arena.tick(way - 3); assertEquals(0, prey.taken(), LITTLE, "it is still on its way");
+        arena.tick(8);
+        assertTrue(arena.hub.controls().held(prey.body));
+        arena.tick(9);
+        assertEquals("§c爪印 2/5", gauge(arena)); assertEquals(power(arena, "beast_python") / 4, prey.taken(), LITTLE);
+        arena.tick(33);
+        assertEquals("§c爪印全紅", gauge(arena)); assertEquals(power(arena, "beast_python"), prey.taken(DamagePool.TALENT), LITTLE);
+        assertEquals(0, aimed.taken(), LITTLE);
+        arena.tick(10); assertFalse(arena.hub.controls().held(prey.body));
+        Arena thick = arena();
+        Fighter boss = thick.foe(0, 6); boss.boss = true; thick.lookAt(boss);
+        assertTrue(thick.cast("beast_python")); thick.tick(way + 6);
+        assertFalse(thick.hub.controls().held(boss.body)); assertEquals(.3, thick.hub.controls().slowed(boss.body), LITTLE);
+        unharmed(arena); unharmed(thick);
+    }
+
+    @Test void whatIsLeftOfThePythonGoesToTheNextOne() {
+        Arena arena = arena().without("beast_trail");
+        Fighter first = arena.foe(0, 6), next = arena.foe(4, 8), far = arena.foe(0, 17);
+        arena.lookAt(first);
+        assertTrue(arena.cast("beast_python"));
+        arena.tick(WildVfx.Python.way(5) + 11 * 2 + 3);
+        assertEquals(2, first.hits.size());
+        arena.kill(first); arena.tick(60);
+        assertEquals(2, next.hits.stream().filter(hit -> Math.abs(hit.k() - power(arena, "beast_python") / 4) < LITTLE).count(), "two squeezes were left");
+        assertEquals(0, far.taken(), LITTLE); assertTrue(gauge(arena).contains("2/5"), gauge(arena));
+        arena.tick(60); assertEquals(0, arena.hub.summons().of(arena.player).size());
+        unharmed(arena);
+    }
+
+    // ---- 騎野豬
+
+    private static Summon boar(Arena arena, Player player) { return arena.hub.summons().of(player, "boar").stream().findFirst().orElse(null); }
+    /** Whistles and waits until the hero sits on it. */
+    private static Summon mounted(Arena arena) {
+        assertTrue(arena.cast("beast_boar"), () -> String.valueOf(arena.messages));
+        for (int i = 0; i < 30 && (boar(arena, arena.player) == null || !boar(arena, arena.player).ridden()); i++) arena.tick(1);
+        Summon boar = Objects.requireNonNull(boar(arena, arena.player));
+        assertTrue(boar.ridden());
+        return boar;
+    }
+    private static boolean stuck(Arena arena) { return arena.player.collidesAt(arena.hero.at); }
+
+    @Test void theBoarRunsWhereItsRiderLooksAndThrowsEverybodyAside() {
+        Arena arena = arena();
+        Fighter foe = arena.foe(.4, 7), beside = arena.foe(6, 7);
+        Summon boar = mounted(arena);
+        assertInstanceOf(org.bukkit.entity.Hoglin.class, boar.body);
+        assertEquals(1.1, boar.body.getAttribute(Attribute.STEP_HEIGHT).getValue(), LITTLE); assertTrue(((org.bukkit.entity.Hoglin) boar.body).isImmuneToZombification()); assertFalse(boar.body.isAware());
+        assertTrue(gauge(arena).contains("野豬 5"), gauge(arena));
+        double x = foe.at.getX();
+        arena.tick(20);
+        assertTrue(arena.hero.at.getZ() > 8, "it carries the hero ahead: " + arena.hero.at.getZ());
+        assertEquals(Wilds.TRAMPLE * power(arena, "beast_boar"), foe.taken(), LITTLE); assertEquals(0, beside.taken(), LITTLE);
+        assertTrue(Math.abs(foe.at.getX() - x) > .5, "thrown to the side"); assertEquals("§6野豬 4 §c爪印 1/5", gauge(arena));
+        // A blow from its back counts as every blow.
+        arena.basic(foe); arena.tick(1); assertTrue(gauge(arena).contains("爪印 2/5"));
+        // It turns in a bend, not on the spot.
+        arena.look(180, 0); double z = arena.hero.at.getZ();
+        arena.tick(4); assertTrue(arena.hero.at.getZ() > z);
+        arena.tick(24); assertTrue(arena.hero.at.getZ() < z, "and comes back");
+        unharmed(arena);
+    }
+
+    @Test void theBoarDoesNotCarryAwayWhoeverIsHeld() {
+        Arena arena = arena();
+        Summon boar = mounted(arena);
+        arena.tick(10); arena.pvp = true;
+        assertTrue(arena.hub.controls().root((Player) arena.rival(20, 0).body, arena.player, 20)); arena.tick(1);
+        double z = arena.hero.at.getZ();
+        arena.tick(15);
+        assertTrue(boar.ridden(), "it waits, and does not think that it is stuck"); assertEquals(z, arena.hero.at.getZ(), .6);
+        arena.tick(20); assertTrue(arena.hero.at.getZ() > z + 2, "and runs on");
+        unharmed(arena);
+    }
+
+    @Test void whoeverJumpsOffSeesItCharge() {
+        for (String way : List.of("key", "crouch", "time")) {
+            Arena arena = arena();
+            Summon boar = mounted(arena);
+            arena.tick(10); arena.look(-90, 0);
+            Fighter foe = add(arena, 5, 0);
+            if (way.equals("key")) assertTrue(arena.again("beast_boar"));
+            if (way.equals("crouch")) { arena.crouch(true); arena.tick(1); }
+            if (way.equals("time")) {
+                // Round and round until it has had enough.
+                for (int i = 0; i < 100 && boar.ridden(); i++) { arena.look(i * 9, 0); arena.tick(1); }
+                assertFalse(boar.gone()); arena.tick(20); assertTrue(boar.gone()); assertFalse(arena.player.isInsideVehicle()); unharmed(arena); continue;
+            }
+            assertFalse(boar.ridden()); assertFalse(arena.open("beast_boar"));
+            org.bukkit.Location left = arena.hero.at.clone();
+            arena.tick(8);
+            assertEquals(Wilds.CHARGE * power(arena, "beast_boar"), foe.taken(), LITTLE, way);
+            assertTrue(arena.hero.at.distance(left) < 3, "the rider stays behind");
+            arena.tick(14);
+            assertTrue(boar.gone()); assertNull(boar(arena, arena.player)); assertEquals(1, foe.hits.size());
+            unharmed(arena);
+        }
+    }
+    /** An enemy at a place as seen from the hero, on the ground. */
+    private static Fighter add(Arena arena, double x, double z) { return arena.foe(arena.hero.at.getX() + x, arena.hero.at.getZ() + z); }
+
+    @Test void nobodyIsLeftInAWall() {
+        Arena arena = arena();
+        arena.wall(-20, 9, 20, 11, 6);
+        Summon boar = mounted(arena);
+        arena.tick(35);
+        assertTrue(boar.gone(), "it gives up before a wall"); assertFalse(arena.player.isInsideVehicle()); assertFalse(stuck(arena));
+        assertTrue(arena.hero.at.getZ() < 9);
+        // It fits under this ceiling, its rider does not.
+        Arena low = arena();
+        low.walls.add(new org.bukkit.util.BoundingBox(-20, Arena.FLOOR + 2.4, 6, 20, Arena.FLOOR + 4, 20));
+        Summon second = mounted(low); low.tick(40);
+        assertTrue(second.gone()); assertFalse(stuck(low));
+        // Dying under its rider, too.
+        Arena third = arena(); Summon dies = mounted(third); third.tick(10);
+        third.kill(body(third, dies)); third.tick(2);
+        assertFalse(third.player.isInsideVehicle()); assertFalse(stuck(third)); assertFalse(third.open("beast_boar")); assertEquals("null", gauge(third));
+        // Where nothing of that size fits it does not come at all.
+        Arena narrow = arena(); narrow.walls.add(new org.bukkit.util.BoundingBox(-3, Arena.FLOOR + 2, -3, 3, Arena.FLOOR + 3, 3));
+        assertFalse(narrow.cast("beast_boar"));
+        for (Arena each : List.of(arena, low, third, narrow)) unharmed(each);
+    }
+
+    @Test void twoRidersKeepTheirOwnBoars() {
+        Arena arena = arena();
+        Fighter other = arena.friend(12, 0); Player second = (Player) other.body;
+        arena.tree.talents().values().forEach(talent -> arena.talents.getPlayerTalents(second).setTalentLevel(talent.id(), talent.maxRank()));
+        assertTrue(arena.hub.cast(second, arena.tree.talent("beast_boar"), 3));
+        Summon mine = mounted(arena), theirs = boar(arena, second);
+        assertTrue(theirs.ridden());
+        arena.hub.cancel(arena.player);
+        assertTrue(mine.gone()); assertFalse(arena.player.isInsideVehicle()); assertTrue(theirs.ridden());
+        double z = other.at.getZ(); arena.tick(10); assertTrue(other.at.getZ() > z + 3);
+        // Whoever is thrown somewhere by another skill gets off first.
+        assertTrue(arena.hub.cast(second, arena.tree.talent("beast_fox"), 3)); arena.tick(2); assertFalse(theirs.ridden());
+        unharmed(arena);
+    }
+
+    /** What the three helpers are worth against one enemy when they are played well. */
+    @Test void theHelpersAreWorthTheirPower() {
+        for (String id : List.of("beast_bait", "beast_python", "beast_boar")) {
+            Arena arena = arena();
+            Fighter boss = arena.foe(0, 7); boss.boss = true; boss.width = 1.4; boss.height = 3;
+            arena.lookAt(boss);
+            assertTrue(arena.cast(id));
+            for (int i = 0; i < 200; i++) { arena.lookAt(boss); arena.tick(1); }
+            double share = boss.taken(DamagePool.TALENT) / power(arena, id);
+            System.out.printf(Locale.ROOT, "WORTH %s %.2f of %.2f, with leaps of the pack %.2f%n", id, share, power(arena, id), boss.taken());
+            assertTrue(share > .75 && share < 1.4, id + " is worth " + share);
+            unharmed(arena);
+        }
+    }
+
+    // ---- 百獸、蜂蜜、嚇退
+
+    @Test void theFormDecidesWhoComes() {
+        Map<String, Class<?>> kin = new LinkedHashMap<>();
+        kin.put("beast_wolf", org.bukkit.entity.Wolf.class); kin.put("beast_bear", org.bukkit.entity.PolarBear.class); kin.put("beast_fox", org.bukkit.entity.Fox.class);
+        kin.forEach((form, kind) -> {
+            Arena arena = arena();
+            assertTrue(arena.cast("beast_call")); arena.tick(24);
+            assertEquals(3, wolves(arena, arena.player).stream().map(one -> one.body.getType()).distinct().count(), "without a form one of each");
+            assertTrue(arena.cast(form)); arena.tick(20); assertTrue(arena.cast("beast_call")); arena.tick(24);
+            List<Summon> pack = wolves(arena, arena.player);
+            assertEquals(4, pack.size(), "never more than the pack may have"); assertTrue(pack.stream().filter(one -> kind.isInstance(one.body)).count() >= 3, "the others made room");
+            unharmed(arena);
+        });
+        Arena plain = arena().without("beast_call_kin");
+        assertTrue(plain.cast("beast_bear")); plain.tick(20); assertTrue(plain.cast("beast_call")); plain.tick(24);
+        assertTrue(wolves(plain, plain.player).stream().allMatch(one -> one.body instanceof org.bukkit.entity.Wolf));
+    }
+
+    @Test void bearsDrawACrowdAndFoxesAreHardToCatch() {
+        Arena bears = arena();
+        Fighter prey = zombie(bears, 0, 6), other = zombie(bears, 3, 7);
+        assertTrue(bears.cast("beast_bear")); bears.tick(20); assertTrue(bears.cast("beast_call")); bears.basic(prey); bears.tick(30);
+        Summon bear = wolves(bears, bears.player).getFirst();
+        assertEquals(.8 * bears.hero.maxHealth, bear.body.getAttribute(Attribute.MAX_HEALTH).getValue(), LITTLE);
+        bears.tick(40);
+        assertInstanceOf(org.bukkit.entity.PolarBear.class, target(other), "the one beside it turns on the bear as well");
+        prey.hits.clear(); bears.tick(160);
+        double heavy = prey.taken(DamagePool.TALENT);
+
+        Arena foxes = arena();
+        Fighter quarry = foxes.foe(0, 6);
+        assertTrue(foxes.cast("beast_fox")); foxes.tick(40); foxes.basic(quarry); foxes.tick(60); assertTrue(foxes.cast("beast_call")); foxes.tick(30);
+        Summon fox = wolves(foxes, foxes.player).getFirst();
+        double most = 0; boolean nimble = false;
+        for (int i = 0; i < 160; i++) { foxes.tick(1); foxes.basic(quarry); if (body(foxes, fox).memory.get("Invulnerable") == Boolean.TRUE) { nimble = true; most = Math.max(most, body(foxes, fox).at.distance(quarry.at)); } }
+        assertTrue(nimble && most > 2.4, "it springs back after a bite, to " + most);
+        assertTrue(heavy > .3, "bears bite seldom but hard: " + heavy);
+        unharmed(bears); unharmed(foxes);
+    }
+
+    @Test void beesLeaveHoneyForWhoeverNeedsIt() {
+        Arena arena = arena();
+        Fighter foe = arena.foe(0, 6), friend = arena.friend(9, 6);
+        arena.lookAt(foe);
+        assertTrue(arena.cast("beast_bees")); arena.tick(145);
+        friend.at = foe.at.clone(); arena.tick(10);
+        assertEquals(0, friend.healed, LITTLE, "nobody eats without a wound");
+        friend.health = 50; arena.tick(2);
+        assertEquals(100 * value(arena, "beast_bees_honey", "heal"), friend.healed, 5, "");
+        double once = friend.healed; arena.tick(20); assertEquals(once, friend.healed, LITTLE, "only once");
+        assertEquals(0, arena.hero.healed, LITTLE);
+        unharmed(arena);
+    }
+
+    @Test void everyWolfThatHowlsMakesTheFrightLonger() {
+        int[] ran = new int[2];
+        for (int way = 0; way < 2; way++) {
+            Arena arena = arena();
+            if (way == 1) { assertTrue(arena.cast("beast_call")); arena.tick(24); }
+            Fighter small = zombie(arena, 0, 4), boss = zombie(arena, 1.5, 4); boss.boss = true;
+            arena.lookAt(small);
+            assertTrue(arena.cast("beast_roar"));
+            for (int i = 0; i < 120; i++) { arena.tick(1); if (arena.hub.taunts().scared(small.body)) ran[way]++; assertFalse(arena.hub.taunts().scared(boss.body)); }
+            unharmed(arena);
+        }
+        assertEquals(value(arena(), "beast_roar_fear", "time") * 20, ran[0], 1); assertEquals(60, ran[1], 1);
     }
 
     /** Skills are used one after another in a fight, and all of them share one stage. */

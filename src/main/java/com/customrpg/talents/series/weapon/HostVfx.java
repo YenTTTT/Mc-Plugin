@@ -21,6 +21,8 @@ final class HostVfx {
     /** The order in which they strike. The blades share one place. */
     static final List<Kind> ORDER = List.of(Kind.SPEAR, Kind.AXE, Kind.SILVER, Kind.CROSSBOW, Kind.HAMMER, Kind.SHIELD);
     static final int SLOTS = ORDER.size();
+    /** Everything that has a place on the wheel. */
+    static final List<Kind> WHEEL = Arrays.stream(Kind.values()).filter(kind -> ORDER.contains(kind.family())).toList();
     /** Ticks a weapon needs from its last pose back to the wheel. */
     static final int HOME = 8;
 
@@ -214,6 +216,7 @@ final class HostVfx {
                 Pose pose = new Pose(prey.at().sub(way.mul(.8)).add(way.mul(.9 * out(span(t, 4, 7)))), turn, .95);
                 return t < 4 ? from.mix(pose, in(t / 4)) : pose;
             };
+            default -> throw new IllegalArgumentException(kind + " has no place on the wheel");
         };
     }
     /** Held in front of the owner's chest for a moment, then back to the wheel. */
@@ -334,6 +337,7 @@ final class HostVfx {
             case SHADOW -> thrust(prey, left.mul(-.85).add(way.mul(.7)).add(V.UP.mul(.35)), 1.3, null);
             case CROSSBOW -> thrust(prey, left.mul(.8).add(way.mul(-.7)).add(V.UP.mul(.75)), 2.6, null);
             case SHIELD -> thrust(prey, way, .7, way.mul(-1));
+            default -> throw new IllegalArgumentException(kind + " has no place on the wheel");
         };
         return t -> t < 6 ? detour(body, hand, from, strike.at(6), smooth(t / 6)) : t < BREAK ? strike.at(t) : t < BREAK + HOME ? detour(body, hand, strike.at(BREAK), home.at(t), smooth((t - BREAK) / HOME)) : home.at(t);
     }

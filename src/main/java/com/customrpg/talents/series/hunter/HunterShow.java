@@ -24,6 +24,12 @@ final class HunterShow {
             case "nen_ko" -> new HandVfx.Ko(new Anchor(V.ZERO), 6, 2.8, 1, 24);
             case "nen_godspeed" -> godspeed();
             case "nen_kannon" -> kannon();
+            case "nen_ken" -> ken();
+            case "nen_loan" -> loan();
+            case "nen_wind" -> wind();
+            case "nen_cards_joker" -> jokers();
+            case "nen_en_pull" -> enBack();
+            case "nen_chain_holy" -> holy();
             case "nen_ten" -> ten();
             case "nen_zetsu" -> zetsu();
             case "nen_vow" -> vow();
@@ -35,12 +41,23 @@ final class HunterShow {
     /** Moves an anchor along a path and turns it the way it goes. */
     private static void follow(Anchor anchor, V to) { V way = to.sub(anchor.at()); if (way.length() > .01) anchor.turn(way); anchor.move(to); }
 
-    private static Effect cards() {
+    private static Effect cards() { return volley(Timeline.of(44), 0, null); }
+    /** The four tricks one after the other. */
+    private static Effect jokers() {
+        Timeline show = Timeline.of(4 * 42 + 6);
+        for (var trick : JokerVfx.Trick.values()) {
+            int from = trick.ordinal() * 42;
+            volley(show, from, trick);
+            show.add(from + HunterVfx.Deck.FIRST + 3 * HunterVfx.Deck.GAP + 9, new JokerVfx.Played(trick, new Anchor(new V(0, -.1, -9)), 2, 1.8, .6, true), new V(0, 1, 9));
+        }
+        return show;
+    }
+    private static Timeline volley(Timeline show, int begin, JokerVfx.Trick joker) {
         V target = new V(0, 1, 9);
-        var deck = new HunterVfx.Deck(still(), 4, true);
-        Timeline show = Timeline.of(44).add(0, deck);
+        var deck = new HunterVfx.Deck(still(), 4, true, joker);
+        show.add(begin, deck);
         for (int i = 0; i < 4; i++) {
-            int card = i, from = HunterVfx.Deck.FIRST + i * HunterVfx.Deck.GAP, flight = 9;
+            int card = i, from = begin + HunterVfx.Deck.FIRST + i * HunterVfx.Deck.GAP, flight = 9;
             double side = i % 2 == 0 ? 1 : -1, wide = i < 2 ? 5.5 : 3.2, high = i < 2 ? 1.2 : 3.4;
             Anchor flying = new Anchor(new V(-.4, 1.1, .6));
             show.each(t -> {
@@ -60,20 +77,24 @@ final class HunterShow {
         }).add(0, new HandVfx.Rock(new Anchor(new V(0, 1, 3)), true, 1)).add(32, scissors).add(62, new HandVfx.Paper(palm, 1)).add(72, new HandVfx.Slap(1), new V(0, 1.2, 12.6));
     }
     /** Marks on invented bodies. Each opens when the front reaches it. */
-    private record Felt(double radius, V... bodies) implements Effect {
-        @Override public int duration() { return 92; }
+    private record Felt(int life, double radius, V... bodies) implements Effect {
+        @Override public int duration() { return life; }
         @Override public void frame(int age, Canvas c) {
             for (int i = 0; i < bodies.length; i++) {
                 int from = 0;
                 while (from < HunterVfx.En.GROW && HunterVfx.En.front(radius, from) < bodies[i].length()) from++;
                 if (age < from) continue;
                 var spot = new MarkField.Spot(bodies[i], 42 + i);
-                spot.since = age - from; spot.left = Math.min(1, (92 - age) / 20.0);
+                spot.since = age - from; spot.left = Math.min(1, (life - age) / 20.0);
                 HunterVfx.felt(c.child(i, bodies[i], null), spot, age);
             }
         }
     }
-    private static Effect en() { return Timeline.of(94).add(0, new HunterVfx.En(6, 70, false)).add(0, new Felt(6, new V(2.5, 0, 3.5), new V(-3.4, 0, 1.5), new V(-1, 0, 5))); }
+    private static Effect en() { return Timeline.of(94).add(0, new HunterVfx.En(6, 70, false, true)).add(0, new Felt(92, 6, new V(2.5, 0, 3.5), new V(-3.4, 0, 1.5), new V(-1, 0, 5))); }
+    private static Effect enBack() {
+        var circle = new HunterVfx.En(6, 70, false, true);
+        return Timeline.of(64).each(t -> { if (t == 36) circle.home = still(); }).add(0, circle).add(0, new Felt(38, 6, new V(2.5, 0, 3.5), new V(-3.4, 0, 1.5), new V(-1, 0, 5)));
+    }
     private static Effect bungee() {
         Anchor body = still(), second = still();
         var alone = new BondVfx.Strand(new Anchor(V.ZERO)); var left = new BondVfx.Strand(new Anchor(V.ZERO)); var right = new BondVfx.Strand(new Anchor(V.ZERO));
@@ -117,6 +138,29 @@ final class HunterShow {
             body.phase = t < end ? 0 : t < end + KannonVfx.Zero.STROKE ? KannonVfx.Statue.CLOSING : KannonVfx.Statue.STRUCK;
             if (t >= end + KannonVfx.Zero.STROKE) body.end();
         });
+    }
+
+    private static Effect ken() {
+        Anchor body = still();
+        body.value = 1;
+        return Timeline.of(110).each(t -> { body.value = Math.max(.12, 1 - t / 95.0); body.phase = t < 30 ? 0 : t < 50 ? 1 : t < 66 ? 2 : 3; if (t >= 82) body.end(); })
+                .add(0, new KenVfx.Shell(body, 200)).add(86, new KenVfx.Burst(3, .9));
+    }
+    private static Effect loan() {
+        V top = new V(0, 1.8, 6);
+        Anchor head = new Anchor(top), lender = new Anchor(new V(0, 1, 0));
+        head.value = .24;
+        return Timeline.of(128).each(t -> { if (t % 12 == 0 && t > 10 && t < 84) head.phase++; head.value = Math.min(1, .24 + t * .0045 + head.phase * .07); if (t == 92) head.end(); })
+                .add(0, new LoanVfx.Ledger(head, lender, new V(-.4, 1.1, .5), 200, true), top, new V(0, 0, -1))
+                .add(92, new LoanVfx.Collect(new Anchor(new V(0, 1.8, 0)), new Anchor(new V(0, 1, 6)), 1, 1.8, true), new V(0, 0, 6), new V(0, 0, -1));
+    }
+    private static Effect wind() {
+        Anchor arm = still(), full = still();
+        return Timeline.of(108).each(t -> { arm.value = 1 + Math.min(3, t / 6); if (t == 28) arm.end(); full.value = Math.clamp(1 + (t - 50) / 3, 1, 10); if (t == 84) full.end(); })
+                .add(0, new WindVfx.Arm(arm, 10, 60)).add(28, new WindVfx.Blow(4, .55, false)).add(50, new WindVfx.Arm(full, 10, 60)).add(84, new WindVfx.Blow(4, 1, true));
+    }
+    private static Effect holy() {
+        return Timeline.of(74).add(0, new BondVfx.Holy(still(), new Anchor(new V(0, 0, 5)), false, 1, true)).add(38, new BondVfx.Holy(still(), still(), true, 2, true));
     }
 
     private static Effect ten() {

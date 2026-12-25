@@ -21,7 +21,9 @@ class SeriesContractTest {
     private static final int WATCH = 420;
     /** How an active skill is played. A word that is not here is either a new idea or a typing mistake. */
     private static final Set<String> KINDS = Set.of("投射", "貫穿", "掃蕩", "定點", "環身", "近身", "突進", "位移", "召喚", "佈置", "防護", "格檔", "治療", "引導", "標記", "引爆", "牽引", "束縛", "變身", "強化",
-            "操控", "追獵", "嘲諷", "隱身");
+            "操控", "追獵", "嘲諷", "隱身", "節奏", "回溯", "傳送", "變形", "騎乘", "走位");
+    /** Skills a player carries at a time, besides the ultimate. */
+    private static final int CARRIED = 5;
 
     /** -Dseries=fire,bow checks only those branches while the others are still being written. */
     private static void wanted(TalentBranch branch) {
@@ -56,8 +58,10 @@ class SeriesContractTest {
         TalentTree tree = Arena.bundled(branch);
         assertFalse(tree.talents().isEmpty(), branch + " has no talents");
         long ultimates = tree.talents().values().stream().filter(Talent::ultimate).count(), actives = tree.talents().values().stream().filter(t -> t.type() == TalentType.ACTIVE).count();
-        assertEquals(1, ultimates, "one ultimate"); assertTrue(actives >= 6 && actives <= 8, "six to eight active skills, not " + actives);
-        assertTrue(tree.talents().values().stream().filter(t -> t.type() == TalentType.PASSIVE).count() >= 2, "at least two passives");
+        assertEquals(1, ultimates, "one ultimate"); assertTrue(actives >= 9 && actives <= 11, "nine to eleven active skills, not " + actives);
+        assertTrue(tree.talents().values().stream().filter(t -> t.type() == TalentType.PASSIVE && !t.variant()).count() >= 2, "at least two passives");
+        List<String> changed = tree.talents().values().stream().filter(Talent::variant).map(Talent::changes).toList();
+        assertTrue(changed.size() >= 3, "at least three variants, not " + changed.size()); assertEquals(changed.size(), Set.copyOf(changed).size(), "one variant for a skill: " + changed);
         // Spend points greedily: everything must be reachable, and the whole tree must fit a full career.
         Map<String, Integer> ranks = new HashMap<>(); int spent = 0; boolean grown = true;
         while (grown) {
@@ -65,7 +69,7 @@ class SeriesContractTest {
             for (Talent talent : tree.talents().values()) while (talent.locked(ranks, tree.points(ranks), tree.talents()) == null) { ranks.merge(talent.id(), 1, Integer::sum); spent++; grown = true; }
         }
         for (Talent talent : tree.talents().values()) assertEquals(talent.maxRank(), ranks.getOrDefault(talent.id(), 0), talent.id() + " can never be finished");
-        assertTrue(spent >= 25 && spent <= 36, "a tree costs 25 to 36 points, not " + spent);
+        assertTrue(spent >= 38 && spent <= 48, "a tree costs 38 to 48 points, not " + spent);
         Set<String> names = new HashSet<>();
         for (Talent talent : tree.talents().values()) {
             assertTrue(names.add(talent.name()), talent.name() + " is used twice");
@@ -159,7 +163,7 @@ class SeriesContractTest {
         List<String> wrong = new ArrayList<>();
         for (Talent talent : arena.tree.talents().values()) {
             TalentRuntime.Preview preview = arena.hub.preview(branch, talent.id(), 42);
-            if (preview == null) { if (talent.type().castable()) wrong.add(talent.id() + " has no demonstration"); continue; }
+            if (preview == null) { if (talent.type().castable() || talent.variant()) wrong.add(talent.id() + " has no demonstration"); continue; }
             var recorder = new VfxSheet.Recorder(); var runtime = new VfxRuntime(recorder, VfxRuntime.Limits.defaults(), () -> 0);
             UUID world = UUID.randomUUID();
             assertNotNull(runtime.play(talent.id(), new VfxRuntime.Pose(UUID.randomUUID(), world, V.ZERO, V.FORWARD, 0, null), VfxRuntime.Mode.PREVIEW, preview.effect(), 42, false, 0, 2), talent.id() + " cannot start");
@@ -199,10 +203,70 @@ class SeriesContractTest {
     }
     private static double[] reach(VfxSheet.Frame frame, V from) { return frame.bodies().stream().mapToDouble(body -> body.at().sub(from).length()).sorted().toArray(); }
 
-    /** Skills are used one after another, and all of them share one stage. Half a minute with everything learned against three enemies. */
+    /** How a player may use a skill: just so, with the key again, crouching, on a friend, over and over, while being struck and shot at, close to a wall, in the back of an enemy within reach, on the move, while enemies fall. */
+    private static final int WAYS = 10;
+    /** Everything that can be told apart about ten seconds with one skill. */
+    private static List<String> story(Arena arena, String id, int way) {
+        Fighter foe = arena.foe(0, way == 7 ? 2.6 : 5), friend = arena.friend(3, 3);
+        Fighter doomed = arena.foe(1.6, 6); arena.foe(-1.6, 6.5);
+        if (way == 7) foe.at.setYaw(0);
+        friend.health = 50; arena.hero.health = 60;
+        if (way == 6) arena.wall(-6, 8, 6, 9, 5);
+        arena.lookAt(foe); arena.basics(foe, 5); arena.tick(5);
+        arena.crouch(way == 2);
+        List<String> told = new ArrayList<>();
+        for (int i = 0; i < 200; i++) {
+            if (way == 8 && i > 10 && i < 90) { arena.look(i * 2, 0); arena.hero.walking(i < 50 ? -.15 : .1, .12); } else { arena.lookAt(way == 3 ? friend : foe); arena.hero.walking(0, 0); }
+            if (i == 0 || (way == 4 || way == 9) && i % 45 == 0) told.add("cast " + arena.cast(id));
+            if (way == 9 && i == 30) arena.kill(doomed);
+            if (way == 1 && i % 14 == 13) told.add("again " + arena.again(id));
+            if (way == 4 && i % 10 == 5) arena.basic(foe);
+            if (way == 5 && i % 20 == 10) {
+                told.add(String.format(Locale.ROOT, "struck %.2f", arena.blow(foe, 6)));
+                if (i % 40 == 10) arena.combat.launch(arena.hero.at.clone().add(0, 1.2, 9), new org.bukkit.util.Vector(0, 0, -.8)).onHit((missile, struck) -> { told.add("shot"); return true; });
+                else arena.arrow(foe, 1.6);
+            }
+            arena.tick(1);
+            StringBuilder line = new StringBuilder(arena.open(id) ? "open " : "").append(arena.vfx.stats().models());
+            for (Fighter one : arena.fighters) line.append(String.format(Locale.ROOT, " | %d %.2f %.1f %.1f %.1f,%.1f,%.1f %.2f", one.hits.size(), one.taken(), one.healed, one.absorption, one.at.getX(), one.at.getY(), one.at.getZ(), arena.hub.controls().slowed(one.body)));
+            told.add(line.toString());
+        }
+        return told;
+    }
+    /** A variant that changes nothing is a point thrown away. */
+    @ParameterizedTest @EnumSource(TalentBranch.class)
+    void aVariantChangesHowItsSkillIsPlayed(TalentBranch branch) {
+        wanted(branch);
+        for (Talent variant : Arena.bundled(branch).talents().values()) {
+            if (!variant.variant()) continue;
+            boolean differs = false;
+            for (int way = 0; way < WAYS && !differs; way++) {
+                Arena learned = Arena.of(branch), plain = learned.twin().without(variant.id());
+                differs = !story(learned, variant.changes(), way).equals(story(plain, variant.changes(), way));
+            }
+            assertTrue(differs, variant.id() + " changes nothing about " + variant.changes());
+        }
+    }
+
+    /** Skills are used one after another, and all that a player carries share one stage. Half a minute with every passive learned against three enemies, with three choices of skills. */
     @ParameterizedTest @EnumSource(TalentBranch.class)
     void aWholeFightFitsOnTheStage(TalentBranch branch) throws Exception {
         wanted(branch);
+        List<Talent> castable = Arena.bundled(branch).talents().values().stream().filter(t -> t.type().castable() && !t.ultimate()).toList();
+        Talent ultimate = Arena.bundled(branch).talents().values().stream().filter(Talent::ultimate).findFirst().orElseThrow();
+        List<List<Talent>> choices = List.of(castable.subList(0, CARRIED), castable.subList(castable.size() - CARRIED, castable.size()), java.util.stream.IntStream.range(0, CARRIED).mapToObj(i -> castable.get((i * 2 + 1) % castable.size())).toList());
+        StringBuilder report = new StringBuilder();
+        List<String> wrong = new ArrayList<>();
+        for (List<Talent> chosen : choices) {
+            List<Talent> carried = new ArrayList<>(chosen); carried.add(ultimate);
+            String fault = fight(branch, carried, report);
+            if (fault != null) wrong.add(chosen.stream().map(Talent::name).toList() + ": " + fault);
+        }
+        Files.createDirectories(Path.of("target/talent-report"));
+        Files.writeString(Path.of("target/talent-report/" + branch.name().toLowerCase(Locale.ROOT) + "-fight.txt"), report);
+        assertTrue(wrong.isEmpty(), () -> String.join("\n", wrong));
+    }
+    private static String fight(TalentBranch branch, List<Talent> carried, StringBuilder report) {
         Arena arena = scene(branch);
         List<Fighter> foes = arena.fighters.stream().filter(f -> !(f.body instanceof org.bukkit.entity.Player)).toList();
         Map<String, Integer> ready = new HashMap<>();
@@ -213,8 +277,8 @@ class SeriesContractTest {
             if (foe.at.distance(arena.hero.at) > 2.8) arena.hero.velocity.add(foe.at.toVector().subtract(arena.hero.at.toVector()).setY(0).normalize().multiply(.2));
             if (t % 12 == 0) arena.strike(foe);
             if (t % 60 == 59) { arena.hurt(foes.get(hurt++ % 3), 4); arena.hero.health = 100; }
-            if (t >= next) for (Talent talent : arena.tree.talents().values()) {
-                if (!talent.type().castable() || ready.getOrDefault(talent.id(), talent.ultimate() ? 200 : 0) > t || !arena.cast(talent.id())) continue;
+            if (t >= next) for (Talent talent : carried) {
+                if (ready.getOrDefault(talent.id(), talent.ultimate() ? 200 : 0) > t || !arena.cast(talent.id())) continue;
                 ready.put(talent.id(), t + (int) (talent.cooldown() * 20)); next = t + 25;
                 break;
             }
@@ -222,12 +286,10 @@ class SeriesContractTest {
             drawn += arena.vfx.stats().models(); peak = Math.max(peak, arena.vfx.stats().models());
         }
         double missing = arena.rejectedModels / (double) Math.max(1, drawn + arena.rejectedModels);
-        Files.createDirectories(Path.of("target/talent-report"));
-        Files.writeString(Path.of("target/talent-report/" + branch.name().toLowerCase(Locale.ROOT) + "-fight.txt"),
-                String.format(Locale.ROOT, "models on average %.0f, at most %d; parts refused %d (%.1f%%); effects refused %d%n", drawn / 600.0, peak, arena.rejectedModels, missing * 100, arena.refused));
-        assertEquals(0, arena.refused, "effects that found no place");
-        assertTrue(missing < .03, String.format(Locale.ROOT, "%.1f%% of all parts were missing: the lasting effects are too large together", missing * 100));
-        assertTrue(arena.recorder.failures.isEmpty(), () -> String.valueOf(arena.recorder.failures));
+        report.append(String.format(Locale.ROOT, "%s: models on average %.0f, at most %d; parts refused %d (%.1f%%); effects refused %d%n", carried.stream().map(Talent::name).toList(), drawn / 600.0, peak, arena.rejectedModels, missing * 100, arena.refused));
+        if (arena.refused > 0) return arena.refused + " effects found no place: " + arena.refusals;
+        if (missing >= .03) return String.format(Locale.ROOT, "%.1f%% of all parts were missing: the lasting effects are too large together", missing * 100);
+        return arena.recorder.failures.isEmpty() ? null : String.valueOf(arena.recorder.failures);
     }
 
     @ParameterizedTest @EnumSource(TalentBranch.class)
@@ -247,6 +309,68 @@ class SeriesContractTest {
             assertFalse(arena.flying(), talent.id() + " leaves the player flying"); assertEquals(1, arena.scale(), 1e-9, talent.id() + " leaves the player in another size");
             assertNull(arena.hub.keys(arena.player), talent.id() + " keeps the keys"); assertFalse(arena.hub.nights().holds(arena.player), talent.id() + " leaves the player in the dark");
             assertTrue(arena.recorder.failures.isEmpty(), () -> talent.id() + ": " + arena.recorder.failures);
+        }
+    }
+
+    /**
+     * Administrators clear cooldowns, and some talents give one back: a skill may be called again while its last call is still at work or just ending.
+     * -Drecast.calls=200 -Dtest=SeriesContractTest#everySkillMayBeCalledAgainWhileItStillRuns meets every moment of it.
+     */
+    @ParameterizedTest @EnumSource(TalentBranch.class)
+    void everySkillMayBeCalledAgainWhileItStillRuns(TalentBranch branch) {
+        wanted(branch);
+        int calls = Integer.getInteger("recast.calls", 5);
+        for (Talent talent : Arena.bundled(branch).talents().values()) {
+            if (!talent.type().castable()) continue;
+            Arena arena = scene(branch);
+            Fighter foe = arena.fighters.get(1);
+            if (!prepared(arena, talent.id())) continue;
+            Random luck = new Random(talent.id().hashCode() * 31L + calls);
+            List<String> played = new ArrayList<>();
+            try {
+                for (int call = 0; call < calls; call++) {
+                    // Within two seconds, at any time, or just after the second press is gone: then something is mostly still on its way out.
+                    int way = luck.nextInt(3), most = way == 0 ? 1 + luck.nextInt(40) : way == 1 ? 40 + luck.nextInt(140) : 260, press = luck.nextInt(3) == 0 ? luck.nextInt(Math.min(most, 120)) : -1;
+                    int wait = 0, late = luck.nextInt(16);
+                    for (boolean offered = false; wait < most; wait++) {
+                        if (wait % 9 == 4) { arena.lookAt(foe); arena.strike(foe); }
+                        boolean open = arena.open(talent.id()); offered |= open;
+                        if (way == 2 && offered && !open && late-- == 0) break;
+                        if (open && wait == press) { arena.again(talent.id()); played.add("again after " + wait); }
+                        arena.tick(1);
+                    }
+                    arena.hero.health = arena.hero.maxHealth; arena.lookAt(foe);
+                    played.add("after " + wait + (arena.cast(talent.id()) ? " cast" : " refused"));
+                }
+                arena.tick(luck.nextInt(30));
+                arena.hub.cancel(arena.player); arena.tick(60);
+            } catch (AssertionError | RuntimeException error) { throw new AssertionError(talent.id() + " called again and again, " + played + ": " + error.getMessage(), error); }
+            assertEquals(List.of(), arena.onStage(), talent.id() + " leaves something behind, " + played);
+            assertTrue(arena.hub.summons().of(arena.player).isEmpty(), talent.id() + " leaves summons behind, " + played);
+            assertFalse(arena.flying(), talent.id() + " leaves the player flying, " + played); assertEquals(1, arena.scale(), 1e-9, talent.id() + " leaves the player in another size, " + played);
+            assertNull(arena.hub.keys(arena.player), talent.id() + " keeps the keys, " + played); assertFalse(arena.hub.nights().holds(arena.player), talent.id() + " leaves the player in the dark, " + played);
+            assertEquals(List.of(), arena.hero.changed(), talent.id() + " leaves the player changed, " + played);
+        }
+    }
+
+    /** What catches, parries or answers one blow waits for a real one: burning and poison use nothing of it up. */
+    @ParameterizedTest @EnumSource(TalentBranch.class)
+    void burningUsesUpNoProtection(TalentBranch branch) {
+        wanted(branch);
+        // Some protection is there at once and soon gone, some has to be made first.
+        for (int times : new int[]{6, 20}) for (Talent talent : Arena.bundled(branch).talents().values()) {
+            if (!talent.type().castable()) continue;
+            Arena calm = scene(branch), burning = calm.twin();
+            for (Fighter foe : calm.fighters.subList(1, calm.fighters.size())) burning.foe(foe.at.getX(), foe.at.getZ());
+            burning.look(0, 12);
+            double[] left = {0, 0};
+            for (Arena arena : List.of(calm, burning)) {
+                if (!prepared(arena, talent.id())) continue;
+                Fighter foe = arena.fighters.get(1);
+                for (int i = 0; i < times; i++) { arena.tick(2); if (arena == burning) arena.blow(foe, .01, org.bukkit.event.entity.EntityDamageEvent.DamageCause.FIRE_TICK); }
+                arena.tick(1); left[arena == burning ? 1 : 0] = arena.blow(foe, 20);
+            }
+            assertEquals(left[0], left[1], .25, talent.id() + ": the blow after some burning hurts more than without");
         }
     }
 

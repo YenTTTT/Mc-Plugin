@@ -417,6 +417,248 @@ class ChickenSeriesTest {
         }
     }
 
+    // ---- the games
+
+    /** Presses the duster so often, with a pause between two presses. */
+    private static void smacks(Arena arena, int presses, int pause) {
+        assertTrue(arena.cast("chicken_duster")); arena.tick(pause);
+        for (int i = 1; i < presses; i++) { assertTrue(arena.again("chicken_duster"), "press " + (i + 1)); arena.tick(pause); }
+    }
+    @Test void theDusterSmacksThreeTimesAndTheLastOneFlies() {
+        Arena arena = arena();
+        Fighter foe = arena.foe(0, 2.5), aside = arena.foe(1.2, 2.6), friend = arena.friend(-1, 2.2);
+        double power = power(arena, "chicken_duster");
+        smacks(arena, 3, 12);
+        assertEquals(power, foe.taken(DamagePool.TALENT), .01);
+        assertEquals(power * .6, aside.taken(DamagePool.TALENT), .01);
+        assertEquals(0, friend.taken(), LITTLE);
+        arena.tick(30);
+        assertTrue(foe.at.getZ() > 6, "he flew to " + foe.at.getZ());
+        assertFalse(arena.open("chicken_duster"), "three are enough");
+
+        // Hammering on the key loses nothing.
+        Arena fast = arena(); foe = fast.foe(0, 2.5);
+        smacks(fast, 3, 1); fast.tick(40);
+        assertEquals(power, foe.taken(DamagePool.TALENT), .01);
+
+        // Whoever stops gets no third one, and may turn to somebody else in between.
+        Arena slow = arena(); foe = slow.foe(0, 2.5); Fighter other = slow.foe(-2.5, 0);
+        smacks(slow, 1, 12); slow.lookAt(other); assertTrue(slow.again("chicken_duster")); slow.tick(40);
+        assertFalse(slow.again("chicken_duster"));
+        assertEquals(power * .28, foe.taken(DamagePool.TALENT), .01); assertEquals(power * .28, other.taken(DamagePool.TALENT), .01);
+        slow.tick(20); assertEquals(0, slow.recorder.models());
+        unharmed(slow);
+    }
+    @Test void aFriedEggShakesOneChickOutOfTheDuster() {
+        Arena arena = arena();
+        Fighter foe = arena.foe(0, 2.5);
+        smacks(arena, 3, 12); arena.tick(20);
+        assertEquals(0, flock(arena).birds.size());
+        foe.at = new Location(arena.world, 0, Arena.FLOOR, 2.5); foe.velocity.zero();
+        arena.lookAt(foe); assertTrue(arena.cast("chicken_egg")); arena.tick(8);
+        arena.look(0, 0); smacks(arena, 3, 12); arena.tick(20);
+        assertEquals(1, flock(arena).birds.size(), "one a cast");
+    }
+
+    private static final org.bukkit.potion.PotionEffectType UNSEEN = org.bukkit.potion.PotionEffectType.INVISIBILITY;
+    private static void hexed(Arena arena, Fighter foe, boolean yes) {
+        assertEquals(yes, series(arena).family(foe.body)); assertEquals(yes, foe.potion(UNSEEN) > 0); assertEquals(yes, arena.hub.controls().stunned(foe.body));
+    }
+    @Test void aChickenIsLeftInPeaceByTheFlockAndLaysAnEgg() {
+        Arena arena = arena();
+        raise(arena, 6);
+        Fighter foe = arena.foe(0, 4);
+        arena.tick(30); assertTrue(foe.taken() > 0);
+        arena.lookAt(foe);
+        assertTrue(arena.cast("chicken_hex")); arena.tick(1);
+        foe.hits.clear(); hexed(arena, foe, true);
+        assertFalse(arena.cast("chicken_hex"), "he is one already");
+        assertTrue(series(arena).gauge(arena.player).contains("變雞 4"));
+        arena.tick(74);
+        hexed(arena, foe, true); assertEquals(0, foe.taken(), LITTLE, "family is not pecked");
+        arena.tick(8);
+        hexed(arena, foe, false);
+        assertEquals(7, flock(arena).birds.size()); assertEquals(0, foe.taken(DamagePool.TALENT), LITTLE);
+        arena.tick(40); assertTrue(foe.taken() > 0, "and now they know him again");
+        unharmed(arena);
+    }
+    @Test void theFirstHitTurnsHimBack() {
+        for (boolean friendly : new boolean[]{true, false}) {
+            Arena arena = arena();
+            Fighter foe = arena.foe(0, 4);
+            arena.lookAt(foe); assertTrue(arena.cast("chicken_hex")); arena.tick(30);
+            if (friendly) foe.health -= 5; else arena.cast("chicken_egg");
+            arena.tick(friendly ? 1 : 8);
+            hexed(arena, foe, false);
+            assertEquals(power(arena, "chicken_hex") + (friendly ? 0 : power(arena, "chicken_egg")), foe.taken(DamagePool.TALENT), .01);
+            assertEquals(0, flock(arena).birds.size());
+            arena.tick(60); assertEquals(1, foe.hits.stream().filter(hit -> Math.abs(hit.k() - power(arena, "chicken_hex")) < .01).count(), "only once");
+        }
+    }
+    @Test void bossesOnlyWearAHen() {
+        Arena arena = arena();
+        Fighter boss = boss(arena, 0, 5);
+        arena.lookAt(boss); assertTrue(arena.cast("chicken_hex")); arena.tick(40);
+        assertFalse(series(arena).family(boss.body)); assertEquals(0, boss.potion(UNSEEN));
+        assertEquals(.75, arena.hub.controls().outgoing(boss.body), LITTLE); assertEquals(0, boss.taken(), LITTLE);
+        arena.tick(42);
+        assertEquals(power(arena, "chicken_hex"), boss.taken(), .01); assertEquals(1, arena.hub.controls().outgoing(boss.body), LITTLE);
+        arena.tick(20); assertEquals(0, arena.recorder.models());
+        unharmed(arena);
+    }
+    @Test void nobodyStaysAChicken() {
+        List<java.util.function.BiConsumer<Arena, Fighter>> ends = List.of((arena, foe) -> arena.hub.cancel(arena.player), (arena, foe) -> arena.hub.clear(), (arena, foe) -> arena.kill(foe), (arena, foe) -> foe.removed = true, (arena, foe) -> arena.hub.controls().cleanse(foe.body));
+        for (var end : ends) {
+            Arena arena = arena();
+            Fighter foe = arena.foe(0, 4);
+            arena.lookAt(foe); assertTrue(arena.cast("chicken_hex")); arena.tick(20);
+            end.accept(arena, foe); arena.tick(2);
+            hexed(arena, foe, false);
+            arena.hub.cancel(arena.player);
+            arena.tick(40); assertEquals(0, arena.recorder.models()); unharmed(arena);
+        }
+        // Whoever was invisible before stays it.
+        Arena arena = arena(); Fighter ghost = arena.foe(0, 4);
+        ghost.body.addPotionEffect(new org.bukkit.potion.PotionEffect(UNSEEN, 9000, 0));
+        arena.lookAt(ghost); assertTrue(arena.cast("chicken_hex")); arena.tick(100);
+        assertTrue(ghost.potion(UNSEEN) > 8000);
+    }
+
+    /** The hero runs a circle around a place that may move, not very exactly. */
+    private static void circle(Arena arena, java.util.function.Supplier<Location> middle, double radius, double sloppy, int ticks) {
+        double angle = Math.atan2(arena.hero.at.getX() - middle.get().getX(), arena.hero.at.getZ() - middle.get().getZ());
+        for (int t = 0; t < ticks; t++) {
+            double far = radius + sloppy * Math.sin(t * .37); angle += .27 / radius;
+            Location wish = middle.get().clone().add(Math.sin(angle) * far, 0, Math.cos(angle) * far);
+            var step = wish.toVector().subtract(arena.hero.at.toVector()).setY(0);
+            if (step.length() > .3) step.normalize().multiply(.3);
+            arena.hero.at.add(step); arena.hero.velocity.zero(); arena.tick(1);
+        }
+    }
+    private static long pounces(Arena arena, Fighter foe) { double ring = power(arena, "chicken_line") * .5; return foe.hits.stream().filter(hit -> Math.abs(hit.k() - ring) < .01).count(); }
+    @Test void aRingAroundSomebodyBringsAllOfThem() {
+        Arena arena = arena();
+        Fighter boss = boss(arena, 0, 3), far = arena.foe(8, 3);
+        assertTrue(arena.cast("chicken_line"));
+        circle(arena, () -> boss.at, 2.2, .2, 118); arena.tick(30);
+        assertEquals(1, pounces(arena, boss));
+        double worth = boss.taken(DamagePool.TALENT) / power(arena, "chicken_line");
+        assertTrue(worth >= .74 && worth <= 1.26, "worth " + worth + " of its power"); assertEquals(0, far.taken(DamagePool.TALENT), LITTLE);
+        assertEquals(0, arena.recorder.models());
+
+        // A monster that follows ends up in the ring as well, even in a crooked one and with the smallest flock.
+        for (double sloppy : new double[]{0, .35}) {
+            Arena chase = arena();
+            Fighter foe = chase.foe(0, 2.5);
+            assertTrue(chase.cast("chicken_line"));
+            for (int t = 0; t < 118; t++) {
+                var way = chase.hero.at.toVector().subtract(foe.at.toVector()).setY(0);
+                foe.walk = way.length() < 1.2 ? new org.bukkit.util.Vector() : way.normalize().multiply(.12);
+                circle(chase, () -> foe.at, 1.7, sloppy, 1);
+            }
+            assertEquals(1, pounces(chase, foe), "sloppy by " + sloppy);
+            double share = foe.taken(DamagePool.TALENT) / power(chase, "chicken_line"); assertTrue(share > .8 && share <= 1.26, "worth " + share);
+        }
+        unharmed(arena);
+    }
+    @Test void theLineAloneIsWorthHalf() {
+        Arena arena = arena();
+        Fighter foe = arena.foe(.7, 4);
+        assertTrue(arena.cast("chicken_line"));
+        // Up and down beside him, never around him.
+        for (int t = 0; t < 130; t++) { double z = 7 - Math.abs((t * .28) % 14 - 7); arena.hero.at.setZ(z); arena.tick(1); if (t == 60) assertEquals(.2, arena.hub.controls().slowed(foe.body), LITTLE); }
+        assertEquals(0, pounces(arena, foe));
+        double dealt = foe.taken(DamagePool.TALENT) / power(arena, "chicken_line");
+        assertTrue(dealt >= .3 && dealt <= .51, "the line alone deals " + dealt);
+        assertEquals(.25, arena.player.getAttribute(org.bukkit.attribute.Attribute.MOVEMENT_SPEED).getValue(), LITTLE);
+    }
+    @Test void theFlockLendsItsChicksAndGetsThemBack() {
+        Arena arena = arena();
+        raise(arena, 4);
+        assertTrue(arena.cast("chicken_line")); arena.tick(20);
+        assertTrue(flock(arena).birds.stream().allMatch(Flock.Bird::lent)); assertTrue(flock(arena).birds.stream().allMatch(bird -> bird.body().isInvisible()));
+        arena.tick(105);
+        assertTrue(flock(arena).birds.stream().noneMatch(Flock.Bird::lent)); assertTrue(flock(arena).birds.stream().noneMatch(bird -> bird.body().isInvisible()));
+        // A second line takes the place of the first, and nobody is lent twice.
+        assertTrue(arena.cast("chicken_line")); arena.tick(10); assertTrue(arena.cast("chicken_line")); arena.tick(125);
+        assertTrue(flock(arena).birds.stream().noneMatch(bird -> bird.lent() || bird.body().isInvisible()));
+        assertEquals(4, flock(arena).birds.size());
+        unharmed(arena);
+    }
+
+    @Test void twoFarmersShareTheFamilyButNotTheirGames() {
+        Arena arena = arena();
+        Fighter other = arena.friend(4, 0); Player second = (Player) other.body;
+        for (var talent : arena.tree.talents().values()) arena.talents.getPlayerTalents(second).setTalentLevel(talent.id(), talent.maxRank());
+        raise(arena, 3);
+        Fighter foe = arena.foe(2, 4);
+        assertTrue(arena.cast("chicken_line"));
+        other.at.setYaw((float) Math.toDegrees(Math.atan2(2, 4)));
+        assertTrue(arena.hub.cast(second, arena.tree.talent("chicken_line"), 1)); arena.tick(5);
+        assertTrue(arena.hub.cast(second, arena.tree.talent("chicken_hex"), 1)); arena.tick(1);
+        hexed(arena, foe, true); foe.hits.clear();
+        arena.lookAt(foe); assertFalse(arena.cast("chicken_hex"));
+        arena.hub.cancel(arena.player); arena.tick(40);
+        hexed(arena, foe, true); assertEquals(0, foe.taken(), LITTLE, "nobody's chicks peck him");
+        assertTrue(series(arena).gauge(second).contains("排隊"));
+        arena.hub.cancel(second); arena.tick(2);
+        hexed(arena, foe, false);
+        arena.tick(40); assertEquals(0, arena.recorder.models()); assertEquals(0, foe.taken(), LITTLE);
+        unharmed(arena);
+    }
+
+    @Test void aRottenEggDrivesThemAwayInsteadOfSticking() {
+        Arena arena = arena();
+        Fighter foe = arena.foe(0, 5), boss = boss(arena, 1.8, 6);
+        arena.crouch(true); arena.lookAt(foe);
+        for (int i = 0; i < 3; i++) { assertTrue(arena.cast("chicken_egg")); arena.tick(12); }
+        assertEquals(power(arena, "chicken_egg") * 3, foe.taken(DamagePool.TALENT) + boss.taken(DamagePool.TALENT), .01);
+        assertEquals(0, arena.hub.controls().slowed(foe.body), LITTLE); assertEquals(0, flock(arena).birds.size(), "nothing alive in there");
+        assertEquals(.85, arena.hub.controls().outgoing(boss.body), LITTLE);
+        assertTrue(foe.at.getZ() > 7, "he ran only to " + foe.at.getZ()); assertFalse(arena.hub.taunts().scared(boss.body));
+        // He gets used to it.
+        arena.tick(30); foe.at = new Location(arena.world, 0, Arena.FLOOR, 5); foe.walk.zero(); arena.lookAt(foe);
+        assertTrue(arena.cast("chicken_egg")); arena.tick(12);
+        assertFalse(arena.hub.taunts().scared(foe.body));
+        arena.crouch(false); assertTrue(arena.cast("chicken_egg")); arena.tick(12);
+        assertEquals(.3, arena.hub.controls().slowed(foe.body), LITTLE);
+        unharmed(arena);
+    }
+    @Test void theRoosterFindsAnotherOneWhenHisOpponentFalls() {
+        Arena arena = arena();
+        Fighter first = arena.foe(0, 5), second = arena.foe(3, 6), third = arena.foe(5, 8), fourth = arena.foe(6, 5);
+        for (Fighter one : List.of(first, second, third)) one.health(ONE_KICK);
+        arena.lookAt(first); assertTrue(arena.cast("chicken_rooster")); arena.tick(110);
+        assertTrue(first.dead() && second.dead() && third.dead()); assertEquals(0, fourth.taken(), LITTLE, "three rounds are enough");
+        arena.tick(30);
+
+        Arena one = arena(), plain = one.twin().without("chicken_rooster_streak");
+        for (Arena each : List.of(one, plain)) { Fighter boss = boss(each, 0, 5); each.lookAt(boss); assertTrue(each.cast("chicken_rooster")); each.tick(110); assertEquals(power(each, "chicken_rooster") * (.6 + .4 * .5 + (each == one ? .2 : 0)), boss.taken(), .11); }
+        unharmed(arena);
+    }
+    private static final double ONE_KICK = 20;
+    @Test void theHenLeavesAGoldenEggForEverybodyWhoSatThere() {
+        Arena arena = arena();
+        Fighter friend = arena.friend(1.5, 0), away = arena.friend(9, 0);
+        arena.hero.health = friend.health = away.health = 40;
+        assertTrue(arena.cast("chicken_nest"));
+        arena.tick(ChickenVfx.Brood.LAND + 7 * 20 + 4);
+        for (Fighter one : List.of(friend, away)) one.at = new Location(arena.world, 0, Arena.FLOOR, 9);
+        arena.tick(20);
+        assertEquals(40, arena.hero.health, .01, "they lie in front of him, not under him");
+        Location nest = arena.hero.at.clone();
+        // Two eggs, one for each. Whoever has had his does not get the other one.
+        for (double x : new double[]{.8, -.8}) { arena.hero.at = nest.clone().add(x, 0, 1.3); arena.tick(3); }
+        assertEquals(44, arena.hero.health, .01); assertEquals(4, arena.hero.absorption, .01);
+        arena.hero.at = nest.clone();
+        for (double x : new double[]{.8, -.8}) { away.at = nest.clone().add(x, 0, 1.3); arena.tick(3); }
+        assertEquals(44, away.health, .01);
+        for (double x : new double[]{.8, -.8}) { friend.at = nest.clone().add(x, 0, 1.3); arena.tick(3); }
+        assertEquals(40, friend.health, .01, "none left");
+        arena.tick(40); assertEquals(0, arena.recorder.models());
+        unharmed(arena);
+    }
+
     @Test void aFlockCarriesItsFarmerOutOnce() {
         Arena arena = arena();
         Fighter foe = arena.foe(0, 1.5);
@@ -450,6 +692,19 @@ class ChickenSeriesTest {
         assertTrue(arena.hero.at.getY() > Arena.FLOOR + 2, "still in the air after two seconds");
         arena.tick(120);
         assertEquals(Arena.FLOOR, arena.hero.at.getY(), .05);
+        unharmed(arena);
+    }
+
+    @Test void whoeverComesLateStillGetsAFlock() {
+        Arena arena = arena();
+        List<Player> farmers = new ArrayList<>(List.of(arena.player));
+        for (int i = 1; i < 4; i++) farmers.add((Player) arena.friend(i * 3, 0).body);
+        for (Player farmer : farmers) for (var talent : arena.tree.talents().values()) arena.talents.getPlayerTalents(farmer).setTalentLevel(talent.id(), talent.maxRank());
+        Fighter dummy = arena.foe(0, 60);
+        for (Player farmer : farmers) for (int i = 0; i < 220; i++) { arena.hub.basicHit(farmer, dummy.body, 20); if (i % 20 == 0) arena.tick(1); }
+        int all = farmers.stream().mapToInt(farmer -> birds(arena, farmer).size()).sum();
+        assertTrue(all <= ChickenSeries.ALL_FLOCKS, "never too many: " + all);
+        for (Player farmer : farmers) assertTrue(birds(arena, farmer).size() >= ChickenSeries.ALL_FLOCKS / farmers.size() - 3, () -> farmers.stream().map(one -> birds(arena, one).size()).toList().toString());
         unharmed(arena);
     }
 

@@ -3,7 +3,7 @@
 # 說明 text 可以寫 {數值名稱}，例如 {range}；加 % 會顯示成百分比，例如 {slow%}。
 # 一個數字代表每一級都相同；寫成清單就是每一級各一個。
 branch: STORM
-version: 2
+version: 3
 focus: PRISMARINE_CRYSTALS
 signature:
   name: 極性
@@ -211,3 +211,115 @@ talents:
       - '每次放電，落雷的冷卻減少 {seconds} 秒，一秒最多一次。'
     values:
       seconds: [0.5, 0.75, 1.0]
+  storm_whirl:
+    name: 摩擦生電
+    type: ACTIVE
+    kind: 環身
+    icon: WIND_CHARGE
+    slot: 26
+    max-rank: 3
+    points: 3
+    cooldown: 10
+    mana: 10
+    power: [0.98, 1.11, 1.25]
+    text:
+      - '{radius} 格內的敵人繞著你飛 {life} 秒，貼身的也會被甩出去。'
+      - '風每轉半圈，他們就多 1 格電，鄰居的電性相反。'
+      - '風停時全部放電。風跟著你走。'
+      - '首領太重，捲不動，但照樣帶電。'
+    values:
+      radius: [5, 5.5, 6]
+      life: 3
+  storm_cloud:
+    name: 烏雲罩頂
+    type: ACTIVE
+    kind: 標記
+    icon: LIGHT_GRAY_WOOL
+    slot: 35
+    max-rank: 3
+    points: 8
+    cooldown: 13
+    mana: 12
+    power: [1.20, 1.37, 1.55]
+    text:
+      - '一朵壞脾氣的雲跟著一個敵人 {life} 秒，最多劈 {bolts} 次。'
+      - '每 {interval} 秒劈一次，電性輪流換。'
+      - '他打中你或隊友，雲馬上回敬，一秒最多一次。'
+      - '他倒下後，雲飄去 {drift} 格內的下一個敵人。'
+    values:
+      range: 18
+      life: 8
+      interval: 2
+      bolts: 6
+      drift: 10
+  storm_surge:
+    name: 雷霆加速
+    type: ACTIVE
+    kind: 強化
+    icon: GOLDEN_BOOTS
+    slot: 44
+    max-rank: 3
+    points: 15
+    cooldown: 20
+    mana: 12
+    power: [0.78, 0.89, 1.00]
+    text:
+      - '看著隊友就給他，否則給自己，維持 {life} 秒。'
+      - '揮擊快 {haste%}，跑速快 {speed%}。'
+      - '每第三下普攻放出火花，打他和旁邊的敵人，一正一負。'
+      - '給了隊友，你自己還留一半。'
+    values:
+      range: 16
+      life: 8
+      haste: [0.18, 0.21, 0.25]
+      speed: [0.10, 0.12, 0.15]
+  storm_gust_pull:
+    name: 吸回
+    type: PASSIVE
+    changes: storm_gust
+    icon: RAW_IRON
+    slot: 18
+    max-rank: 1
+    points: 3
+    after: ['storm_gust:3']
+    text:
+      - '{window} 秒內再按一次，手上換成相反的電性，'
+      - '把剛才轟飛的敵人全吸回腳前，多帶 1 格電。'
+      - '威力是震波的 {power%}。'
+    values:
+      window: 2.5
+      power: 0.25
+  storm_rod_ground:
+    name: 接地
+    type: PASSIVE
+    changes: storm_rod
+    icon: WAXED_COPPER_GRATE
+    slot: 27
+    max-rank: 1
+    points: 8
+    after: ['storm_rod:3']
+    text:
+      - '每 {interval} 秒，替針旁 {reach} 格內的你或隊友接一擊，'
+      - '把 {share%} 的傷害導進地裡。'
+      - '接過之後，它的下一道雷強 {more%}。'
+    values:
+      interval: 4
+      reach: 6
+      share: 0.50
+      more: 0.50
+  storm_dash_twice:
+    name: 連閃
+    type: PASSIVE
+    changes: storm_dash
+    icon: BREEZE_ROD
+    slot: 36
+    max-rank: 1
+    points: 15
+    after: ['storm_dash:3']
+    text:
+      - '{window} 秒內可以再閃一次，不花魔力，方向重新選。'
+      - '這次帶的是相反的電性。'
+      - '第一次擦過的敵人，這次只吃 {power%} 的威力。'
+    values:
+      window: 3
+      power: 0.25

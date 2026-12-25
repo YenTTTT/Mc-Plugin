@@ -45,6 +45,8 @@ class EyeReport {
             arena.lookAt(foe);
             if (i % 10 == 5) arena.strike(foe);
             if (talent.ultimate() && i % 30 == 20) arena.press(i / 30 % 4);
+            // Whatever a second press does stands before the same eyes.
+            if (!talent.ultimate() && i % 30 == 24 && arena.open(talent.id())) arena.again(talent.id());
             arena.tick(1);
             double[] hidden = VfxSheet.hidden(arena.frames.getLast(), Arena.FLOOR, NEAR);
             whole = Math.max(whole, hidden[0]); middle = Math.max(middle, hidden[1]);

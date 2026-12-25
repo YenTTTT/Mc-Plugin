@@ -4,7 +4,7 @@
 # 一個數字代表每一級都相同；寫成清單就是每一級各一個。
 # cost 是施放時付出的最大生命比例。付出後會低於一成生命時就不抽血，威力改為七成；大絕例外，剩多少付多少，最少留 1 點。
 branch: BLOOD
-version: 2
+version: 3
 focus: REDSTONE
 signature:
   name: 血池
@@ -216,3 +216,108 @@ talents:
     values:
       cap: [0.08, 0.11, 0.14]
       hold: [6, 7, 8]
+  blood_whip:
+    name: 血鞭
+    type: ACTIVE
+    kind: 掃蕩
+    icon: LEAD
+    slot: 26
+    max-rank: 3
+    points: 3
+    cooldown: 6
+    mana: 3
+    power: [0.95, 1.10, 1.25]
+    text:
+      - '付出 {cost%} 生命抽三鞭：左掃、右掃、當頭劈下。'
+      - '每按一次抽一鞭，1.2 秒內要接著按。'
+      - '鞭梢最痛，5 到 7.5 格才算，每鞭濺一灘血窪。'
+      - '太近只剩 {near%} 傷害，也沒有血窪。'
+    values:
+      cost: 0.04
+      near: 0.55
+  blood_feed:
+    name: 輸血
+    type: ACTIVE
+    kind: 治療
+    icon: POPPY
+    slot: 35
+    max-rank: 3
+    points: 8
+    cooldown: 14
+    mana: 6
+    power: [0.54, 0.62, 0.70]
+    text:
+      - '牽一條血線 2 秒，被擋住或超過 {snap} 格就斷。'
+      - '看著夥伴：給他 {cost%} 生命，他回復 {heal%}。'
+      - '他腳邊有血窪，就先用血窪，不抽你的。'
+      - '看著敵人：反過來抽他，你回復 {drink%}。'
+    values:
+      range: 16
+      snap: 20
+      cost: 0.08
+      heal: [0.10, 0.115, 0.13]
+      drink: [0.04, 0.045, 0.05]
+  blood_boil:
+    name: 沸血
+    type: ACTIVE
+    kind: 強化
+    icon: BLAZE_POWDER
+    slot: 44
+    max-rank: 3
+    points: 15
+    cooldown: 12
+    mana: 5
+    power: [1.24, 1.42, 1.60]
+    text:
+      - '把血煮開，最多 {duration} 秒，再按一次就熄火。'
+      - '每秒燒掉 {drain%} 生命，跑得快 {speed%}。'
+      - '普攻會多燙一下，每三下濺出一灘血窪。'
+      - '生命低於 {stop%} 自己熄火，熄了才開始冷卻。'
+    values:
+      duration: 12
+      drain: 0.015
+      speed: 0.15
+      stop: 0.15
+  blood_blade_hang:
+    name: 懸鋸
+    type: PASSIVE
+    changes: blood_blade
+    icon: STONECUTTER
+    slot: 18
+    max-rank: 1
+    points: 3
+    after: ['blood_blade:3']
+    text:
+      - '血鋸在飛的時候再按一次，它就停在那裡。'
+      - '原地鋸 {seconds} 秒，共多 {share%} 傷害，再飛回來。'
+    values:
+      seconds: 1.5
+      share: 0.30
+  blood_orbs_guard:
+    name: 星衛
+    type: PASSIVE
+    changes: blood_orbs
+    icon: SHIELD
+    slot: 27
+    max-rank: 1
+    points: 8
+    after: ['blood_orbs:3']
+    text:
+      - '還在身邊的血星會撲向射來的箭和飛彈。'
+      - '一顆擋一發，擋完就沒了。'
+  blood_scale_clot:
+    name: 凝血
+    type: PASSIVE
+    changes: blood_scale
+    icon: NETHER_WART
+    slot: 36
+    max-rank: 1
+    points: 15
+    after: ['blood_scale:3']
+    text:
+      - '有赤鱗時，受到的傷害有 {wait%} 先欠著。'
+      - '欠的在 {seconds} 秒內慢慢滲出，不會讓你倒下。'
+      - '踩上血窪就一筆勾銷，血窪有剩才回血。'
+    values:
+      wait: 0.30
+      seconds: 6

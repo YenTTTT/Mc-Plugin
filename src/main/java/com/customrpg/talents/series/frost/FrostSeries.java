@@ -5,7 +5,7 @@ import com.customrpg.talents.runtime.*;
 import com.customrpg.talents.series.frost.FrostVfx.*;
 import com.customrpg.vfx.*;
 import com.customrpg.vfx.VfxMath.V;
-import org.bukkit.Location;
+import org.bukkit.*;
 import org.bukkit.attribute.*;
 import org.bukkit.entity.*;
 import org.bukkit.event.entity.EntityDamageEvent;
@@ -29,6 +29,11 @@ public final class FrostSeries extends SeriesRuntime {
     /** How far above and below the caster time stands still. */
     private static final double HIGH = 8;
     private static final double CHILL = .06, REFRACTED = .6, REPEATED = .4, SHATTER = .4, REACH = 10, CATCH = 1.5;
+    /** What each crystal inside a snowball adds, as a share of the power, and ticks before the key can burst it. */
+    private static final double GLASS_RAY = .15;
+    private static final int GRIP = 8;
+    /** How long a ball holds another player. */
+    private static final int RIVAL = 24;
 
     private final Marks frost = marks(FrostVfx::frost);
     private final Placed<Crystal> crystals = placed();
@@ -53,11 +58,17 @@ public final class FrostSeries extends SeriesRuntime {
         double most() { return cast.power() - cast.value("base"); }
         void owe(Held one, double k) { one.owed = Math.min(most(), one.owed + k); one.ice.value = most() <= 0 ? 0 : one.owed / most(); }
     }
-    /** Somebody inside a block of ice. Not a mode: time may stand still meanwhile. */
+    /** Somebody inside a block of ice, the caster or a friend. Not a mode: time may stand still meanwhile. */
     private static final class Shell {
-        final Cast cast; final Anchor anchor; final Placed.Item<Crystal> glass; final long since, until; long next; int answers, lit;
-        Shell(Cast cast, Anchor anchor, Placed.Item<Crystal> glass, long since, long until) { this.cast = cast; this.anchor = anchor; this.glass = glass; this.since = since; this.until = until; lit = glass.data.lit; }
+        final Cast cast; final Player inside; final Location at; final Anchor anchor; final Placed.Item<Crystal> glass; final long since, until; long next; int answers, lit;
+        Shell(Cast cast, Player inside, Anchor anchor, Placed.Item<Crystal> glass, long since, long until) { this.cast = cast; this.inside = inside; at = inside.getLocation(); this.anchor = anchor; this.glass = glass; this.since = since; this.until = until; lit = glass.data.lit; }
+        boolean gift() { return !inside.equals(cast.source); }
     }
+    /** Something that bends light: a crystal, or the rim of a ring where a ray crosses it. Through a rim the light also goes on as before. */
+    private record Facet(Object key, Location foot, Location heart, boolean prism, boolean rim, java.util.function.BooleanSupplier gone, Runnable flash) {}
+    private final Placed<FrostLane> lanes = placed();
+    private final Placed<FrostRing> rims = placed();
+    private final Map<UUID, FrostSnowball> balls = new HashMap<>();
     private final Map<UUID, Stop> stops = new HashMap<>();
     private final Map<UUID, Shell> shells = new HashMap<>();
     private final Map<UUID, Garden> gardens = new HashMap<>();
@@ -78,13 +89,21 @@ public final class FrostSeries extends SeriesRuntime {
         passive("frost_facets").value("crystals", 0, 3).value("rays", 0, 4);
         passive("frost_splinter").value("radius", 2, 8).value("targets", 1, 6).value("layers", 1, 4);
         passive("frost_remnant").value("life", 2, 14);
+        active("frost_slide", this::lane).value("length", 4, 18).value("duration", 2, 12).value("speed", 0, .6).value("hold", .2, 1.5);
+        active("frost_snowball", this::snowball).value("duration", 1, 8).value("carry", 0, 4).value("base", 0, 1);
+        active("frost_ring", this::rim).value("range", 6, 24).value("radius", 2, 8).value("duration", 2, 12).value("hold", .2, 2).value("slow", 0, .6);
+        passive("frost_shard_echo").value("range", 2, 16).value("share", 0, 1);
+        passive("frost_block_gift").value("range", 4, 24);
+        passive("frost_step_twin").value("share", 0, 1);
+        lanes.onTick(item -> item.data.tick(item.cast, (int) (now() - item.born)));
+        rims.onTick(item -> item.data.tick(item.cast, (int) (now() - item.born)));
         crystals.onExpire(item -> { if (item.data.kind == Kind.STATUE) burst(item); });
     }
 
     // ---- frost
 
     /** Lays frost. True when this closed the ice around the target. */
-    private boolean chill(Cast cast, LivingEntity target, int layers) {
+    boolean chill(Cast cast, LivingEntity target, int layers) {
         Player source = cast.source;
         int before = frost.count(source, target);
         if (target.isDead() || before >= FULL) return false;
@@ -180,6 +199,8 @@ public final class FrostSeries extends SeriesRuntime {
         final Cast cast; final double k; final Rays view = new Rays(); final VfxMath.Frame frame;
         final Set<Object> lit = new HashSet<>(); final Map<UUID, Integer> struck = new HashMap<>(); final Set<UUID> fresh = new HashSet<>();
         int left; LivingEntity aim;
+        /** The first ray may still come back once from what it hits. */
+        boolean echo;
         Light(Cast cast, double k, Location from, Vector facing) {
             this.cast = cast; this.k = k; left = RAYS + (int) passive(cast.source, "frost_facets", "rays", 0);
             frame = VfxMath.Frame.facing(v(from), v(facing), 0);
@@ -211,7 +232,7 @@ public final class FrostSeries extends SeriesRuntime {
         if (next != null) {
             light.lit.add(next.data);
             light.view.ray(from, light.local(heart(next)), 0, .85);
-            later(light.cast, HOP, () -> refract(light, next, heart(next).toVector().subtract(heart.toVector())));
+            later(light.cast, HOP, () -> refract(light, facet(next), heart(next).toVector().subtract(heart.toVector())));
         }
         for (int i = 0; i < near.size() && i < 2 && light.left > 0; i++, light.left--) {
             light.view.ray(from, light.local(Targeting.chest(near.get(i))), 0, .75);
@@ -219,24 +240,63 @@ public final class FrostSeries extends SeriesRuntime {
         }
     }
     /** Sends light off. It goes through enemies and ends in the first crystal it meets, or in one close to its end. */
-    private void shine(Light light, Location from, V start, Vector direction, double range) {
+    private void shine(Light light, Location from, V start, Vector direction, double range) { shine(light, from, start, direction, range, false); }
+    private void shine(Light light, Location from, V start, Vector direction, double range, boolean back) {
         Player source = light.cast.source;
         Vector way = direction.clone().normalize();
-        double length = targeting.reach(from, way, range);
+        double open = targeting.reach(from, way, range), length = open;
         Placed.Item<Crystal> caught = null;
         for (var item : crystals.of(source)) {
-            double met = item.at.getWorld().equals(from.getWorld()) ? touch(item, from, way, length) : -1;
+            double met = item.at.getWorld().equals(from.getWorld()) && !light.lit.contains(item.data) ? touch(item, from, way, length) : -1;
             if (met >= 0) { length = met; caught = item; }
         }
         Location end = from.clone().add(way.clone().multiply(length));
-        if (caught == null) caught = crystals.near(source, end, 4).stream().filter(i -> heart(i).distance(end) <= CATCH && targeting.clear(from, heart(i))).findFirst().orElse(null);
-        light.view.ray(start, light.local(caught == null ? end : heart(caught)), 0, 1);
+        if (caught == null) caught = crystals.near(source, end, 4).stream().filter(i -> !light.lit.contains(i.data) && heart(i).distance(end) <= CATCH && targeting.clear(from, heart(i))).findFirst().orElse(null);
+        light.view.ray(start, light.local(caught == null ? end : heart(caught)), 0, back ? .8 : 1);
         List<LivingEntity> met = targeting.along(source, from, way, length, .4);
-        for (int i = 0; i < met.size(); i++) strike(light, met.get(i), i == 0 ? 1 : SECONDARY);
-        if (caught == null) return;
-        Placed.Item<Crystal> next = caught;
-        light.lit.add(next.data);
+        for (int i = 0; i < met.size(); i++) strike(light, met.get(i), (i == 0 ? 1 : SECONDARY) * (back ? faded(light, met.get(i)) : 1));
+        for (var lane : lanes.of(source)) {
+            List<LivingEntity> sliding = light.lit.contains(lane.data) ? null : lane.data.lit(source, from, way, length);
+            if (sliding == null) continue;
+            light.lit.add(lane.data);
+            for (LivingEntity target : sliding) if (!met.contains(target)) strike(light, target, SECONDARY);
+        }
+        for (var ring : rims.of(source)) {
+            Location at = light.lit.contains(ring.data) ? null : ring.data.meets(from, way, length);
+            if (at == null) continue;
+            light.lit.add(ring.data);
+            Facet facet = new Facet(ring.data, at.clone().subtract(0, .6, 0), at, false, true, ring::gone, () -> ring.data.flash(at));
+            later(light.cast, HOP, () -> refract(light, facet, way));
+        }
+        if (caught == null) { if (light.echo && open < range - .05) echo(light, from, way, open); return; }
+        Facet next = facet(caught);
+        light.lit.add(next.key);
         later(light.cast, HOP, () -> refract(light, next, way));
+    }
+    /** What a returning ray is worth: whoever has met this light before gets half of it. */
+    private double faded(Light light, LivingEntity target) {
+        double share = passive(light.cast.source, "frost_shard_echo", "share", 0);
+        return light.struck(target) == 0 ? share : share / 2 / REPEATED;
+    }
+    /** The ray bounces off the block it has hit, bent a little toward an enemy, and stops short of its owner's eyes. */
+    private void echo(Light light, Location from, Vector way, double length) {
+        light.echo = false;
+        Player source = light.cast.source;
+        var wall = from.getWorld().rayTraceBlocks(from, way, length + .5, FluidCollisionMode.NEVER, true);
+        if (wall == null || wall.getHitBlockFace() == null) return;
+        Vector normal = wall.getHitBlockFace().getDirection(), out = way.clone().subtract(normal.clone().multiply(2 * way.dot(normal)));
+        Location at = from.clone().add(way.clone().multiply(length)).add(normal.multiply(.08));
+        double range = passive(source, "frost_shard_echo", "range", 0);
+        LivingEntity prey = targeting.cone(source, at, out, range, 80).stream().min(Comparator.comparingInt(light::struck)).orElse(null);
+        if (prey != null) out = Targeting.chest(prey).toVector().subtract(at.toVector());
+        if (out.lengthSquared() < .01) return;
+        Vector back = out.normalize(), eye = source.getEyeLocation().toVector().subtract(at.toVector());
+        double near = eye.dot(back);
+        if (near > 0 && eye.clone().subtract(back.clone().multiply(near)).length() < 1) range = Math.min(range, near - 1.6);
+        if (range < .5) return;
+        double reach = range;
+        light.view.pane(light.local(at), light.local(at.clone().add(wall.getHitBlockFace().getDirection())).sub(light.local(at)));
+        later(light.cast, HOP, () -> shine(light, at, light.local(at), back, reach, true));
     }
     /** How far along its way the light meets a crystal; negative when it passes by. */
     private static double touch(Placed.Item<Crystal> item, Location from, Vector way, double length) {
@@ -246,22 +306,25 @@ public final class FrostSeries extends SeriesRuntime {
         RayTraceResult ray = box.rayTrace(from.toVector(), way, length);
         return ray == null ? -1 : ray.getHitPosition().distance(from.toVector());
     }
+    private Facet facet(Placed.Item<Crystal> item) {
+        return new Facet(item.data, item.at, heart(item), item.data.kind == Kind.PRISM, false, item::gone, () -> item.data.lit = item.data.age = (int) (now() - item.data.born));
+    }
     /** A crystal passes the light on: to the next crystal, and to the enemies around it. */
-    private void refract(Light light, Placed.Item<Crystal> item, Vector way) {
-        if (item.gone()) return;
+    private void refract(Light light, Facet facet, Vector way) {
+        if (facet.gone.getAsBoolean()) return;
         Player source = light.cast.source;
-        Location heart = heart(item); V from = light.local(heart);
-        item.data.lit = item.data.age = (int) (now() - item.data.born);
-        var next = crystals.near(source, item.at, REACH).stream().filter(i -> !light.lit.contains(i.data) && targeting.clear(heart, heart(i))).findFirst().orElse(null);
+        Location heart = facet.heart; V from = light.local(heart);
+        facet.flash.run();
+        var next = crystals.near(source, facet.foot, REACH).stream().filter(i -> !light.lit.contains(i.data) && targeting.clear(heart, heart(i))).findFirst().orElse(null);
         if (next != null) {
             light.lit.add(next.data);
             Vector on = heart(next).toVector().subtract(heart.toVector());
             light.view.ray(from, light.local(heart(next)), 0, .85);
             for (LivingEntity target : targeting.along(source, heart, on, on.length(), .4)) strike(light, target, REFRACTED);
-            later(light.cast, HOP, () -> refract(light, next, on));
+            later(light.cast, HOP, () -> refract(light, facet(next), on));
         }
-        boolean prism = item.data.kind == Kind.PRISM;
-        List<LivingEntity> near = new ArrayList<>(targeting.around(source, item.at, REACH, 6));
+        boolean prism = facet.prism;
+        List<LivingEntity> near = new ArrayList<>(targeting.around(source, facet.foot, REACH, 6));
         near.removeIf(t -> light.struck(t) >= STRIKES);
         near.sort(Comparator.<LivingEntity>comparingInt(light::struck).thenComparingInt(t -> t.equals(light.aim) ? 0 : 1));
         // The big prism always makes three rays, even out of the last bit of light.
@@ -272,7 +335,7 @@ public final class FrostSeries extends SeriesRuntime {
             strike(light, target, REFRACTED);
             if (!prism) light.left--;
         }
-        if (sent > 0 || next != null && !prism) return;
+        if (sent > 0 || facet.rim || next != null && !prism) return;
         // Nobody there: the light leaves the crystal and is lost.
         for (int i = 0; i < (prism ? 3 : 1); i++) {
             Vector out = way.clone().setY(0).lengthSquared() < .01 ? Targeting.flat(source) : way.clone().setY(0).normalize();
@@ -289,10 +352,25 @@ public final class FrostSeries extends SeriesRuntime {
         lens(light, source);
         later(cast, Rays.LENS, () -> {
             Location eye = source.getEyeLocation();
-            light.aim = targeting.aim(source, cast.value("range"));
+            light.aim = targeting.aim(source, cast.value("range")); light.echo = knows(source, "frost_shard_echo");
             shine(light, eye, lens(light, source), eye.getDirection(), cast.value("range"));
+            if (knows(source, "frost_step_twin")) for (var item : crystals.of(source)) if (item.data.kind == Kind.STATUE) copy(cast, light.aim, item);
         });
         return true;
+    }
+    /** The statue sends a weaker ray at the same target, or at the same place when there is nobody. */
+    private void copy(Cast cast, LivingEntity aim, Placed.Item<Crystal> statue) {
+        Player source = cast.source; Location eye = source.getEyeLocation(); double range = cast.value("range");
+        V hand = VfxMath.Frame.facing(v(statue.at), statue.data.facing, 0).point(FrostVfx.LENS_HAND);
+        Location from = new Location(statue.at.getWorld(), hand.x(), hand.y(), hand.z());
+        Vector goal = aim == null ? eye.toVector().add(eye.getDirection().multiply(targeting.reach(eye, eye.getDirection(), range))) : Targeting.chest(aim).toVector();
+        Vector way = goal.subtract(from.toVector());
+        if (way.lengthSquared() < .04 || !targeting.clear(heart(statue), from)) return;
+        Light light = new Light(statue.cast, cast.power() * passive(source, "frost_step_twin", "share", 0), from, way);
+        light.aim = aim; light.left = 1; light.lit.add(statue.data);
+        statue.data.lit = statue.data.age = (int) (now() - statue.data.born);
+        light.view.plain();
+        shine(light, from, V.ZERO, way, range);
     }
     /** Holds the lens in front of the right hand, wherever the caster looks. */
     private V lens(Light light, Player source) {
@@ -327,7 +405,7 @@ public final class FrostSeries extends SeriesRuntime {
             creep(cast, view, frame, at, next, prey, left - 1, seen);
         });
     }
-    private static Vector bend(Vector way, Vector toward, double most) {
+    static Vector bend(Vector way, Vector toward, double most) {
         if (toward.lengthSquared() < 1e-4) return way;
         double turn = Math.atan2(toward.getX(), toward.getZ()) - Math.atan2(way.getX(), way.getZ());
         turn = Math.atan2(Math.sin(turn), Math.cos(turn));
@@ -374,6 +452,7 @@ public final class FrostSeries extends SeriesRuntime {
         int life = cast.ticks("life");
         Location feet = targeting.ground(cast.origin, 1, 3);
         var statue = plant(cast, feet == null ? cast.origin : feet, Kind.STATUE, Targeting.flat(source), life);
+        if (statue != null) statue.data.lens = knows(source, "frost_step_twin");
         if (statue != null) again(cast, life, () -> { if (!statue.gone()) { crystals.remove(statue); burst(statue); } });
         return rush(cast, way, distance, Slide.TICKS, null, null);
     }
@@ -459,70 +538,158 @@ public final class FrostSeries extends SeriesRuntime {
         later(cast, Crystal.PRISM_RISE, () -> {
             Light light = new Light(cast, cast.power(), heart(item), Targeting.flat(source));
             light.lit.add(item.data);
-            refract(light, item, Targeting.flat(source));
+            refract(light, facet(item), Targeting.flat(source));
         });
         return true;
+    }
+
+    // ---- the lane, the ball and the ring. Each lives in a class of its own; this is what they need from here.
+
+    boolean wound(Cast cast, LivingEntity target, double k, int layers) {
+        if (!hit(cast, target, k)) return false;
+        if (layers > 0) chill(cast, target, layers);
+        return true;
+    }
+    void quicken(Cast cast, Player player, double share, int ticks) { speed(cast, player, share, ticks); }
+    /** The crystals of a player around a place that something could take away. */
+    List<Placed.Item<Crystal>> within(Player source, Location at, double radius) { return crystals.near(source, at, radius).stream().filter(i -> i.data.kind != Kind.BLOCK).toList(); }
+    void swallow(Placed.Item<Crystal> item) { crystals.remove(item); }
+    /** Holds somebody on a ball, a player only for a moment. False when that does not work: time stands still for him, another ball has him, or nothing holds him. */
+    boolean stick(FrostSnowball ball, LivingEntity target, int ticks) {
+        UUID id = target.getUniqueId();
+        if (stops.values().stream().anyMatch(stop -> stop.held.containsKey(id)) || balls.values().stream().anyMatch(other -> other != ball && other.guests.containsKey(id))) return false;
+        return (target instanceof Player ? controls.stun(ball.cast.source, target, Math.min(ticks, RIVAL)) : controls.freeze(ball.cast.source, target, ticks)) && controls.stunned(target);
+    }
+    void loose(Player source, LivingEntity target) { thaw(source, target); }
+
+    private boolean lane(Cast cast) {
+        Player source = cast.source;
+        Location feet = targeting.ground(cast.origin, 1, 3);
+        if (feet == null) return noGround(source);
+        Vector way = Targeting.flat(source);
+        FrostLane lane = FrostLane.lay(this, hub, feet, way, cast.count("length"));
+        if (lane == null) return refuse(source, "前面不夠鋪一條冰道。");
+        int ticks = cast.ticks("duration");
+        var item = lanes.add(cast, feet, lane, 1, ticks);
+        show(cast, feet, way, lane.show(item.anchor, ticks));
+        return true;
+    }
+    private boolean rim(Cast cast) {
+        Location at = targeting.aimGround(cast.source, cast.value("range"));
+        if (at == null) return noGround(cast.source);
+        FrostRing ring = new FrostRing(this, hub, at, cast.value("radius"));
+        int ticks = FrostRing.CLOSE + cast.ticks("duration");
+        var item = rims.add(cast, at, ring, 1, ticks);
+        show(cast, at, new Vector(0, 0, 1), ring.show(item.anchor, ticks));
+        return true;
+    }
+    private boolean snowball(Cast cast) {
+        Player source = cast.source; Vector way = Targeting.flat(source); Location before = cast.origin.clone().add(way.clone().multiply(1.4));
+        Location start = targeting.clear(cast.origin.clone().add(0, 1.15, 0), before.clone().add(0, 1.15, 0)) ? targeting.ground(before, 1, 3) : null;
+        if (start == null || targeting.protectedAt(start)) return refuse(source, "前面沒有地方可以滾。");
+        FrostSnowball old = balls.remove(source.getUniqueId());
+        if (old != null) old.release();
+        int ticks = cast.ticks("duration");
+        FrostSnowball ball = new FrostSnowball(this, hub, cast, start, way, ticks);
+        balls.put(source.getUniqueId(), ball);
+        show(cast, start, new Vector(0, 0, 1), ball.view);
+        later(cast, GRIP, () -> { if (balls.get(source.getUniqueId()) == ball) again(cast, ticks, () -> burst(ball)); });
+        return true;
+    }
+    /** It is gone without a burst, and everybody on it is free. */
+    private void drop(FrostSnowball ball) { balls.remove(ball.cast.source.getUniqueId(), ball); ball.release(); }
+    private void burst(FrostSnowball ball) {
+        Cast cast = ball.cast; Player source = cast.source;
+        if (!balls.remove(source.getUniqueId(), ball)) return;
+        double size = ball.size(), radius = FrostSnowball.radius(size), reach = radius + FrostSnowball.SPLASH, base = cast.value("base");
+        Location at = ball.at(), middle = ball.middle();
+        // Whoever stopped it bears the brunt, then those inside, then the others.
+        Set<LivingEntity> targets = new LinkedHashSet<>();
+        if (ball.struck() != null) targets.add(ball.struck());
+        targets.addAll(ball.passengers()); targets.addAll(targeting.around(source, at, reach, 3));
+        ball.release(); close(cast);
+        show(cast, at, new Vector(0, 0, 1), new FrostSnowball.Splash(radius, reach));
+        for (LivingEntity target : hitAll(cast, List.copyOf(targets), cast.power() * (base + (1 - base) * size))) { chill(cast, target, 2); shove(cast, target, at, .6, .4); }
+        if (ball.glass() == 0) return;
+        later(cast, HOP, () -> {
+            Light light = new Light(cast, cast.power() * GLASS_RAY, middle, Targeting.flat(source));
+            for (int i = 0; i < ball.glass(); i++) {
+                LivingEntity target = targeting.around(source, at, REACH, 6).stream().min(Comparator.comparingInt(light::struck)).orElse(null);
+                Vector way = target == null ? new Vector(0, .1, 1).rotateAroundY(i * Math.PI * 2 / ball.glass()) : Targeting.chest(target).toVector().subtract(middle.toVector());
+                shine(light, middle, V.ZERO, way, REACH);
+            }
+        });
     }
 
     // ---- the block of ice
 
     private boolean encase(Cast cast) {
-        Player source = cast.source;
-        if (shells.containsKey(source.getUniqueId())) return false;
-        controls.cleanse(source); source.setFireTicks(0);
-        for (var effect : List.copyOf(source.getActivePotionEffects())) if (effect.getType().getEffectCategory() == PotionEffectType.Category.HARMFUL) source.removePotionEffect(effect.getType());
-        heal(cast, source, cast.value("heal"));
+        Player source = cast.source, aimed = knows(source, "frost_block_gift") ? targeting.aimAlly(source, passive(source, "frost_block_gift", "range", 0)) : source;
+        // Whoever crouches does not want it.
+        Player inside = aimed.isSneaking() ? source : aimed;
+        if (shells.containsKey(inside.getUniqueId())) return !inside.equals(source) && refuse(source, "他已經在冰裡了。");
+        if (!hub.usable(inside)) return refuse(source, "這裡不能把他冰起來。");
+        controls.cleanse(inside); inside.setFireTicks(0);
+        for (var effect : List.copyOf(inside.getActivePotionEffects())) if (effect.getType().getEffectCategory() == PotionEffectType.Category.HARMFUL) inside.removePotionEffect(effect.getType());
+        heal(cast, inside, cast.value("heal"));
         // No arm reaches out of the ice and no step is possible.
         for (Attribute attribute : List.of(Attribute.MOVEMENT_SPEED, Attribute.JUMP_STRENGTH, Attribute.ENTITY_INTERACTION_RANGE, Attribute.BLOCK_INTERACTION_RANGE))
-            hub.physique().lend(source, BLOCK, attribute, -1, AttributeModifier.Operation.MULTIPLY_SCALAR_1);
+            hub.physique().lend(inside, BLOCK, attribute, -1, AttributeModifier.Operation.MULTIPLY_SCALAR_1);
         int ticks = cast.ticks("duration");
-        Location floor = Optional.ofNullable(targeting.ground(cast.origin, 1, 3)).orElse(cast.origin);
+        Location at = inside.getLocation(), floor = Optional.ofNullable(targeting.ground(at, 1, 3)).orElse(at);
         Crystal crystal = new Crystal(Kind.BLOCK, v(floor), V.FORWARD, cast.seed, now(), ticks);
-        Anchor anchor = follow(cast, source, 0);
-        Shell shell = new Shell(cast, anchor, crystals.add(cast, floor, crystal, limit(source) + 1, ticks + 5), now(), now() + ticks);
-        shells.put(source.getUniqueId(), shell);
-        show(cast, new Casing(anchor, ticks + Casing.CLOSE));
-        later(cast, OPEN, () -> { if (shells.get(source.getUniqueId()) == shell) again(cast, (int) (shell.until - now()), () -> leave(shell, true)); });
+        Anchor anchor = follow(cast, inside, 0);
+        Shell shell = new Shell(cast, inside, anchor, crystals.add(cast, floor, crystal, limit(source) + 1, ticks + 5), now(), now() + ticks);
+        shells.put(inside.getUniqueId(), shell);
+        show(cast, at, Targeting.flat(inside), new Casing(anchor, ticks + Casing.CLOSE));
+        if (shell.gift()) {
+            V from = v(source.getLocation()); var frame = VfxMath.Frame.facing(from, v(Targeting.flat(source)), 0);
+            show(cast, new Handed(new V(-.4, 1, .8), frame.local(v(Targeting.chest(inside)))));
+            inside.sendMessage("§b" + source.getName() + " 把冰塊借給你。蹲下可以提早出來。");
+        }
+        later(cast, OPEN, () -> { if (shells.get(inside.getUniqueId()) == shell) again(cast, (int) (shell.until - now()), () -> leave(shell, true)); });
         return true;
     }
-    /** Every tick inside. False when it is over. */
+    /** Every tick inside. Whatever happens to either of the two, the one inside comes out. */
     private void hold(Shell shell) {
-        Player source = shell.cast.source; Location at = source.getLocation();
-        boolean carried = Math.hypot(at.getX() - shell.cast.origin.getX(), at.getZ() - shell.cast.origin.getZ()) > 1.5;
-        if (!alive(shell.cast)) { leave(shell, false); return; }
+        Player inside = shell.inside; Location at = inside.getLocation();
+        if (!alive(shell.cast) || !hub.usable(inside) || !at.getWorld().equals(shell.at.getWorld())) { leave(shell, false); return; }
+        boolean carried = Math.hypot(at.getX() - shell.at.getX(), at.getZ() - shell.at.getZ()) > 1.5;
         if (now() >= shell.until || carried) { leave(shell, true); return; }
         // A stun from outside would also lock the key that opens the ice.
-        if (controls.held(source)) controls.cleanse(source);
-        Vector drift = source.getVelocity();
-        if (drift.getX() * drift.getX() + drift.getZ() * drift.getZ() > 1e-4 || drift.getY() > .01) source.setVelocity(new Vector(0, Math.min(0, drift.getY()), 0));
-        source.setFallDistance(0); source.setFreezeTicks(COLD);
+        if (controls.held(inside)) controls.cleanse(inside);
+        Vector drift = inside.getVelocity();
+        if (drift.getX() * drift.getX() + drift.getZ() * drift.getZ() > 1e-4 || drift.getY() > .01) inside.setVelocity(new Vector(0, Math.min(0, drift.getY()), 0));
+        inside.setFallDistance(0); inside.setFreezeTicks(COLD);
         if (shell.glass.data.lit != shell.lit) { shell.lit = shell.glass.data.lit; shell.anchor.phase++; }
     }
     /** Gives everything back. Broken off, it does no more than that. */
     private void leave(Shell shell, boolean whole) {
-        Player source = shell.cast.source;
-        if (!shells.remove(source.getUniqueId(), shell)) return;
-        hub.physique().giveBack(source, BLOCK);
-        source.setFreezeTicks(0); source.setFallDistance(0);
+        Player inside = shell.inside;
+        if (!shells.remove(inside.getUniqueId(), shell)) return;
+        hub.physique().giveBack(inside, BLOCK);
+        inside.setFreezeTicks(0); inside.setFallDistance(0);
         crystals.remove(shell.glass); close(shell.cast); shell.anchor.end();
         if (!whole) return;
         double radius = shell.cast.value("radius");
-        show(shell.cast, new Thaw(radius));
-        for (LivingEntity target : targeting.around(source, source.getLocation(), radius, 3)) chill(shell.cast, target, 2);
+        show(shell.cast, inside.getLocation(), Targeting.flat(inside), new Thaw(radius));
+        for (LivingEntity target : targeting.around(shell.cast.source, inside.getLocation(), radius, 3)) chill(shell.cast, target, 2);
     }
+    /** Whoever was given the ice has no key to it; crouching opens it. */
+    @Override public void crouched(Player player, boolean down) { Shell shell = shells.get(player.getUniqueId()); if (down && shell != null && shell.gift()) leave(shell, true); }
     @Override public void mitigate(EntityDamageEvent event, Player victim, LivingEntity attacker, double baseline) {
         Shell shell = shells.get(victim.getUniqueId());
         if (shell == null) return;
         avert(event); shell.anchor.phase++;
-        if (attacker == null || shell.answers >= ANSWERS || shell.next > now() || !targeting.enemy(victim, attacker) || Targeting.chest(attacker).distance(heart(shell.glass)) > REACH) return;
+        if (attacker == null || lingering(event, attacker) || shell.answers >= ANSWERS || shell.next > now() || !targeting.enemy(shell.cast.source, attacker) || Targeting.chest(attacker).distance(heart(shell.glass)) > REACH) return;
         shell.answers++; shell.next = now() + 8;
         // Not inside the event that caused it.
         later(shell.cast, 1, () -> {
-            if (shell.glass.gone() || !targeting.enemy(victim, attacker)) return;
+            if (shell.glass.gone() || !targeting.enemy(shell.cast.source, attacker)) return;
             Vector way = Targeting.chest(attacker).toVector().subtract(heart(shell.glass).toVector());
             Light light = new Light(shell.cast, shell.cast.power() / ANSWERS / REFRACTED, heart(shell.glass), Targeting.flat(victim));
             light.aim = attacker; light.lit.add(shell.glass.data);
-            refract(light, shell.glass, way);
+            refract(light, facet(shell.glass), way);
         });
     }
     /** Whoever acts all the same gives the ice up. Arrows and bolts on their way since before do not count. */
@@ -534,12 +701,12 @@ public final class FrostSeries extends SeriesRuntime {
         Shell shell = shells.get(player.getUniqueId());
         if (shell == null) return null;
         List<Key> keys = new ArrayList<>();
-        for (int key = 0; key < 4; key++) keys.add(opens(player, key) ? new Key("破冰", 0) : new Key("冰封", shell.until - now()));
+        for (int key = 0; key < 4; key++) keys.add(shell.gift() ? new Key("蹲下破冰", shell.until - now()) : opens(player, key) ? new Key("破冰", 0) : new Key("冰封", shell.until - now()));
         return keys;
     }
     @Override public boolean press(Player player, int key) {
         Shell shell = shells.get(player.getUniqueId());
-        if (shell == null || !opens(player, key) || now() < shell.since + OPEN) return false;
+        if (shell == null || shell.gift() || !opens(player, key) || now() < shell.since + OPEN) return false;
         leave(shell, true);
         return true;
     }
@@ -596,7 +763,7 @@ public final class FrostSeries extends SeriesRuntime {
         java.util.function.Predicate<Location> inside = at -> at.getWorld().equals(middle.getWorld()) && Math.hypot(at.getX() - middle.getX(), at.getZ() - middle.getZ()) <= reach && Math.abs(at.getY() - middle.getY()) <= HIGH;
         if (plugin.getMonsterCombat() != null) plugin.getMonsterCombat().stopMissiles(at -> { if (!inside.test(at)) return false; stop.view.drop(stop.local(at)); return true; });
         for (Entity entity : middle.getWorld().getNearbyEntities(middle, reach, HIGH, reach))
-            if (entity instanceof Projectile shot && shot.getShooter() instanceof LivingEntity shooter && targeting.enemy(stop.cast.source, shooter) && inside.test(shot.getLocation())) { stop.view.drop(stop.local(shot.getLocation())); shot.remove(); }
+            if (entity instanceof Projectile shot && catchable(shot) && shot.getShooter() instanceof LivingEntity shooter && targeting.enemy(stop.cast.source, shooter) && inside.test(shot.getLocation())) { stop.view.drop(stop.local(shot.getLocation())); shot.remove(); }
     }
     private void release(Stop stop, Mode.End end) {
         Player source = stop.cast.source;
@@ -622,12 +789,15 @@ public final class FrostSeries extends SeriesRuntime {
     @Override public String gauge(Player player) {
         int standing = standing(player).size(); long iced = frost.targets(player).stream().filter(t -> frozen(player, t)).count();
         String text = standing == 0 && iced == 0 ? "" : "§b冰晶 " + standing + "／" + limit(player) + (iced > 0 ? " §f冰封 " + iced : "");
+        FrostSnowball ball = balls.get(player.getUniqueId());
+        if (ball != null) text = "§f雪球 " + Math.round(100 * ball.size()) + "%" + (text.isEmpty() ? "" : " " + text);
         Stop stop = stops.get(player.getUniqueId());
         if (stop != null) text = stop.mode.bar("§b時停") + " §f積傷 " + Math.round(100 * stop.held.values().stream().mapToDouble(h -> h.ice.value).max().orElse(0)) + "%" + (text.isEmpty() ? "" : " " + text);
         return text.isEmpty() ? null : text;
     }
     @Override protected void onTick(long now) {
         for (Shell shell : List.copyOf(shells.values())) hold(shell);
+        for (FrostSnowball ball : List.copyOf(balls.values())) if (!alive(ball.cast)) drop(ball); else if (!ball.roll()) burst(ball);
         gardens.values().removeIf(garden -> !tend(garden, now));
         if (now % 10 == 0) winters.values().removeIf(source -> {
             var cold = frost.targets(source);
@@ -638,7 +808,8 @@ public final class FrostSeries extends SeriesRuntime {
     @Override protected void onCancel(Player player) {
         UUID id = player.getUniqueId();
         winters.remove(id);
-        Shell shell = shells.get(id); if (shell != null) leave(shell, false);
+        for (Shell shell : List.copyOf(shells.values())) if (shell.inside.equals(player) || shell.cast.source.equals(player)) leave(shell, false);
+        FrostSnowball ball = balls.get(id); if (ball != null) drop(ball);
         Garden garden = gardens.remove(id); if (garden != null && garden.anchor != null) garden.anchor.end();
         Ring ring = rings.remove(id); if (ring != null) ring.anchor.end();
     }
@@ -647,6 +818,7 @@ public final class FrostSeries extends SeriesRuntime {
     }
     @Override protected void onClear() {
         for (Shell shell : List.copyOf(shells.values())) leave(shell, false);
+        for (FrostSnowball ball : List.copyOf(balls.values())) drop(ball);
         stops.clear();
         for (Garden garden : gardens.values()) if (garden.anchor != null) garden.anchor.end();
         rings.values().forEach(ring -> ring.anchor.end());

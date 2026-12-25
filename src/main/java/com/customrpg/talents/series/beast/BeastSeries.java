@@ -20,11 +20,11 @@ import java.util.function.Supplier;
  * The player leads a pack. Basic hits say whom it hunts, every bite colours the paw print over that enemy, and a
  * full print is the moment to strike. Forms change what the basic hits themselves do.
  */
-public final class BeastSeries extends SeriesRuntime {
+public final class BeastSeries extends Wilds {
     /** Four toes and a pad: how much blood the print over the prey can show. */
     static final int FULL = 5;
     private static final String WOLVES = "wolf", KING = "king";
-    private static final int SCENT = 240, RED = 80, GATE = 10, BITE = 40, BITES = 30, BLEED = 60, SPRING = 30;
+    private static final int SCENT = 240, RED = 80, GATE = 10, BITE = 40, BITES = 30, BLEED = 60, SPRING = 30, LURED = 60;
     private static final double LEAP = .25, SPLASH = .4, LOST = 28;
     private static final NamespacedKey SPEED = new NamespacedKey("customrpg", "beast_form_speed"), FIRM = new NamespacedKey("customrpg", "beast_form_firmness");
     enum Shape {
@@ -67,10 +67,12 @@ public final class BeastSeries extends SeriesRuntime {
         Pack(Player leader) { this.leader = leader; }
     }
     private final Marks scent = marks(BeastVfx::prey);
+    /** Each holds the share of health it gives. */
+    private final Placed<Double> combs = this.<Double>placed().onTick(this::taste);
     private final Map<UUID, Pack> packs = new HashMap<>();
 
     public BeastSeries(TalentRuntimes hub) {
-        super(hub, TalentBranch.BEAST);
+        super(hub);
         active("beast_call", this::call).value("pack", 1, 4).value("stay", 8, 40);
         active("beast_hunt", this::hunt).value("range", 6, 24).value("step", 0, .19).value("splash", 1, 5);
         active("beast_wolf", this::wolf).value("range", 4, 20).value("blood", 0, 5).value("duration", 4, 20).value("speed", 0, .4).value("bleed", 0, .5);
@@ -82,19 +84,22 @@ public final class BeastSeries extends SeriesRuntime {
         passive("beast_pack").value("wolves", 0, 2).value("bite", 0, .5);
         passive("beast_bond").value("heal", 0, .08);
         passive("beast_trail").value("radius", 3, 14).value("blood", 0, 5).value("refund", 0, 5);
+        passive("beast_call_kin").value("health", 1, 3).value("lure", 2, 10).value("blood", 0, 3);
+        passive("beast_bees_honey").value("stay", 3, 20).value("heal", 0, .08);
+        passive("beast_roar_fear").value("time", 0, 3).value("more", 0, 1).value("most", 0, 3);
     }
 
     // ---- the prey
 
     private Pack pack(Player leader) { return packs.computeIfAbsent(leader.getUniqueId(), id -> new Pack(leader)); }
     private Form form(Player player) { Pack pack = packs.get(player.getUniqueId()); return pack == null || pack.form == null || pack.form.until <= now() ? null : pack.form; }
-    private LivingEntity prey(Player leader) {
+    @Override LivingEntity prey(Player leader) {
         Pack pack = packs.get(leader.getUniqueId());
         return pack == null || pack.prey == null || pack.prey.isDead() || !pack.prey.isValid() ? null : pack.prey;
     }
     private int blood(Player leader) { LivingEntity prey = prey(leader); return prey == null ? 0 : Math.max(0, scent.count(leader, prey) - 1); }
     /** Puts the scent on a target, or keeps it there. The blood of another one is lost. */
-    private void track(Player leader, LivingEntity target) {
+    @Override void track(Player leader, LivingEntity target) {
         if (target.isDead()) return;
         Pack pack = pack(leader);
         if (!target.equals(pack.prey)) {
@@ -104,7 +109,7 @@ public final class BeastSeries extends SeriesRuntime {
         scent.add(leader, target, 1, Math.max(1, scent.count(leader, target)), SCENT);
     }
     /** Blood on the prey. A full print sends the whole pack, then stays red until it is spent or fades. */
-    private void stain(Player leader, LivingEntity target, int amount) {
+    @Override void stain(Player leader, LivingEntity target, int amount) {
         Pack pack = packs.get(leader.getUniqueId());
         if (pack == null || !target.equals(pack.prey) || pack.closed != 0 || target.isDead()) return;
         if (scent.add(leader, target, amount, FULL + 1, SCENT) > FULL) { pack.closed = now() + RED; leap(leader, target); }
@@ -113,6 +118,7 @@ public final class BeastSeries extends SeriesRuntime {
         pack.closed = 0;
         if (pack.prey != null && scent.take(pack.leader, pack.prey) > 0 && !pack.prey.isDead()) scent.add(pack.leader, pack.prey, 1, 1, SCENT);
     }
+    @Override void hush(Player leader, int ticks) { pack(leader).hush(now() + ticks); }
     private void leap(Player leader, LivingEntity target) {
         Cast cast = proc(leader, null);
         pack(leader).hush(now() + BeastVfx.Leap.STRIKE);
@@ -132,10 +138,8 @@ public final class BeastSeries extends SeriesRuntime {
         }
         if (from.distance(leader.getLocation()) < 24) show(cast, from, Targeting.flat(leader), new BeastVfx.Bond(space(from, Targeting.flat(leader)), follow(cast, leader, 0)), VisualStage.STATUS);
     }
-    /** The place and direction an effect is shown with, for effects that look for their anchors in the world. */
-    private static VfxMath.Frame space(Location at, Vector direction) { return VfxMath.Frame.facing(v(at), v(direction), 0); }
     /** A target the leader could reach with a leap. */
-    private boolean within(Player leader, LivingEntity target, double range) {
+    @Override boolean within(Player leader, LivingEntity target, double range) {
         return targeting.enemy(leader, target) && target.getLocation().distance(leader.getLocation()) <= range + target.getWidth() / 2 && targeting.clear(leader.getEyeLocation(), Targeting.chest(target));
     }
 
@@ -143,12 +147,21 @@ public final class BeastSeries extends SeriesRuntime {
 
     private static final DyeColor[] COLLARS = {DyeColor.LIME, DyeColor.YELLOW, DyeColor.WHITE, DyeColor.GREEN};
     private static final double[] SIZES = {1.12, .98, 1.05, 1.18};
+    private static final double[][] PLACES = {{2.5, -.2}, {-2.5, -.2}, {1.2, -2.8}};
+    private static final Shape[] MIXED = {Shape.BEAR, Shape.FOX, Shape.WOLF};
+    /** The health of a wolf as a share of its leader's, and how long nobody can catch a fox that springs back. */
+    private static final double STRONG = .4;
+    private static final int NIMBLE = 16;
     private static Wolf.Variant coat(int index) { return switch (index % 4) { case 0 -> Wolf.Variant.WOODS; case 1 -> Wolf.Variant.PALE; case 2 -> Wolf.Variant.CHESTNUT; default -> Wolf.Variant.BLACK; }; }
     private static double health(LivingEntity body) { var most = body.getAttribute(Attribute.MAX_HEALTH); return most == null ? body.getHealth() : most.getValue(); }
 
     private boolean call(Cast cast) {
         Player leader = cast.source;
-        int extra = (int) passive(leader, "beast_pack", "wolves", 0), stay = cast.ticks("stay"), most = cast.count("pack") + extra;
+        int extra = (int) passive(leader, "beast_pack", "wolves", 0), stay = cast.ticks("stay"), most = cast.count("pack") + extra, coming = Math.min(2 + extra, PLACES.length);
+        Form form = form(leader);
+        // Without a form, or without the talent, there is no single kind that has to come.
+        Shape wanted = knows(leader, "beast_call_kin") && form != null ? form.shape : null;
+        if (wanted != null) makeRoom(leader, wanted, most - coming);
         List<Summon> wolves = hub.summons().of(leader, WOLVES);
         for (Summon wolf : wolves) {
             hub.summons().extend(wolf, (int) (now() + stay - wolf.anchor.value)); wolf.anchor.value = now() + stay;
@@ -159,17 +172,24 @@ public final class BeastSeries extends SeriesRuntime {
         Vector ahead = Targeting.flat(leader), side = new Vector(ahead.getZ(), 0, -ahead.getX());
         var frame = space(cast.origin, ahead);
         List<V> bushes = new ArrayList<>();
-        double[][] places = {{2.5, -.2}, {-2.5, -.2}, {1.2, -2.8}};
-        for (int i = 0; i < Math.min(Math.min(2 + extra, places.length), most - wolves.size()); i++) {
-            Location at = targeting.landing(leader, cast.origin.clone().add(side.clone().multiply(places[i][0])).add(ahead.clone().multiply(places[i][1])));
+        for (int i = 0; i < Math.min(coming, most - wolves.size()); i++) {
+            Location at = targeting.landing(leader, cast.origin.clone().add(side.clone().multiply(PLACES[i][0])).add(ahead.clone().multiply(PLACES[i][1])));
             Location bush = at == null ? cast.origin : at;
-            later(cast, BeastVfx.Call.BURST + i * 2, () -> summon(cast, bush, most, stay));
+            Shape kin = wanted != null ? wanted : knows(leader, "beast_call_kin") ? MIXED[i] : Shape.WOLF;
+            later(cast, BeastVfx.Call.BURST + i * 2, () -> summon(cast, bush, most, stay, kin));
             bushes.add(frame.local(v(bush)));
         }
-        show(cast, new BeastVfx.Call(bushes));
+        show(cast, new BeastVfx.Call(bushes, wanted == null ? Shape.WOLF : wanted));
         return true;
     }
-    private void summon(Cast cast, Location bush, int most, int stay) {
+    /** Animals of another kind go back into the grass when there would be no place for those that are called. */
+    private void makeRoom(Player leader, Shape wanted, int left) {
+        List<Summon> pack = hub.summons().of(leader, WOLVES);
+        int over = pack.size() - left;
+        for (Summon one : pack) if (over > 0 && kin(one) != wanted) { hub.summons().dismiss(one); over--; }
+    }
+    private static Shape kin(Summon one) { return one.body instanceof PolarBear ? Shape.BEAR : one.body instanceof Fox ? Shape.FOX : Shape.WOLF; }
+    private void summon(Cast cast, Location bush, int most, int stay, Shape kin) {
         Player leader = cast.source;
         List<Summon> wolves = hub.summons().of(leader, WOLVES);
         if (wolves.size() >= most) return;
@@ -177,7 +197,12 @@ public final class BeastSeries extends SeriesRuntime {
         while (contains(wolves, coat)) coat++;
         int chosen = coat;
         double k = cast.power() * (cast.ultimate() ? HEIR : 1.0 / BITES) * (1 + passive(leader, "beast_pack", "bite", 0));
-        Summon wolf = hub.summons().call(cast, Wolf.class, bush, new Nature(WOLVES, .4, k, BITE, 2.1, 1.35, stay), body -> dress(body, chosen));
+        Summon wolf = switch (kin) {
+            case WOLF -> hub.summons().call(cast, Wolf.class, bush, new Nature(WOLVES, STRONG, k, BITE, 2.1, 1.35, stay), body -> dress(body, chosen));
+            // Half as often and twice as hard.
+            case BEAR -> hub.summons().call(cast, PolarBear.class, bush, new Nature(WOLVES, STRONG * passive(leader, "beast_call_kin", "health", 1), 2 * k, 2 * BITE, 2.5, 1.3, stay), body -> set(body, Attribute.SCALE, .85));
+            case FOX -> hub.summons().call(cast, Fox.class, bush, new Nature(WOLVES, STRONG, k, BITE, 2.1, 1.45, stay), body -> { body.setFoxType(chosen % 2 == 0 ? Fox.Type.RED : Fox.Type.SNOW); set(body, Attribute.SCALE, 1.35); });
+        };
         if (wolf == null) return;
         // The anchor keeps what the runtime does not tell: when the wolf goes, and which coat it wears.
         wolf.anchor.value = now() + stay; wolf.anchor.phase = chosen;
@@ -192,8 +217,7 @@ public final class BeastSeries extends SeriesRuntime {
         wolf.setTamed(true);
         if (most != null) { most.setBaseValue(health); wolf.setHealth(health); }
         wolf.setCollarColor(COLLARS[coat % COLLARS.length]); wolf.setVariant(coat(coat));
-        var size = wolf.getAttribute(Attribute.SCALE);
-        if (size != null) size.setBaseValue(SIZES[coat % SIZES.length]);
+        set(wolf, Attribute.SCALE, SIZES[coat % SIZES.length]);
     }
     private void bite(Summon wolf, LivingEntity target) {
         snap(wolf, target);
@@ -209,20 +233,17 @@ public final class BeastSeries extends SeriesRuntime {
         if (prey(leader) == null) track(leader, target);
         Vector way = target.getLocation().toVector().subtract(wolf.body.getLocation().toVector()).setY(0);
         way = way.lengthSquared() < .01 ? Targeting.flat(leader) : way.normalize();
-        wolf.body.setVelocity(way.clone().multiply(.22).setY(.24));
+        Shape kin = kin(wolf);
+        wolf.body.setVelocity(kin == Shape.FOX ? way.clone().multiply(-.55).setY(.34) : way.clone().multiply(.22).setY(.24));
+        if (kin == Shape.FOX) { wolf.body.setInvulnerable(true); later(wolf.cast, NIMBLE, () -> wolf.body.setInvulnerable(false)); }
+        if (kin == Shape.BEAR) for (LivingEntity other : targeting.around(leader, wolf.body.getLocation(), passive(leader, "beast_call_kin", "lure", 0), 4)) hub.taunts().draw(other, wolf.body, LURED);
         if (pack(leader).quiet <= now()) show(wolf.cast, Targeting.chest(target), way, new BeastVfx.Bite(Math.clamp(target.getWidth() * 1.5, .9, 1.8)), VisualStage.STATUS);
-        stain(leader, target, 1);
+        stain(leader, target, 1 + (kin == Shape.FOX ? (int) passive(leader, "beast_call_kin", "blood", 0) : 0));
     }
-    private List<Summon> wolves(Player leader, LivingEntity near) {
+    @Override List<Summon> wolves(Player leader, LivingEntity near) {
         Location at = near.getLocation();
         return hub.summons().of(leader, WOLVES).stream().filter(wolf -> wolf.body.getWorld().equals(at.getWorld()) && wolf.body.getLocation().distance(at) <= 14).toList();
     }
-    private static void spring(LivingEntity body, LivingEntity target) {
-        Vector way = target.getLocation().toVector().subtract(body.getLocation().toVector()).setY(0);
-        double far = way.length();
-        if (far > .5) body.setVelocity(way.multiply(Math.min(1.1, far * .14) / far).setY(.36));
-    }
-
     // ---- 首領號令
 
     private boolean hunt(Cast cast) {
@@ -357,6 +378,7 @@ public final class BeastSeries extends SeriesRuntime {
         List<Location> way = curve(source, target, cast.value("distance"), turn), other = curve(source, target, cast.value("distance"), -turn);
         if (other.size() > way.size()) way = other;
         if (way.size() < 4) return refuse(source, "前面被擋住了。");
+        getOff(source);
         become(cast, Shape.FOX, way.size());
         List<Location> path = way;
         var frame = space(cast.origin, Targeting.flat(source));
@@ -450,6 +472,7 @@ public final class BeastSeries extends SeriesRuntime {
         LivingEntity[] host = {first}; int[] done = {0, rest};
         every(cast, 1, 1, life, i -> {
             if (done[0] >= stings) return;
+            if (i == life - 1) { leaveComb(cast, place); return; }
             if (i % 5 == 0) host[0] = host(source, place, host[0]);
             if (host[0] == null) return;
             Vector way = Targeting.chest(host[0]).toVector().subtract(place.toVector());
@@ -464,8 +487,26 @@ public final class BeastSeries extends SeriesRuntime {
                 if (done[0] % 2 == 0) stain(source, host[0], 1);
             }
             for (LivingEntity other : targeting.around(source, host[0].getLocation(), 1.6, 2)) if (!other.equals(host[0])) hit(cast, other, k * SPLASH);
-            if (done[0] >= stings) anchor.end();
+            if (done[0] >= stings) { anchor.end(); leaveComb(cast, place); }
         });
+    }
+    /** What the swarm leaves for the first friend who is hurt and passes by. */
+    private void leaveComb(Cast cast, Location place) {
+        Player source = cast.source;
+        Location ground = targeting.ground(place, 1, 4);
+        if (ground == null || !knows(source, "beast_bees_honey")) return;
+        int stay = (int) (passive(source, "beast_bees_honey", "stay", 0) * 20);
+        var comb = combs.add(cast, ground, passive(source, "beast_bees_honey", "heal", 0), 2, stay);
+        show(cast, ground, Targeting.flat(source), new WildVfx.Comb(comb.anchor, stay));
+    }
+    private void taste(Placed.Item<Double> comb) {
+        if (now() - comb.born < 8) return;
+        for (Player friend : targeting.allies(comb.owner(), comb.at, 1.4)) {
+            if (friend.getHealth() >= friend.getMaxHealth()) continue;
+            heal(comb.cast, friend, comb.data);
+            comb.anchor.value = 1; combs.remove(comb);
+            return;
+        }
     }
     private LivingEntity host(Player source, Location place, LivingEntity current) {
         LivingEntity marked = prey(source);
@@ -486,15 +527,29 @@ public final class BeastSeries extends SeriesRuntime {
         if (form != null) form.cloak.roar();
         pack(source).frenzy = now() + FormVfx.Roar.OPEN + cast.ticks("frenzy");
         Set<LivingEntity> seen = new HashSet<>();
+        int fright = howl(cast);
         every(cast, FormVfx.Roar.OPEN, 1, FormVfx.Roar.RUN + 1, i -> {
             for (LivingEntity target : targeting.cone(source, eye, way, range * FormVfx.Roar.front(i), FormVfx.Roar.ANGLE)) if (seen.add(target)) {
                 hit(cast, target, cast.power() * (seen.size() == 1 ? 1 : SECONDARY));
                 controls.weaken(source, target, cast.value("weaken"), cast.ticks("time"));
                 controls.stun(source, target, 10);
                 shove(cast, target, source.getLocation(), .95, .28);
+                if (fright > 0) hub.taunts().scare(target, source.getLocation(), fright);
             }
         });
         return true;
+    }
+
+    /** Those of the pack that are near howl along. How many ticks everybody small runs from it, zero without the talent. */
+    private int howl(Cast cast) {
+        Player source = cast.source;
+        if (!knows(source, "beast_roar_fear")) return 0;
+        List<Summon> choir = wolves(source, source);
+        if (!choir.isEmpty()) later(cast, FormVfx.Roar.OPEN, () -> {
+            var frame = space(source.getLocation(), Targeting.flat(source));
+            show(cast, new WildVfx.Choir(choir.stream().filter(wolf -> !wolf.gone()).map(wolf -> frame.local(v(wolf.body.getEyeLocation()))).toList()));
+        });
+        return (int) (20 * Math.min(passive(source, "beast_roar_fear", "most", 0), passive(source, "beast_roar_fear", "time", 0) + choir.size() * passive(source, "beast_roar_fear", "more", 0)));
     }
 
     // ---- 獸王降臨
@@ -806,7 +861,7 @@ public final class BeastSeries extends SeriesRuntime {
         Pack pack = pack(leader);
         pack.frenzy = Math.max(pack.frenzy, now() + left);
         show(king.cast, at, king.heading, new KingVfx.Fallen(king.size));
-        for (int i = 0; i < 2 && left > 40; i++) later(king.cast, KingVfx.Fallen.CRY + 2 + i * 4, () -> summon(king.cast, at, 3, king.mode.left()));
+        for (int i = 0; i < 2 && left > 40; i++) later(king.cast, KingVfx.Fallen.CRY + 2 + i * 4, () -> summon(king.cast, at, 3, king.mode.left(), Shape.WOLF));
     }
     private void retire(King king, Mode.End end) {
         close(king.cast); king.anchor.end();
@@ -884,7 +939,7 @@ public final class BeastSeries extends SeriesRuntime {
         Form form = form(victim);
         if (form == null || attacker == null) return;
         if (form.shape == Shape.BEAR) TalentMitigation.reduce(event, form.cast.value("guard"));
-        if (!form.nimble() || event.isCancelled()) return;
+        if (!form.nimble() || event.isCancelled() || lingering(event, attacker)) return;
         form.anchor.value = 0;
         avert(event);
         show(form.cast, new FormVfx.Dodge(form.cast.seed % 2 == 0 ? 1 : -1));
@@ -897,11 +952,13 @@ public final class BeastSeries extends SeriesRuntime {
         King king = pack == null ? null : pack.king;
         if (king != null) parts.add(king.fallen ? king.mode.bar("§c狼群狂暴") : king.mode.bar("§6獸王") + (king.stands() ? " §c♥" + (int) Math.ceil(100 * king.summon.body.getHealth() / health(king.summon.body)) + "%" : ""));
         int wolves = hub.summons().of(player, WOLVES).size(), blood = blood(player);
-        if (wolves > 0) parts.add("§7狼 " + wolves);
+        if (riding(player) > 0) parts.add("§6野豬 " + riding(player));
+        if (wolves > 0) parts.add((hub.summons().of(player, WOLVES).stream().allMatch(one -> kin(one) == Shape.WOLF) ? "§7狼 " : "§7獸 ") + wolves);
         if (prey(player) != null) parts.add(blood >= FULL ? "§c爪印全紅" : "§c爪印 " + blood + "/" + FULL);
         return parts.isEmpty() ? null : String.join(" ", parts);
     }
     @Override protected void onTick(long now) {
+        super.onTick(now);
         for (Pack pack : List.copyOf(packs.values())) {
             if (pack.form != null) {
                 if (pack.form.until <= now || !alive(pack.form.cast)) shed(pack);
@@ -918,18 +975,20 @@ public final class BeastSeries extends SeriesRuntime {
             if (pack.prey == null && pack.form == null && pack.king == null && Math.max(pack.frenzy, pack.quiet) <= now) packs.remove(pack.leader.getUniqueId());
         }
     }
-    @Override protected void onCancel(Player player) { Pack pack = packs.remove(player.getUniqueId()); if (pack != null) shed(pack); }
-    @Override protected void onForget(LivingEntity target) { for (Pack pack : packs.values()) if (target.equals(pack.prey)) { pack.prey = null; pack.closed = 0; } }
-    @Override protected void onClear() { packs.values().forEach(BeastSeries::shed); packs.clear(); }
+    @Override protected void onCancel(Player player) { super.onCancel(player); Pack pack = packs.remove(player.getUniqueId()); if (pack != null) shed(pack); }
+    @Override protected void onForget(LivingEntity target) { super.onForget(target); for (Pack pack : packs.values()) if (target.equals(pack.prey)) { pack.prey = null; pack.closed = 0; } }
+    @Override protected void onClear() { super.onClear(); packs.values().forEach(BeastSeries::shed); packs.clear(); }
 
     // ---- demonstrations
 
+    static final List<V> BUSHES = List.of(new V(2.5, 0, -.2), new V(-2.5, 0, -.2), new V(1.2, 0, -2.8));
+
     /** Where a part of a demonstration stands, for effects that look for their anchors. In combat that is space(). */
-    private static VfxMath.Frame stage(V offset) { return VfxMath.Frame.facing(offset, V.FORWARD, 0); }
+    static VfxMath.Frame stage(V offset) { return VfxMath.Frame.facing(offset, V.FORWARD, 0); }
     @Override public Preview preview(String skill, long seed) {
         Anchor a = new Anchor(V.ZERO), b = new Anchor(V.ZERO);
         return switch (skill) {
-            case "beast_call" -> new Preview(new BeastVfx.Call(List.of(new V(2.5, 0, -.2), new V(-2.5, 0, -.2), new V(1.2, 0, -2.8))), Stand.FEET);
+            case "beast_call" -> new Preview(new BeastVfx.Call(BUSHES, Shape.WOLF), Stand.FEET);
             case "beast_hunt" -> new Preview(Timeline.of(44).add(0, new BeastVfx.Hunt(a, true, 1.8, .6)).add(BeastVfx.Hunt.STRIKE, new BeastVfx.Rend(4, 2, 1.7, .62, 8, .3), new V(0, 1, 0)), Stand.AHEAD);
             case "beast_wolf" -> new Preview(Timeline.of(80).add(0, new FormVfx.Maw(stage(new V(0, 1.62, 0)), new Anchor(new V(0, 1.1, 6))), new V(0, 1.62, 0)).add(0, new FormVfx.Cloak(b, Shape.WOLF, 70)).each(t -> b.phase = t / 30), Stand.FEET);
             case "beast_bear" -> new Preview(Timeline.of(80).add(0, new FormVfx.Paw(2.8), new V(0, 0, 3.1)).add(0, new FormVfx.Cloak(b, Shape.BEAR, 70)).add(45, new BeastVfx.Rend(3, 1, 1.9, .3, 0, 0), new V(0, 1.1, 2.1)).each(t -> b.phase = t < 45 ? 0 : 1), Stand.FEET);
@@ -958,6 +1017,7 @@ public final class BeastSeries extends SeriesRuntime {
                 }).add(0, new BeastVfx.Nest(a)).add(11, new BeastVfx.Crack(), new V(0, 0, 6)).add(11, new BeastVfx.Swarm(V.FORWARD, swarm, 85), host), Stand.FEET);
             }
             case "beast_roar" -> new Preview(new FormVfx.Roar(null, 9), Stand.FEET);
+            case "beast_bait", "beast_python", "beast_boar", "beast_call_kin", "beast_bees_honey", "beast_roar_fear" -> BeastShow.of(skill);
             case "beast_sovereign" -> new Preview(audience(), Stand.FEET);
             case "beast_pack" -> {
                 // The signature in short: every bite colours a toe, and a full print sends them all.

@@ -1,7 +1,6 @@
 package com.customrpg.talents.series.dark;
 
 import com.customrpg.balance.DamagePool;
-import com.customrpg.talents.TalentBranch;
 import com.customrpg.talents.runtime.*;
 import com.customrpg.utils.*;
 import com.customrpg.vfx.*;
@@ -19,7 +18,7 @@ import java.util.function.Predicate;
  * Dark is a tailor. It sews the shadows of its enemies to one thread; whatever its skills do to one of them, the
  * others feel as well. Most skills sew, some move people about on the thread, and some tear it out again.
  */
-public final class DarkSeries extends SeriesRuntime {
+public final class DarkSeries extends Handiwork {
     /** The numbers of the signature. They are also written in the signature text of dark.yml. */
     private static final int SEAMS = 6, SEAM_TICKS = 160;
     private static final double PASSED = .30;
@@ -33,13 +32,6 @@ public final class DarkSeries extends SeriesRuntime {
     private static final double SHARED = 4.1 / 5.6, TORN = 1 - SHARED;
     /** How far the sky turns dark, how long before the night can be ended, and how long one look at the sky lasts. */
     private static final int DARK = 32, EARLY = 30, LEASE = 14;
-    /** Effects with many anchors are drawn along the axes of the world. */
-    private static final Vector WORLD = new Vector(0, 0, 1);
-
-    /** Who performs a skill and from where: the caster, or the echo that repeats it more weakly. */
-    private record Act(Cast cast, Location feet, Location eye, Vector facing, LivingEntity goal, Location mark, double share, boolean echo) {
-        double power() { return cast.power() * share; }
-    }
     private static final class Echo { int left; boolean used; Echo(int left) { this.left = left; } }
     private static final class Shade { Location at; boolean stopped; Shade(Location at) { this.at = at; } }
     private static final class Veil {
@@ -69,18 +61,24 @@ public final class DarkSeries extends SeriesRuntime {
     private final Placed<Veil> veils = placed();
 
     public DarkSeries(TalentRuntimes hub) {
-        super(hub, TalentBranch.DARK);
+        super(hub);
         active("dark_rend", cast -> perform(cast, cast.value("range"), this::rend)).value("range", 4, 18);
         active("dark_stitch", cast -> perform(cast, cast.value("range"), this::stitch)).value("range", 8, 26).value("targets", 1, 6).value("window", 2, 10).value("bonus", 0, .2);
         active("dark_step", cast -> perform(cast, cast.value("distance"), this::step)).value("distance", 4, 16).value("wait", 1, 10).value("root", 0, 2.5);
         active("dark_curtain", cast -> perform(cast, cast.value("range"), this::curtain)).value("range", 6, 24).value("width", 4, 12).value("duration", 2, 10).value("weaken", 0, .3);
-        active("dark_servant", cast -> perform(cast, cast.value("range"), this::servant)).value("range", 6, 24).value("strikes", 2, 8);
+        active("dark_servant", this::servants).value("range", 6, 24).value("strikes", 2, 8);
         active("dark_fracture", cast -> perform(cast, 16, this::fracture)).value("shield", .02, .2).value("duration", 2, 12);
         active("dark_echo", this::echo).value("duration", 3, 15).value("repeats", 1, 4).value("share", .1, 1);
+        active("dark_pin", cast -> perform(cast, cast.value("range"), this::pin)).value("range", 6, 26).value("duration", 2, 10).value("leash", 1.5, 5).value("tugs", 2, 8);
+        active("dark_mend", this::mend).value("range", 4, 24).value("reach", 8, 24).value("heal", 0, .1).value("more", 0, .03).value("hold", 2, 12).value("cut", 0, .6);
+        active("dark_puppet", this::puppet).value("range", 6, 24).value("duration", 2, 8).value("fling", 2, 10).value("heavy", 2, 6).value("weaken", 0, .3);
         ultimate("dark_night", this::night).value("duration", 4, 12).value("radius", 8, 20).value("targets", 6, 16).value("share", PASSED, 1).value("near", 2, 10).value("weaken", 0, .3);
         passive("dark_thread").value("more", 0, 6).value("passed", PASSED, .6);
         passive("dark_remnant").value("linger", 1, 15).value("share", 0, .2);
         passive("dark_pain").value("guard", 0, .25);
+        passive("dark_rend_cut").value("linger", 2, 12).value("share", 0, .2);
+        passive("dark_curtain_wrap").value("hold", .2, 1.5);
+        passive("dark_servant_friend").value("duration", 4, 20).value("strikes", 1, 12);
         echoes.onExpire(item -> { if (!item.data.used) hasten(item.owner(), "dark_echo", item.cast.talent.cooldown() / 2); });
         shades.onTick(item -> { if (item.data.at.distance(item.owner().getLocation()) > THREAD) shades.remove(item); });
         veils.onTick(this::hang);
@@ -88,6 +86,7 @@ public final class DarkSeries extends SeriesRuntime {
 
     // ---- the web
 
+    @Override Web web(Player owner) { return webs.get(owner.getUniqueId()); }
     private int most(Player source) {
         int most = SEAMS + (int) passive(source, "dark_thread", "more", 0); Dusk night = nightOf(source);
         return night == null ? most : Math.max(most, night.cast.count("targets"));
@@ -95,7 +94,9 @@ public final class DarkSeries extends SeriesRuntime {
     /** The night a player has made, while it is dark. */
     private Dusk nightOf(Player source) { Dusk night = nights.get(source.getUniqueId()); return night == null || night.mode.over() ? null : night; }
     private double passed(Web web) {
-        return passive(web.owner, "dark_thread", "passed", PASSED) + Math.min(STAYING, web.alone().size()) * passive(web.owner, "dark_remnant", "share", 0);
+        // Shadows of the fallen count each, one that was cut off counts by its own talent, and only once.
+        long cut = web.alone().stream().filter(knot -> knot.cut).count(), fallen = web.alone().size() - cut;
+        return passive(web.owner, "dark_thread", "passed", PASSED) + Math.min(STAYING, fallen) * passive(web.owner, "dark_remnant", "share", 0) + (cut > 0 ? passive(web.owner, "dark_rend_cut", "share", 0) : 0);
     }
     /** Sewn enemies of a player within a distance, in the order of the thread. */
     private List<LivingEntity> sewn(Player source, Location from, double radius) {
@@ -103,7 +104,7 @@ public final class DarkSeries extends SeriesRuntime {
         return web == null ? List.of() : web.living().stream().map(k -> k.target).filter(t -> targeting.enemy(source, t) && t.getLocation().distance(from) <= radius).toList();
     }
     /** Sews the shadow of a target to the thread or renews its seam. Beyond the limit the oldest seam gives way. */
-    private Web.Knot sew(Player source, LivingEntity target) {
+    @Override Web.Knot sew(Player source, LivingEntity target) {
         if (!targeting.enemy(source, target)) return null;
         Web web = webs.computeIfAbsent(source.getUniqueId(), id -> new Web(source));
         web.now = now();
@@ -119,6 +120,22 @@ public final class DarkSeries extends SeriesRuntime {
         knot.ticks = SEAM_TICKS; knot.until = now() + SEAM_TICKS;
         return knot;
     }
+    /** Cuts the shadow off a sewn enemy: it stays behind on the thread and stands up beside where its owner was. */
+    private void cutOff(Cast cast, LivingEntity target) {
+        Player source = cast.source; Web web = web(source); Web.Knot own = web == null ? null : web.of(target);
+        if (own == null) return;
+        int ticks = (int) (passive(source, "dark_rend_cut", "linger", 0) * 20);
+        for (Web.Knot knot : web.alone()) if (knot.cut && knot.target == target) web.loosen(knot);
+        stay(web);
+        Web.Knot shadow = web.add(target, own.seed, own.at.add(own.side.mul(Shadows.Threads.tear(own))));
+        shadow.side = own.side; shadow.front = own.front; shadow.height = own.height; shadow.width = own.width;
+        shadow.alone = shadow.cut = true; shadow.ticks = ticks; shadow.until = now() + ticks;
+        // Its owner walks about without one until it is gone.
+        own.lent = shadow.until;
+        show(cast, new Location(source.getWorld(), own.at.x(), own.at.y(), own.at.z()), WORLD, new Needlework.Snip(own.side, own.height));
+    }
+    /** Makes room for one more shadow that stands alone. */
+    private void stay(Web web) { List<Web.Knot> alone = web.alone(); if (alone.size() >= STAYING) web.loosen(alone.getFirst()); }
     private void lend(Player source, LivingEntity target) {
         Web web = webs.get(source.getUniqueId());
         Web.Knot knot = web == null ? null : web.of(target);
@@ -137,8 +154,7 @@ public final class DarkSeries extends SeriesRuntime {
     private void fell(Web web, Web.Knot knot) {
         int linger = (int) (passive(web.owner, "dark_remnant", "linger", 0) * 20);
         if (linger == 0) { web.loosen(knot); return; }
-        List<Web.Knot> alone = web.alone();
-        if (alone.size() >= STAYING) web.loosen(alone.getFirst());
+        stay(web);
         knot.alone = true; knot.since = 0; knot.ticks = linger; knot.until = now() + linger;
     }
     /** Damage of a dark skill: what a sewn enemy takes runs on along the thread. */
@@ -149,7 +165,7 @@ public final class DarkSeries extends SeriesRuntime {
         if (knot != null) web.wound(cast, knot, k);
         return true;
     }
-    private void strikeAndSew(Cast cast, LivingEntity target, double k) {
+    @Override void strikeAndSew(Cast cast, LivingEntity target, double k) {
         if (!strike(cast, target, k)) return;
         Web.Knot knot = sew(cast.source, target);
         if (knot != null) knot.wounded = 0;
@@ -191,8 +207,8 @@ public final class DarkSeries extends SeriesRuntime {
         }
         return true;
     }
-    private Location mark(Act own) { return own.goal != null && targeting.enemy(own.cast.source, own.goal) ? own.goal.getLocation() : own.mark; }
-    private void turn(Placed.Item<Echo> echo, Act own) { echo.anchor.turn(v(toward(echo.at, mark(own), own.facing))); }
+    private Location mark(Act own) { return own.goal() != null && targeting.enemy(own.cast().source, own.goal()) ? own.goal().getLocation() : own.mark(); }
+    private void turn(Placed.Item<Echo> echo, Act own) { echo.anchor.turn(v(toward(echo.at, mark(own), own.facing()))); }
     private static Vector toward(Location from, Location to, Vector otherwise) {
         if (to == null) return otherwise;
         Vector way = to.toVector().subtract(from.toVector()).setY(0);
@@ -200,57 +216,58 @@ public final class DarkSeries extends SeriesRuntime {
     }
     /** The same skill from where the echo stands: at the same enemy, or at whoever is nearest to where it was aimed. */
     private Act echoed(Placed.Item<Echo> echo, Act own) {
-        Player source = own.cast.source;
+        Player source = own.cast().source;
         Location mark = mark(own), eye = echo.at.clone().add(0, 1.62, 0);
-        LivingEntity goal = own.goal != null && targeting.enemy(source, own.goal) ? own.goal : mark == null ? null : targeting.around(source, mark, 4, 3).stream().findFirst().orElse(null);
+        LivingEntity goal = own.goal() != null && targeting.enemy(source, own.goal()) ? own.goal() : mark == null ? null : targeting.around(source, mark, 4, 3).stream().findFirst().orElse(null);
         if (goal != null && !targeting.clear(eye, Targeting.chest(goal))) goal = null;
-        return new Act(own.cast, echo.at.clone(), eye, toward(echo.at, mark, own.facing), goal, mark, echo.cast.value("share"), true);
+        return new Act(own.cast(), echo.at.clone(), eye, toward(echo.at, mark, own.facing()), goal, mark, echo.cast.value("share"), true);
     }
     /** Steps of one block along the ground, as far as somebody could walk. */
     private List<Location> way(Act act, double range) {
         List<Location> way = new ArrayList<>();
-        Location last = act.feet;
+        Location last = act.feet();
         for (int n = 1; n <= range; n++) {
-            Location at = targeting.ground(last.clone().add(act.facing), 1, 3);
+            Location at = targeting.ground(last.clone().add(act.facing()), 1, 3);
             if (at == null || at.getY() - last.getY() > 1.3 || targeting.protectedAt(at) || !targeting.clear(last.clone().add(0, 1.4, 0), at.clone().add(0, 1.4, 0))) break;
             way.add(at); last = at;
         }
         return way;
     }
     private static List<V> local(Act act, List<Location> way) {
-        var frame = VfxMath.Frame.facing(v(act.feet), v(act.facing), 0);
+        var frame = VfxMath.Frame.facing(v(act.feet()), v(act.facing()), 0);
         return way.stream().map(at -> frame.local(v(at))).toList();
     }
     /** The aimed enemy takes the full blow; without one the first that is met does. */
-    private static double weight(Act act, LivingEntity target, int met) { return act.goal == null ? met == 1 ? 1 : SECONDARY : target.equals(act.goal) ? 1 : SECONDARY; }
+    private static double weight(Act act, LivingEntity target, int met) { return act.goal() == null ? met == 1 ? 1 : SECONDARY : target.equals(act.goal()) ? 1 : SECONDARY; }
 
     // ---- skills
 
     private boolean rend(Act act) {
-        List<Location> way = way(act, act.cast.value("range"));
-        if (way.size() < 2) return !act.echo && refuse(act.cast.source, "前面沒有地方可以剪。");
-        show(act.cast, act.feet, act.facing, new DarkVfx.Rend(local(act, way), act.echo));
-        Set<LivingEntity> cut = new HashSet<>();
-        every(act.cast, DarkVfx.Rend.WIND, 1, DarkVfx.Rend.ticks(way.size()), i -> {
+        List<Location> way = way(act, act.cast().value("range"));
+        if (way.size() < 2) return !act.echo() && refuse(act.cast().source, "前面沒有地方可以剪。");
+        show(act.cast(), act.feet(), act.facing(), new DarkVfx.Rend(local(act, way), act.echo()));
+        LinkedHashSet<LivingEntity> cut = new LinkedHashSet<>();
+        every(act.cast(), DarkVfx.Rend.WIND, 1, DarkVfx.Rend.ticks(way.size()), i -> {
             for (int n = DarkVfx.Rend.reach(i); n < Math.min(way.size(), DarkVfx.Rend.reach(i + 1)); n++)
-                for (LivingEntity target : targeting.around(act.cast.source, way.get(n), 1.1, 2.5))
-                    if (cut.add(target)) strikeAndSew(act.cast, target, act.power() * weight(act, target, cut.size()));
+                for (LivingEntity target : targeting.around(act.cast().source, way.get(n), 1.1, 2.5))
+                    if (cut.add(target)) strikeAndSew(act.cast(), target, act.power() * weight(act, target, cut.size()));
         });
+        if (knows(act.cast().source, "dark_rend_cut")) later(act.cast(), DarkVfx.Rend.WIND + DarkVfx.Rend.ticks(way.size()), () -> { if (!cut.isEmpty()) cutOff(act.cast(), cut.getLast()); });
         return true;
     }
 
     private boolean stitch(Act act) {
-        if (act.goal == null) return !act.echo && noTarget(act.cast.source);
-        Location hand = act.eye.clone().add(act.facing.clone().multiply(1.1)).subtract(0, .75, 0);
+        if (act.goal() == null) return !act.echo() && noTarget(act.cast().source);
+        Location hand = act.eye().clone().add(act.facing().clone().multiply(1.1)).subtract(0, .75, 0);
         Anchor needle = new Anchor(v(hand)).turn(V.FORWARD);
-        int window = act.echo ? 0 : act.cast.ticks("window");
-        show(act.cast, hand, WORLD, new DarkVfx.Needle(needle, DarkVfx.Needle.LEG * act.cast.count("targets") + window + 12));
-        fly(act, needle, v(hand), act.goal, new ArrayList<>());
+        int window = act.echo() ? 0 : act.cast().ticks("window");
+        show(act.cast(), hand, WORLD, new DarkVfx.Needle(needle, DarkVfx.Needle.LEG * act.cast().count("targets") + window + 12));
+        fly(act, needle, v(hand), act.goal(), new ArrayList<>());
         return true;
     }
     /** One leg of the needle: over the ground, down into it, and up through the shadow of the next target. */
     private void fly(Act act, Anchor needle, V from, LivingEntity prey, List<LivingEntity> met) {
-        Cast cast = act.cast;
+        Cast cast = act.cast();
         V way = v(Targeting.chest(prey)).sub(from);
         int ticks = Math.clamp((int) Math.ceil(way.length()), 7, DarkVfx.Needle.LEG);
         V swing = DarkVfx.Needle.swing(way, met.size() + (int) (cast.seed & 1), met.isEmpty());
@@ -264,11 +281,11 @@ public final class DarkSeries extends SeriesRuntime {
             if (i < ticks - 1) return;
             met.add(prey); needle.phase++;
             strikeAndSew(cast, prey, act.power() * NEEDLE * (met.size() == 1 ? 1 : SECONDARY));
-            if (!act.echo) again(cast, cast.ticks("window"), () -> pull(cast, needle));
+            if (!act.echo()) again(cast, cast.ticks("window"), () -> pull(cast, needle));
             LivingEntity next = met.size() >= cast.count("targets") ? null : targeting.around(cast.source, prey.getLocation(), 8, 4).stream().filter(t -> !met.contains(t)).findFirst().orElse(null);
             if (next != null) { fly(act, needle, at, next, met); return; }
             // It waits above the last one for the second press, or leaves.
-            if (act.echo) { later(cast, 6, needle::end); return; }
+            if (act.echo()) { later(cast, 6, needle::end); return; }
             every(cast, 1, 1, cast.ticks("window"), t -> { if (!needle.ended()) needle.move(v(prey.getLocation()).add(new V(0, prey.getHeight() + 1.5 - Math.max(0, 1 - t / 8.0), 0))).turn(new V(0, -1, .001)); });
             later(cast, cast.ticks("window"), needle::end);
         });
@@ -312,15 +329,15 @@ public final class DarkSeries extends SeriesRuntime {
     }
 
     private boolean step(Act act) {
-        Cast cast = act.cast;
+        Cast cast = act.cast();
         List<Location> way = way(act, cast.value("distance"));
-        if (way.size() < 2) return !act.echo && refuse(cast.source, "影子跑不出去，前面被擋住了。");
-        int run = way.size(), wait = act.echo ? 4 : cast.ticks("wait");
-        Shade shade = new Shade(act.feet);
-        Placed.Item<Shade> item = act.echo ? null : shades.add(cast, act.feet, shade, 1, run + wait + 2);
-        Anchor anchor = item != null ? item.anchor : new Anchor(v(act.feet));
-        anchor.turn(v(act.facing));
-        show(cast, act.feet, act.facing, new Shadows.Shade(anchor, run + wait + 14));
+        if (way.size() < 2) return !act.echo() && refuse(cast.source, "影子跑不出去，前面被擋住了。");
+        int run = way.size(), wait = act.echo() ? 4 : cast.ticks("wait");
+        Shade shade = new Shade(act.feet());
+        Placed.Item<Shade> item = act.echo() ? null : shades.add(cast, act.feet(), shade, 1, run + wait + 2);
+        Anchor anchor = item != null ? item.anchor : new Anchor(v(act.feet()));
+        anchor.turn(v(act.facing()));
+        show(cast, act.feet(), act.facing(), new Shadows.Shade(anchor, run + wait + 14));
         Set<LivingEntity> met = new HashSet<>();
         every(cast, 2, 1, run, i -> {
             if (shade.stopped || anchor.ended()) return;
@@ -358,19 +375,44 @@ public final class DarkSeries extends SeriesRuntime {
     private static final double PINS = 2.6;
 
     private boolean curtain(Act act) {
-        Cast cast = act.cast;
-        if (act.mark == null) return !act.echo && noGround(cast.source);
-        Location at = targeting.ground(act.mark, 1, 5);
-        if (at == null || targeting.protectedAt(at)) return !act.echo && noGround(cast.source);
+        Cast cast = act.cast();
+        if (act.mark() == null) return !act.echo() && noGround(cast.source);
+        Location at = targeting.ground(act.mark(), 1, 5);
+        if (at == null || targeting.protectedAt(at)) return !act.echo() && noGround(cast.source);
         double half = cast.value("width") / 2; int ticks = cast.ticks("duration");
-        Placed.Item<Veil> item = veils.add(cast, at, new Veil(act.facing, half, act.power()), 2, DarkVfx.Veil.FALL + ticks);
-        show(cast, at, act.facing, new DarkVfx.Veil(item.anchor, half, ticks, item.data.touches, act.echo));
+        Placed.Item<Veil> item = veils.add(cast, at, new Veil(act.facing(), half, act.power()), 2, DarkVfx.Veil.FALL + ticks);
+        show(cast, at, act.facing(), new DarkVfx.Veil(item.anchor, half, ticks, item.data.touches, act.echo()));
         later(cast, DarkVfx.Veil.FALL, () -> {
             item.data.hung = true;
             int met = 0;
             for (LivingEntity target : under(item, DarkVfx.Veil.NEAR)) { strikeAndSew(cast, target, item.data.power * DROP * (met++ == 0 ? 1 : SECONDARY)); drape(item, target); }
+            if (!act.echo() && knows(cast.source, "dark_curtain_wrap")) again(cast, ticks, () -> wrap(item));
         });
         return true;
+    }
+    /** The cloth rolls itself up around whoever is under it, and they get at once what it still owed them. */
+    private void wrap(Placed.Item<Veil> item) {
+        if (item.gone()) return;
+        Cast cast = item.cast; Veil veil = item.data; List<LivingEntity> caught = under(item, Wrap.NEAR);
+        if (caught.isEmpty()) { again(cast, (int) item.left(now()), () -> wrap(item)); refuse(cast.source, "布底下沒有人。"); return; }
+        double middle = caught.stream().mapToDouble(t -> t.getLocation().toVector().subtract(item.at.toVector()).dot(veil.along)).average().orElse(0);
+        middle = Math.clamp(middle, 1 - veil.half, veil.half - 1);
+        Location at = item.at.clone().add(veil.along.clone().multiply(middle)); int hold = (int) (passive(cast.source, "dark_curtain_wrap", "hold", 0) * 20);
+        item.anchor.phase = 1; veils.remove(item);
+        show(cast, at, veil.across, new Wrap(veil.half, middle, hold));
+        every(cast, 1, 1, Wrap.ROLL, i -> {
+            for (LivingEntity target : caught) {
+                Vector way = at.toVector().subtract(target.getLocation().toVector()).setY(0);
+                if (way.length() > .6 && targeting.enemy(cast.source, target)) controls.push(target, way.multiply(Math.min(.3, .9 / way.length())).setY(i == 0 ? .16 : .02));
+            }
+        });
+        later(cast, Wrap.ROLL + 1, () -> {
+            for (LivingEntity target : caught) {
+                Veil.Visit visit = veil.visits.get(target);
+                strikeAndSew(cast, target, veil.power * (1 - DROP) * (CROSSINGS - (visit == null ? 0 : visit.hits)) / CROSSINGS);
+                controls.root(cast.source, target, hold);
+            }
+        });
     }
     private List<LivingEntity> under(Placed.Item<Veil> item, double near) {
         return targeting.around(item.owner(), item.at, item.data.half + 1, 4).stream().filter(t -> {
@@ -399,17 +441,22 @@ public final class DarkSeries extends SeriesRuntime {
         }
     }
 
+    private boolean servants(Cast cast) {
+        double range = cast.value("range");
+        Player friend = knows(cast.source, "dark_servant_friend") ? friend(cast, range) : null;
+        return friend == null ? perform(cast, range, this::servant) : perform(cast, range, act -> borrow(act, friend));
+    }
     private boolean servant(Act act) {
-        Cast cast = act.cast;
-        if (act.goal == null) return !act.echo && noTarget(cast.source);
-        LivingEntity[] master = {act.goal};
-        Vector behind = toward(act.feet, act.goal.getLocation(), act.facing);
+        Cast cast = act.cast();
+        if (act.goal() == null) return !act.echo() && noTarget(cast.source);
+        LivingEntity[] master = {act.goal()};
+        Vector behind = toward(act.feet(), act.goal().getLocation(), act.facing());
         // The caster's own servant and the echo's one take different sides.
-        if (act.echo) behind = behind.clone().rotateAroundY(1.9);
+        if (act.echo()) behind = behind.clone().rotateAroundY(1.9);
         int strikes = cast.count("strikes"), total = Shadows.Servant.ticks(strikes);
-        Anchor anchor = new Anchor(v(act.goal.getLocation())); anchor.value = Math.clamp(act.goal.getHeight() * 1.45, 2.5, 5);
-        show(cast, act.goal.getLocation(), behind, new Shadows.Servant(anchor, strikes, act.echo));
-        sew(cast.source, act.goal);
+        Anchor anchor = new Anchor(v(act.goal().getLocation())); anchor.value = Math.clamp(act.goal().getHeight() * 1.45, 2.5, 5);
+        show(cast, act.goal().getLocation(), behind, new Shadows.Servant(anchor, strikes, act.echo()));
+        sew(cast.source, act.goal());
         every(cast, 1, 1, total, i -> {
             LivingEntity target = master[0];
             if (target == null) return;
@@ -428,8 +475,8 @@ public final class DarkSeries extends SeriesRuntime {
     }
 
     private boolean fracture(Act act) {
-        if (act.echo) return shards(act);
-        Cast cast = act.cast; Player source = cast.source;
+        if (act.echo()) return shards(act);
+        Cast cast = act.cast(); Player source = cast.source;
         Guard before = guards.remove(source.getUniqueId());
         if (before != null) before.anchor.end();
         int ticks = cast.ticks("duration");
@@ -451,11 +498,11 @@ public final class DarkSeries extends SeriesRuntime {
     }
     /** Shards leave for the first sewn enemy and follow the thread from one to the next. */
     private boolean shards(Act act) {
-        Cast cast = act.cast;
-        List<LivingEntity> found = sewn(cast.source, act.feet, 20);
-        List<LivingEntity> goals = found.isEmpty() ? targeting.around(cast.source, act.feet, 9, 5).stream().limit(3).toList() : found;
+        Cast cast = act.cast();
+        List<LivingEntity> found = sewn(cast.source, act.feet(), 20);
+        List<LivingEntity> goals = found.isEmpty() ? targeting.around(cast.source, act.feet(), 9, 5).stream().limit(3).toList() : found;
         if (goals.isEmpty()) return false;
-        Location from = act.feet.clone().add(0, .7, 0), last = from;
+        Location from = act.feet().clone().add(0, .7, 0), last = from;
         List<Anchor> stops = new ArrayList<>(); int[] arrive = new int[goals.size()];
         double at = DarkVfx.Shards.BREAK;
         for (int i = 0; i < goals.size(); i++) {
@@ -467,6 +514,11 @@ public final class DarkSeries extends SeriesRuntime {
         }
         show(cast, from, WORLD, new DarkVfx.Shards(v(from), stops, arrive));
         return true;
+    }
+
+    private boolean mend(Cast cast) {
+        Player patient = targeting.aimAlly(cast.source, cast.value("range"));
+        return perform(cast, cast.value("range"), act -> mend(act, patient));
     }
 
     /** Where the echo stands: within sight, but not in the way. Between walls it stands where the caster stands. */
@@ -590,13 +642,16 @@ public final class DarkSeries extends SeriesRuntime {
     // ---- what happens by itself
 
     @Override public void basicHit(Player source, LivingEntity target, double damage) {
+        super.basicHit(source, target, damage);
         if (!invested(source)) return;
         Web.Knot knot = sew(source, target);
         // At night the others feel ordinary blows as well.
         if (knot != null && nightOf(source) != null) webs.get(source.getUniqueId()).wound(new Object(), knot, damage / Math.max(1e-6, dps(source)));
     }
-    @Override public boolean overlooked(LivingEntity monster, Player prey) { return nights.values().stream().anyMatch(night -> blind(night, monster, prey)); }
+    @Override public boolean overlooked(LivingEntity monster, Player prey) { return super.overlooked(monster, prey) || nights.values().stream().anyMatch(night -> blind(night, monster, prey)); }
     @Override public void mitigate(EntityDamageEvent event, Player victim, LivingEntity attacker, double baseline) {
+        super.mitigate(event, victim, attacker, baseline);
+        if (event.isCancelled()) return;
         Guard guard = guards.get(victim.getUniqueId());
         if (guard != null && attacker != null) {
             guard.anchor.phase++;
@@ -627,6 +682,7 @@ public final class DarkSeries extends SeriesRuntime {
     // ---- keeping house
 
     @Override protected void onTick(long now) {
+        super.onTick(now);
         for (var iterator = webs.values().iterator(); iterator.hasNext(); ) {
             Web web = iterator.next(); Player owner = web.owner;
             if (!hub.usable(owner)) { if (web.anchor != null) web.anchor.end(); iterator.remove(); continue; }
@@ -649,12 +705,14 @@ public final class DarkSeries extends SeriesRuntime {
     }
     private static boolean dead(LivingEntity target) { return target.isDead() && target.getHealth() <= 0; }
     @Override protected void onForget(LivingEntity target) {
+        super.onForget(target);
         for (Web web : webs.values()) {
             Web.Knot knot = web.of(target);
             if (knot != null) if (dead(target)) fell(web, knot); else web.loosen(knot);
         }
     }
     @Override protected void onCancel(Player player) {
+        super.onCancel(player);
         Web web = webs.remove(player.getUniqueId());
         if (web != null && web.anchor != null) web.anchor.end();
         Guard guard = guards.remove(player.getUniqueId());
@@ -662,6 +720,7 @@ public final class DarkSeries extends SeriesRuntime {
         nights.remove(player.getUniqueId());
     }
     @Override protected void onClear() {
+        super.onClear();
         for (Web web : webs.values()) if (web.anchor != null) web.anchor.end();
         guards.values().forEach(guard -> guard.anchor.end());
         webs.clear(); guards.clear(); nights.clear();

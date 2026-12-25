@@ -2,7 +2,7 @@
 # 威力 power：整招全部命中一個目標時，相當於幾秒的普攻傷害（1.0 = 一秒）。大絕上限 8，一般技能上限 2.5。
 # 地壓滿分 100。一般技能每次最多用掉 30 點，威力從 0.85 倍升到 1.2 倍，招式也跟著變大。
 branch: EARTH
-version: 2
+version: 3
 focus: MUD_BRICKS
 signature:
   name: 地壓
@@ -11,7 +11,7 @@ signature:
     - '挨打、替人擋傷害都會累積地壓，普攻也有一點，滿分 100。'
     - '一般技能最多用掉 30 點，用得越多，招式越大越痛。'
     - '立石站 10 秒，最多 4 根。敵人隔著它打你，傷害少 15%。'
-    - '重擊和滾石會撞碎立石，石塊砸向 9 格內最多 3 個敵人。'
+    - '重擊、巨石和地牛會撞碎立石，碎塊砸 9 格內 3 個敵人。'
 talents:
   earth_shockwave:
     name: 斷岩重擊
@@ -207,3 +207,114 @@ talents:
       - '少掉的部分變成地壓。'
     values:
       guard: [0.06, 0.08, 0.10]
+  earth_guard_march:
+    name: 移山
+    type: PASSIVE
+    changes: earth_guard
+    icon: TUFF_BRICK_WALL
+    slot: 18
+    max-rank: 1
+    points: 3
+    after: ['earth_guard:3']
+    text:
+      - '石牆跟著你走，一直擋在你身前，你轉身它也慢慢轉。'
+      - '碰到牆的敵人會被推開，飛來的箭撞上牆就掉。'
+      - '每擋一發，得 {points} 點地壓。'
+    values:
+      points: 4
+  earth_grasp_throw:
+    name: 摔出去
+    type: PASSIVE
+    changes: earth_grasp
+    icon: TUFF_SLAB
+    slot: 27
+    max-rank: 1
+    points: 8
+    after: ['earth_grasp:3']
+    text:
+      - '拖到面前後，石手再抓住 {hold} 秒，首領抓不住。'
+      - '這時再按一次：往準心摔出去，最遠 {reach} 格。'
+      - '被摔的和被撞到的各受這招 {share%} 的傷害。'
+    values:
+      hold: 1.5
+      reach: 8
+      share: 0.25
+  earth_rush_roll:
+    name: 滾石
+    type: PASSIVE
+    changes: earth_rush
+    icon: POLISHED_DEEPSLATE
+    slot: 36
+    max-rank: 1
+    points: 15
+    after: ['earth_rush:3']
+    text:
+      - '你停下時，巨石自己繼續滾 {distance} 格，撞牆會彈回一次。'
+      - '再撞到敵人，造成這招 {share%} 的傷害。'
+    values:
+      distance: 10
+      share: 0.30
+  earth_throw:
+    name: 拔石
+    type: ACTIVE
+    kind: 投射
+    icon: COBBLED_DEEPSLATE
+    slot: 26
+    max-rank: 3
+    points: 3
+    cooldown: 7
+    mana: 8
+    power: [0.95, 1.10, 1.25]
+    text:
+      - '拔起準心旁的立石扛上肩，沒有就從腳邊挖一塊。'
+      - '{hold} 秒內再按一次：丟向準心，最遠 {range} 格，砸 {radius} 格。'
+      - '立石比挖來的多痛 {bonus%}，落地後繼續站著。'
+      - '沒丟出去，石頭就立在你腳邊。'
+    values:
+      range: [16, 18, 20]
+      radius: [2.5, 2.5, 2.5]
+      bonus: [0.25, 0.25, 0.25]
+      hold: [4, 4, 4]
+  earth_ram:
+    name: 夯土
+    type: ACTIVE
+    kind: 節奏
+    icon: MUD_BRICK_WALL
+    slot: 35
+    max-rank: 3
+    points: 8
+    cooldown: 11
+    mana: 10
+    power: [1.22, 1.41, 1.60]
+    text:
+      - '石圈往你收攏，碰到內圈的石樁時再按：石夯砸地。'
+      - '共三下，砸 {first}、{second}、{third} 格，越來越重，最後一下震飛。'
+      - '每踩準一下加 {points} 地壓，範圍內的立石重新計時。'
+      - '沒踩準，那一下只剩一半威力，夯土就此結束。'
+    values:
+      first: [2.5, 2.5, 2.5]
+      second: [3.5, 3.5, 3.5]
+      third: [5, 5, 5]
+      points: [6, 7, 8]
+  earth_ox:
+    name: 地牛翻身
+    type: ACTIVE
+    kind: 定點
+    icon: MUD
+    slot: 44
+    max-rank: 3
+    points: 15
+    cooldown: 16
+    mana: 14
+    power: [1.22, 1.41, 1.60]
+    text:
+      - '叫地牛睡到 {range} 格內的地底，{duration} 秒後牠自己翻身。'
+      - '再按一次就叫醒牠：{radius} 格內的敵人全被掀上天。'
+      - '睡滿 {sleep} 秒才有全力，剛躺下只有 {early%}。'
+      - '最多震碎 2 根立石，走時留下一根牛角當立石。'
+    values:
+      range: [14, 16, 18]
+      radius: [4.5, 4.5, 4.5]
+      duration: [8, 8, 8]
+      sleep: [4, 4, 4]
+      early: [0.60, 0.60, 0.60]

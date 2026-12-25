@@ -13,18 +13,16 @@ import org.bukkit.event.entity.EntityDamageEvent;
 import org.bukkit.util.Vector;
 
 import java.util.*;
+import java.util.function.Consumer;
 
 /**
  * Earth is loaded by its enemies. Damage taken, and damage its walls, stones and shields take for others, becomes
  * pressure; pressure makes the next skill bigger. Skills also leave stones standing, and other skills break them.
  */
-public final class EarthSeries extends SeriesRuntime {
-    /** What one skill can spend, and how many standing stones it can break. */
-    private static final double SURGE = 30;
-    private static final int BREAKS = 2, STONES = 4, STONE_TICKS = 200;
+public final class EarthSeries extends EarthCrafts {
     /** Losing one percent of health is worth this much pressure; a single blow never fills more than a third. */
     private static final double PER_PERCENT = 2, MOST_PER_BLOW = 35;
-    private static final double COVER = .15, OATH_REACH = 16, STONE_REACH = 8, REPRISAL_REACH = 14, THROW = 9;
+    private static final double COVER = .15, OATH_REACH = 16, STONE_REACH = 8, REPRISAL_REACH = 14;
     private static final int STILL = 20;
     /** Stones this near pass a shout on to what stands within the second number of them. Only so many monsters make the caster harder. */
     private static final double STONE_CALL = 20, STONE_EARS = 4;
@@ -32,11 +30,21 @@ public final class EarthSeries extends SeriesRuntime {
     /** The titan grows by one step at a time and rests between two of them. */
     private static final String BODY = "earth_avatar";
     private static final double STEP = .25, CALL = 10, DROP = .8;
+    /** A thrown body: how far the hand looks for its goal, how long it flies at most, and how many times its first step it gets before the air has stopped it. */
+    private static final double THROW_AIM = 16;
+    private static final int FLIGHT = 16;
+    /** How far the boulder rolls in a tick. */
+    private static final double ROLL_STEP = .62;
+    /** How far a walking wall gets in a tick, and how far it turns. */
+    private static final double MARCH_STEP = .26, MARCH_TURN = .08;
     private static final int EASE = 5, HOLD = 30, RECALL = 60, GATE = 7, QUAKE_EVERY = 40;
     /** Shares of the ultimate's power: a slam at full weight, a landing, the burst at the end. A slam has its full weight after so many ticks. */
     private static final double SLAM = .042, QUAKE = .07, BURST = .1, BEAT = 14, SLAM_COST = 10;
 
-    private record Wall(Frame frame, double half) {}
+    private static final class Wall {
+        final double half; Frame frame; int pushed;
+        Wall(Frame frame, double half) { this.frame = frame; this.half = half; }
+    }
     /** A shield this branch gave away. What it loses before its time is up was damage. */
     private static final class Ward {
         final Cast cast; final Player target; final long until; final EarthVfx.Shell shell; double left;
@@ -58,16 +66,14 @@ public final class EarthSeries extends SeriesRuntime {
         Keeper(Player player) { this.player = player; }
     }
 
-    private final Gauge pressure = store(100, 200, 6);
-    private final Placed<EarthVfx.Stone> stones = placed();
-    private final Placed<Wall> walls = this.<Wall>placed().onExpire(this::topple);
+    private final Placed<Wall> walls = this.<Wall>placed().onTick(this::march).onExpire(this::topple);
     private final Map<UUID, Oath> oaths = new HashMap<>();
     private final Map<UUID, Keeper> keepers = new HashMap<>();
     private final Map<UUID, Giant> giants = new HashMap<>();
     private final Marks calls = marks(EarthVfx::called);
 
     public EarthSeries(TalentRuntimes hub) {
-        super(hub, TalentBranch.EARTH);
+        super(hub);
         active("earth_shockwave", this::shockwave).value("range", 4, 10);
         active("earth_guard", this::guard).value("duration", 2, 8).value("guard", 0, .4);
         active("earth_reprisal", this::reprisal).value("radius", 3, 8);
@@ -79,6 +85,9 @@ public final class EarthSeries extends SeriesRuntime {
         passive("earth_vein").value("gain", 0, 1).value("basic", 0, 4);
         passive("earth_monolith").value("linger", 0, 10).value("cover", 0, .15);
         passive("earth_root").value("guard", 0, .15);
+        passive("earth_guard_march").value("points", 0, 8);
+        passive("earth_grasp_throw").value("hold", .5, 1.5).value("reach", 4, 10).value("share", 0, .3);
+        passive("earth_rush_roll").value("distance", 5, 14).value("share", 0, .4);
     }
 
     // ---- pressure
@@ -88,41 +97,12 @@ public final class EarthSeries extends SeriesRuntime {
         keeper.seen = now();
         return keeper;
     }
-    private void load(Player player, double points) { pressure.add(player, points); keeper(player); }
+    @Override void load(Player player, double points) { pressure.add(player, points); keeper(player); }
     /** Damage that this player, or something of theirs, took. */
     private void press(Player player, double damage) {
         if (damage <= 0) return;
         double points = damage / Math.max(1, player.getMaxHealth()) * 100 * PER_PERCENT * (1 + passive(player, "earth_vein", "gain", 0));
         load(player, Math.min(MOST_PER_BLOW, points));
-    }
-    /** Spends pressure on a bigger version of a skill. 0 is the plain one, 1 the biggest. */
-    private double surge(Cast cast) { return pressure.take(cast.source, SURGE) / SURGE; }
-    private static double power(Cast cast, double surge) { return cast.power() * (.85 + .35 * surge); }
-
-    // ---- standing stones
-
-    private Placed.Item<EarthVfx.Stone> raise(Cast cast, Location at, Vector facing, EarthVfx.Kind kind) {
-        int most = STONES + (knows(cast.source, "earth_monolith") ? 1 : 0), ticks = STONE_TICKS + (int) (passive(cast.source, "earth_monolith", "linger", 0) * 20);
-        // Two stones in one spot would look like one and hide each other.
-        stones.near(cast.source, at, .9).forEach(stones::remove);
-        var item = stones.add(cast, at, new EarthVfx.Stone(kind, Frame.facing(v(at), v(facing), 0)), most, ticks);
-        show(cast, at, facing, new EarthVfx.Standing(item.anchor, item.data, ticks), VisualStage.STATUS);
-        return item;
-    }
-    /** A stone bursts and throws pieces at up to three enemies near it. */
-    private void shatter(Cast cast, Placed.Item<EarthVfx.Stone> item, double k) {
-        if (item.gone()) return;
-        List<LivingEntity> near = targeting.around(cast.source, item.at, THROW, 5).stream().limit(3).toList();
-        item.data.burst(near.stream().map(t -> item.data.frame.local(v(Targeting.chest(t)))).toList());
-        stones.remove(item);
-        later(cast, EarthVfx.Standing.FLIGHT, () -> hitAll(cast, near, k));
-    }
-    /** Breaks stones around a place until this cast has broken its share. */
-    private void shatter(Cast cast, Location at, double radius, Set<Object> broken) {
-        for (var item : stones.near(cast.source, at, radius)) {
-            if (broken.size() >= BREAKS) return;
-            if (item.cast != cast && broken.add(item)) shatter(cast, item, cast.power() * .12);
-        }
     }
 
     // ---- skills
@@ -168,6 +148,40 @@ public final class EarthSeries extends SeriesRuntime {
         again(cast, ticks, () -> { if (!item.gone()) { walls.remove(item); topple(item); } });
         return true;
     }
+    /** A wall that has learned to walk stays before its owner. It is heavy: it comes after them in small steps and turns slowly. */
+    private void march(Placed.Item<Wall> item) {
+        Player source = item.cast.source;
+        if (!knows(source, "earth_guard_march")) return;
+        Wall wall = item.data;
+        V before = wall.frame.forward();
+        Vector wish = Targeting.flat(source);
+        double off = Math.clamp(Math.atan2(before.z() * wish.getX() - before.x() * wish.getZ(), before.x() * wish.getX() + before.z() * wish.getZ()), -MARCH_TURN, MARCH_TURN);
+        Vector way = new Vector(before.x() * Math.cos(off) + before.z() * Math.sin(off), 0, before.z() * Math.cos(off) - before.x() * Math.sin(off));
+        Location from = source.getLocation();
+        double ahead = Math.min(EarthVfx.Rampart.AHEAD, targeting.reach(from.clone().add(0, .8, 0), way, EarthVfx.Rampart.AHEAD + .4) - .4);
+        Vector step = from.toVector().add(way.clone().multiply(Math.max(.7, ahead))).subtract(item.at.toVector()).setY(0);
+        double far = step.length();
+        if (far > MARCH_STEP) step.multiply(MARCH_STEP / far);
+        if (far > .05) {
+            Location floor = targeting.ground(item.at.clone().add(step), 1, 2);
+            if (floor != null && targeting.clear(item.at.clone().add(0, 1.1, 0), floor.clone().add(0, 1.1, 0))) item.at.set(floor.getX(), floor.getY(), floor.getZ());
+        }
+        wall.frame = Frame.facing(v(item.at), v(way), 0);
+        item.anchor.move(v(item.at)).turn(v(way));
+        // Carried like a shield it also stops what flies at it.
+        for (Incoming shot : incoming(source, item.at.clone().add(0, 1, 0), wall.half + 2)) {
+            V at = wall.frame.local(v(shot.at())); double speed = shot.velocity().length();
+            if (Math.abs(at.x()) > wall.half + .2 || at.y() > 2.4 || at.z() < -.3 || at.z() > speed + .4 || shot.velocity().dot(way) >= 0) continue;
+            shot.stop().run();
+            item.anchor.phase++;
+            load(source, passive(source, "earth_guard_march", "points", 0));
+        }
+        if (++wall.pushed % 3 == 0) for (LivingEntity target : targeting.around(source, item.at, wall.half + 1, 3)) {
+            V at = wall.frame.local(v(target.getLocation())); double slack = target.getWidth() / 2;
+            if (Math.abs(at.x()) > wall.half + slack || Math.abs(at.z()) > .5 + slack) continue;
+            controls.push(target, way.clone().multiply(at.z() >= -.1 ? .42 : -.3).setY(.1));
+        }
+    }
     /** The wall falls on whoever stands in front of it, and its stump stays. */
     private void topple(Placed.Item<Wall> item) {
         Cast cast = item.cast; Frame frame = item.data.frame; double half = item.data.half, surge = item.anchor.value;
@@ -192,9 +206,10 @@ public final class EarthSeries extends SeriesRuntime {
         Vector home = toward.lengthSquared() < .01 ? Targeting.flat(cast.source).multiply(-1) : toward.normalize();
         Anchor hand = new Anchor(v(at));
         hand.turn(v(home)).value = surge;
-        show(cast, at, home, new EarthVfx.Hand(hand, radius));
+        int hold = (int) (passive(cast.source, "earth_grasp_throw", "hold", 0) * 20);
+        show(cast, at, home, new EarthVfx.Hand(hand, radius, hold));
         later(cast, EarthVfx.Hand.GRAB, () -> {
-            List<LivingEntity> held = targeting.around(cast.source, at, radius, 3);
+            List<LivingEntity> held = new ArrayList<>(targeting.around(cast.source, at, radius, 3));
             hitAll(cast, held, power(cast, surge));
             for (LivingEntity target : held) controls.slow(cast.source, target, .5, 30);
             LivingEntity main = held.isEmpty() ? null : held.getFirst();
@@ -212,13 +227,57 @@ public final class EarthSeries extends SeriesRuntime {
                 Location floor = targeting.ground(main.getLocation(), 1, 3);
                 if (floor != null && floor.distance(place[0]) < 3) { place[0] = floor; hand.move(v(floor)); }
             });
-            later(cast, EarthVfx.Hand.SQUEEZE + EarthVfx.Hand.DRAG + 1, () -> {
+            Runnable open = () -> {
                 hand.end();
                 Location behind = targeting.ground(place[0].clone().add(home.clone().multiply(-EarthVfx.Hand.REST)));
                 raise(cast, behind == null ? place[0] : behind, home, EarthVfx.Kind.HAND);
+            };
+            later(cast, EarthVfx.Hand.SQUEEZE + EarthVfx.Hand.DRAG + 1, () -> {
+                held.removeIf(target -> target.isDead() || !targeting.enemy(cast.source, target) || target.getLocation().distance(place[0]) > radius + 1.5);
+                if (hold == 0 || held.isEmpty()) open.run(); else keep(cast, held, place[0], hand, hold, open);
             });
         });
         return true;
+    }
+    /** The hand does not let go yet. The next press throws what it holds; without one it opens in the end. */
+    private void keep(Cast cast, List<LivingEntity> held, Location at, Anchor hand, int hold, Runnable open) {
+        boolean[] over = {false};
+        for (LivingEntity target : held) controls.stun(cast.source, target, hold);
+        every(cast, 2, 2, hold / 2 - 1, i -> {
+            if (!over[0]) for (LivingEntity target : held) {
+                Vector rest = at.toVector().subtract(target.getLocation().toVector()).setY(0);
+                if (rest.length() > .7) controls.push(target, rest.multiply(.3).setY(.04));
+            }
+        });
+        later(cast, hold, () -> { if (!over[0]) { over[0] = true; close(cast); open.run(); } });
+        again(cast, hold, () -> {
+            if (over[0]) return;
+            over[0] = true;
+            Location goal = targeting.aimGround(cast.source, THROW_AIM);
+            Vector line = goal == null ? Targeting.flat(cast.source).multiply(THROW_AIM) : goal.toVector().subtract(at.toVector()).setY(0);
+            Vector way = line.lengthSquared() < .25 ? Targeting.flat(cast.source) : line.clone().normalize();
+            double most = passive(cast.source, "earth_grasp_throw", "reach", 0), far = Math.max(0, Math.min(Math.min(most, Math.max(2, line.length())), targeting.reach(at.clone().add(0, .9, 0), way, most + .8) - .8));
+            hand.turn(v(way)).phase++;
+            later(cast, EarthVfx.Hand.WHIP, () -> hurl(cast, held, way, far));
+            later(cast, EarthVfx.Hand.WHIP + 6, open);
+        });
+    }
+    /** Bodies in the air. Each of them, and each it meets, pays once. */
+    private void hurl(Cast cast, List<LivingEntity> thrown, Vector way, double far) {
+        double k = cast.power() * passive(cast.source, "earth_grasp_throw", "share", 0);
+        List<LivingEntity> flying = new ArrayList<>(thrown); Set<LivingEntity> paid = new HashSet<>();
+        for (LivingEntity target : flying) { controls.thaw(cast.source, target); controls.hurl(target, way, far, .5); }
+        every(cast, 1, 1, FLIGHT, i -> flying.removeIf(body -> {
+            if (body.isDead()) return true;
+            LivingEntity met = targeting.around(cast.source, body.getLocation(), 1, 2).stream().filter(other -> !thrown.contains(other) && !paid.contains(other)).findFirst().orElse(null);
+            boolean down = i == FLIGHT - 1 || i > 3 && ((Entity) body).isOnGround();
+            if (met == null && !down) return false;
+            Location at = body.getLocation();
+            show(cast, at, way, new CraftVfx.Thud());
+            if (met != null) { paid.add(met); hit(cast, met, k); shove(cast, met, at, .5, .3); }
+            if (paid.add(body)) hit(cast, body, body == thrown.getFirst() ? k : k * SECONDARY);
+            return true;
+        }));
     }
 
     /** Calls every monster around, and around the standing stones, which pass the shout on. The more come, the harder the caster gets. */
@@ -255,6 +314,14 @@ public final class EarthSeries extends SeriesRuntime {
         return true;
     }
 
+    /** An oath stone that is moved keeps its word: the oath goes on where it lands. */
+    @Override Consumer<Placed.Item<EarthVfx.Stone>> torn(Placed.Item<EarthVfx.Stone> item) {
+        UUID id = item.owner().getUniqueId();
+        Oath oath = oaths.get(id);
+        if (oath == null || oath.stone != item) return landed -> {};
+        return landed -> { if (alive(oath.cast) && oath.until > now()) oaths.putIfAbsent(id, new Oath(oath.cast, null, landed, null, oath.until)); };
+    }
+
     private boolean swear(Cast cast) {
         Player aimed = targeting.aimAlly(cast.source, 14), friend = cast.source.equals(aimed) ? null : aimed;
         Vector way = Targeting.flat(cast.source);
@@ -276,17 +343,6 @@ public final class EarthSeries extends SeriesRuntime {
         ward(cast, cast.source, shield, ticks);
         return true;
     }
-    /** A free spot to the left or right of somebody, or their own. */
-    private Location beside(Player player, Vector way) {
-        for (int side = 1; side >= -1; side -= 2) {
-            Vector off = new Vector(way.getZ() * side, 0, -way.getX() * side);
-            if (targeting.reach(player.getLocation().add(0, .8, 0), off, 2) < 1.95) continue;
-            Location floor = targeting.ground(player.getLocation().add(off.multiply(1.6)).add(way.clone().multiply(.6)));
-            if (floor != null) return floor;
-        }
-        return targeting.ground(player.getLocation());
-    }
-
     private boolean charge(Cast cast) {
         Vector way = Targeting.flat(cast.source);
         if (targeting.slide(cast.source, way, cast.value("distance")) == null) return refuse(cast.source, "前面被擋住了。");
@@ -308,12 +364,49 @@ public final class EarthSeries extends SeriesRuntime {
             shatter(cast, front, 1.6, broken);
             body.value += .15 * (broken.size() - before);
         }, () -> {
-            body.end();
             Location at = cast.source.getLocation();
+            if (knows(cast.source, "earth_rush_roll")) { body.phase = 1; roll(cast, at, way, body.value, surge, broken); }
+            body.end();
             show(cast, at, way, new EarthVfx.Bulwark());
             for (Player ally : targeting.allies(cast.source, at, EarthVfx.Bulwark.RADIUS)) ward(cast, ally, cast.value("shield") * (1 + .5 * surge), 100);
             for (LivingEntity target : targeting.around(cast.source, at, EarthVfx.Bulwark.RADIUS, 2)) shove(cast, target, at, .45, .2);
         });
+    }
+
+    /** Nobody pushes any more and the boulder rolls on. The first wall sends it back, the second one breaks it. */
+    private void roll(Cast cast, Location start, Vector direction, double size, double surge, Set<Object> broken) {
+        Location at = targeting.ground(start.clone().add(direction.clone().multiply(Math.max(0, targeting.reach(start.clone().add(0, .8, 0), direction, EarthVfx.Boulder.AHEAD + .8) - .8))), 1, 3);
+        if (at == null) return;
+        double k = power(cast, surge) * passive(cast.source, "earth_rush_roll", "share", 0);
+        int steps = (int) Math.round(passive(cast.source, "earth_rush_roll", "distance", 0) / ROLL_STEP);
+        Vector way = direction.clone(); boolean[] turned = {false}; Set<LivingEntity> seen = new HashSet<>();
+        Anchor stone = new Anchor(v(at)).turn(v(way)); stone.value = size;
+        show(cast, at, way, new EarthVfx.Boulder(stone, steps));
+        every(cast, 1, 1, steps + 1, i -> {
+            if (stone.ended()) return;
+            if (i == steps) { stone.end(); return; }
+            if (walled(at, way, ROLL_STEP + .8)) {
+                if (turned[0]) { stone.end(); return; }
+                turned[0] = true;
+                boolean x = Math.abs(way.getX()) > .05 && walled(at, new Vector(Math.signum(way.getX()), 0, 0), 1.6), z = Math.abs(way.getZ()) > .05 && walled(at, new Vector(0, 0, Math.signum(way.getZ())), 1.6);
+                if (x || !z) way.setX(-way.getX());
+                if (z || !x) way.setZ(-way.getZ());
+                stone.turn(v(way)).phase = 2;
+            }
+            Location next = targeting.ground(at.clone().add(way.clone().multiply(ROLL_STEP)), 1, 3);
+            if (next == null || targeting.protectedAt(next)) { stone.end(); return; }
+            at.set(next.getX(), next.getY(), next.getZ());
+            stone.move(v(at));
+            for (LivingEntity target : targeting.around(cast.source, at, 1.2, 2)) if (seen.add(target) && hit(cast, target, seen.size() == 1 ? k : k * SECONDARY)) controls.push(target, way.clone().multiply(.45).setY(.34));
+            int before = broken.size();
+            shatter(cast, at, 1.4, broken);
+            stone.value += .15 * (broken.size() - before);
+        });
+    }
+
+    /** Whether the boulder strikes something it cannot roll up. A step of one block is none. */
+    private boolean walled(Location at, Vector way, double range) {
+        return targeting.reach(at.clone().add(0, .8, 0), way, range) < range - .05 && targeting.reach(at.clone().add(0, 1.4, 0), way, range) < range - .05;
     }
 
     private boolean reprisal(Cast cast) {
@@ -548,9 +641,11 @@ public final class EarthSeries extends SeriesRuntime {
         int now = (int) Math.round(pressure.get(player));
         Mode titan = mode(player);
         if (titan != null) return titan.bar("§6泰坦") + (now >= 100 ? " §l地壓 全滿" : " §e地壓 " + now);
-        return now <= 0 ? null : now >= 100 ? "§6§l地壓 全滿" : (now >= SURGE ? "§e地壓 " : "§7地壓 ") + now;
+        String task = task(player), load = now <= 0 ? null : now >= 100 ? "§6§l地壓 全滿" : (now >= SURGE ? "§e地壓 " : "§7地壓 ") + now;
+        return task == null ? load : load == null ? task : task + " " + load;
     }
     @Override protected void onTick(long now) {
+        super.onTick(now);
         oaths.values().removeIf(oath -> {
             boolean over = oath.until <= now || !alive(oath.cast) || (oath.friend == null ? oath.stone.gone()
                     : oath.friend.isDead() || !targeting.ally(oath.cast.source, oath.friend) || !near(oath.friend.getLocation(), oath.cast.source.getLocation(), OATH_REACH + 2));
@@ -590,12 +685,13 @@ public final class EarthSeries extends SeriesRuntime {
         keeper.wards.forEach(ward -> ward.shell.anchor.end());
     }
     @Override protected void onCancel(Player player) {
+        super.onCancel(player);
         drop(keepers.remove(player.getUniqueId()));
         Oath oath = oaths.remove(player.getUniqueId());
         if (oath != null) oath.end();
     }
     @Override protected void onForget(LivingEntity target) { oaths.values().removeIf(oath -> { if (!target.equals(oath.friend)) return false; oath.end(); return true; }); }
-    @Override protected void onClear() { keepers.values().forEach(EarthSeries::drop); keepers.clear(); oaths.values().forEach(Oath::end); oaths.clear(); }
+    @Override protected void onClear() { super.onClear(); keepers.values().forEach(EarthSeries::drop); keepers.clear(); oaths.values().forEach(Oath::end); oaths.clear(); }
 
     // ---- demonstrations
 

@@ -15,7 +15,7 @@ final class Poultry {
             SHIN = Look.block("orange_terracotta"), BLACK = Look.block("black_concrete"), DOWN = Look.block("yellow_wool"), HONEY = Look.block("orange_wool"),
             PLUME = Look.block("black_wool"), SHELL = Look.block("bone_block"), YOLK = Look.block("yellow_concrete"), GOLD = Look.block("gold_block"), HAY = Look.block("hay_block");
     static final V SIDE = new V(1, 0, 0);
-    static final int HEN = 23, ROOSTER = 32, RUNNER = 10, CHICK = 6, EGG = 5;
+    static final int HEN = 23, ROOSTER = 32, RUNNER = 10, CHICK = 6, DUCKLING = 5, EGG = 5;
 
     /** How a bird holds itself. Angles are radians; a new pose stands calmly with folded wings and closed beak. */
     static final class Pose {
@@ -33,6 +33,8 @@ final class Poultry {
         double eyes = 1;
         /** On a nest: the legs are under the body and not drawn. */
         boolean sitting;
+        /** Two black brows that meet above the beak. Only {@link #hen} has them, in two more slots. */
+        boolean cross;
         Pose squash(double v) { squash = v; return this; }
         Pose lean(double v) { lean = v; return this; }
         Pose roll(double v) { roll = v; return this; }
@@ -45,6 +47,7 @@ final class Poultry {
         Pose reach(double v) { reach = v; return this; }
         Pose eyes(double v) { eyes = v; return this; }
         Pose sitting() { sitting = true; return this; }
+        Pose cross() { cross = true; return this; }
     }
 
     /** A place on a body. Parts are given in its own space and follow every turn above it. */
@@ -59,7 +62,7 @@ final class Poultry {
         void part(Canvas c, int slot, Look look, double x, double y, double z, double w, double h, double d) { c.model(slot, look, point(new V(x, y, z)), new V(w, h, d).scale(stretch), turn); }
     }
 
-    /** 23 slots. A big round hen, about 1.7 blocks tall and 1.1 wide at size 1. */
+    /** 23 slots, 25 when she is cross. A big round hen, about 1.7 blocks tall and 1.1 wide at size 1. */
     static void hen(Canvas c, int slot, V at, Quat turn, double size, Pose p) {
         Joint root = Joint.of(at, turn, size, p), body = root.bend(new V(0, .74, 0), Quat.axis(SIDE, p.lean));
         // A cube with one slab through it along every axis reads as a ball.
@@ -70,7 +73,9 @@ final class Poultry {
         for (int i = 0; i < 3; i++) body.bend(new V((i - 1) * .1, .16, -.46), Quat.axis(V.FORWARD, (1 - i) * .42).mul(Quat.axis(SIDE, -.75 - p.squash * .6))).part(c, slot + 4 + i, i == 1 ? WHITE : WING, 0, .24, 0, .2, .5, .12);
         Joint neck = body.bend(new V(0, .2, .32), Quat.axis(SIDE, -p.lean * .7));
         neck.part(c, slot + 7, WHITE, 0, .14 + p.neck / 2, .02, .4, .5 + p.neck, .38);
-        head(c, slot + 8, neck.bend(new V(0, .48 + p.neck, .06), Quat.axis(V.UP, p.turn).mul(Quat.axis(SIDE, p.nod))), p);
+        Joint head = neck.bend(new V(0, .48 + p.neck, .06), Quat.axis(V.UP, p.turn).mul(Quat.axis(SIDE, p.nod)));
+        head(c, slot + 8, head, p);
+        if (p.cross) for (int side = -1; side <= 1; side += 2) head.bend(new V(side * .14, .2, .23), Quat.axis(V.FORWARD, side * .5)).part(c, slot + (side < 0 ? 23 : 24), BLACK, 0, 0, 0, .28, .09, .07);
         for (int side = -1; side <= 1; side += 2) {
             int s = slot + (side < 0 ? 15 : 17);
             Joint wing = body.bend(new V(side * .47, .2, .02), Quat.axis(V.FORWARD, side * p.wings));
@@ -115,6 +120,16 @@ final class Poultry {
         head.part(c, slot + 3, BLACK, 0, .13, .1, .49, .02 + .1 * p.eyes, .1);
         body.part(c, slot + 4, HONEY, 0, .02 + p.wings * .1, -.04, .68 + p.wings * .16, .16, .3);
         root.part(c, slot + 5, BEAK, 0, .05, .05, .36, .1, .3);
+    }
+    /** 5 slots. A chick for long queues: the wings are only a thickening of the body. */
+    static void duckling(Canvas c, int slot, V at, Quat turn, double size, Pose p) {
+        Joint root = Joint.of(at, turn, size, p), body = root.bend(new V(0, .34, 0), Quat.axis(SIDE, p.lean));
+        body.part(c, slot, DOWN, 0, 0, 0, .56 + p.wings * .07, .5, .58);
+        Joint head = body.bend(new V(0, .32 + p.neck, .12), Quat.axis(V.UP, p.turn).mul(Quat.axis(SIDE, p.nod)));
+        head.part(c, slot + 1, DOWN, 0, .08, 0, .46, .44, .44);
+        head.part(c, slot + 2, BEAK, 0, .03, .26, .18, .1 + .1 * p.gape, .16);
+        head.part(c, slot + 3, BLACK, 0, .13, .1, .49, .02 + .1 * p.eyes, .1);
+        root.part(c, slot + 4, BEAK, 0, .05, .05, .36, .1, .3);
     }
     /** 32 slots. A fighting cock: upright, golden hackle, black sickle feathers, a red headband with loose ends. */
     static void rooster(Canvas c, int slot, V at, Quat turn, double size, Pose p, double wind) {

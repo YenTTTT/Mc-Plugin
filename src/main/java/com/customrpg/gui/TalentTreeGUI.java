@@ -35,6 +35,8 @@ public class TalentTreeGUI implements Listener {
         List<String> card = new ArrayList<>(List.of("§8這一系的戰鬥方式"));
         tree.signature().lines().forEach(line -> card.add("§7" + line));
         inventory.setItem(TalentCatalog.SIGNATURE_SLOT, icon(material(tree.signature().icon()), "§6§l" + tree.signature().name(), card));
+        if (tree.talents().values().stream().anyMatch(Talent::variant)) inventory.setItem(TalentCatalog.VARIANT_SLOT, icon(Material.KNOWLEDGE_BOOK, "§d§l變招", List.of(
+                "§7下面這一排不是新技能。", "§7把一招練滿，再花 1 點，", "§7那一招就多一種玩法。", "§7學會就有效，不佔技能槽。")));
         for (Talent talent : tree.talents().values()) inventory.setItem(talent.slot(), icon(talent, tree, own));
         inventory.setItem(TalentCatalog.BACK_SLOT, icon(Material.ARROW, "§e返回流派選單", List.of()));
         inventory.setItem(TalentCatalog.PLAYER_SLOT, summary(player, tree, own));
@@ -70,10 +72,10 @@ public class TalentTreeGUI implements Listener {
         int rank = own.getTalentLevel(talent.id());
         String locked = talent.locked(own.getTalentLevels(), own.points(tree), tree.talents());
         boolean full = rank >= talent.maxRank(), open = rank > 0 || locked == null;
-        List<String> lore = TalentLore.describe(talent, rank);
+        List<String> lore = TalentLore.describe(talent, tree, own);
         lore.add("");
         if (full) lore.add("§a已經練滿"); else if (locked != null) lore.add("§c" + locked); else lore.add("§e點擊花 1 點" + (rank == 0 ? "學習" : "升級"));
-        if (talent.type().castable()) lore.add("§7按 Q 看動畫");
+        if (talent.type().castable() || talent.variant()) lore.add("§7按 Q 看動畫");
         if (rank > 0 && talent.type().castable()) lore.add(talent.ultimate() ? "§7右鍵放入大絕槽" : "§7指著它按 1～4 放入技能槽，右鍵看全部槽位");
         ItemStack item = icon(open ? material(talent.icon()) : Material.GRAY_DYE,
                 (rank > 0 ? "§a" : open ? "§e" : "§8") + talent.name() + " §7" + rank + "／" + talent.maxRank(), lore);

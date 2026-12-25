@@ -160,20 +160,14 @@ class FrameworkTest {
         series.later(cast(), 1, count::incrementAndGet); arena.tick(2); assertEquals(3, count.get());
     }
     @Test void oneFaultNeitherStopsTheReactionsOfOthersNorFillsTheLog() {
-        List<String> lines = new ArrayList<>(); var log = java.util.logging.Logger.getLogger("arena");
-        var reader = new java.util.logging.Handler() {
-            @Override public void publish(java.util.logging.LogRecord entry) { lines.add(entry.getMessage()); } @Override public void flush() {} @Override public void close() {}
-        };
-        log.addHandler(reader); log.setUseParentHandlers(false);
-        try {
-            int[] hits = {0};
-            arena.hub.add(new SeriesRuntime(arena.hub, "broken") { @Override protected void onTick(long now) { throw new IllegalStateException(); } });
-            arena.hub.add(new SeriesRuntime(arena.hub, "counting") { @Override public void basicHit(org.bukkit.entity.Player source, org.bukkit.entity.LivingEntity target, double damage) { hits[0]++; } });
-            arena.hub.stealth().hide(arena.player, 100, () -> { throw new IllegalStateException(); });
-            arena.hub.basicHit(arena.player, near.body, 5); arena.hub.basicHit(arena.player, near.body, 5);
-            arena.tick(200);
-            assertEquals(2, hits[0]); assertEquals(2, lines.size(), lines.toString());
-        } finally { log.removeHandler(reader); log.setUseParentHandlers(true); }
+        arena.faulty = true;
+        int[] hits = {0};
+        arena.hub.add(new SeriesRuntime(arena.hub, "broken") { @Override protected void onTick(long now) { throw new IllegalStateException(); } });
+        arena.hub.add(new SeriesRuntime(arena.hub, "counting") { @Override public void basicHit(org.bukkit.entity.Player source, org.bukkit.entity.LivingEntity target, double damage) { hits[0]++; } });
+        arena.hub.stealth().hide(arena.player, 100, () -> { throw new IllegalStateException(); });
+        arena.hub.basicHit(arena.player, near.body, 5); arena.hub.basicHit(arena.player, near.body, 5);
+        arena.tick(200);
+        assertEquals(2, hits[0]); assertEquals(2, arena.faults.size(), arena.faults.toString());
     }
     @Test void skillsOutsideTheTreesLiveByTheSameRules() {
         class Extra extends SeriesRuntime {
@@ -202,8 +196,7 @@ class FrameworkTest {
     @Test void aBrokenSkillStopsAloneAndIsReported() {
         Cast broken = cast(); AtomicInteger count = new AtomicInteger();
         series.later(broken, 1, () -> { throw new IllegalStateException("test"); }); series.later(broken, 2, count::incrementAndGet); series.later(cast(), 2, count::incrementAndGet);
-        var logger = java.util.logging.Logger.getLogger("arena"); logger.setLevel(java.util.logging.Level.OFF);
-        try { arena.tick(4); } finally { logger.setLevel(null); }
-        assertEquals(1, count.get());
+        arena.faulty = true; arena.tick(4);
+        assertEquals(1, count.get()); assertEquals(1, arena.faults.size(), arena.faults.toString());
     }
 }

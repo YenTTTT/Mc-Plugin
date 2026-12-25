@@ -30,8 +30,10 @@ final class SignVfx {
         Sign(long seed) { this.seed = seed; }
         Sign at(V at, Pole pole, int count) { this.at = at; this.pole = pole; this.count = count; return this; }
         private int models(int shown) { return pole == Pole.PLUS ? shown * 2 : shown; }
-        private double size() { return Math.clamp(.22 + width * .36, .4, .95); }
+        private double size() { return SignVfx.size(width); }
     }
+    /** How large a sign is over a body of this width. */
+    static double size(double width) { return Math.clamp(.22 + width * .36, .4, .95); }
     /**
      * The charges of one player: each circles over its enemy's head as a plus or a minus, turned to the caster.
      * Opposite signs in reach of each other lean over, tremble, and now and then a thread jumps between them.

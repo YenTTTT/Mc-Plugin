@@ -57,7 +57,7 @@ final class BloodDemo {
                 Puddles pools = new Puddles();
                 PUDDLES.forEach(pools::add); pools.all.forEach(spot -> spot.since = 20);
                 Anchor foe = new Anchor(new V(0, 0, 5.4)).turn(V.FORWARD);
-                yield new Preview(Timeline.of(76).each(t -> pools.age()).add(0, pools.effect).add(8, new BloodVfx.Threads(foe, PUDDLES, 40, .6, 1.8, true), foe.start()), Stand.FEET);
+                yield new Preview(Timeline.of(76).each(t -> pools.age()).add(0, pools.effect).add(8, new BloodVfx.Threads(foe, PUDDLES, 40, .6, 1.8, true, false), foe.start()), Stand.FEET);
             }
             case "blood_scale" -> {
                 Anchor body = body(); body.value = 8;
@@ -65,7 +65,7 @@ final class BloodDemo {
                 yield new Preview(Timeline.of(96).each(t -> {
                     pools.age();
                     if (t > 24 && t < 80 && t % 16 == 10) { body.value--; body.phase++; pools.add(PUDDLES.get((t / 16) % 4).sub(new V(0, 0, 3))); }
-                }).add(0, new BloodVfx.Plates(body, 8, 88)).add(0, pools.effect).add(26, new BloodVfx.Shatter(), new V(0, 1, 2.4)).add(42, new BloodVfx.Shatter(), new V(0, 1.1, 2.4)).add(58, new BloodVfx.Shatter(), new V(0, 1, 2.4)), Stand.FEET);
+                }).add(0, new BloodVfx.Plates(body, 8, 88, false)).add(0, pools.effect).add(26, new BloodVfx.Shatter(), new V(0, 1, 2.4)).add(42, new BloodVfx.Shatter(), new V(0, 1.1, 2.4)).add(58, new BloodVfx.Shatter(), new V(0, 1, 2.4)), Stand.FEET);
             }
             case "blood_blade" -> {
                 Anchor disc = new Anchor(new V(0, 1.15, .95)).turn(V.FORWARD);
@@ -102,6 +102,78 @@ final class BloodDemo {
                     if (t == last) for (int i = 0; i < 4; i++) pools.add(VfxMath.polar(1.6, .5 + i * 1.55, 0).add(bond.foe));
                 }).add(0, pools.effect).add(0, new BloodVfx.Rope(body, bond, rope)), Stand.FEET);
             }
+            case "blood_whip" -> {
+                Anchor body = body();
+                BloodArtsVfx.Swing swing = new BloodArtsVfx.Swing();
+                Puddles pools = new Puddles();
+                V[] foes = {new V(1.4, 1, 5.9), new V(-1.6, 1, 5.8), new V(0, .9, 6.4)};
+                yield new Preview(Timeline.of(74).each(t -> {
+                    pools.age();
+                    for (int i = 0; i < 3; i++) {
+                        int since = t - i * 16;
+                        if (since == 0) swing.lash = i + 1;
+                        if (since == (i < 2 ? 7 : 9)) { swing.splashes.add(new BloodArtsVfx.Splash(foes[i], true)); pools.add(new V(foes[i].x() * 1.3, 0, foes[i].z() + .5)); }
+                        if (since == 6 && i < 2) swing.splashes.add(new BloodArtsVfx.Splash(new V(.2, 1, 2.8), false));
+                    }
+                    if (t == 58) body.end();
+                }).add(0, new BloodArtsVfx.Whip(body, swing)).add(0, pools.effect), Stand.FEET);
+            }
+            // First to a friend, then out of an enemy.
+            case "blood_feed" -> {
+                BloodArtsVfx.Vein give = new BloodArtsVfx.Vein(true, .6, 1.8), take = new BloodArtsVfx.Vein(false, .6, 1.8);
+                Anchor one = body(), two = body(), friend = new Anchor(new V(-1.8, 0, 5)).turn(V.FORWARD), foe = new Anchor(new V(1.8, 0, 6)).turn(V.FORWARD);
+                Puddles pools = new Puddles();
+                yield new Preview(Timeline.of(120).each(t -> {
+                    pools.age();
+                    beat(give, one, t); beat(take, two, t - 62);
+                    if (t == 102) pools.add(new V(2.3, 0, 5.4));
+                }).add(0, new BloodArtsVfx.Thread(one, friend, give)).add(62, new BloodArtsVfx.Thread(two, foe, take)).add(0, pools.effect), Stand.FEET);
+            }
+            case "blood_boil" -> {
+                Anchor body = body();
+                Puddles pools = new Puddles();
+                Timeline play = Timeline.of(100).each(t -> { pools.age(); if (t >= 26 && t < 86 && t % 12 == 2) body.phase++; if (t == 50) pools.add(new V(.9, 0, 3)); if (t == 90) body.end(); })
+                        .add(0, new BloodArtsVfx.Steam(body, 200)).add(0, pools.effect);
+                for (int i = 0; i < 5; i++) play.add(26 + i * 12, new BloodArtsVfx.Scald(i % 3 == 2), new V(0, 1, 2.5));
+                yield new Preview(play, Stand.FEET);
+            }
+            case "blood_blade_hang" -> {
+                Anchor disc = new Anchor(new V(0, 1.15, .95)).turn(V.FORWARD);
+                BloodVfx.Saw saw = new BloodVfx.Saw(disc);
+                Puddles pools = new Puddles();
+                yield new Preview(Timeline.of(66).each(t -> {
+                    pools.age();
+                    if (t >= 52) { disc.end(); return; }
+                    saw.hung = t >= 9 && t < 39;
+                    if (t == 8) pools.add(new V(.9, 0, 6.6));
+                    if (t == 44) { disc.value = 1; pools.spots.clear(); }
+                    if (t == 8 || saw.hung && t % 5 == 4) disc.phase++;
+                    if (saw.hung) return;
+                    double u = t < 9 ? t / 12.0 : (t - 39) / 13.0;
+                    V at = t < 9 ? new V(BloodVfx.Saw.bow(u, false), 1.15, .95 + 9 * (out(u) * .35 + u * .65)) : new V(.9 * (1 - u) + BloodVfx.Saw.bow(u, true), 1.1, 7.4 * (1 - u));
+                    V way = at.sub(disc.at()); if (way.length() > .01) disc.turn(way); disc.move(at);
+                }).add(0, pools.effect).add(0, saw, disc.start()), Stand.FEET);
+            }
+            case "blood_orbs_guard" -> {
+                Anchor body = body(); body.value = 5;
+                Timeline play = Timeline.of(86).each(t -> { if (t == 30 || t == 42 || t == 54) body.value--; if (t == 78) body.end(); }).add(0, new BloodVfx.Orbit(body, 5, 160));
+                for (int i = 0; i < 3; i++) {
+                    V at = VfxMath.polar(2.4, .7 - i * .7, 1.15), way = VfxMath.polar(-1, .7 - i * .7, -.05);
+                    play.add(20 + i * 12, new Bolt(), at.sub(way.mul(9)), way).add(30 + i * 12, new BloodArtsVfx.Gulp(body(), BloodVfx.Orbit.place(4 - i, 5, 30 + i * 12), at, way));
+                }
+                yield new Preview(play, Stand.FEET);
+            }
+            case "blood_scale_clot" -> {
+                Anchor body = body(), debt = body(); body.value = 8;
+                Puddles pools = new Puddles();
+                pools.add(new V(.5, 0, .8)).since = 20;
+                yield new Preview(Timeline.of(100).each(t -> {
+                    pools.age();
+                    if (t >= 24 && t < 60 && t % 12 == 0) { debt.phase++; debt.value += .08; }
+                    if (t == 76) { debt.value = -1; debt.end(); pools.spots.clear(); }
+                    if (t == 90) body.end();
+                }).add(0, new BloodVfx.Plates(body, 8, 160, true)).add(0, pools.effect).add(24, new BloodArtsVfx.Scab(debt)), Stand.FEET);
+            }
             case "blood_share" -> {
                 Puddles pools = new Puddles();
                 V at = new V(1.7, 0, 3.2); pools.add(at).since = 20;
@@ -113,6 +185,19 @@ final class BloodDemo {
             case "blood_brim" -> new Preview(new BloodVfx.Shell(body()), Stand.FEET);
             default -> null;
         };
+    }
+    private static void beat(BloodArtsVfx.Vein vein, Anchor body, int t) {
+        if (t <= 0 || t > BloodArts.BEATS * BloodArts.BEAT || t % BloodArts.BEAT != 0) return;
+        if (++vein.beats == BloodArts.BEATS) body.end();
+    }
+    /** An arrow that comes flying in, for ten ticks. */
+    private static final class Bolt implements VfxRuntime.Effect {
+        public int duration() { return 10; }
+        public void frame(int age, VfxRuntime.Canvas c) {
+            V at = new V(0, 0, 9 * age / 10.0);
+            c.beam(0, BloodVfx.DEEP, at.sub(new V(0, 0, .45)), at.add(new V(0, 0, .45)), .06);
+            c.beam(1, BloodVfx.HOT, at.add(new V(0, 0, .4)), at.add(new V(0, 0, .58)), .12);
+        }
     }
     private static void fly(Anchor shot, V from, V to, double bow, double u) {
         if (u < 0 || shot.ended()) return;

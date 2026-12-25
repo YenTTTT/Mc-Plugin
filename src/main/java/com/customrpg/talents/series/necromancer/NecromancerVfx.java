@@ -275,8 +275,11 @@ final class NecromancerVfx {
             double jerk = swell(span(age - beat, 0, 8)), reach = out(span(age, 0, 6)), left = 1 - in(closing);
             // The double: head, shoulders and two arms that still hold on to the body.
             double out = .25 + 1.15 * pulled + .25 * jerk, fly = reaped ? in(Math.min(1, closing * 1.25)) : 0;
-            V soul = to.add(toward.mul(out)).add(new V(0, .45 + .15 * Math.sin(age * .2), 0)).lerp(from, fly);
-            if (torn) soul = to.add(toward.mul(out * (1 - out(closing)))).add(new V(0, .4 * (1 - closing), 0));
+            // From an enemy at arm's length it is drawn out sideways, over the hand, or it would hang before its drinker's eyes.
+            double tight = 1 - span(far, 2.5, 6);
+            V pulledTo = toward.mul(out * (1 - .85 * tight)).add(side.mul((.35 + out) * tight));
+            V soul = to.add(pulledTo).add(new V(0, .45 + .15 * Math.sin(age * .2), 0)).lerp(from, fly);
+            if (torn) soul = to.add(pulledTo.mul(1 - out(closing))).add(new V(0, .4 * (1 - closing), 0));
             double size = out(span(age, 3, 12)) * (torn ? 1 - closing : 1 - .75 * fly);
             Quat lean = Quat.look(toward).mul(Quat.axis(LEFT, .35 + .3 * pulled)).mul(Quat.axis(V.FORWARD, .16 * Math.sin(age * .45) * (1 + jerk)));
             if (size > .05 && fly < .98) {

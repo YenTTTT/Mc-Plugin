@@ -118,7 +118,7 @@ final class DarkVfx {
     // ---- needle and thread
 
     /** 7 slots. A needle whose tip is at a point: a slim point, a round shaft, and an eye with the thread through it. */
-    private static void needle(Canvas c, int slot, V tip, V direction, double length) {
+    static void needle(Canvas c, int slot, V tip, V direction, double length) {
         if (length < .05) return;
         V d = direction.unit(); Quat turn = Quat.look(d, Math.abs(d.y()) > .9 ? LEFT : V.UP), round = turn.mul(Quat.axis(V.FORWARD, Math.PI / 4)); V side = turn.rotate(LEFT);
         double w = length * .052;
@@ -322,8 +322,11 @@ final class DarkVfx {
         static final int FALL = 8;
         /** Its height, and how far from it enemies are caught when it falls. */
         static final double TALL = 3.6, NEAR = 1.2;
-        private static final Look LIT = Look.panel(0x962B1866), DIM = Look.panel(0xB20A0520), SHADE = Look.sheet(0x9006030F);
+        static final Look LIT = Look.panel(0x962B1866), DIM = Look.panel(0xB20A0520);
+        private static final Look SHADE = Look.sheet(0x9006030F);
         private static final int MOON = 3;
+        /** The middle is drawn up like the curtain of a stage as soon as it has struck, so that nobody loses sight of whom they fight: how wide, as a share of the cloth, and how far up. */
+        private static final double STAGE = .34, DRAWN = .7;
         private final double half; private final int folds; private final boolean faint; private final List<Double> touches; private final List<Integer> touched = new ArrayList<>();
         /** Touches are places along the cloth, added by the combat side whenever somebody runs into it. A faint one, hung by an echo, has no moon. */
         Veil(Anchor anchor, double half, int ticks, List<Double> touches, boolean faint) { super(anchor, FALL + ticks + 1, 14); this.half = half; this.touches = touches; this.faint = faint; folds = half < 3 ? 4 : 6; }
@@ -344,18 +347,20 @@ final class DarkVfx {
             return new V(x, TALL - (TALL - .06) * fall * (1 - .07 * Math.max(0, bounce)), deep * 1.25 + .13 * Math.sin(age * .12 + x * .9) + .55 * bounce * fall + bulge(x, age));
         }
         @Override protected void draw(int age, double closing, Canvas c) {
+            // Rolled up: {@link Wrap} goes on with the same cloth.
+            if (anchor.phase > 0) return;
             while (touched.size() < touches.size()) { touched.add(age); c.sound(Layer.BODY, "entity.phantom.flap", .6f, .7f); }
-            double aside = smooth(closing), rod = out(span(age, 0, 3)) * (1 - in(span(closing, .6, 1)));
+            double aside = smooth(closing), drawn = DRAWN * smooth(span(age, FALL, FALL + 5)), rod = out(span(age, 0, 3)) * (1 - in(span(closing, .6, 1)));
             int star = 20 + MOON;
             for (int i = 0; i < folds; i++) {
                 int side = i * 2 < folds ? -1 : 1;
                 V a = crease(i, side, aside, false, age), b = crease(i + 1, side, aside, false, age), lowA = crease(i, side, aside, true, age), lowB = crease(i + 1, side, aside, true, age);
-                V top = a.lerp(b, .5), low = lowA.lerp(lowB, .5), along = top.sub(low), across = b.sub(a).add(lowB.sub(lowA)).mul(.5);
+                V top = a.lerp(b, .5), hem = lowA.lerp(lowB, .5), low = Math.abs((i + .5) * 2 / folds - 1) < STAGE ? hem.lerp(top, drawn) : hem, along = top.sub(low), across = b.sub(a).add(lowB.sub(lowA)).mul(.5);
                 Quat turn = orient(along, across.cross(along));
                 c.model(i, i % 2 == 0 ? LIT : DIM, top.lerp(low, .5), new V(across.length() * 1.05, along.length(), 1), turn);
                 // Everything sewn on is there from the start, however small, so that it moves in step with its cloth.
                 double down = fallen((i + .5) * 2 / folds - 1, age), shown = pop(span(down, .45, 1)) * (1 - in(span(aside, 0, .3))) + .04;
-                if (i % 2 == 0) dash(c, 12 + i / 2, age < FALL + 6 ? HOT : THREAD, low.add(new V(0, .16, 0)), across, across.length() * .6 * Math.min(1, .05 + down), .07);
+                if (i % 2 == 0) dash(c, 12 + i / 2, age < FALL + 6 ? HOT : THREAD, hem.add(new V(0, .16, 0)), across, across.length() * .6 * Math.min(1, .05 + down), .07);
                 if (faint) continue;
                 if (i == folds / 4) for (int j = 0; j < MOON; j++) {
                     // A thin moon, thickest in its middle.

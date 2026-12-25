@@ -3,7 +3,7 @@
 # 機器的威力是「站完整段時間、每次都打中」的總和；連上電網會更快，所以實際可以再高一些。
 # 說明 text 可以寫 {數值名稱}；加 % 會顯示成百分比。清單就是每一級各一個數字。
 branch: TECH
-version: 2
+version: 3
 focus: COPPER_INGOT
 signature:
   name: 電網
@@ -212,3 +212,118 @@ talents:
     values:
       mana: [2, 3, 4]
       seconds: [0.6, 0.8, 1.0]
+  tech_pinball:
+    name: 彈珠臺
+    type: ACTIVE
+    kind: 投射
+    icon: CLAY_BALL
+    slot: 26
+    max-rank: 3
+    points: 3
+    cooldown: 8
+    mana: 8
+    power: [1.10, 1.25, 1.40]
+    text:
+      - '打出一顆鋼珠，在敵人之間彈 {bounces} 下，滾 {life} 秒。'
+      - '碰到機器再強 {bumper%}，那台機器超頻 {boost} 秒。'
+      - '它彈回你面前時揮擊，會照準星打出去：'
+      - '多彈 {more} 下、多滾 1 秒，最多打 3 次。'
+    values:
+      range: 16
+      bounces: 8
+      life: 5
+      bumper: 0.1
+      boost: 2
+      more: 2
+  tech_gate:
+    name: 傳送臺
+    type: ACTIVE
+    kind: 傳送
+    icon: END_PORTAL_FRAME
+    slot: 35
+    max-rank: 3
+    points: 8
+    cooldown: 20
+    mana: 14
+    power: [0.32, 0.36, 0.40]
+    text:
+      - '腳邊一座、準星一座，最遠 {range} 格，維持 {life} 秒。'
+      - '站上去蹲下，就從另一座出來。朋友也能用。'
+      - '每人隔 {rest} 秒一次。站在臺上的敵人會被電開。'
+      - '兩座算一台機器，中間那條電纜也會電人。'
+    values:
+      range: [20, 22, 24]
+      life: 15
+      rest: 2
+  tech_claw:
+    name: 夾娃娃機
+    type: ACTIVE
+    kind: 牽引
+    icon: IRON_CHAIN
+    slot: 44
+    max-rank: 3
+    points: 15
+    cooldown: 16
+    mana: 14
+    power: [1.25, 1.42, 1.60]
+    text:
+      - '夾起準星上的敵人，跟著你的視線走，最多 {hold} 秒。'
+      - '再按一次就鬆手。摔得越高越痛，底下的也被砸。'
+      - '丟在地雷上會引爆，丟在別的機器上會觸電。'
+      - '太重的夾不住：滑掉兩次，砸頭兩次，變慢 3 秒。'
+    values:
+      range: 16
+      hold: 3
+      height: 4
+      radius: 2.2
+      zap: 0.2
+  # 變體：學了之後，原本的技能多一種玩法。
+  tech_turret_upgrade:
+    name: 加裝
+    type: PASSIVE
+    changes: tech_turret
+    icon: FIREWORK_ROCKET
+    slot: 18
+    max-rank: 1
+    points: 3
+    after: ['tech_turret:3']
+    text:
+      - '看著 {range} 格內自己的砲塔施放：不架新的，往上加一層。'
+      - '每 {every} 秒多射一發火箭，使用時間重新計算。'
+      - '每座砲塔只能加裝一次。'
+    values:
+      range: 8
+      every: 3
+      rockets: 0.22
+      radius: 2
+  tech_mine_jump:
+    name: 跳雷
+    type: PASSIVE
+    changes: tech_mine
+    icon: RABBIT_FOOT
+    slot: 27
+    max-rank: 1
+    points: 8
+    after: ['tech_mine:3']
+    text:
+      - '地雷落地後 {window} 秒內再按一次：馬上引爆。'
+      - '你站在上面的話，會朝面向飛起約 {height} 格，不會受傷。'
+    values:
+      window: 7
+      height: 7
+  tech_drone_medic:
+    name: 救護機
+    type: PASSIVE
+    changes: tech_drone
+    icon: GLISTERING_MELON_SLICE
+    slot: 36
+    max-rank: 1
+    points: 15
+    after: ['tech_drone:3']
+    text:
+      - '無人機每 {every} 秒噴一次藥，補 {heal%} 生命。'
+      - '給 {range} 格內傷得最重的朋友，也可能是你。'
+    values:
+      every: 4
+      heal: 0.015
+      range: 12

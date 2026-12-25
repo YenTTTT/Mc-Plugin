@@ -3,7 +3,7 @@
 # 說明 text 可以寫 {數值名稱}，例如 {range}；加 % 會顯示成百分比，例如 {guard%}。
 # 一個數字代表每一級都相同；寫成清單就是每一級各一個。
 branch: FIRE
-version: 2
+version: 3
 focus: BLAZE_POWDER
 signature:
   name: 餘燼
@@ -200,3 +200,121 @@ talents:
     values:
       health: [0.20, 0.25, 0.30]
       cooldown: [180, 150, 120]
+  # 後來學會的三招
+  fire_breath:
+    name: 吐焰
+    type: ACTIVE
+    kind: 引導
+    icon: DRAGON_BREATH
+    slot: 26
+    max-rank: 3
+    points: 3
+    cooldown: 9
+    mana: 10
+    power: [1.08, 1.24, 1.40]
+    text:
+      - '深吸一口氣，走得慢，再按一次就吐。'
+      - '火焰跟著準星，吸越久越遠越痛，最遠 {far} 格。'
+      - '吸滿 {breath} 秒自動吐出，留下 {embers} 層餘燼。'
+      - '吸到一半被打暈會嗆到，還你一半冷卻。'
+    values:
+      breath: 2
+      near: 5
+      far: [8, 9, 10]
+      embers: 3
+      least: 0.55
+  fire_fuse:
+    name: 引信
+    type: ACTIVE
+    kind: 標記
+    icon: BARREL
+    slot: 35
+    max-rank: 3
+    points: 8
+    cooldown: 12
+    mana: 10
+    power: [1.20, 1.38, 1.55]
+    text:
+      - '黏一桶火藥在敵人身上，{cord} 秒後炸開 {radius} 格。'
+      - '沾上餘燼就少 {bite} 秒、多 {rage%} 威力，最多 {cap%}。'
+      - '被炸到的人也分到一條 {short} 秒的短引信。'
+      - '敵人先倒下，桶子馬上爆。'
+    values:
+      range: 18
+      cord: 6
+      radius: 3.5
+      bite: 0.4
+      rage: 0.06
+      cap: 0.3
+      short: 3
+      heirs: 0.4
+  fire_hearth:
+    name: 圍爐
+    type: ACTIVE
+    kind: 佈置
+    icon: CAULDRON
+    slot: 44
+    max-rank: 3
+    points: 15
+    cooldown: 20
+    mana: 14
+    power: [0.85, 0.98, 1.10]
+    text:
+      - '擺一座爐子，{duration} 秒，{radius} 格內是自己人的位子。'
+      - '每秒回 {heal%} 生命，共 {most%}；普攻多留 1 層你的餘燼。'
+      - '敵人每 2 秒被燙一下，沾上 1 層餘燼。'
+      - '再按一次踢翻它，炭火滾出 {sweep} 格，最痛。'
+    values:
+      duration: 10
+      radius: 4.5
+      heal: 0.01
+      most: 0.08
+      singe: 0.05
+      sweep: 7
+      kick: 0.85
+  # 舊招的變招
+  fire_spark_skip:
+    name: 彈火
+    type: PASSIVE
+    changes: fire_spark
+    icon: BLAZE_POWDER
+    slot: 18
+    max-rank: 1
+    points: 3
+    after: ['fire_spark:3']
+    text:
+      - '火種命中後再彈向 {range} 格內另外 {jumps} 個敵人。'
+      - '各受 {share%} 威力，留下 1 層餘燼。'
+    values:
+      jumps: 2
+      range: 6
+      share: 0.4
+  fire_wave_back:
+    name: 回火
+    type: PASSIVE
+    changes: fire_wave
+    icon: LAVA_BUCKET
+    slot: 27
+    max-rank: 1
+    points: 8
+    after: ['fire_wave:3']
+    text:
+      - '火牆到底會掉頭燒回你身邊，把敵人拖近一半。'
+      - '再燒 {share%} 威力，多留 1 層餘燼。'
+    values:
+      share: 0.25
+  fire_rush_trail:
+    name: 焦痕
+    type: PASSIVE
+    changes: fire_rush
+    icon: LEATHER_BOOTS
+    slot: 36
+    max-rank: 1
+    points: 15
+    after: ['fire_rush:3']
+    text:
+      - '腳印還在燒時再按一次，會從頭一個接一個炸開。'
+      - '{radius} 格內的敵人被炸飛，受 {share%} 威力。'
+    values:
+      share: 0.3
+      radius: 1.4

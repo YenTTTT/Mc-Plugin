@@ -55,6 +55,20 @@ class ContentFilesTest {
         assertEquals(List.of(CONFIG), start(jar(CONFIG, "world: auto\npvp: true\n")).kept(), "the next change is news again");
         assertEquals("world: mine\n", on(CONFIG));
     }
+    @Test void talentsOfAnOlderReleaseAreLeftToWhoeverReadsThem() throws IOException {
+        String fire = "config/talents/fire.yml";
+        start(jar(fire, "branch: FIRE\nversion: 2\npower: 1\n"));
+        put(fire, "branch: FIRE\r\nversion: 2\r\npower: 9\r\n");
+        assertEquals(List.of(), start(jar(fire, "branch: FIRE\nversion: 3\npower: 2\n")).lines(), "the talent manager replaces it, keeps a copy and says so");
+        assertFalse(Files.exists(home.resolve(ContentFiles.FRESH + "/" + fire)));
+        // Only numbers changed: the owner's file still fits, so it stays.
+        put(fire, "branch: FIRE\nversion: 3\npower: 9\n");
+        assertEquals(List.of(fire), start(jar(fire, "branch: FIRE\nversion: 3\npower: 4\n")).kept());
+        assertTrue(on(fire).contains("power: 9"));
+        // Another file with such a line has nobody who replaces it.
+        start(jar(CONFIG, "version: 1\na: 1\n")); put(CONFIG, "version: 1\na: 2\n");
+        assertEquals(List.of(CONFIG), start(jar(CONFIG, "version: 2\na: 3\n")).kept());
+    }
     @Test void anotherKindOfLineEndIsNoChange() throws IOException {
         start(jar(MILL, "a: 1\nb: 2\n"));
         put(MILL, "a: 1\r\nb: 2\r\n");

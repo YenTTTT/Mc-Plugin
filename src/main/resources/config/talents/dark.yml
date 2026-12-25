@@ -4,7 +4,7 @@
 # 一個數字代表每一級都相同；寫成清單就是每一級各一個。
 # 縫影本身的數字（6 個、8 秒、30%）寫在程式裡，這裡的說明文字要跟著改。
 branch: DARK
-version: 2
+version: 3
 focus: ECHO_SHARD
 signature:
   name: 縫影
@@ -154,7 +154,7 @@ talents:
     text:
       - '你的影子在你身旁站起來，最多待 {duration} 秒。'
       - '接下來 {repeats} 個暗黑技能，它會照做一遍，威力 {share%}。'
-      - '大絕和「再按一次」它學不會。完全沒用到的話，還你一半冷卻。'
+      - '大絕、提線和「再按一次」它學不會。完全沒用到，冷卻還一半。'
     values:
       duration: [7, 8, 9]
       repeats: [1, 2, 2]
@@ -211,3 +211,114 @@ talents:
       - '給打你的那個；它沒被縫住的話，就給最近的一個。'
     values:
       guard: [0.06, 0.08, 0.10]
+  dark_pin:
+    name: 釘影
+    type: ACTIVE
+    kind: 束縛
+    icon: IRON_NUGGET
+    slot: 26
+    max-rank: 3
+    points: 3
+    cooldown: 9
+    mana: 10
+    power: [0.96, 1.10, 1.25]
+    # 飛針本身占三成，其餘平分給每一次扯回來。
+    text:
+      - '長針釘進影子，{duration} 秒內離針超過 {leash} 格就被扯回來、'
+      - '受傷，最多 {tugs} 次。被打飛、拉飛的，一次抵兩次。'
+      - '釘著的時候，影子一直縫著。'
+      - '首領第二次就把針拔掉，剩下的傷害一次受完。'
+    values:
+      range: [14, 16, 18]
+      duration: [4, 4.5, 5]
+      leash: 2.5
+      tugs: 4
+  dark_mend:
+    name: 縫補
+    type: ACTIVE
+    kind: 治療
+    icon: WHITE_WOOL
+    slot: 35
+    max-rank: 3
+    points: 8
+    cooldown: 16
+    mana: 12
+    power: 0
+    text:
+      - '把傷口縫起來，補 {heal%} 生命。瞄準 {range} 格內的隊友就縫他。'
+      - '{reach} 格內每有一個縫住的影子，多補 {more%}，最多算 5 個。'
+      - '縫線撐 {hold} 秒，替他擋掉下一次攻擊的 {cut%}。'
+    values:
+      range: 14
+      reach: 16
+      heal: [0.038, 0.044, 0.05]
+      more: [0.011, 0.013, 0.015]
+      hold: 6
+      cut: [0.30, 0.35, 0.40]
+  dark_puppet:
+    name: 提線
+    type: ACTIVE
+    kind: 操控
+    icon: ARMOR_STAND
+    slot: 44
+    max-rank: 3
+    points: 15
+    cooldown: 18
+    mana: 14
+    power: [1.16, 1.33, 1.50]
+    # 三分之二是親手打的那幾下，三分之一是最後甩出去的那一下。
+    text:
+      - '線吊住敵人 {duration} 秒，他走向你看的地方，不會傷到人，'
+      - '只打身邊離準星最近的敵人。身邊沒人，就打自己。'
+      - '再按一次把他甩出去 {fling} 格，撞到的都痛。太早甩會虧。'
+      - '首領吊 {heavy} 秒：少 {weaken%} 力氣，打自己兩下，甩不動但會痛。'
+    values:
+      range: 16
+      duration: [3.4, 4.2, 5]
+      fling: 6
+      heavy: 3
+      weaken: 0.25
+  dark_rend_cut:
+    name: 剪下影子
+    type: PASSIVE
+    changes: dark_rend
+    icon: SHEARS
+    slot: 18
+    max-rank: 1
+    points: 3
+    after: ['dark_rend:3']
+    text:
+      - '剪刀合上時，最後剪到的敵人，影子被剪下來留在原地 {linger} 秒。'
+      - '它也算一個縫住的影子，沿線傳出的傷害再多 {share%}。'
+    values:
+      linger: 6
+      share: 0.08
+  dark_curtain_wrap:
+    name: 收幕
+    type: PASSIVE
+    changes: dark_curtain
+    icon: BUNDLE
+    slot: 27
+    max-rank: 1
+    points: 8
+    after: ['dark_curtain:3']
+    text:
+      - '帷幕掛著時再按一次：布捲起來，把底下的敵人拖成一團，'
+      - '捆住 {hold} 秒，還沒受的傷害一次受完。'
+    values:
+      hold: 0.8
+  dark_servant_friend:
+    name: 借影
+    type: PASSIVE
+    changes: dark_servant
+    icon: PLAYER_HEAD
+    slot: 36
+    max-rank: 1
+    points: 15
+    after: ['dark_servant:3']
+    text:
+      - '瞄準隊友，叫起來的就是他自己的影子，待 {duration} 秒。'
+      - '他用武器打誰，影子就跟著打誰，共 {strikes} 下。'
+    values:
+      duration: 10
+      strikes: 6

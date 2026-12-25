@@ -28,7 +28,7 @@ class TalentListing {
                 boolean cast = talent.type().castable();
                 double power = talent.power(talent.maxRank());
                 String text = TalentLore.describe(talent, talent.maxRank()).stream().skip(1).limit(talent.text().size()).map(TalentListing::plain).collect(Collectors.joining(""));
-                body.append("| ").append(talent.name()).append(" | ").append(switch (talent.type()) { case ACTIVE -> "主動"; case ULTIMATE -> "大絕"; case PASSIVE -> "被動"; })
+                body.append("| ").append(talent.name()).append(" | ").append(switch (talent.type()) { case ACTIVE -> "主動"; case ULTIMATE -> "大絕"; case PASSIVE -> talent.variant() ? "變招：" + tree.talent(talent.changes()).name() : "被動"; })
                         .append(" | ").append(talent.kind()).append(" | ").append(cast ? TalentLore.number(talent.cooldown()) + " 秒" : "").append(" | ").append(cast ? TalentLore.number(talent.mana()) : "")
                         .append(" | ").append(cast && power > 0 ? TalentLore.percent(power) : "").append(" | ").append(text).append(" |\n");
             }

@@ -67,7 +67,7 @@ public class TalentMainMenuGUI implements Listener {
         if (talent == null) return;
         if (!talent.type().castable() || own.getTalentLevel(id) <= 0) { player.sendMessage("§c請選擇已學會的主動技能。"); return; }
         Inventory inventory = create("§6§l攜帶技能：" + talent.name());
-        inventory.setItem(22, TalentTreeGUI.icon(TalentTreeGUI.material(talent.icon()), "§e" + talent.name(), TalentLore.describe(talent, own.getTalentLevel(id))));
+        inventory.setItem(22, TalentTreeGUI.icon(TalentTreeGUI.material(talent.icon()), "§e" + talent.name(), TalentLore.describe(talent, talents.getTalentTree(talent.branch()), own)));
         inventory.setItem(BACK, TalentTreeGUI.icon(Material.ARROW, "§e返回天賦樹", List.of()));
         for (int slot = 0; slot < PlayerTalents.SLOTS; slot++)
             inventory.setItem(FIRST_SLOT + slot, slot(own.getSelectedSkills()[slot], "§a" + (slot == 4 ? "F" : String.valueOf(slot + 1)), talent.ultimate() ? "§8大絕不能放這裡" : "§7點擊放入"));

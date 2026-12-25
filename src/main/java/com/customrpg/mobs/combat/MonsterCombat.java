@@ -82,6 +82,8 @@ public final class MonsterCombat implements Listener {
         missiles.removeIf(Missile::finished);
         if (now % 20 == 0) bleed();
     }
+    /** What flies right now. */
+    public List<Missile> missiles() { return missiles.stream().filter(missile -> !missile.finished()).toList(); }
     /** Every missile that is at such a place right now is stopped there. */
     public void stopMissiles(java.util.function.Predicate<Location> where) { for (Missile missile : missiles) if (!missile.finished() && where.test(missile.at())) missile.finish(); }
     /** One broken ability must not stop the others. */

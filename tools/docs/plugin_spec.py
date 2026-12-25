@@ -25,9 +25,10 @@ def main():
     body = []
     for branch in ORDER:
         file = load(f'talents/{branch}.yml'); talents = list(file['talents'].values()); total += len(talents)
-        pick = lambda *kind: '、'.join(t['name'] for t in talents if t['type'] in kind)
+        pick = lambda kind: '、'.join(t['name'] for t in talents if t['type'] == kind and 'changes' not in t)
+        variants = '、'.join(f"{t['name']}（{file['talents'][t['changes']]['name']}）" for t in talents if 'changes' in t)
         body += [f"### {NAMES[branch]}", '', f"**招牌機制：{file['signature']['name']}。** " + ''.join(line.strip() for line in file['signature']['lines']), '',
-                 f"- 主動：{pick('ACTIVE')}", f"- 大絕：{pick('ULTIMATE')}", f"- 被動：{pick('PASSIVE')}", '']
+                 f"- 主動：{pick('ACTIVE')}", f"- 大絕：{pick('ULTIMATE')}", f"- 被動：{pick('PASSIVE')}", f"- 變招（改變哪一招）：{variants}", '']
     out += ['', f'## 天賦（{len(ORDER)} 系，共 {total} 個）', '', '一次可以帶 5 個主動技能（數字鍵 1～4 和 F）和 1 個大絕（Shift+F）。每一系有自己的招牌機制，別系沒有。', ''] + body
     (ROOT / 'docs/plugin-spec.md').write_text('\n'.join(out).rstrip() + '\n', encoding='utf-8')
     print(len(races), 'races', total, 'talents')

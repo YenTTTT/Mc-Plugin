@@ -11,7 +11,7 @@ final class Beasts {
     private Beasts() {}
     static final Look HIDE = Look.block("stripped_jungle_wood"), BARK = Look.block("jungle_wood"),
             BONE = Look.block("bone_block[axis=z]"), IVORY = Look.block("bone_block"), FUR = Look.block("brown_wool"), DARK = Look.block("brown_terracotta"),
-            MANE = Look.block("spruce_wood"), RUST = Look.block("stripped_acacia_wood"), SNOW = Look.block("white_wool"), GLOW = Look.block("ochre_froglight"), SPIRIT = Look.block("verdant_froglight");
+            MANE = Look.block("spruce_wood"), RUST = Look.block("stripped_acacia_wood"), SNOW = Look.block("white_wool"), GLOW = Look.block("ochre_froglight"), SPIRIT = Look.block("verdant_froglight"), SNOUT = Look.block("pink_terracotta");
     static final V LEFT = new V(1, 0, 0), DOWN = new V(0, -1, 0);
     private static final Quat DIAMOND = Quat.axis(V.FORWARD, Math.PI / 4);
 
@@ -112,6 +112,40 @@ final class Beasts {
         }
         head.box(i + 6, GLOW, 0, .06, .415, .56, .07, .04);
         head.box(i + 9, MANE, 0, .24, .33, .3, .16, .3, Quat.axis(LEFT, .5));
+    }
+
+    /** 19 slots. High in the shoulders, heavy, on flat feet. */
+    static void bear(Canvas c, int slot, V at, Quat facing, double size, Pose p, Look tint) {
+        Joint body = new Joint(c, slot, at, facing, size, 0, tint).to(0, .95 + .06 * p.bob(), 0).lift(p.pitch);
+        body.box(0, FUR, 0, .06, -.42, .78, .74, .62);
+        body.box(1, FUR, 0, .02, 0, .7, .68, .6);
+        body.box(2, MANE, 0, .16, .34, .74, .8, .56, Quat.axis(LEFT, -.2));
+        body.limb(3, MANE, new V(0, .08, .4), new V(0, .12, 1), .4, .46, .5);
+        bearHead(body.to(0, .2, .74).lift(p.head - p.pitch * .6), 4, p.jaw);
+        legs(body, 14, FUR, .26, -.2, .34, -.5, .74, .25, p);
+        body.box(18, MANE, 0, .16, -.76, .16, .16, .12);
+    }
+    /** 20 slots. All of it is shoulder: a ridge of bristles, a small rump, and a wedge of a head that ends in a snout between four tusks. */
+    static void boar(Canvas c, int slot, V at, Quat facing, double size, Pose p) {
+        Joint body = new Joint(c, slot, at, facing, size).to(0, .84 + .06 * p.bob(), 0).lift(p.pitch);
+        body.box(0, FUR, 0, -.02, -.42, .58, .58, .66, Quat.axis(LEFT, .14));
+        body.box(1, FUR, 0, .08, .12, .72, .8, .7);
+        body.edge(2, MANE, 0, .47, .08, .3, .86, .16);
+        body.edge(3, MANE, 0, .3, -.44, .2, .62, .42);
+        Joint head = body.to(0, .1, .46).lift(p.head - p.pitch * .6);
+        head.box(4, FUR, 0, .0, .16, .54, .56, .44);
+        head.box(5, DARK, 0, -.1, .5, .34, .34, .46, Quat.axis(LEFT, .16));
+        head.box(6, SNOUT, 0, -.13, .74, .32, .28, .08);
+        head.box(7, MANE, 0, .27, .1, .2, .16, .5, Quat.axis(LEFT, .25));
+        for (int side = -1; side <= 1; side += 2) {
+            int k = (side + 1) / 2;
+            head.ear(8 + k, MANE, side * .27, .26, .02, .24, side * .7);
+            V root = new V(side * .17, -.2, .56), bend = new V(side * .33, -.12, .72);
+            head.limb(10 + k * 2, IVORY, root, bend.sub(root), .24, .11, .11, .78);
+            head.limb(11 + k * 2, IVORY, bend, new V(side * .1, 1, .35), .3, .08, .08, .78);
+            head.box(18 + k, GLOW, side * .275, .08, .24, .03, .07, .1);
+        }
+        legs(body, 14, DARK, .22, -.2, .3, -.48, .64, .17, p);
     }
 
     /** 19 slots. Small, quick, with three burning tails. */

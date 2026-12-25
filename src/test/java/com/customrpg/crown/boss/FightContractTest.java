@@ -91,6 +91,23 @@ class FightContractTest {
         }
     }
 
+    @ParameterizedTest @MethodSource("fights") void onlyWhatIsWorthABlowDrawsSkills(String boss) {
+        var stage = stage(boss, 2).begin().immortal();
+        var targeting = stage.arena.hub.targeting();
+        int closed = 0;
+        for (int phase = 1; phase <= stage.fight.phases(); phase++) for (int i = 0; i < 40 * 20; i++) {
+            if (i % 20 == 0) stage.health(middle(stage, phase));
+            stage.run(1);
+            assertTrue(targeting.enemy(stage.hero().player, stage.fight.body()), "skills cannot find the boss");
+            for (Spot spot : stage.spots()) {
+                if (spot.gone()) continue;
+                assertEquals(spot.open(), targeting.enemy(stage.hero().player, spot.body), "a part that is " + (spot.open() ? "open" : "closed"));
+                if (!spot.open()) closed++;
+            }
+        }
+        if (Set.of("forge", "marshal", "mill").contains(boss)) assertTrue(closed > 0, "none of its parts was ever closed");
+    }
+
     @ParameterizedTest @MethodSource("fights") void eightPlayersDoNotBreakTheStage(String boss) {
         var stage = stage(boss, 8).begin().immortal();
         for (int phase = 1; phase <= stage.fight.phases(); phase++) for (int i = 0; i < 30 * 20; i += 20) {

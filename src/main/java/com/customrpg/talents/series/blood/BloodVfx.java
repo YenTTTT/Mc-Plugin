@@ -18,15 +18,15 @@ final class BloodVfx {
 
     // ---- the common language: beads, streams, crowns
 
-    private static VfxMath.Frame seat(Anchor anchor) { return VfxMath.Frame.facing(anchor.at(), anchor.direction() == null ? V.FORWARD : anchor.direction(), 0); }
-    private static V up(double y) { return new V(0, y, 0); }
+    static VfxMath.Frame seat(Anchor anchor) { return VfxMath.Frame.facing(anchor.at(), anchor.direction() == null ? V.FORWARD : anchor.direction(), 0); }
+    static V up(double y) { return new V(0, y, 0); }
     /** 1 slot. A drop stretched along its flight. */
-    private static void bead(Canvas c, int slot, Look look, V at, V way, double size, double stretch) {
+    static void bead(Canvas c, int slot, Look look, V at, V way, double size, double stretch) {
         if (size < .012) return;
         c.model(slot, look, at, new V(size, size, size * stretch), Quat.look(way.length() < 1e-6 ? V.UP : way).mul(Quat.axis(V.FORWARD, Math.PI / 4)));
     }
     /** 3 slots. A living ball of blood: wobbling skin, dense core, one wet highlight. */
-    private static void ball(Canvas c, int slot, V at, double size, double age) {
+    static void ball(Canvas c, int slot, V at, double size, double age) {
         if (size < .02) return;
         double w = .1 * Math.sin(age * .9);
         c.model(slot, GLASS, at, new V(size * (1 + w), size * (1 - w), size * (1 + w * .5)), Quat.axis(new V(.3, 1, .2), age * .13));
@@ -34,7 +34,7 @@ final class BloodVfx {
         c.model(slot + 2, HOT, at.add(new V(size * .24, size * .4, -size * .24)), new V(size * .2, size * .1, size * .2), Quat.axis(V.UP, .6));
     }
     /** One slot per petal. The crown a drop throws up: it opens, hangs and falls back. t runs from 0 to 1. */
-    private static void crown(Canvas c, int slot, int petals, V at, V normal, double radius, double height, double t, double width) {
+    static void crown(Canvas c, int slot, int petals, V at, V normal, double radius, double height, double t, double width) {
         if (t <= 0 || t >= 1) return;
         double open = out(t), tall = height * swell(Math.pow(t, .7));
         for (int i = 0; i < petals; i++) {
@@ -44,7 +44,7 @@ final class BloodVfx {
         }
     }
     /** One slot per part. A ribbon of blood on a curve, thickest a little behind its head and thin at the tail. */
-    private static void ribbon(Canvas c, int slot, java.util.function.DoubleFunction<V> curve, double tail, double head, int parts, double width, double age) {
+    static void ribbon(Canvas c, int slot, java.util.function.DoubleFunction<V> curve, double tail, double head, int parts, double width, double age) {
         if (head - tail < .01) return;
         V before = curve.apply(tail);
         for (int i = 1; i <= parts; i++) {
@@ -63,7 +63,7 @@ final class BloodVfx {
         c.model(slot, body, base.add(axis.mul(length * .36)), new V(width, length * .72, width * .3), turn);
         c.model(slot + 1, tip, base.add(axis.mul(length * .72)), new V(width * .7071, width * .7071, width * .26), turn.mul(Quat.axis(V.FORWARD, Math.PI / 4)));
     }
-    private static void mist(Canvas c, V at, int count, double spread) {
+    static void mist(Canvas c, V at, int count, double spread) {
         for (int i = 0; i < count; i++) c.point(Layer.BODY, Paint.dust(i % 2 == 0 ? MIST : BRIGHT, 1f), at.add(scatter(c.seed() + count, i).mul(spread)));
     }
 
@@ -233,8 +233,9 @@ final class BloodVfx {
     static final class Threads extends TrackedEffect {
         static final int SHOOT = 6;
         private static final int PARTS = 5;
-        private final List<V> roots; private final int hold; private final double wide, tall; private final boolean main;
-        Threads(Anchor target, List<V> roots, int hold, double width, double height, boolean main) { super(target, SHOOT + hold + 16, 4); this.roots = List.copyOf(roots); this.hold = hold; wide = width; tall = height; this.main = main; }
+        private final List<V> roots; private final int hold; private final double wide, tall; private final boolean main, bare;
+        /** @param bare no pool helps: the thread runs out of the caster's sleeve, flat and low, so that it stays out of their own sight */
+        Threads(Anchor target, List<V> roots, int hold, double width, double height, boolean main, boolean bare) { super(target, SHOOT + hold + 16, 4); this.roots = List.copyOf(roots); this.hold = hold; wide = width; tall = height; this.main = main; this.bare = bare; }
         @Override public double extent() { return 24; }
         @Override public int modelBudget() { return main ? 60 : 26; }
         @Override protected void draw(int age, double closing, Canvas c) {
@@ -245,12 +246,13 @@ final class BloodVfx {
             for (int r = 0; r < roots.size() && gone < 1; r++) {
                 V from = f.local(roots.get(r)).add(up(.06)), side = heart.sub(from).cross(V.UP).unit(), to = heart.add(up(tall * (.16 * (r % 3) - .12))).sub(heart.sub(from).unit().mul(wide * .4));
                 // Slack and high while it flies, straight as a wire once it holds.
-                V a = from.lerp(to, .3).add(up(2.4 * (1 - taut))).add(side.mul((r % 2 == 0 ? 1.1 : -1.1) * (1 - taut))), b = from.lerp(to, .75).add(up(1.5 * (1 - taut)));
+                double arch = bare ? -.15 : 1;
+                V a = from.lerp(to, .3).add(up(2.4 * arch * (1 - taut))).add(side.mul((r % 2 == 0 ? 1.1 : -1.1) * (1 - taut))), b = from.lerp(to, .75).add(up(1.5 * arch * (1 - taut)));
                 double shake = taut * .035 * Math.sin(age * 2.3 + r);
                 ribbon(c, r * 6 + 1, u -> VfxMath.bezier(from, a, b, to, u).add(side.mul(shake * Math.sin(u * 9))), gone, reach, PARTS, (.15 - .03 * taut) * (1 - closing), age);
                 // The thread grows out of a thorn standing in its pool.
                 V toward = to.sub(from);
-                column(c, r * 6, RED, from.sub(up(.1)), toward.unit().add(up(.5)), .6 * pop(span(age, 0, 4)) * (1 - gone), .2, age * .05);
+                if (!bare) column(c, r * 6, RED, from.sub(up(.1)), toward.unit().add(up(.5)), .6 * pop(span(age, 0, 4)) * (1 - gone), .2, age * .05);
             }
             double wind = out(span(age, SHOOT - 2, SHOOT + 5)), cut = snap >= 0 ? .45 * out(span(snap, 0, 2)) : 0;
             for (int n = 0; n < (main ? 2 : 1); n++) {
@@ -276,8 +278,9 @@ final class BloodVfx {
     static final class Plates extends TrackedEffect {
         private static final double[][] SEAT = {{.34, 1.38, -.12, .9, .75, -.6}, {-.34, 1.38, -.12, -.9, .75, -.6}, {.16, 1.3, -.2, .35, .75, -1}, {-.16, 1.3, -.2, -.35, .75, -1},
                 {.45, 1.16, -.06, 1, .5, -.45}, {-.45, 1.16, -.06, -1, .5, -.45}, {.46, .84, -.02, 1, .2, -.4}, {-.46, .84, -.02, -1, .2, -.4}};
-        private final int total; private int seen, flare = -100;
-        Plates(Anchor anchor, int total, int ticks) { super(anchor, ticks + 6, 6); this.total = total; }
+        private final int total; private final boolean scabs; private int seen, flare = -100;
+        /** With scabs dark crusts sit at the roots of the crystals: what holds the blood back. */
+        Plates(Anchor anchor, int total, int ticks, boolean scabs) { super(anchor, ticks + 6, 6); this.total = total; this.scabs = scabs; }
         @Override protected void draw(int age, double closing, Canvas c) {
             if (anchor.phase != seen) { seen = anchor.phase; flare = age; }
             double hot = Math.max(0, 1 - (age - flare) / 8.0);
@@ -289,6 +292,7 @@ final class BloodVfx {
                 V base = new V(s[0], s[1], s[2]), way = new V(s[3], s[4], s[5]);
                 double length = (i < 2 ? .52 : .44) * grow * beat;
                 shard(c, i * 2, i % 4 < 2 ? RED : DEEP, hot > .55 ? HOT : GLASS, base, way, new V(s[3], .2, s[5]).cross(way).cross(way), length, (i < 2 ? .2 : .17) * grow);
+                if (scabs && i < 6) c.model(24 + i, DEEP, base.add(way.unit().mul(.05)), new V(.27, .15, .23).mul(grow * beat), orient(way, new V(s[3], .2, s[5])));
                 if (Math.abs(age - late - 1) < 1) c.soundAt(Layer.BODY, base, "block.amethyst_cluster.place", .5f, .6f + i * .05f);
             }
             // Veins along the arms that pulse with the heart.
@@ -324,12 +328,15 @@ final class BloodVfx {
         private int cuts, flash = -100;
         /** Widest near the hand and narrow near the turning point, where the target stands. Out on one side, back on the other. */
         static double bow(double t, boolean back) { return 2.6 * Math.sin(Math.PI * t) * (back ? -t : 1 - t); }
-        Saw(Anchor anchor) { super(anchor, 72, 6); }
+        /** It stands in the air and gnaws. */
+        boolean hung; private double hang, turn;
+        Saw(Anchor anchor) { super(anchor, 112, 6); }
         @Override public double extent() { return 32; }
         @Override protected void draw(int age, double closing, Canvas c) {
             if (anchor.phase != cuts) { cuts = anchor.phase; flash = age; c.sound(Layer.IMPACT, "item.trident.hit", .6f, 1.7f); c.sound(Layer.IMPACT, "entity.slime.squish_small", .5f, 1.3f); mist(c, V.ZERO, 6, .5); }
-            double size = (.35 + .65 * pop(span(age, 0, 5))) * (1 - closing), bite = Math.max(0, 1 - (age - flash) / 5.0);
-            Quat lean = Quat.axis(V.FORWARD, .38), spin = lean.mul(Quat.axis(V.UP, age * .85));
+            hang += ((hung ? 1 : 0) - hang) * .3; turn += .85 + .5 * hang;
+            double size = (.35 + .65 * pop(span(age, 0, 5))) * (1 + .3 * hang) * (1 - closing), bite = Math.max(0, 1 - (age - flash) / 5.0);
+            Quat lean = Quat.axis(V.FORWARD, .38 * (1 - hang)), spin = lean.mul(Quat.axis(V.UP, turn));
             if (size > .05) {
                 c.model(0, RED, V.ZERO, new V(1.3 * size, .08, 1.3 * size), spin);
                 c.model(1, RED, V.ZERO, new V(1.3 * size, .09, 1.3 * size), spin.mul(Quat.axis(V.UP, Math.PI / 4)));
@@ -342,7 +349,14 @@ final class BloodVfx {
                 }
             }
             // A wet ribbon drawn behind it.
-            if (age > 2) for (int i = 0; i < 3; i++) bead(c, 12 + i, i == 1 ? GLASS : RED, new V((i - 1) * .55, (i - 1) * .22, -1.3 - .25 * Math.sin(age + i * 2)), V.FORWARD, .11 * size, 8 - i % 2 * 3);
+            if (age > 2 && hang < .5) for (int i = 0; i < 3; i++) bead(c, 12 + i, i == 1 ? GLASS : RED, new V((i - 1) * .55, (i - 1) * .22, -1.3 - .25 * Math.sin(age + i * 2)), V.FORWARD, .11 * size, 8 - i % 2 * 3);
+            // Hanging, it throws blood off its teeth and drips straight down.
+            if (hang >= .5) for (int i = 0; i < 6; i++) {
+                double u = (age * .13 + i / 6.0) % 1, a = turn * .4 + i * 1.05;
+                bead(c, 21 + i, i % 2 == 0 ? RED : GLASS, VfxMath.polar(size * (.9 + 1.1 * u), a - .5 * u, .1 * swell(u) - .35 * u * u), VfxMath.polar(1, a - 1.1, -.2), .34 * (1 - u) * hang, 3);
+                if (i < 2) bead(c, 27 + i, RED, new V(.2 * i - .1, -.15 - .9 * in((age * .09 + i * .5) % 1), .1 * i), V.UP, .11, 2.4);
+            }
+            if (hung && age % 6 == 0) c.sound(Layer.BODY, "block.grindstone.use", .25f, 1.9f);
             for (int i = 0; i < Math.min(5, anchor.value); i++) bead(c, 16 + i, i % 2 == 0 ? RED : GLASS, new V(Math.sin(age * .5 + i * 2) * .5, Math.cos(age * .6 + i) * .3, -1.5 - i * .42), V.FORWARD, .3 * size, 1.7);
             c.point(Layer.OUTLINE, Paint.dust(MIST, 1f), new V(0, 0, -1.2));
             if (age == 0) { c.sound(Layer.IMPACT, "item.trident.throw", .8f, 1.2f); c.sound(Layer.IMPACT, "entity.slime.jump_small", .6f, .8f); }

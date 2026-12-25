@@ -32,7 +32,8 @@ final class FrostVfx {
         int age, ended = -1, lit = -100;
         /** 1 when fresh, 0 when about to melt. */
         double left = 1;
-        boolean gone;
+        /** The statue holds a lens and copies what its owner does with light. */
+        boolean gone, lens;
         Crystal(Kind kind, V at, V facing, long seed, long born, int life) { this.kind = kind; this.at = at; this.facing = facing; this.seed = seed; this.born = born; this.life = life; }
         /** 1 when a ray has just passed, fading to 0. */
         double flash() { return age < lit ? 0 : Math.max(0, 1 - (age - lit) / 10.0); }
@@ -58,14 +59,14 @@ final class FrostVfx {
                     if (free > 40) continue;
                     places.put(crystal, place = free);
                 }
-                draw(c.child(place, anchor == null ? crystal.at : c.local(crystal.at), crystal.facing), crystal);
+                draw(c.child(place, anchor == null ? crystal.at : c.local(crystal.at), crystal.facing), crystal, crystals.size() < 4);
             }
         }
     }
-    static void draw(Canvas c, Crystal s) {
+    private static void draw(Canvas c, Crystal s, boolean rich) {
         int broken = s.ended < 0 ? -1 : s.age - s.ended;
         switch (s.kind) {
-            case CLUSTER -> cluster(c, s, broken);
+            case CLUSTER -> cluster(c, s, broken, rich);
             case STATUE -> statue(c, s, broken);
             case PRISM -> prism(c, s, broken);
             case BLOCK -> {}
@@ -74,15 +75,15 @@ final class FrostVfx {
     private static void crack(Canvas c, double height) {
         burst(c, Layer.BODY, ParticleKind.ICE_BLOCK, new V(0, height, 0), 10, .12); c.sound(Layer.BODY, "block.glass.break", .45f, 1.3f);
     }
-    /** 9 slots, 12 while it glints. Clear glass around a light that burns down while the crystal stands; a passing ray fills it again for a moment. */
-    private static void cluster(Canvas c, Crystal s, int broken) {
+    /** 9 slots, 12 while it glints, and 2 fewer when many stand. Clear glass around a light that burns down while the crystal stands; a passing ray fills it again for a moment. */
+    private static void cluster(Canvas c, Crystal s, int broken, boolean rich) {
         if (broken >= 0) { splinters(c, 0, 12, new V(0, .6, 0), .16, .16, broken, .62, Crystal.BREAK); if (broken == 0) crack(c, .7); return; }
         double turn = noise(s.seed, 1) * 6.28, flash = s.flash(), grow = pop(span(s.age, 0, 7));
         V axis = VfxMath.polar(.12, turn + 2, 1);
         double tall = 1.6 * grow, wick = Math.max(.12, s.left) * (tall - .45);
         gem(c, 0, GLASS, flash > .5 ? CLEAR : GLASS, V.ZERO, axis, tall, .5 + .06 * flash, .16, turn);
         column(c, 4, SNOW, axis.unit().mul(.1), axis, flash > 0 ? Math.max(wick, (tall - .4) * Math.min(1, flash * 1.6)) : wick, (.13 + .16 * flash) * grow, turn + .785);
-        for (int i = 0; i < 2; i++) {
+        for (int i = 0; i < (rich ? 2 : 1); i++) {
             double a = turn + 1 + i * (2.3 + .8 * noise(s.seed, i)), g = pop(span(s.age, 3 + i * 2, 10 + i * 2));
             Look ice = flash > .4 ? SNOW : i == 0 ? BLUE : PACKED;
             blade(c, 5 + i * 2, ice, ice, VfxMath.polar(.08, a, -.02), VfxMath.polar(.42 + .3 * noise(s.seed, i + 3), a, 1), (.72 + .3 * noise(s.seed, i + 7)) * g, .24 * g, .12 * g, a + .4);
@@ -92,7 +93,7 @@ final class FrostVfx {
         if (flash == 0 && glint > .05) star(c, 9, SNOW, axis.unit().mul(tall - .1), .5 * glint, s.age * .12);
         if (s.age == 0) { c.sound(Layer.BODY, "block.amethyst_cluster.place", .8f, 1.2f); for (int i = 0; i < 8; i++) c.point(Layer.BODY, Paint.moving(ParticleKind.SNOWFLAKE, VfxMath.polar(1, i * .785, .5), .07), V.ZERO); }
     }
-    /** 11 slots. The caster's double, caught in the first step of the slide. */
+    /** 11 slots, 14 with a lens. The caster's double, caught in the first step of the slide. */
     private static void statue(Canvas c, Crystal s, int broken) {
         if (broken >= 0) return;
         double flash = Math.max(s.flash(), s.age < 3 ? 1 : 0), late = s.left * s.life < 16 ? .05 * Math.sin(s.age * 2.6) : 0;
@@ -106,8 +107,11 @@ final class FrostVfx {
         c.model(5, body, neck.add(new V(0, .25, .05)), .44, Quat.axis(V.UP, .2).mul(lean));
         column(c, 6, flash > 0 ? SNOW : BLUE, hip.sub(new V(0, .1, 0)), new V(0, 1, .16), .1 + .85 * Math.max(s.left, flash), .14, 0);
         for (int i = 0; i < 4; i++) fin(c, 7 + i, i % 2 == 0 ? PACKED : BLUE, VfxMath.polar(.34, i * 1.6 + .5, 0), i * 1.6 + .5, i % 2 == 0 ? .4 : -.35, .4, (.5 + .12 * i) * pop(span(s.age, 2 + i, 9 + i)), .26);
+        if (s.lens) plate(c, 11, flash > .5 ? SNOW : CLEAR, LENS_HAND, V.FORWARD, .2 * pop(span(s.age, 4, 10)) * (1 + .5 * s.flash()), .03, s.age * .06);
         if (s.age == 0) { c.sound(Layer.BODY, "block.glass.place", .8f, .8f); c.sound(Layer.BODY, "entity.player.hurt_freeze", .35f, 1.2f); burst(c, Layer.BODY, ParticleKind.SNOWFLAKE, new V(0, 1, 0), 14, .08); }
     }
+    /** Where the statue holds its lens, seen from its feet. */
+    static final V LENS_HAND = new V(-.4, 1.28, .85);
     private static void limb(Canvas c, int slot, Look look, V joint, V way, double length, double width) { column(c, slot, look, joint, way, length, width, 0); }
     /** 16 slots. A triangular glass prism; the three colours turn inside it. */
     private static void prism(Canvas c, Crystal s, int broken) {
@@ -144,10 +148,15 @@ final class FrostVfx {
         private static final int FADE = 15, MOST = 10;
         private static final class Ray { final V from, to; final int tint; final double width; int born = -1; Ray(V from, V to, int tint, double width) { this.from = from; this.to = to; this.tint = tint; this.width = width; } }
         private final List<Ray> rays = new ArrayList<>();
-        private V lens, aim;
-        private int last;
+        private V lens, aim, turn, wall;
+        private int last; private boolean plain;
+        /** Without hoarfrost on the first ray, for light that only accompanies another. */
+        Rays plain() { plain = true; return this; }
         /** The glass in front of the caster's hand that bundles the light. */
         Rays lens(V at, V way) { lens = at; aim = way.unit(); return this; }
+        /** A pane of ice on the wall that throws the light back. */
+        Rays pane(V at, V normal) { turn = at; wall = normal.unit(); return this; }
+        private int paned = -1;
         Rays ray(V from, V to, int tint, double width) { if (rays.size() < MOST && to.sub(from).length() > .05) rays.add(new Ray(from, to, tint, width)); return this; }
         @Override public int duration() { return 70; }
         @Override public double extent() { return 32; }
@@ -168,13 +177,18 @@ final class FrostVfx {
                 V tail = ray.from.lerp(ray.to, .96 * in(span(t, 3, 11)));
                 if (w > .06) { c.beam(i * 3, SNOW, tail, ray.to, .075 * w); c.beam(i * 3 + 1, TINTS[ray.tint], tail, ray.to, .2 * w); }
                 double glint = ray.width * .5 * (1 - in(span(t, 1, 8)));
-                if (glint > .04) c.model(i * 3 + 2, SNOW, ray.to, new V(glint, glint, .04), Quat.look(way).mul(Quat.axis(V.FORWARD, Math.PI / 4 + t * .12)));
+                if (glint > .04 && !plain) c.model(i * 3 + 2, SNOW, ray.to, new V(glint, glint, .04), Quat.look(way).mul(Quat.axis(V.FORWARD, Math.PI / 4 + t * .12)));
             }
-            if (!rays.isEmpty()) fern(age, c, rays.getFirst());
+            if (turn != null) {
+                if (paned < 0) { paned = last = age; c.soundAt(Layer.IMPACT, turn, "block.amethyst_block.resonate", .9f, 1.9f); }
+                int t = age - paned; double open = pop(span(t, 0, 4)) * (1 - in(span(t, 7, 14)));
+                plate(c, 906, t < 3 ? SNOW : GLASS, turn.add(wall.mul(.04)), wall, .5 * open, .05, t * .07);
+            }
+            if (!rays.isEmpty() && !plain) fern(age, c, rays.getFirst(), rays.size() > 3 ? 3 : 7);
         }
-        /** Up to 14 slots. Hoarfrost grows on the path of the first ray in pairs, like a fern, and melts with the light. */
-        private static void fern(int age, Canvas c, Ray ray) {
-            int t = age - ray.born, pairs = (int) Math.clamp(ray.to.sub(ray.from).length() / 1.15, 1, 7);
+        /** Up to 14 slots. Hoarfrost grows on the path of the first ray in pairs, like a fern, and melts with the light. A large net of rays gets less of it. */
+        private static void fern(int age, Canvas c, Ray ray, int most) {
+            int t = age - ray.born, pairs = (int) Math.clamp(ray.to.sub(ray.from).length() / 1.15, 1, most);
             V way = ray.to.sub(ray.from).unit(), side = way.cross(V.UP).unit();
             for (int k = 0; k < pairs; k++) {
                 double along = (k + .6) / (pairs + .2), size = pop(span(t, along * 3, along * 3 + 4)) * (1 - in(span(t, 4 + along * 3, 8 + along * 3))) * (1 - .45 * along);
@@ -484,6 +498,24 @@ final class FrostVfx {
             }
             if (age % 5 == 0) c.point(Layer.DECORATION, Paint.of(ParticleKind.SNOWFLAKE), VfxMath.polar(1.1, noise(c.seed(), age) * 6.28, .3 + noise(c.seed(), age + 1)));
             if (age == 0) { c.sound(Layer.IMPACT, "block.glass.place", 1f, .5f); c.sound(Layer.IMPACT, "entity.player.hurt_freeze", .5f, .6f); c.sound(Layer.BODY, "block.amethyst_cluster.place", .8f, .6f); wave(c, Layer.BODY, ParticleKind.SNOWFLAKE, new V(0, .2, 0), 16, .14); }
+        }
+    }
+    /** Pieces of ice fly from the caster to a friend and close around them. */
+    static final class Handed implements Effect {
+        private static final int FLIGHT = 5;
+        private final V from, to;
+        Handed(V from, V to) { this.from = from; this.to = to; }
+        @Override public int duration() { return 14; }
+        @Override public void frame(int age, Canvas c) {
+            V way = to.sub(from), side = way.cross(V.UP).unit();
+            for (int i = 0; i < 5; i++) {
+                double t = span(age, i * .8, FLIGHT + i * .8);
+                if (t <= 0 || t >= 1) continue;
+                double bow = Math.sin(Math.PI * t) * (.35 + way.length() * .05); V out = side.mul(Math.cos(i * 1.256)).add(V.UP.mul(Math.sin(i * 1.256) * .7 + .3)), at = from.lerp(to, t).add(out.mul(bow));
+                gem(c, i * 4, i % 2 == 0 ? BLUE : PACKED, SNOW, at, from.lerp(to, Math.min(1, t + .1)).add(out.mul(Math.sin(Math.PI * Math.min(1, t + .1)) * (.35 + way.length() * .05))).sub(at), .8, .26, .12, age * .4 + i);
+                c.point(Layer.OUTLINE, Paint.of(ParticleKind.SNOWFLAKE), at);
+            }
+            if (age == 0) { c.soundAt(Layer.IMPACT, from, "block.amethyst_block.chime", .9f, .8f); c.soundAt(Layer.BODY, from, "entity.snowball.throw", .6f, .7f); }
         }
     }
     /** The block bursts open and its frost runs over the ground, as far as it reaches. */

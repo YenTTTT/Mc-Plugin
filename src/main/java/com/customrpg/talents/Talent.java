@@ -8,11 +8,17 @@ import java.util.*;
  * Power is what one cast deals to a single target when everything connects, in seconds of the caster's own
  * reference DPS. The runtime decides how the cast splits it. Values are named numbers the runtime asked for.
  * Kind says in one word how it is played; empty for passives and for skills that belong to no tree.
+ * Changes names the skill a passive gives another way of being played; empty for everything else.
  */
 public record Talent(String id, String name, List<String> text, TalentType type, String kind, TalentBranch branch, int maxRank,
                      int slot, String icon, int needPoints, List<Prerequisite> after, double cooldown, double mana,
-                     double[] power, Map<String, double[]> values) {
+                     double[] power, Map<String, double[]> values, String changes) {
     public record Prerequisite(String talent, int rank) {}
+
+    public Talent(String id, String name, List<String> text, TalentType type, String kind, TalentBranch branch, int maxRank, int slot, String icon, int needPoints,
+                  List<Prerequisite> after, double cooldown, double mana, double[] power, Map<String, double[]> values) {
+        this(id, name, text, type, kind, branch, maxRank, slot, icon, needPoints, after, cooldown, mana, power, values, "");
+    }
 
     public Talent {
         text = List.copyOf(text); after = List.copyOf(after); values = Map.copyOf(values);
@@ -27,6 +33,8 @@ public record Talent(String id, String name, List<String> text, TalentType type,
         return ranked(numbers, rank);
     }
     public boolean ultimate() { return type == TalentType.ULTIMATE; }
+    /** Once learned, another skill is played differently. */
+    public boolean variant() { return !changes.isEmpty(); }
 
     /** Why the next rank is out of reach, or null when it can be learned. Points in hand are checked elsewhere. */
     public String locked(Map<String, Integer> ranks, int pointsInBranch, Map<String, Talent> tree) {

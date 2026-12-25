@@ -4,7 +4,7 @@
 # 一個數字代表每一級都相同；寫成清單就是每一級各一個。
 # 玩法：先立冰晶、疊霜層，再用一道光打遍全場。霜層滿 5 層會冰封，光束打到冰封的敵人就碎冰。
 branch: FROST
-version: 2
+version: 3
 focus: PRISMARINE_CRYSTALS
 signature:
   name: 折光
@@ -203,3 +203,110 @@ talents:
       - '碎冰之後，敵人腳下留下一座冰晶，維持 {life} 秒。'
     values:
       life: [6, 9, 12]
+  # 左欄：改變舊技能玩法的變招，各一級
+  frost_shard_echo:
+    name: 回光
+    type: PASSIVE
+    changes: frost_shard
+    icon: AMETHYST_SHARD
+    slot: 18
+    max-rank: 1
+    points: 3
+    after: ['frost_shard:3']
+    text:
+      - '冰光打到牆或地面會彈回一次，再飛 {range} 格。'
+      - '威力剩 {share%}，中過的敵人再減半。會偏向附近的敵人。'
+    values:
+      range: 10
+      share: 0.5
+  frost_block_gift:
+    name: 借冰
+    type: PASSIVE
+    changes: frost_block
+    icon: LIGHT_BLUE_SHULKER_BOX
+    slot: 27
+    max-rank: 1
+    points: 8
+    after: ['frost_block:3']
+    text:
+      - '瞄準 {range} 格內的隊友，就把冰塊給他，你照樣能動。'
+      - '他蹲下可以提早出來；本來就蹲著是不想要，冰塊歸你。'
+    values:
+      range: 14
+  frost_step_twin:
+    name: 鏡中人
+    type: PASSIVE
+    changes: frost_step
+    icon: ARMOR_STAND
+    slot: 36
+    max-rank: 1
+    points: 15
+    after: ['frost_step:3']
+    text:
+      - '冰像手裡多一面鏡片。冰像還在時你放極冰穿心，'
+      - '它也朝同一個目標射一道，威力是你的 {share%}。'
+    values:
+      share: 0.5
+  # 右欄：後來加的主動技能
+  frost_slide:
+    name: 滑冰道
+    type: ACTIVE
+    kind: 佈置
+    icon: BLUE_ICE
+    slot: 26
+    max-rank: 3
+    points: 3
+    cooldown: 14
+    mana: 10
+    power: [0.46, 0.53, 0.60]
+    text:
+      - '腳下往前鋪一條 {length} 格長的冰道，維持 {duration} 秒。'
+      - '你和隊友在上面跑快 {speed%}。敵人一路滑到底，'
+      - '每 2 格結 1 層霜，到底重摔、暈 {hold} 秒。'
+      - '冰光沿著冰道射，上面的敵人全中。首領只在原地滑倒。'
+    values:
+      length: [10, 12, 14]
+      duration: [6, 7, 8]
+      speed: 0.4
+      hold: 0.8
+  frost_snowball:
+    name: 滾雪球
+    type: ACTIVE
+    kind: 操控
+    icon: POWDER_SNOW_BUCKET
+    slot: 35
+    max-rank: 3
+    points: 8
+    cooldown: 12
+    mana: 12
+    power: [1.20, 1.38, 1.55]
+    text:
+      - '滾出一顆雪球，你看哪裡它就滾去哪裡，最多 {duration} 秒。'
+      - '越滾越大，會捲走小個子，最多 {carry} 個；玩家黏不久。'
+      - '撞到牆或大個子、再按一次就炸開，結 2 層霜。'
+      - '越大越痛，最小 {base%}。吞掉的冰晶各射一道光。'
+    values:
+      duration: 4
+      carry: [2, 2, 3]
+      base: 0.4
+  frost_ring:
+    name: 霜環
+    type: ACTIVE
+    kind: 束縛
+    icon: HEART_OF_THE_SEA
+    slot: 44
+    max-rank: 3
+    points: 15
+    cooldown: 18
+    mana: 14
+    power: [0.92, 1.06, 1.20]
+    text:
+      - '1 秒後在瞄準的地面合起 {radius} 格的霜環，維持 {duration} 秒。'
+      - '跨過環的敵人凍住 {hold} 秒，結 2 層霜，每個一次。'
+      - '首領改成緩速 {slow%}，3 秒。冰光穿過環也會折射。'
+    values:
+      range: 16
+      radius: 5
+      duration: [6, 7, 8]
+      hold: [1.2, 1.4, 1.6]
+      slow: 0.4

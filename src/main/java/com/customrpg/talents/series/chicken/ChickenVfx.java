@@ -133,7 +133,8 @@ final class ChickenVfx {
     static final class Grow implements Effect {
         @Override public int duration() { return 24; }
         @Override public void frame(int age, Canvas c) {
-            feathers(c, 0, 6, new V(0, .45, 0), .9, .8, age, .42, .03);
+            // Low, for it often happens right before the farmer's feet.
+            feathers(c, 0, 6, new V(0, .4, 0), .9, .3, age, .36, .03);
             if (age == 0) {
                 for (int i = 0; i < 10; i++) c.point(Layer.IMPACT, Paint.moving(ParticleKind.POOF, VfxMath.polar(1, TAU * i / 10, .3), .09), new V(0, .35, 0));
                 c.sound(Layer.IMPACT, "block.wool.place", .5f, 1.3f); c.sound(Layer.BODY, "entity.chicken.ambient", .5f, .85f);
@@ -155,8 +156,8 @@ final class ChickenVfx {
     /** A raw egg tumbles through the air. Every third one is already alive and does not like flying. */
     static final class Toss extends TrackedEffect {
         static final double SPEED = .95, GRAVITY = .05;
-        private final boolean lively;
-        Toss(Anchor anchor, boolean lively) { super(anchor, 54, 2); this.lively = lively; }
+        private final boolean lively, rotten;
+        Toss(Anchor anchor, boolean lively, boolean rotten) { super(anchor, 54, 2); this.lively = lively; this.rotten = rotten; }
         @Override protected void draw(int age, double closing, Canvas c) {
             double size = (lively ? .66 : .5) * out(span(age, -1, 3)), wobble = Math.sin(age * 1.25) * .16;
             if (lively) {
@@ -172,7 +173,9 @@ final class ChickenVfx {
                 }
             } else {
                 Quat tumble = Quat.axis(SIDE, age * .6).mul(Quat.axis(V.FORWARD, .4));
-                egg(c, 0, SHELL, about(V.ZERO, tumble, .47 * size), tumble, size, wobble);
+                egg(c, 0, rotten ? GamesVfx.Stench.ROT : SHELL, about(V.ZERO, tumble, .47 * size), tumble, size, wobble);
+                // It has flies already.
+                if (rotten) for (int i = 0; i < 2; i++) { c.model(5 + i, BLACK, VfxMath.polar(.42, age * .9 + i * 3, .2 * Math.sin(age + i * 2)), .07, Quat.IDENTITY); c.point(Layer.BODY, Paint.dust(0x9DB53C, 1.4f), new V(0, .05, -.3 * i)); }
             }
             if (age % 2 == 1) c.point(Layer.BODY, Paint.of(ParticleKind.WHITE_ASH), new V(0, 0, -.5));
             if (age == 0) { c.sound(Layer.IMPACT, "entity.egg.throw", .6f, 1.1f); if (lively) c.sound(Layer.BODY, "entity.chicken.hurt", .5f, 1.9f); }
@@ -249,6 +252,8 @@ final class ChickenVfx {
             double down = running ? 0 : Math.max(peck(beat), .8 * peck(second)), hop = running ? Math.abs(Math.sin(age * .8 + i)) * .3 : 0;
             // They come from both sides, never through the caster.
             V place = VfxMath.polar(far + 3.5 * in(leave), a, 0), door = VfxMath.polar(far + 5, DOORS[i], 0), at = door.lerp(place, smooth(arrive)).add(new V(0, hop, 0)), way = place.sub(door);
+            // Whoever eats right before the caster ducks, or he would look at nothing but tail feathers.
+            size *= Math.clamp(Math.hypot(at.x() - hand.x(), at.z() - hand.z()) / 2.4, .4, 1);
             // Looks at the food while eating, and the way it runs while running.
             double yaw = arrive < 1 ? Math.atan2(way.x(), way.z()) : leave > 0 ? a : running ? a + Math.PI / 2 : a + Math.PI + (i - 1.5) * .3;
             Pose pose = new Pose().lean(down * .55).nod(down * .9).wings(running ? 1.1 + Math.sin(age * 1.6) * .7 : down * .4).gape(running ? .6 : 0).squash(running ? Math.sin(age * 1.6) * .08 : down * .12);
@@ -353,9 +358,11 @@ final class ChickenVfx {
     /** A fighting cock takes on one target, who stands in the middle: entrance, stance, kick, spinning kick, and a dive with the beak. */
     static final class Duel extends TrackedEffect {
         static final int KICK = 22, SPIN = 30, DIVE = 47, END = 68;
-        private final double width, height, from;
-        Duel(Anchor anchor, double width, double height, double from) { super(anchor, END, 6); this.width = width; this.height = height; this.from = from; }
-        @Override public int modelBudget() { return 56; }
+        /** Walks away, stops, and kicks backwards without looking. */
+        static final int HEEL = 69, ENCORE = 82;
+        private final double width, height, from; private final boolean encore;
+        Duel(Anchor anchor, double width, double height, double from, boolean encore) { super(anchor, encore ? ENCORE : END, 6); this.encore = encore; this.width = width; this.height = height; this.from = from; }
+        @Override public int modelBudget() { return 60; }
         @Override protected void draw(int t, double closing, Canvas c) {
             double near = width / 2 + .72, apex = height + 1.75, hang = near + 1;
             // The path of his middle: x away from the target, y above the ground. He comes from beside the caster.
@@ -373,6 +380,14 @@ final class ChickenVfx {
             else if (t < 44) pose.wings(key(t, 35, .4, 38, 2.7)).legs(-.4, -.8).neck(.12 * span(t, 37, 41)).gape(span(t, 38, 42)).eyes(t > 41 ? .35 : 1).squash(key(t, 35, .35, 37, -.2, 41, 0));
             else if (t < 51) pose.wings(t < DIVE ? .1 : 1 + Math.sin(t * 2.5)).legs(-.9 + (t < DIVE ? 0 : Math.sin(t * 1.9) * .5), -.9 - (t < DIVE ? 0 : Math.sin(t * 1.9) * .5)).squash(key(t, 44, 0, DIVE - 1, -.3, DIVE + 1, .3, 49, 0)).eyes(t < DIVE ? 1 : 0);
             else pose.wings(t < 57 ? 2.2 + Math.sin(t * 2) * .4 : key(t, 57, 1, 60, 0)).squash(t < 57 ? 0 : key(t, 57, .35, 59, 0)).lean(.75 * swell(span(t, 60, 66))).nod(.5 * swell(span(t, 60, 66)));
+            if (encore && t >= 57) {
+                // Back turned, two proud steps, the head turned right around like that of an owl, and both feet at once.
+                double heel = t < HEEL - 2 ? 0 : t <= HEEL ? in(span(t, HEEL - 3, HEEL)) : 1 - smooth(span(t, HEEL + 2, HEEL + 7)), stride = Math.sin(t * 1.5) * swell(span(t, 59, 65));
+                x = key(t, 57, 2.2, 60, 2.2, 65, 2, HEEL - 2, 1.75, HEEL, near + .1, HEEL + 2, near + .1, HEEL + 8, 2.3); y = .82 + jump(t, HEEL - 3, HEEL + 5, .5);
+                yaw = -Math.PI / 2 + Math.PI * smooth(span(t, 58, 62)); flip = .75 * heel;
+                pose = new Pose().legs(stride * .6 - 1.35 * heel, -stride * .6 - 1.35 * heel).reach(.5 * heel).neck(.14 * span(t, 60, 63) * (1 - heel)).turn(key(t, 61, 0, 63, 2.8, 67, 2.8, 69, 0)).eyes(t > HEEL + 6 ? 0 : 1)
+                        .wings(t < HEEL - 2 ? .1 : 1.5 * heel).squash(key(t, HEEL - 6, 0, HEEL - 3, .3, HEEL, -.15, HEEL + 5, 0)).gape(heel);
+            }
             Quat turn = face(yaw).mul(Quat.axis(SIDE, flip));
             double size = 1.12 * out(span(t, -1, 3)) * (1 - in(closing));
             if (size > .03) rooster(c, 0, about(new V(x, y, z), turn, .82 * size), turn, size, pose, t * .8);
@@ -380,6 +395,7 @@ final class ChickenVfx {
             pow(c, 36, new V(width * .4, height * .68, -.3), .72, t - SPIN);
             // Behind the head, so that everybody sees where the beak is stuck.
             pow(c, 40, new V(-.1, height * .95, .5), 1.5, t - DIVE);
+            if (encore) pow(c, 54, new V(width * .5, height * .5, -.3), 1, t - HEEL);
             // The kick drags a white streak around.
             if (t >= SPIN - 4 && t < SPIN + 3) crescent(c, 48, FOAM, new V(x, y - .1, 0), new V(.15, 1, 0), face(yaw - 1.1).rotate(V.FORWARD), 1.3, 150 * swell(span(t, SPIN - 6, SPIN + 4)), 6, .34);
             if (t >= DIVE) feathers(c, 44, 4, new V(.3, height + .2, 0), 1.3, .9, t - DIVE, .44, .03);
@@ -393,6 +409,7 @@ final class ChickenVfx {
                 case 13, 16 -> c.sound(Layer.BODY, "block.note_block.basedrum", .5f, 1.1f);
                 case KICK -> { c.sound(Layer.IMPACT, "entity.player.attack.strong", .7f, 1.1f); c.sound(Layer.BODY, "entity.chicken.ambient", .6f, 1.5f); }
                 case SPIN -> { c.sound(Layer.IMPACT, "entity.player.attack.knockback", .7f, 1.2f); c.sound(Layer.BODY, "entity.chicken.ambient", .6f, 1.7f); }
+                case HEEL -> { c.sound(Layer.IMPACT, "entity.horse.land", .6f, 1.5f); c.sound(Layer.IMPACT, "entity.player.attack.knockback", .8f, 1f); c.sound(Layer.BODY, "entity.chicken.ambient", .8f, 1.3f); }
                 case 39 -> c.sound(Layer.BODY, "entity.chicken.hurt", .7f, .6f);
                 case DIVE -> { c.sound(Layer.IMPACT, "entity.player.attack.crit", .9f, .8f); c.sound(Layer.IMPACT, "block.bamboo.hit", .9f, .6f); }
                 default -> {}
@@ -410,8 +427,9 @@ final class ChickenVfx {
             double size = 1.3;
             if (age < CRACK) {
                 double roll = 1 - smooth(span(age, 0, 8)), shake = Math.sin(age * 1.15) * .26 * span(age, 8, 18);
-                Quat turn = Quat.axis(V.FORWARD, shake - roll * 5).mul(face(.5));
-                egg(c, 0, GOLD, about(new V(roll * 2.6, .47 * size + jump(age, 0, 5, .35) + Math.abs(shake) * .12, 0), turn, .47 * size), turn, size * out(span(age, -1, 3)), key(age, 16, 0, 18, .18, 20, -.2));
+                // It comes from ahead, not across the view.
+                Quat turn = Quat.axis(V.FORWARD, shake).mul(Quat.axis(SIDE, roll * 5)).mul(face(.5));
+                egg(c, 0, GOLD, about(new V(0, .47 * size + jump(age, 0, 5, .35) + Math.abs(shake) * .12, roll * 2.6), turn, .47 * size), turn, size * out(span(age, -1, 3)), key(age, 16, 0, 18, .18, 20, -.2));
                 // Cracks run around the waist, a piece at a time.
                 for (int i = 0; i < (int) (span(age, 10, 18) * 6); i++) {
                     double a = i * TAU / 6 + 2.2, b = a + TAU / 6, r = .44 * size;
@@ -529,7 +547,7 @@ final class ChickenVfx {
     static final class Brood extends TrackedEffect {
         static final int LAND = 9, PECK = 4;
         private static final int BALES = 11;
-        private static final double SIZE = 3.5, SEAT = .85;
+        private static final double SIZE = 3.5, SEAT = 1;
         private final double radius; private final int ticks;
         private double yaw = Math.PI, want = Math.PI; private int seen, pecked = -99;
         Brood(Anchor anchor, double radius, int ticks) { super(anchor, LAND + ticks + 14, 14); this.radius = radius; this.ticks = ticks; }
@@ -582,8 +600,11 @@ final class ChickenVfx {
         /** How far she steps away from her egg. */
         private static final double SIZE = 5, ASIDE = 4.3;
         private static final Look SHADE = Look.sheet(0xB0101018);
-        private final double radius;
-        Descent(double radius) { this.radius = radius; }
+        /** So far from the caster she sits at least, or he would see nothing but feathers. */
+        static final double ROOM = 5;
+        private final double radius; private final V seat;
+        /** Farther says how much deeper into the circle she comes down than its middle. */
+        Descent(double radius, double farther) { this.radius = radius; seat = new V(0, 0, farther); }
         @Override public int duration() { return 132; }
         @Override public double extent() { return 32; }
         @Override public int modelBudget() { return 64; }
@@ -608,7 +629,7 @@ final class ChickenVfx {
             for (int i = 0; i < parts.length; i++) {
                 double[] p = parts[i];
                 double wide = p[2] * (i < 3 ? 1 + flap : 1);
-                c.model(i, SHADE, new V(p[0] * s, .03 + i * .004, p[1] * s), new V(wide * s, p[3] * s, 1), flat(0).mul(Quat.axis(V.FORWARD, p[4])));
+                c.model(i, SHADE, seat.add(new V(p[0] * s, .03 + i * .004, p[1] * s)), new V(wide * s, p[3] * s, 1), flat(0).mul(Quat.axis(V.FORWARD, p[4])));
             }
             if (age % 4 == 0) circle(c, Layer.WARNING, Paint.dust(0xF2C230, 1.5f), new V(0, .12, 0), V.UP, radius, 44, age * .05);
         }
@@ -617,7 +638,7 @@ final class ChickenVfx {
             double hit = age - LAND, y = key(age, 14, 20, 32, 11.5, 40, 11), size = SIZE * out(span(age, 13, 21));
             if (age >= 40) y = 11 * (1 - in(span(age, 40, LAND - 1)));
             Pose pose = new Pose();
-            double yaw = -1.75, x = 0, z = 0;
+            double yaw = -1.75, x = 0;
             if (age < 32) pose.wings(1.5 + Math.sin(age * 2.1) * 1.1).legs(Math.sin(age * 1.8) * .9, -Math.sin(age * 1.8) * .9).gape(1).lean(-.15).turn(Math.sin(age * .8) * .4);
             else if (age < 40) pose.wings(key(age, 32, 2, 35, 2.6)).legs(.2, -.2).gape(0).turn(key(age, 33, 0, 35, .9, 38, .9)).eyes(age == 36 || age == 37 ? 0 : 1).lean(.1);
             else if (hit < 0) pose.wings(2.9).legs(-1, -1).lean(.5).squash(-.3 * span(age, 40, 44)).gape(1);
@@ -633,24 +654,24 @@ final class ChickenVfx {
                 x = ASIDE; y = 19 * up; yaw = -1.6; size = SIZE * (1 - .97 * in(span(t, 18, 33)));
                 pose.wings(t < 10 ? 2.5 : 1.6 + Math.sin(t * 1.9) * 1.1).legs(0, 0).gape(t < 10 ? 1 : .3).squash(key(t, 0, -.25, 5, 0, 10, .35, 13, -.25)).lean(-.2);
             }
-            if (size > .2) Poultry.hen(c, 16, new V(x, y + (hit >= 0 && hit < 9 ? -SIZE * .12 : 0), z), face(yaw), size, pose);
+            if (size > .2) Poultry.hen(c, 16, seat.add(new V(x, y + (hit >= 0 && hit < 9 ? -SIZE * .12 : 0), 0)), face(yaw), size, pose);
         }
         /** The egg glows through more and more cracks. */
         private void treasure(Canvas c, int t) {
             double size = 2.7, heat = span(t, 8, 21), shake = Math.sin(t * 1.5) * .16 * heat;
             Quat turn = Quat.axis(V.FORWARD, shake);
-            egg(c, 10, GOLD, about(new V(0, .47 * size + jump(t, 0, 5, .5), 0), turn, .47 * size), turn, size * out(span(t, -1, 3)) * (1 + heat * .12), t == 5 ? .2 : Math.sin(t * 1.5) * .05 * heat);
+            egg(c, 10, GOLD, about(seat.add(new V(0, .47 * size + jump(t, 0, 5, .5), 0)), turn, .47 * size), turn, size * out(span(t, -1, 3)) * (1 + heat * .12), t == 5 ? .2 : Math.sin(t * 1.5) * .05 * heat);
             for (int i = 0; i < 7; i++) {
                 double out = pop(span(t, 9 + i * 1.6, 13 + i * 1.6)) * (1.6 + heat);
                 if (out < .05) continue;
                 V way = scatter(c.seed(), i); way = new V(way.x(), Math.abs(way.y()) + .15, way.z()).unit();
-                column(c, 40 + i, i % 2 == 0 ? FOAM : YOLK, new V(0, .5 * size, 0), way, .8 + out, .13, 0);
+                column(c, 40 + i, i % 2 == 0 ? FOAM : YOLK, seat.add(new V(0, .5 * size, 0)), way, .8 + out, .13, 0);
             }
-            if (t > 8) gather(c, Layer.OUTLINE, 0xFFE27A, new V(0, 1, 0), 2.6, 6, t, 8);
+            if (t > 8) gather(c, Layer.OUTLINE, 0xFFE27A, seat.add(new V(0, 1, 0)), 2.6, 6, t, 8);
         }
         /** Light through every crack at once, the shell in all directions, and chicks that had other plans for today. */
         private void burst(Canvas c, double t) {
-            V heart = new V(0, 1.3, 0);
+            V heart = seat.add(new V(0, 1.3, 0));
             for (int i = 0; i < 8 && t < 13; i++) {
                 double a = i * TAU / 8 + .25, reach = radius * (i % 2 == 0 ? 1 : .7) * out(span(t, -1, 4)), gone = in(span(t, 4, 13)), from = reach * gone;
                 V way = new V(Math.sin(a), i % 2 == 0 ? .16 : .95, Math.cos(a)).unit();
@@ -667,7 +688,7 @@ final class ChickenVfx {
                 boolean flying = air < 1;
                 double far = .5 + 2.2 * out(air) + 1.6 * run, y = flying ? Math.max(0, 1.2 * (1 - air) + 4 * 4.2 * air * (1 - air)) : run > 0 ? Math.abs(Math.sin(fly * 1.3)) * .25 : 0;
                 Pose pose = new Pose().wings(flying ? 2 + Math.sin(t * 2.6 + i) * 3 : .4).gape(flying ? 1 : 0).squash(flying ? -.12 : .5 * Math.exp(-(fly - 20) * .5)).eyes(fly >= 20 && fly < 22 ? 0 : 1);
-                chick(c, 40 + i * CHICK, VfxMath.polar(far, a, y), face(a).mul(Quat.axis(SIDE, flying ? Math.sin(air * 9 + i) * .5 : 0)), size, pose);
+                chick(c, 40 + i * CHICK, seat.add(VfxMath.polar(far, a, y)), face(a).mul(Quat.axis(SIDE, flying ? Math.sin(air * 9 + i) * .5 : 0)), size, pose);
             }
             if (t == 0) { VfxShapes.burst(c, Layer.IMPACT, ParticleKind.WAX_ON, heart, 46, .42); VfxShapes.burst(c, Layer.BODY, ParticleKind.FIREWORK, heart, 24, .3); c.point(Layer.IMPACT, Paint.of(ParticleKind.FLASH, 0xFFF0B0), heart); }
         }
@@ -730,8 +751,11 @@ final class ChickenVfx {
 
     /** Somebody to practise on. 5 slots. */
     static final class Scarecrow implements Effect {
-        private final int duration;
-        Scarecrow(int duration) { this.duration = duration; }
+        private final int duration; private final Anchor anchor;
+        Scarecrow(int duration) { this(duration, new Anchor(V.ZERO)); }
+        /** One that can be thrown about. */
+        Scarecrow(int duration, Anchor anchor) { this.duration = duration; this.anchor = anchor; }
+        @Override public V offset() { return anchor.offset(); }
         @Override public int duration() { return duration; }
         @Override public void frame(int age, Canvas c) {
             c.model(0, Look.block("stripped_oak_log[axis=y]").shaded(), new V(0, .8, 0), new V(.14, 1.6, .14), Quat.IDENTITY);

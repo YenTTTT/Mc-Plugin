@@ -3,7 +3,7 @@
 # 威力 power 以滿 7 道切口計算；切口越少，裂開時越淺。單位是幾秒的普攻傷害。
 # 說明 text 可以寫 {數值名稱}；加 % 會顯示成百分比。清單就是每一級各一個數字。
 branch: SUKUNA
-version: 2
+version: 3
 focus: NETHER_BRICK
 signature:
   name: 遲斬
@@ -215,3 +215,119 @@ talents:
       health: 0.35
       extra: [1, 1, 2]
       refund: [0.4, 0.7, 1.0]
+  # 右欄：新的主動技能
+  sukuna_beckon:
+    name: 過來
+    type: ACTIVE
+    kind: 牽引
+    icon: LEAD
+    slot: 26
+    max-rank: 3
+    points: 3
+    cooldown: 9
+    mana: 8
+    power: [0.60, 0.70, 0.80]
+    text:
+      - '勾一下手指，把 {range} 格內有切口的人拖過來，最多 {most} 個。'
+      - '每道切口拖 {per} 格，到你面前為止，再添 {lines} 道。'
+      - '沒人有切口，就把準星上的那個拖 {alone} 格。'
+      - '首領只會踉蹌一步。面子還是要給。'
+    values:
+      range: [10, 12, 14]
+      most: [2, 3, 4]
+      per: 2
+      alone: 4
+      lines: 1
+  sukuna_circle:
+    name: 簡易領域
+    type: ACTIVE
+    kind: 環身
+    icon: STRING
+    slot: 35
+    max-rank: 3
+    points: 8
+    cooldown: 14
+    mana: 12
+    power: [1.15, 1.32, 1.50]
+    text:
+      - '在身邊 {radius} 格畫一條線，跟著你走 {duration} 秒，你會走慢一點。'
+      - '敵人跨過線，或在線內打傷你，立刻挨 {lines} 刀。'
+      - '同一個人隔 {pause} 秒才會再挨，最多 {times} 次。'
+    values:
+      radius: 4
+      duration: 5
+      lines: 2
+      pause: 1.5
+      times: 3
+      slow: 0.2
+  sukuna_flash:
+    name: 黑閃
+    type: ACTIVE
+    kind: 節奏
+    icon: FIREWORK_STAR
+    slot: 44
+    max-rank: 3
+    points: 15
+    cooldown: 9
+    mana: 10
+    power: [1.25, 1.42, 1.60]
+    text:
+      - '對 {range} 格內的敵人收拳，這時候切口先不裂開。'
+      - '響三聲，火花碰在一起時再按：{cuts} 道切口，人也打飛。'
+      - '按準之後 {focus} 秒內，下一次的時機比較寬。'
+      - '早了、晚了或沒按，就只是一拳，威力 {miss%}。'
+    values:
+      range: 4
+      window: 0.15
+      wide: 0.25
+      focus: 12
+      cuts: 3
+      miss: 0.4
+  # 左欄：改變舊技能的玩法
+  sukuna_dismantle_row:
+    name: 橫解
+    type: PASSIVE
+    changes: sukuna_dismantle
+    icon: IRON_TRAPDOOR
+    slot: 18
+    max-rank: 1
+    points: 3
+    after: ['sukuna_dismantle:3']
+    text:
+      - '每第 {every} 次「解」改成橫著的一刀，寬 {width} 格。'
+      - '掃到的敵人各留下 {lines} 道切口。'
+      - '準星上的人吃全部威力，其他人六成。'
+    values:
+      every: 3
+      width: 8
+      lines: 2
+  sukuna_flame_quick:
+    name: 速火
+    type: PASSIVE
+    changes: sukuna_flame
+    icon: BLAZE_POWDER
+    slot: 27
+    max-rank: 1
+    points: 8
+    after: ['sukuna_flame:3']
+    text:
+      - '拉弓時再按一次，火箭馬上射出去。'
+      - '拉了多少就有多少威力，最少 {least%}。'
+    values:
+      least: 0.4
+  sukuna_reverse_out:
+    name: 外放
+    type: PASSIVE
+    changes: sukuna_reverse
+    icon: WHITE_DYE
+    slot: 36
+    max-rank: 1
+    points: 15
+    after: ['sukuna_reverse:3']
+    text:
+      - '看著 {range} 格內的隊友施放，改成治療他。'
+      - '他回多少、解除什麼，都跟你自己用時一樣。'
+      - '你同時得到 {back%} 的治療。'
+    values:
+      range: 12
+      back: 0.5

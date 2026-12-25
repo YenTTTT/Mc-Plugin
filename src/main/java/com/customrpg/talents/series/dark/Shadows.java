@@ -100,7 +100,7 @@ final class Shadows {
             if (tall > .05) {
                 double limp = .22 + .05 * Math.sin(age * .13 + k.seed * .3), bow = ((k.alone ? .34 : .18) + .1 * jerk) * up + sway * .5;
                 if (single && up > 0) p.body(bow, limp + (toOwner < 0 ? 1.5 * lash : 0), limp + (toOwner > 0 ? 1.5 * lash : 0), .1 + .04 * jerk, detail == 3);
-                else if (detail > 1) p.shade(bow); else p.blot(detail > 0);
+                else if (detail > 1) p.shade(bow); else p.blot(detail > 0 || k.cut);
             }
             pin(c, p, k, since, detail, up, jerk, hurt);
             if (k.since == 3 && !k.alone && k.holds()) { c.sound(Layer.IMPACT, "block.tripwire.attach", .5f, 1.3f); c.sound(Layer.BODY, "item.trident.hit_ground", .2f, 1.9f); }
@@ -109,7 +109,7 @@ final class Shadows {
         /** 2 slots, without the head when there are many. The pin that holds it: driven in from above, shaken by every blow, and working loose as time runs out. */
         private void pin(Canvas c, Puppet p, Web.Knot k, int since, int detail, double up, double jerk, boolean hurt) {
             double size = Math.clamp(k.height / 1.8, .8, 2), late = k.alone ? 0 : in(1 - k.left(web.now));
-            double lifted = k.holds() ? k.alone ? 0 : 1.4 * (1 - in(span(since, 0, 3))) + .14 * late : 1.3 * out(span(k.loose, 0, 7)), shown = (k.holds() ? 1 : 1 - in(span(k.loose, 3, 8))) * (1 - k.away * up);
+            double lifted = k.holds() ? k.alone ? 0 : 1.4 * (1 - in(span(since, 0, 3))) + .14 * late : 1.3 * out(span(k.loose, 0, 7)), shown = (k.holds() ? 1 : 1 - in(span(k.loose, 3, 8))) * (1 - k.away * (k.low > web.now ? 1 : up));
             if (shown < .05) return;
             V lying = k.side.mul(.3 + .55 * late + .25 * jerk).add(V.UP).unit(), stuck = k.front.add(new V(0, .45, 0)).add(k.side.mul(.2 * jerk)).unit();
             V way = lying.lerp(stuck, up).unit(), hole = chest(k).add(new V(0, .03, 0)).lerp(p.at(0, .56), up).add(way.mul(lifted * size));
@@ -263,6 +263,52 @@ final class Shadows {
             }
             double tilt = .16 * Math.sin(age * .35);
             c.model(56, STONE, bar, new V(h * .55, .07, .12), Quat.axis(V.FORWARD, tilt)); c.model(57, STONE, bar, new V(.12, .07, h * .3), Quat.axis(V.FORWARD, tilt));
+        }
+    }
+
+    /** The shadow of a friend stands behind them, and whatever they strike it strikes as well. */
+    static final class Lent extends TrackedEffect {
+        /** Ticks until it stands, and from a blow of the friend to its own. */
+        static final int RISE = 8, REACH = 4;
+        private final Anchor aim; private final int place; private int seen, struck = -100;
+        /** The anchor stays on the friend; its phase counts the blows and its value is the share of blows that are left. An echo's one stands on the other side. */
+        Lent(Anchor anchor, Anchor aim, int ticks, boolean echo) { super(anchor, ticks + 10, 10); this.aim = aim; place = echo ? 1 : -1; }
+        @Override public int modelBudget() { return 32; }
+        @Override protected void draw(int age, double closing, Canvas c) {
+            if (anchor.phase != seen) { seen = anchor.phase; struck = age; }
+            int t = age - struck;
+            double up = pop(span(age, 1, RISE)) * (1 - in(closing)), reach = out(span(t, 0, REACH)) * (1 - smooth(span(t, REACH + 2, REACH + 8))), lunge = struck < 0 ? 0 : reach;
+            V goal = Frame.facing(anchor.at(), anchor.direction() == null ? V.FORWARD : anchor.direction(), 0).local(aim.at());
+            V home = new V(place * 1.1, .03, -.8), way = new V(goal.x(), 0, goal.z()).sub(new V(home.x(), 0, home.z())), 
+                    // Never past the eyes of the friend.
+                    feet = home.add(way.unit().mul(Math.min(.7, way.length() * .3) * lunge));
+            // It is thinner after every blow.
+            double tall = 2.05, wide = tall * (.62 + .38 * anchor.value), lean = .3 * lunge;
+            V face = V.FORWARD.lerp(way.unit(), lunge * .6).unit();
+            Quat plane = Puppet.lying(new V(0, 0, -1)).slerp(Puppet.upright(face), Math.clamp(up, 0, 1)).mul(Quat.axis(new V(1, 0, 0), lean));
+            Puppet p = new Puppet(c, 0, feet, plane, wide, Math.max(.02, tall * Math.min(1, .25 + up)) * (1 - in(closing)));
+            p.thick = .045; p.edge = t < REACH + 3 ? .07 : .045; p.rim = t < REACH + 3 ? HOT : SEAM;
+            double breath = .04 * Math.sin(age * .13);
+            if (closing < .9) p.body(.06 + breath, place > 0 ? 0 : .25 + breath, place > 0 ? .25 + breath : 0, .1 + .35 * lunge, false);
+            // It is still joined to the feet it belongs to.
+            strip(c, 27, INK, new V(0, .04, -.1), feet.add(new V(0, .01, 0)), .3 * (1 - in(closing)), .025);
+            for (int s = -1; s <= 1; s += 2) if (up > .8) c.model(s < 0 ? 28 : 29, HOT, p.at(s * .05, .9, .05), new V(.07, .03, .04), plane.mul(Quat.axis(V.FORWARD, s * -.35)));
+            // Whatever its friend holds, the shadow of it is a blade: lifted, brought down, and as long as the way is far.
+            double cut = in(span(t, 1, REACH)) * (1 - smooth(span(t, REACH + 3, REACH + 9))), heave = swell(span(t, -1, REACH));
+            V shoulder = p.at(-.15 * place, .72, .05), rest = p.at(-.3 * place, .42, .22), hand = rest.lerp(shoulder.add(goal.sub(shoulder).unit().mul(.75)), Math.max(cut, heave * .6)).add(new V(0, .5 * heave * (1 - cut), 0));
+            V point = new V(0, 1, .25).lerp(new V(0, .8, -.9), heave * (1 - cut)).lerp(goal.sub(hand).unit(), cut).unit(); double length = 1.25 + (Math.max(1.25, goal.sub(hand).length() + .35) - 1.25) * cut;
+            if (up > .5 && closing < .6) {
+                p.slab(shoulder, hand, .13, false);
+                p.slab(hand, hand.add(point.mul(length)), .17, true); p.slab(hand.add(point.mul(length * .97)), hand.add(point.mul(length + .16)), .09, true);
+                V bar = face.cross(point).length() < .1 ? V.UP : point.cross(face).unit();
+                p.slab(hand.sub(bar.mul(.22)).add(point.mul(.08)), hand.add(bar.mul(.22)).add(point.mul(.08)), .1, false);
+            }
+            // Three tears where it went through.
+            V across = V.UP.cross(goal.sub(shoulder)).unit();
+            if (t >= REACH && t < REACH + 7) for (int f = 0; f < 3; f++) dash(c, 24 + f, HOT, goal.add(new V(0, .28 * (f - 1), 0)).sub(goal.sub(shoulder).unit().mul(.35)), across.add(new V(0, .5, 0)), 1.1 * swell(span(t, REACH - 1, REACH + 7)), .06);
+            if (age == 0) { c.sound(Layer.WARNING, "block.sculk.spread", .7f, .8f); c.sound(Layer.BODY, "item.armor.equip_leather", .7f, .6f); }
+            if (t == 0) c.sound(Layer.BODY, "entity.phantom.flap", .5f, 1.4f);
+            if (t == REACH) { c.soundAt(Layer.IMPACT, goal, "item.trident.hit", .55f, 1.4f); c.soundAt(Layer.BODY, goal, "block.wool.break", .6f, 1.2f); for (int i = 0; i < 6; i++) c.point(Layer.IMPACT, Paint.spark(scatter(c.seed() + age, i)), goal); }
         }
     }
 }

@@ -17,7 +17,7 @@ final class Arms {
     private Arms() {}
     static final Look STEEL = Look.block("iron_block"), PLATE = Look.block("polished_andesite"), WHITE = Look.block("quartz_block"), BLACK = Look.block("netherite_block"),
             GOLD = Look.block("gold_block"), VEIN = Look.block("gilded_blackstone"), HAFT = Look.block("stripped_dark_oak_log"), WOOD = Look.block("stripped_spruce_log"),
-            WRAP = Look.block("black_terracotta"), TASSEL = Look.block("red_wool");
+            WRAP = Look.block("black_terracotta"), TASSEL = Look.block("red_wool"), GEM = Look.block("diamond_block"), LINK = Look.block("iron_chain[axis=y]");
     private static final V FLAT = new V(0, 0, 1);
 
     /** How much of a weapon is shown. A player may own 128 models, so only the weapon of the moment shows everything. */
@@ -56,7 +56,13 @@ final class Arms {
         // Stands on its butt, or nobody would know it for a crossbow.
         CROSSBOW(new V(0, -.74, 0), 14, 90, box(WOOD, 0, -.05, 0, .18, 1.7, .22).core(), box(STEEL, .42, .62, 0, .88, .12, .16, -24).core(), box(STEEL, -.42, .62, 0, .88, .12, .16, 24).core(), box(HAFT, 0, .08, .24, .24, .66, .28), box(WHITE, .38, .18, 0, .9, .045, .045, 30).still(), box(WHITE, -.38, .18, 0, .9, .045, .045, -30).still(), box(GOLD, 0, .86, 0, .24, .18, .28).fine()),
         // Cross and boss go right through: its owner mostly sees the back.
-        SHIELD(new V(0, -.8, 0), 0, 0, wing(PLATE, 0, 0, .06, .96, 2.1, .14, 0).core(), wing(PLATE, .74, 0, -.06, .62, 2, .14, 24).core(), wing(PLATE, -.74, 0, -.06, .62, 2, .14, -24).core(), box(STEEL, 0, 0, .06, .17, 2.1, .3), box(GOLD, 0, .34, .06, .46, .46, .42, 45).core(), box(STEEL, 0, 1.06, .04, 1.02, .14, .28).still(), box(STEEL, 0, .34, .06, 1, .16, .26).fine());
+        SHIELD(new V(0, -.8, 0), 0, 0, wing(PLATE, 0, 0, .06, .96, 2.1, .14, 0).core(), wing(PLATE, .74, 0, -.06, .62, 2, .14, 24).core(), wing(PLATE, -.74, 0, -.06, .62, 2, .14, -24).core(), box(STEEL, 0, 0, .06, .17, 2.1, .3), box(GOLD, 0, .34, .06, .46, .46, .42, 45).core(), box(STEEL, 0, 1.06, .04, 1.02, .14, .28).still(), box(STEEL, 0, .34, .06, 1, .16, .26).fine()),
+        // The blade bends back toward the hand, and the chain hangs from the other end.
+        SICKLE(new V(1.3, .05, 0), 64, 0, pole(HAFT, .05, .13, 1.8).core(), pole(WRAP, -.5, .17, .62).still(), pole(GOLD, .96, .25, .22), box(BLACK, .17, 1.11, 0, .76, .34, .1, 18.7).core(), box(STEEL, .75, 1.1, 0, .62, .31, .09, -25.6).core(), box(STEEL, 1.14, .74, 0, .6, .24, .085, -59.7).core(),
+                box(STEEL, 1.3, .22, 0, .56, .15, .08, -87.5).core(), box(LINK, 0, -1.2, 0, .7, .7, .7).still(), pole(BLACK, -1.66, .3, .3).still()),
+        // Broad enough to stand on.
+        GREAT(new V(0, 1.45, 0), 168, 90, box(STEEL, 0, .4, 0, .48, 2.2, .1).core(), box(STEEL, 0, 1.5, 0, .339, .339, .098, 45), box(STEEL, 0, 1.5, 0, .26, .9, .094).buried(), box(STEEL, 0, 1.95, 0, .184, .184, .092, 45).fine(), box(GEM, 0, .42, 0, .1, 2.1, .13).core(),
+                box(GOLD, .32, -.68, 0, .68, .17, .2, 22).core(), box(GOLD, -.32, -.68, 0, .68, .17, .2, -22).core(), pole(WRAP, -1.06, .15, .62).core(), pole(GOLD, -1.42, .23, .2), pole(TASSEL, -1.75, .13, .5).still());
 
         /** The point of the weapon that rests on the ground once it stands. */
         final V bite;
@@ -64,7 +70,7 @@ final class Arms {
         final List<Part> parts;
         /** Tilt is the angle of the head from straight up, toward where the weapon flew; roll turns its flat side to the viewer. */
         Kind(V bite, double tilt, double roll, Part... parts) { this.bite = bite; this.tilt = Math.toRadians(tilt); this.roll = Math.toRadians(roll); this.parts = List.of(parts); }
-        boolean blade() { return this == SILVER || this == SHADOW; }
+        boolean blade() { return this == SILVER || this == SHADOW || this == GREAT; }
         int count(Detail detail) { return (int) parts.stream().filter(part -> part.in(detail)).count(); }
         /** The twin blades are two weapons, but not two different ones. */
         Kind family() { return this == SHADOW ? SILVER : this; }
@@ -129,10 +135,13 @@ final class Arms {
         return t -> { double pull = Math.clamp(t / ticks, 0, 1); Pose p = rock(kind, rest, ((int) (t / 2) % 2 == 0 ? 1 : -1) * (.03 + .13 * pull)); return new Pose(p.at.add(V.UP.mul(.4 * in(pull))), p.turn, p.size); };
     }
     static final int HOP = 12, CHOP = 8;
-    /** Leaps out of the ground, turns over once and comes down through a point, then stands again. */
-    static Motion hop(Kind kind, Pose from, V through, Pose to, V way) {
+    /**
+     * Leaps out of the ground, turns over once and comes down through a point, then stands again.
+     * @param near its owner stands right behind it: it turns like a wheel seen from the front, so that no end swings through his eyes
+     */
+    static Motion hop(Kind kind, Pose from, V through, Pose to, V way, boolean near) {
         V top = through.add(V.UP.mul(2.1));
-        V side = V.UP.cross(new V(way.x(), 0, way.z()).unit());
+        V ahead = new V(way.x(), 0, way.z()).unit(), side = near ? ahead : V.UP.cross(ahead);
         return t -> {
             if (t >= HOP) return stand(kind, to, .12).at(t - HOP);
             double u = t / HOP, w = smooth(u);
@@ -157,6 +166,7 @@ final class Arms {
                 case SPEAR -> along(way).mul(Quat.axis(V.UP, t * .5));
                 case AXE, HAMMER -> swing(way, t * .58);
                 case SHIELD -> orient(VfxMath.polar(1, t * .55 * hand, 0), new V(.15, 1, .1));
+                case GREAT -> orient(way, V.UP);
                 default -> orient(VfxMath.polar(1, t * .6 * hand, .12), V.UP);
             };
             return new Pose(path.at(), turn, 1 - .2 * span(t, 0, 10));

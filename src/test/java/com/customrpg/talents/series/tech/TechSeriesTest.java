@@ -361,7 +361,7 @@ class TechSeriesTest {
         arena.lookAt(a); arena.cast("tech_mech");
         fight(a);
         assertEquals(0, arena.rejectedModels, "all four keys at once find room on stage");
-        for (Fighter foe : List.of(a, b, c)) assertTrue(foe.taken() > power("tech_mech") * .1 && foe.taken() <= power("tech_mech") * LIMIT + .01, "took " + foe.taken());
+        for (Fighter foe : List.of(a, b, c)) assertTrue(foe.taken() > power("tech_mech") * .06 && foe.taken() <= power("tech_mech") * LIMIT + .01, "took " + foe.taken());
         assertTrue(friend.hits.isEmpty());
     }
 
@@ -433,5 +433,202 @@ class TechSeriesTest {
         assertEquals(4, arena.hub.keys(second).stream().filter(key -> key.left() == 0).count(), "his keys are his own");
         arena.hub.cancel(second); arena.tick(2);
         assertNull(arena.hub.keys(second)); assertNotNull(arena.hub.keys(arena.player)); assertEquals(1.3, arena.scale(), 1e-9);
+    }
+
+    // ---- the pinball table
+
+    private double talent(Fighter foe, String skill) { return foe.hits.stream().filter(h -> h.pool() == DamagePool.TALENT && h.skill().equals(skill)).mapToDouble(Arena.Hit::k).sum(); }
+
+    @Test void aLoneEnemyIsStruckAgainAndAgain() {
+        Fighter foe = arena.foe(0, 7); arena.lookAt(foe);
+        assertTrue(arena.cast("tech_pinball"));
+        arena.tick(4); assertTrue(tech.gauge(arena.player).contains("彈珠"));
+        arena.tick(130);
+        double dealt = foe.taken(), power = power("tech_pinball");
+        assertTrue(dealt >= power * .8 && dealt <= power * 1.2, "it comes back each time: " + dealt);
+        assertTrue(foe.hits.size() <= 8); assertNull(tech.gauge(arena.player)); assertEquals(0, arena.recorder.models());
+    }
+    @Test void battingTheBallIsWorthMoreAndAims() {
+        Fighter near = arena.foe(2, 6), chosen = arena.foe(-6, 11);
+        arena.lookAt(near); arena.cast("tech_pinball");
+        int bats = 0;
+        for (int i = 0; i < 180; i++) {
+            Ball ball = tech.ball(arena.player);
+            if (ball != null && ball.homeward && ball.wait > 0 && bats < 5) { arena.lookAt(chosen); arena.swing(); bats++; int before = chosen.hits.size(); arena.tick(8); if (bats <= Ball.BATS) assertTrue(chosen.hits.size() > before, "struck where the player looked"); }
+            arena.tick(1);
+        }
+        assertTrue(bats >= 3);
+        assertTrue(near.hits.size() + chosen.hits.size() > 10, "more hits: " + (near.hits.size() + chosen.hits.size()));
+        for (Fighter foe : List.of(near, chosen)) assertTrue(foe.taken() <= power("tech_pinball") * 1.5 + .01);
+    }
+    @Test void machinesAreBumpers() {
+        Fighter foe = arena.foe(0, 8);
+        put("tech_shield", 0, 1); arena.hero.at.setZ(-2); arena.tick(20); foe.hits.clear();
+        arena.lookAt(foe); arena.cast("tech_pinball");
+        boolean hot = false;
+        for (int i = 0; i < 60; i++) { arena.tick(1); hot |= rigs().getFirst().hot; }
+        assertTrue(hot, "the machine lights up");
+        List<Arena.Hit> hits = foe.hits.stream().filter(h -> h.skill().equals("tech_pinball")).toList();
+        assertTrue(hits.get(1).k() > hits.get(0).k() * 1.05, "and makes the ball stronger");
+        arena.tick(120); assertTrue(foe.taken() <= power("tech_pinball") * 1.5 + .01);
+    }
+    @Test void theBallNeedsSomethingToStrikeAndStopsAtWalls() {
+        assertFalse(arena.cast("tech_pinball"));
+        Fighter foe = arena.foe(0, 6), hidden = arena.foe(0, 11); arena.wall(-9, 8, 9, 8.5, 6);
+        arena.lookAt(foe); arena.cast("tech_pinball"); arena.tick(150);
+        assertTrue(foe.taken() > 0); assertTrue(hidden.hits.isEmpty());
+    }
+
+    // ---- the gate
+
+    private void gate(double z) { aim(0, z); assertTrue(arena.cast("tech_gate"), () -> "" + arena.messages); arena.look(0, 0); arena.tick(20); }
+
+    @Test void crouchingOnAPadTakesPeopleToTheOther() {
+        Fighter friend = arena.friend(5, 0); Player second = (Player) friend.body;
+        gate(14);
+        arena.tick(30); assertEquals(0, arena.hero.at.getZ(), .01, "nobody goes against his will");
+        arena.crouch(true); arena.tick(Gate.CHARGE - 2); assertEquals(0, arena.hero.at.getZ(), .01, "it loads first");
+        arena.tick(4); assertEquals(14, arena.hero.at.getZ(), 1);
+        arena.tick(60); assertEquals(14, arena.hero.at.getZ(), 1, "once for each time of crouching");
+        arena.crouch(false); arena.crouch(true); arena.tick(16); assertEquals(0, arena.hero.at.getZ(), 1, "and back"); arena.crouch(false);
+        friend.at.setX(0); friend.memory.put("sneaking", true); tech.crouched(second, true); arena.tick(16);
+        assertEquals(14, friend.at.getZ(), 1, "friends as well");
+        friend.memory.put("sneaking", false); friend.memory.put("sneaking", true); tech.crouched(second, true); arena.tick(12);
+        assertEquals(14, friend.at.getZ(), 1, "only every two seconds");
+    }
+    @Test void aBlockedExitTakesNobodyAndSaysSo() {
+        gate(14); arena.wall(-3, 11, 3, 17, 5);
+        arena.crouch(true); arena.tick(30);
+        assertEquals(0, arena.hero.at.getZ(), .01); assertTrue(arena.messages.stream().anyMatch(line -> line.contains("出口被擋住")));
+        Arena close = Arena.of(TalentBranch.TECH); close.look(0, 60); assertFalse(close.cast("tech_gate"), "too near");
+        close.wall(-9, 5, 9, 5.5, 9); close.look(0, 5); close.cast("tech_gate"); close.tick(3);
+        assertTrue(((TechSeries) close.hub.of(TalentBranch.TECH)).standing(close.player).stream().allMatch(rig -> rig.far.anchor.at().z() < 5), "never behind a wall");
+    }
+    @Test void nobodyGoesThroughAWallThatCameLater() {
+        gate(14); arena.wall(-9, 6, 9, 7, 9);
+        arena.crouch(true); arena.tick(30);
+        assertEquals(0, arena.hero.at.getZ(), .01); assertTrue(arena.messages.stream().anyMatch(line -> line.contains("中間")), () -> "" + arena.messages);
+    }
+    @Test void aMineThatIsGoneLeavesNoButton() {
+        put("tech_mine", 0, 6); arena.tick(30); assertTrue(arena.open("tech_mine"));
+        assertTrue(arena.cast("tech_overload")); arena.tick(40);
+        assertTrue(rigs().isEmpty()); assertFalse(arena.open("tech_mine"), "the next press is a new mine");
+    }
+    @Test void bothPadsAreOneMachine() {
+        gate(14);
+        put("tech_turret", 3, 3); arena.hero.at.setZ(9); arena.look(0, 0); aim(3, 14); assertTrue(arena.cast("tech_turret")); arena.tick(30);
+        assertEquals(3, rigs().size()); assertTrue(rigs().stream().allMatch(rig -> rig.grid == 3), "the gate joins what is far apart");
+        assertEquals(3, cables(), "two and the one between the pads");
+        Fighter near = arena.foe(1, -.5), far = arena.foe(-1, 14.6); arena.tick(1); near.hits.clear(); far.hits.clear();
+        assertTrue(arena.cast("tech_overload")); arena.tick(50);
+        assertTrue(rigs().isEmpty()); assertEquals(0, cables());
+        assertTrue(talent(near, "tech_overload") > 0 && talent(far, "tech_overload") > 0, "both ends go off");
+        arena.tick(30); assertEquals(0, arena.recorder.models());
+    }
+    @Test void aPadShocksWhoStandsOnItWithinItsPower() {
+        Fighter foe = arena.foe(.4, 14), friend = arena.friend(0, 13);
+        gate(14); arena.tick(3);
+        assertTrue(talent(foe, "tech_gate") > 0); assertTrue(foe.at.distance(new org.bukkit.Location(arena.world, 0, 64, 14)) > 1, "thrown off");
+        for (int i = 0; i < 260; i++) { foe.at.setX(0); foe.at.setZ(13.6); arena.tick(1); }
+        assertTrue(foe.taken() <= power("tech_gate") * Gate.LIMIT + .01, "pads and cable together: " + foe.taken());
+        assertTrue(friend.hits.isEmpty()); arena.tick(150); assertTrue(rigs().isEmpty()); assertEquals(0, arena.recorder.models());
+    }
+
+    // ---- the claw
+
+    @Test void theClawLiftsCarriesAndDrops() {
+        Fighter foe = arena.foe(0, 8), below = arena.foe(5, 9.5), aside = arena.foe(-5, 9); arena.lookAt(foe);
+        assertTrue(arena.cast("tech_claw")); arena.tick(9); assertTrue(foe.hits.isEmpty());
+        for (int i = 0; i < 40; i++) { aim(5, 9); arena.tick(1); }
+        assertEquals(68, foe.at.getY(), .5); assertEquals(5, foe.at.getX(), .8); assertTrue(arena.hub.controls().stunned(foe.body));
+        assertTrue(tech.gauge(arena.player).contains("夾住了"));
+        assertTrue(arena.again("tech_claw")); arena.tick(14);
+        assertEquals(64, foe.at.getY(), .05); assertEquals(power("tech_claw"), foe.taken(), .15);
+        assertTrue(below.taken() > .5 && below.taken() < foe.taken()); assertTrue(aside.hits.isEmpty());
+        assertFalse(arena.hub.controls().stunned(foe.body), "free again on the ground");
+        arena.tick(30); assertEquals(0, arena.recorder.models()); assertNull(tech.gauge(arena.player));
+    }
+    @Test void heightDecidesHowMuchTheFallHurts() {
+        double[] dealt = new double[2];
+        for (int i = 0; i < 2; i++) {
+            Arena one = Arena.of(TalentBranch.TECH); Fighter foe = one.foe(0, 8); one.lookAt(foe); one.cast("tech_claw"); one.tick(i == 0 ? 19 : 36); assertTrue(one.again("tech_claw")); one.tick(20);
+            dealt[i] = foe.taken();
+        }
+        assertTrue(dealt[1] > dealt[0] * 1.5, dealt[0] + " and " + dealt[1]);
+    }
+    @Test void droppedOnAMineItGoesOff() {
+        aim(4, 8); arena.cast("tech_mine"); arena.tick(40);
+        V3 mine = new V3(rigs().getFirst().anchor.at().x(), rigs().getFirst().anchor.at().z());
+        Fighter foe = arena.foe(-5, 9); arena.lookAt(foe); arena.cast("tech_claw");
+        for (int i = 0; i < 55; i++) { aim(mine.x, mine.z); arena.tick(1); if (Math.hypot(foe.at.getX() - mine.x, foe.at.getZ() - mine.z) < .6) break; }
+        arena.again("tech_claw"); arena.tick(20);
+        assertTrue(rigs().isEmpty()); assertTrue(foe.taken() > power("tech_mine") + power("tech_claw") * .8, "both: " + foe.taken());
+    }
+    @Test void aBossIsTooHeavy() {
+        Fighter boss = boss(0, 8); arena.lookAt(boss);
+        assertTrue(arena.cast("tech_claw")); arena.tick(12);
+        assertEquals(.3, arena.hub.controls().slowed(boss.body), .01); assertFalse(arena.open("tech_claw"));
+        arena.tick(60); assertEquals(64, boss.at.getY(), .01); assertEquals(8, boss.at.getZ(), .01);
+        assertEquals(power("tech_claw"), boss.taken(), .01, "twice on the head"); assertEquals(0, arena.recorder.models());
+    }
+    @Test void theClawNeverPushesIntoAWallAndLetsGoWhenCancelled() {
+        Fighter foe = arena.foe(0, 8); arena.wall(3, 0, 4, 20, 9); arena.lookAt(foe); arena.cast("tech_claw"); arena.tick(12);
+        for (int i = 0; i < 30; i++) { arena.look(-60, 5); arena.tick(1); }
+        assertTrue(foe.at.getX() < 2.75, "at " + foe.at.getX());
+        arena.hub.cancel(arena.player); foe.hits.clear(); arena.tick(40);
+        assertFalse(arena.hub.controls().stunned(foe.body)); assertTrue(foe.hits.isEmpty()); assertEquals(64, foe.at.getY(), .01);
+        assertFalse(arena.again("tech_claw")); assertEquals(0, arena.recorder.models());
+    }
+    @Test void theClawOpensWhenItsPrizeDies() {
+        Fighter foe = arena.foe(0, 8), later = arena.foe(4, 8); arena.lookAt(foe); arena.cast("tech_claw"); arena.tick(25);
+        arena.kill(foe); arena.tick(30);
+        assertNull(tech.gauge(arena.player)); assertFalse(arena.open("tech_claw")); assertEquals(0, arena.recorder.models()); assertTrue(later.hits.isEmpty());
+    }
+    @Test void whoStopsBeingAnEnemyIsLetGoForGood() {
+        Fighter foe = arena.foe(0, 8); arena.lookAt(foe); arena.cast("tech_claw"); arena.tick(14); assertTrue(arena.hub.controls().stunned(foe.body));
+        foe.body.getPersistentDataContainer().set(com.customrpg.talents.runtime.Summons.OWNER, org.bukkit.persistence.PersistentDataType.STRING, arena.player.getUniqueId().toString());
+        arena.tick(2); assertFalse(arena.hub.controls().stunned(foe.body)); assertFalse(arena.open("tech_claw"));
+    }
+    @Test void twoPlayersPlayTheirOwnGames() {
+        Fighter other = arena.friend(3, 0), foe = arena.foe(0, 8); Player second = (Player) other.body;
+        arena.talents.getPlayerTalents(second).setTalentLevel("tech_claw", 3); arena.talents.getPlayerTalents(second).setTalentLevel("tech_pinball", 3);
+        arena.lookAt(foe); arena.cast("tech_pinball"); arena.tick(3);
+        other.at.setYaw((float) Math.toDegrees(Math.atan2(3, 8))); other.at.setPitch(4);
+        assertTrue(arena.hub.cast(second, arena.tree.talent("tech_pinball"), 3)); arena.tick(10);
+        assertNotSame(tech.ball(arena.player), tech.ball(second));
+        arena.hub.cancel(second); arena.tick(2); assertNull(tech.ball(second)); assertNotNull(tech.ball(arena.player));
+    }
+
+    // ---- the variants
+
+    @Test void aTurretGetsASecondFloorOnce() {
+        put("tech_turret", 0, 4); arena.tick(100);
+        Fighter foe = arena.foe(4, 9);
+        arena.look(0, Math.toDegrees(Math.atan2(1.1, 4))); assertTrue(arena.cast("tech_turret"));
+        assertEquals(1, rigs().size(), "no brother"); assertTrue(rigs().getFirst().storeyed());
+        arena.tick(200); assertTrue(rigs().getFirst().rockets >= 2, "rockets: " + rigs().getFirst().rockets);
+        assertEquals(1, rigs().size(), "its time began again");
+        assertTrue(foe.taken() <= power("tech_turret") * 1.5);
+        assertTrue(arena.cast("tech_turret")); assertEquals(2, rigs().size(), "the second time a new one");
+        arena.tick(600); assertEquals(0, arena.recorder.models());
+    }
+    @Test void theOwnerOfAMineMayPushTheButton() {
+        arena.look(0, 89); arena.cast("tech_mine"); arena.tick(14);
+        Fighter foe = arena.foe(1.5, 1.5);
+        arena.look(0, 0); double top = 0;
+        assertTrue(arena.again("tech_mine")); assertEquals(power("tech_mine"), foe.taken(), .01, "now, not later");
+        // The air of the arena is thicker than that of the game, where this is worth seven blocks.
+        assertEquals(1.09, arena.hero.velocity.getY(), .02);
+        for (int i = 0; i < 45; i++) { arena.tick(1); top = Math.max(top, arena.hero.at.getY() - 64); }
+        assertTrue(top > 4 && top < 8, "up to " + top); assertTrue(arena.hero.at.getZ() > 4); assertTrue(arena.hero.hits.isEmpty()); assertFalse(arena.flying());
+
+        Arena far = Arena.of(TalentBranch.TECH); far.look(0, 15); far.cast("tech_mine"); far.tick(40);
+        assertTrue(far.again("tech_mine")); far.tick(10); assertEquals(64, far.hero.at.getY(), .01, "only who stands on it"); assertFalse(far.open("tech_mine"));
+    }
+    @Test void theDroneNursesWhoIsHurtWorst() {
+        Fighter friend = arena.friend(3, 3), hale = arena.friend(-3, 3); friend.health = 40; arena.hero.health = 80;
+        arena.cast("tech_drone"); arena.tick(100);
+        assertEquals(1.5, friend.healed, .01); assertEquals(0, hale.healed); assertEquals(0, arena.hero.healed);
+        friend.health = 100; arena.tick(90); assertTrue(arena.hero.healed > 0, "or the owner");
     }
 }

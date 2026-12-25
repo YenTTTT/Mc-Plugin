@@ -259,7 +259,7 @@ public abstract class SeriesRuntime implements TalentRuntime {
         return true;
     }
     protected final void mana(Player target, double amount) { if (plugin.getManaManager() != null) plugin.getManaManager().restoreMana(target, amount); }
-    /** Brings a skill back sooner. */
+    /** Brings a skill back sooner, or later when the seconds are negative: while a skill still lasts, its cooldown can be held that way. */
     protected final void hasten(Player player, String talentId, double seconds) {
         if (plugin.getTalentSkillManager() != null) plugin.getTalentSkillManager().reduceCooldown(player, talentId, seconds);
     }
@@ -268,6 +268,19 @@ public abstract class SeriesRuntime implements TalentRuntime {
     protected static void avert(EntityDamageEvent event) {
         if (event.getCause() == EntityDamageEvent.DamageCause.KILL) return;
         event.setDamage(0); event.setCancelled(true);
+    }
+
+    /** Fire, poison, thorns and wounds that go on hurting strike nobody. For the hook mitigate: what catches, parries or answers one blow waits for a real one. */
+    protected final boolean lingering(EntityDamageEvent event, LivingEntity attacker) {
+        var monsters = plugin.getMonsterCombat();
+        if (monsters != null && monsters.wounding() != null || SkillDamageGuard.isPeriodic(attacker) || SkillDamageGuard.isFireTick(attacker)) return true;
+        var cause = event.getCause();
+        return cause != null && switch (cause) { case FIRE, FIRE_TICK, LAVA, HOT_FLOOR, POISON, WITHER, THORNS, FALL -> true; default -> false; };
+    }
+
+    /** The caster or a friend walks faster for a while. Giving it again renews it. */
+    protected final void speed(Cast cast, Player player, double share, int ticks) {
+        hub.physique().lend(player, cast.skill, org.bukkit.attribute.Attribute.MOVEMENT_SPEED, share, org.bukkit.attribute.AttributeModifier.Operation.MULTIPLY_SCALAR_1, ticks);
     }
 
     // ---- movement
@@ -301,6 +314,21 @@ public abstract class SeriesRuntime implements TalentRuntime {
 
     // ---- projectiles and visuals
 
+    /** Something an enemy shot or threw, seen in flight. The shooter is null for what monsters conjure; it flew in from against its velocity. */
+    public record Incoming(Location at, Vector velocity, LivingEntity shooter, Runnable stop) {}
+    /** A player's trident and ender pearl are items: to remove them in flight would be to destroy them. */
+    public static boolean catchable(Projectile shot) { return !((shot instanceof Trident || shot instanceof EnderPearl) && shot.getShooter() instanceof Player); }
+    /** What enemies of this player have in the air around a place right now. Stop what your skill catches. */
+    protected final List<Incoming> incoming(Player source, Location at, double radius) {
+        List<Incoming> found = new ArrayList<>();
+        for (Entity entity : at.getWorld().getNearbyEntities(at, radius, radius, radius))
+            if (entity instanceof Projectile shot && catchable(shot) && !(shot instanceof AbstractArrow arrow && arrow.isInBlock()) && shot.getShooter() instanceof LivingEntity shooter && targeting.enemy(source, shooter)
+                    && shot.getLocation().distanceSquared(at) <= radius * radius) found.add(new Incoming(shot.getLocation(), shot.getVelocity(), shooter, shot::remove));
+        if (plugin.getMonsterCombat() != null) for (var missile : plugin.getMonsterCombat().missiles())
+            if (missile.at().getWorld().equals(at.getWorld()) && missile.at().distanceSquared(at) <= radius * radius) found.add(new Incoming(missile.at(), missile.velocity(), null, missile::finish));
+        return found;
+    }
+
     protected final Shot shoot(Cast cast, Location from, Vector velocity) { return new Shot(hub, cast, from, velocity); }
     /** Sends a configured shot on its way; the first step happens next tick. */
     protected final boolean launch(Shot shot) { return shots.size() + newShots.size() < MAX_SHOTS && newShots.add(shot); }
@@ -321,7 +349,7 @@ public abstract class SeriesRuntime implements TalentRuntime {
     protected final UUID show(Cast cast, VfxRuntime.Effect effect) { return show(cast, cast.source.getLocation(), Targeting.flat(cast.source), effect); }
     /** An anchor that stays on an entity until the cast or the entity ends, or until nobody uses it any more. Show the effect at the entity's location. */
     protected final Anchor follow(Cast cast, Entity entity, double height) {
-        Anchor anchor = new Anchor(v(entity.getLocation()));
+        Anchor anchor = new Anchor(v(entity.getLocation()).add(new VfxMath.V(0, height, 0)));
         follows.add(new Follow(cast, entity, height, new WeakReference<>(anchor)));
         return anchor;
     }
@@ -346,7 +374,7 @@ public abstract class SeriesRuntime implements TalentRuntime {
         for (var iterator = follows.iterator(); iterator.hasNext(); ) {
             Follow follow = iterator.next();
             Anchor anchor = follow.anchor.get();
-            if (anchor != null && !anchor.ended() && alive(follow.cast) && !follow.entity.isDead() && follow.entity.isValid()) {
+            if (anchor != null && !anchor.ended() && alive(follow.cast) && !follow.entity.isDead() && follow.entity.isValid() && follow.entity.getWorld().equals(follow.cast.origin.getWorld())) {
                 anchor.move(v(follow.entity.getLocation()).add(new VfxMath.V(0, follow.height, 0)));
                 continue;
             }

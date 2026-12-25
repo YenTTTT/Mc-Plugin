@@ -2,7 +2,7 @@
 # 威力 power：整招全部命中一個目標時，相當於幾秒的普攻傷害（1.0 = 一秒）。
 # 「隻份」：小雞算 1，母雞算 2。撒米、鬥雞、衝鋒都看雞群有幾隻份，算到 12 為止。
 branch: CHICKEN
-version: 2
+version: 3
 focus: EGG
 signature:
   name: 雞群
@@ -222,3 +222,116 @@ talents:
     values:
       health: [0.20, 0.25, 0.30]
       cooldown: [180, 150, 120]
+  chicken_egg_rotten:
+    name: 臭蛋
+    type: PASSIVE
+    changes: chicken_egg
+    icon: SLIME_BALL
+    slot: 18
+    max-rank: 1
+    points: 3
+    after: ['chicken_egg:3']
+    text:
+      - '蹲下丟的是臭蛋：不黏頭、沒小雞，臭 {radius} 格，{duration} 秒。'
+      - '聞到的敵人攻擊弱 {weak%}，小怪會被熏跑 {flee} 秒。'
+      - '同一隻每 {immune} 秒只會被熏跑一次。'
+    values:
+      radius: 2
+      duration: 3
+      weak: 0.15
+      flee: 1.5
+      immune: 8
+  chicken_duster:
+    name: 雞毛撢子
+    type: ACTIVE
+    kind: 近身
+    icon: BRUSH
+    slot: 26
+    max-rank: 3
+    points: 3
+    cooldown: 6
+    mana: 6
+    power: [0.97, 1.11, 1.25]
+    text:
+      - '台灣小孩的惡夢。連按三下，每下隔 {window} 秒內：'
+      - '左臉、右臉，最後往屁股一撈，打飛出去。'
+      - '打頂著荷包蛋的敵人，雞毛裡會抖出一隻小雞。'
+      - '挨打的敵人，雞群也會優先去啄。'
+    values:
+      window: 1.2
+      range: 3.6
+  chicken_rooster_streak:
+    name: 連勝
+    type: PASSIVE
+    changes: chicken_rooster
+    icon: BELL
+    slot: 27
+    max-rank: 1
+    points: 8
+    after: ['chicken_rooster:3']
+    text:
+      - '對手倒下，鬥雞就找 {reach} 格內的下一個重打一輪。'
+      - '一次最多加賽 {more} 場。'
+      - '對手還站著，牠走之前回身補一腳，多 {kick%} 傷害。'
+    values:
+      reach: 8
+      more: 2
+      kick: 0.2
+  chicken_hex:
+    name: 變雞術
+    type: ACTIVE
+    kind: 變形
+    icon: BLUE_EGG
+    slot: 35
+    max-rank: 3
+    points: 8
+    cooldown: 18
+    mana: 14
+    power: [0.78, 0.89, 1.00]
+    text:
+      - '準星上的敵人變成雞 {duration} 秒，只會散步和咕咕叫。'
+      - '挨打就變回來，並受到全部傷害。你的雞群不啄自己人。'
+      - '沒人碰牠，變回來時會下一顆蛋，雞群多一隻。'
+      - '首領變不動：母雞蒙牠的眼，攻擊弱 {weak%}，最後一啄。'
+    values:
+      range: 16
+      duration: 4
+      weak: 0.25
+  chicken_nest_gold:
+    name: 金雞蛋
+    type: PASSIVE
+    changes: chicken_nest
+    icon: GOLD_NUGGET
+    slot: 36
+    max-rank: 1
+    points: 15
+    after: ['chicken_nest:3']
+    text:
+      - '母雞起身時留下金蛋，窩裡坐過幾人就幾顆，最多 {most} 顆。'
+      - '走過去撿：回復 {heal%} 生命，再擋 {shell%}。每人一顆。'
+      - '放 {last} 秒沒人撿就壞掉。'
+    values:
+      most: 4
+      heal: 0.04
+      shell: 0.04
+      last: 10
+  chicken_line:
+    name: 老鷹抓小雞
+    type: ACTIVE
+    kind: 走位
+    icon: LEAD
+    slot: 44
+    max-rank: 3
+    points: 15
+    cooldown: 16
+    mana: 12
+    power: [1.24, 1.42, 1.60]
+    text:
+      - '{duration} 秒內小雞排隊跟著你跑，雞群越大隊伍越長。'
+      - '碰到隊伍的敵人被啄，減速 {slow%}。你跑快 {pace%}。'
+      - '繞敵人跑一圈，踩回隊伍或掉的羽毛就圍成了：'
+      - '全隊撲上去，一半的威力在這一下，第二圈再少一半。'
+    values:
+      duration: 6
+      slow: 0.20
+      pace: 0.15

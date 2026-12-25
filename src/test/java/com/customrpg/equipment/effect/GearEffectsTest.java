@@ -317,7 +317,7 @@ class GearEffectsTest {
     }
     @Test void thePlumeMakesFallsHarmless() { wear("golden_plume"); var fall = blow(null, DamageCause.FALL, 99); gear.onFall(fall); assertTrue(fall.isCancelled()); }
     @Test void whoeverCrouchesInTheAirGlidesAllTheWay() {
-        wear("golden_plume"); arena.hero.at.setY(Arena.FLOOR + 70); fall(20, false); assertEquals(0, arena.hero.potion(PotionEffectType.SLOW_FALLING), "only those who crouch");
+        wear("golden_plume"); arena.hero.at.setY(Arena.FLOOR + 140); fall(20, false); assertEquals(0, arena.hero.potion(PotionEffectType.SLOW_FALLING), "only those who crouch");
         fall(10, true); assertEquals(60, fall(60, true), "without falling in between"); fall(15, false); assertEquals(0, arena.hero.potion(PotionEffectType.SLOW_FALLING));
         arena.hero.at.setY(Arena.FLOOR); arena.hero.memory.put("FallDistance", 0f); arena.tick(5);
         arena.hero.memory.put("sneaking", true); arena.tick(20); assertEquals(0, arena.hero.potion(PotionEffectType.SLOW_FALLING), "nobody glides on the ground");

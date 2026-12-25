@@ -2,11 +2,12 @@
 # 威力 power：整招全部命中一個目標時，相當於幾秒的普攻傷害（1.0 = 一秒）。大絕上限 8，一般技能上限 2.5。
 # 這一系的 power 是以「練」計算：沒有氣或只有「纏」時打七成，「硬」打十四成。撲克牌和圓不受影響。
 # 大絕照同樣的比例，但它的 power 是以「硬」計算：滿氣又拍滿才拿得到，「練」約七成，沒有氣一半。
+# 堅、利滾利、轉轉拳和聖鏈不照這個比例，氣對它們的用處寫在各自的說明裡。
 # 氣的刻度寫在程式裡：上限 100，10 點是纏、40 點是練、90 點是硬。
 # 說明 text 可以寫 {數值名稱}，例如 {range}；加 % 會顯示成百分比，例如 {guard%}。
 # 一個數字代表每一級都相同；寫成清單就是每一級各一個。
 branch: HUNTER
-version: 2
+version: 3
 focus: AMETHYST_SHARD
 signature:
   name: 聚氣
@@ -218,3 +219,119 @@ talents:
       - '生命低於 40% 時，聚氣快 {haste%}，挨打也不會散氣。'
     values:
       haste: [0.4, 0.6, 0.8]
+  nen_cards_joker:
+    name: 鬼牌
+    type: PASSIVE
+    changes: nen_cards
+    icon: MAP
+    slot: 18
+    max-rank: 1
+    points: 3
+    after: ['nen_cards:3']
+    text:
+      - '第四張換成鬼牌，看顏色知道抽到什麼：橘色炸開 {radius} 格，'
+      - '綠色多 {aura} 點氣，紅色補 {heal%} 生命，紫色暈他 {stun} 秒。'
+      - '鬼牌落地就發作，不會被念線彈回來。'
+    values:
+      radius: 2
+      aura: 15
+      heal: 0.02
+      stun: 0.5
+  nen_en_pull:
+    name: 收圓
+    type: PASSIVE
+    changes: nen_en
+    icon: HEART_OF_THE_SEA
+    slot: 27
+    max-rank: 1
+    points: 8
+    after: ['nen_en:3']
+    text:
+      - '圓張開以後再按一次，它就縮回你身上。'
+      - '感應到的敵人都被拖近 {pull} 格，每個再給 {feed} 點氣。'
+      - '首領拖不動，但一樣算三個。'
+    values:
+      pull: 2.5
+      feed: 6
+  nen_chain_holy:
+    name: 聖鏈
+    type: PASSIVE
+    changes: nen_chain
+    icon: GOLDEN_APPLE
+    slot: 36
+    max-rank: 1
+    points: 15
+    after: ['nen_chain:3']
+    text:
+      - '看著受傷的隊友，或自己受傷時蹲著放，鎖鏈就去救人：'
+      - '補 {heal%} 生命，解掉壞效果。氣到練、到硬，各多 {more%}。'
+      - '對方沒受傷也沒中招，就照舊去綁敵人。'
+    values:
+      heal: 0.08
+      more: 0.03
+  nen_ken:
+    name: 堅
+    type: ACTIVE
+    kind: 防護
+    icon: SHIELD
+    slot: 26
+    max-rank: 3
+    points: 3
+    cooldown: 10
+    mana: 8
+    power: 0
+    text:
+      - '氣全部放到身外：敵人的傷害少 {guard%}，誰也推不動你。'
+      - '每秒燒 {burn} 點氣，蹲著也補不回來，最久 {hold} 秒。'
+      - '再按一次、氣燒完，或放耗氣的招，就會炸開 {radius} 格。'
+      - '擋掉越多，炸得越痛。收掉以後才開始算冷卻。'
+    values:
+      guard: [0.24, 0.27, 0.30]
+      burn: 8
+      hold: 15
+      radius: 3
+      burst: [0.46, 0.53, 0.60]
+  nen_loan:
+    name: 利滾利
+    type: ACTIVE
+    kind: 標記
+    icon: WRITABLE_BOOK
+    slot: 35
+    max-rank: 3
+    points: 8
+    cooldown: 15
+    mana: 8
+    power: [1.35, 1.52, 1.70]
+    text:
+      - '借敵人 20 點氣。他頭上的帳會自己漲，你每打中他也漲。'
+      - '漲到 100 就滿。再按一次或過 {seconds} 秒，連本帶利收回。'
+      - '帳越大越痛，氣也多還你最多 20 點。他打你，就算還一點。'
+      - '他死了，10 格內最近的敵人繼承。'
+    values:
+      range: 16
+      seconds: 10
+      start: 0.24
+      rate: 0.03
+      blow: 0.035
+      paid: 0.02
+  nen_wind:
+    name: 轉轉拳
+    type: ACTIVE
+    kind: 近身
+    icon: WIND_CHARGE
+    slot: 44
+    max-rank: 3
+    points: 15
+    cooldown: 10
+    mana: 10
+    power: [1.35, 1.52, 1.70]
+    text:
+      - '連按，按一下手臂轉一圈，最多 {turns} 圈。慢慢按，一下算兩圈。'
+      - '停手半秒就揮出去，打 {reach} 格。每多一圈，威力多 {turn%}。'
+      - '轉到 8 圈以上，他會飛出去 8 格。'
+      - '耗氣。氣 40 點先送 2 圈，90 點先送 4 圈。'
+    values:
+      turns: 10
+      start: 0.25
+      turn: 0.075
+      reach: 4

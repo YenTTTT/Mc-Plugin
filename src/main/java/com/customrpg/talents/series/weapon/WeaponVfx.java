@@ -94,8 +94,11 @@ final class WeaponVfx {
     /** A straw figure that takes the blows in a demonstration. */
     static final class Dummy implements Effect {
         private static final Look STRAW = Look.block("hay_block[axis=y]");
-        private final int ticks; private final int[] blows;
-        Dummy(int ticks, int... blows) { this.ticks = ticks; this.blows = blows; }
+        private final int ticks; private final int[] blows; private final Anchor feet;
+        Dummy(int ticks, int... blows) { this(ticks, new Anchor(V.ZERO), blows); }
+        /** One that is dragged about by its feet. */
+        Dummy(int ticks, Anchor feet, int... blows) { this.ticks = ticks; this.feet = feet; this.blows = blows; }
+        @Override public V offset() { return feet.at(); }
         @Override public int duration() { return ticks; }
         @Override public void frame(int age, Canvas c) {
             double lean = 0, size = pop(span(age, 0, 8)) * (1 - in(span(age, ticks - 7, ticks)));
@@ -111,6 +114,26 @@ final class WeaponVfx {
             c.model(1, STRAW, turn.rotate(new V(0, 1.08 * size, 0)), new V(.5, .72, .34).mul(size), turn);
             c.model(2, WOOD, turn.rotate(new V(0, 1.26 * size, 0)), new V(1.2, .12, .12).mul(size), turn);
             c.model(3, STRAW, turn.rotate(new V(0, 1.65 * size, 0)), new V(.36, .36, .36).mul(size), turn);
+        }
+    }
+
+    /** Whoever fights in a demonstration in which the fighter moves. It turns with its anchor; value is how far the arms are spread. */
+    static final class Fencer implements Effect {
+        private static final Look COAT = Look.block("blue_terracotta"), SKIN = Look.block("stripped_birch_log[axis=y]"), HAT = Look.block("hay_block[axis=y]");
+        private final int ticks; private final Anchor feet;
+        Fencer(int ticks, Anchor feet) { this.ticks = ticks; this.feet = feet; }
+        @Override public int duration() { return ticks; }
+        @Override public V offset() { return feet.at(); }
+        @Override public V direction() { return feet.direction(); }
+        @Override public void frame(int age, Canvas c) {
+            double size = pop(span(age, 0, 6)) * (1 - in(span(age, ticks - 6, ticks)));
+            if (size < .05) return;
+            for (int s = -1; s <= 1; s += 2) {
+                c.beam((s + 1) / 2, WRAP, new V(s * .16, 0, 0).mul(size), new V(s * .1, .75, 0).mul(size), .22 * size);
+                c.beam(3 + (s + 1) / 2, SKIN, new V(s * .24, 1.32, 0).mul(size), new V(s * (.34 + .4 * feet.value), .8 + .5 * feet.value, .1).mul(size), .17 * size);
+            }
+            c.model(2, COAT, new V(0, 1.08, 0).mul(size), new V(.5, .7, .28).mul(size), Quat.IDENTITY);
+            c.model(5, SKIN, new V(0, 1.62, 0).mul(size), .4 * size); c.model(6, HAT, new V(0, 1.85, 0).mul(size), new V(.8, .1, .8).mul(size), Quat.IDENTITY); c.model(7, HAT, new V(0, 1.95, 0).mul(size), new V(.4, .16, .4).mul(size), Quat.IDENTITY);
         }
     }
 
@@ -238,16 +261,31 @@ final class WeaponVfx {
 
     // ---- twin blades
 
+    /** How far out the blades circle and how far they have turned. Nobody has to steer it: then both stay as they began. */
+    static final class Reel {
+        private final List<double[]> past = new ArrayList<>(); private double pace = Whirl.TURN;
+        Reel(double radius) { past.add(new double[]{0, radius}); }
+        /** Once every tick, with the turn of this tick and the distance the blades strive for. */
+        void step(double turn, double radius) { double[] last = past.getLast(); pace = turn; past.add(new double[]{last[0] + turn, last[1] + (radius - last[1]) * .3}); }
+        double pace() { return pace; }
+        double turned(double t) { return at(t, 0) + Math.max(0, t - past.size() + 1) * pace; }
+        double radius(double t) { return at(t, 1); }
+        private double at(double t, int part) {
+            int i = Math.clamp((int) t, 0, past.size() - 1), j = Math.min(i + 1, past.size() - 1);
+            return past.get(i)[part] + (past.get(j)[part] - past.get(i)[part]) * Math.clamp(t - i, 0, 1);
+        }
+    }
+
     static final class Whirl extends Stage {
         static final double TURN = .42, GRIP = .85;
         static final int OPEN = 6;
         private final Anchor body; private final List<Motion> blades; private final int ticks; private final Strikes strikes; private final int tint;
         Whirl(Anchor stage, Anchor body, List<Motion> blades, int ticks, Strikes strikes, int tint) { super(stage, ticks + 6); this.body = body; this.blades = blades; this.ticks = ticks; this.strikes = strikes; this.tint = tint; }
-        static Motion motion(Anchor body, double phase, double radius) {
+        static Motion motion(Anchor body, double phase, Reel reel) {
             return t -> {
-                double grow = pop(span(t, 0, OPEN)), a = phase + TURN * t;
+                double grow = pop(span(t, 0, OPEN)), a = phase + reel.turned(t), radius = reel.radius(t), grip = GRIP + .5 * Math.max(0, radius - 3.2);
                 V out = VfxMath.polar(1, a, 0), axis = out.add(V.UP.mul(.17 * Math.sin(t * .23 + phase)));
-                return new Pose(body.at().add(out.mul(GRIP * grow)).add(V.UP.mul(.98 + .1 * Math.sin(t * .31 + phase))), orient(axis, V.UP.mul(-1)), (radius - GRIP) / 1.95 * Math.max(.1, grow));
+                return new Pose(body.at().add(out.mul(grip * grow)).add(V.UP.mul(.76 + .1 * Math.sin(t * .31 + phase))), orient(axis, V.UP.mul(-1)), (radius - grip) / 1.95 * Math.max(.1, grow));
             };
         }
         @Override public void frame(int age, Canvas c) {
@@ -255,7 +293,7 @@ final class WeaponVfx {
             strikes.draw(c, 24, age);
             V middle = here(c, body.at());
             double closing = span(age, ticks, ticks + 6);
-            for (int i = 0; i < blades.size(); i++) ribbon(c, i * 8, 7, blades.get(i), Math.min(age, ticks), .75, new V(.1, .5, 0), new V(.1, 1.9, 0), i == 0 ? tint : 0x5B6675, 1 - closing, here);
+            for (int i = 0; i < blades.size(); i++) ribbon(c, i * 8, 7, blades.get(i), Math.min(age, ticks), .75, new V(.1, 1.05, 0), new V(.1, 1.9, 0), i == 0 ? tint : 0x5B6675, 1 - closing, here);
             if (age == 0) { c.sound(Layer.IMPACT, "item.armor.equip_diamond", .8f, .8f); c.sound(Layer.BODY, "item.trident.riptide_1", .35f, 1.5f); }
             if (age % 8 == 4 && age < ticks) c.sound(Layer.BODY, "entity.player.attack.sweep", .4f, 1.25f + .25f * (age / 8 % 2));
             if (age % 3 == 0 && age < ticks) c.point(Layer.DECORATION, Paint.moving(ParticleKind.POOF, VfxMath.polar(1, age, .1), .08), middle.add(VfxMath.polar(1.9, age * 1.3, .1)));
@@ -266,14 +304,14 @@ final class WeaponVfx {
     static final class Landing implements Effect {
         private final double size; private final Strikes strikes;
         Landing(double size, Strikes strikes) { this.size = size; this.strikes = strikes; }
-        @Override public int duration() { return 14; }
+        @Override public int duration() { return 9; }
         @Override public void frame(int age, Canvas c) {
             strikes.draw(c, 10, age);
             if (age == 0) {
                 crash(c, V.ZERO, (int) (10 * size), .1 * size);
                 c.sound(Layer.IMPACT, "item.trident.hit_ground", .8f, 1.05f);
             }
-            debris(c, 0, RUBBLE, 5, V.ZERO, .1 * size, .3, age, .18 * size * (1 - span(age, 6, 13)) + .01);
+            debris(c, 0, RUBBLE, 5, V.ZERO, .1 * size, .3, age, .18 * size * (1 - span(age, 4, 9)) + .01);
         }
     }
 
@@ -282,6 +320,8 @@ final class WeaponVfx {
     static final class Smash implements Effect {
         static final int LEAP = 14;
         private static final V SHOULDER = new V(-.75, 1.75, .1);
+        /** Afterwards it tips over to the right, out of the sight of whoever swung it: how far its head rolls, and which way that points. */
+        static final V ROLLED = new V(-1.15, 0, .5), TIPPED = new V(.94, 0, .34);
         private static final double UP = Math.toRadians(-100), DOWN = Math.toRadians(106), SIZE = 1.3;
         private final Motion motion; private final V target; private final double radius; private final List<V> called; private final Strikes strikes; private final int tint;
         /** Called are the places of the weapons the blow wakes up. */
@@ -294,7 +334,7 @@ final class WeaponVfx {
             V hand = target.sub(last.rotate(new V(.8, 2.3, 0)).mul(SIZE));
             Pose struck = new Pose(hand.add(last.rotate(grip).mul(SIZE)), last, SIZE);
             return t -> {
-                if (t >= LEAP) return t < LEAP + 4 ? struck : stand(Kind.HAMMER, rest, .05).from(struck, 8).at(t - LEAP - 4);
+                if (t >= LEAP) return t < LEAP + 3 ? struck : stand(Kind.HAMMER, rest, .05).from(struck, 6).at(t - LEAP - 3);
                 double a = t < 8 ? UP * out(t / 8) : UP + (DOWN - UP) * Math.pow(span(t, 8, LEAP), 1.4), size = SIZE * (.3 + .7 * pop(span(t, 0, 5)));
                 Quat turn = swing(way, a);
                 return new Pose(leap(landing, t / LEAP).add(SHOULDER).lerp(hand, in(span(t, 5, LEAP))).add(turn.rotate(grip).mul(size)), turn, size);
@@ -394,6 +434,7 @@ final class WeaponVfx {
     static final class Bulwark extends TrackedEffect {
         static final int DROP = 6;
         static final double SIZE = .7, AHEAD = 2.1;
+        private static final double DUG = .5;
         private final V place; private final List<V> kept; private int folded = -1;
         /** Ends with its signal. Kept are the feet of everybody behind it. */
         Bulwark(Anchor signal, V place, List<V> kept, int ticks) { super(signal, ticks + 8, 5); this.place = place; this.kept = List.copyOf(kept); }
@@ -401,7 +442,8 @@ final class WeaponVfx {
             V arm = new V(1, 1.2, .5), top = rest.at().add(new V(.1, 1.5, -.2));
             Quat side = orient(V.UP, LEFT);
             return t -> {
-                if (t >= DROP) return stand(Kind.SHIELD, rest, .09).at(t - DROP);
+                // After the blow it digs itself in, so that those behind it still see whom they fight.
+                if (t >= DROP) { Pose set = stand(Kind.SHIELD, rest, .09).at(t - DROP); return new Pose(set.at().sub(V.UP.mul(DUG * smooth(span(t, DROP, DROP + 6)))), set.turn(), set.size()); }
                 double size = SIZE * (.25 + .75 * pop(span(t, 0, 4)));
                 if (t < 4) return new Pose(arm.lerp(top, out(t / 4)), side.slerp(rest.turn(), smooth(t / 4)), size);
                 return new Pose(top.lerp(rest.at(), in(span(t, 4, DROP))), rest.turn(), SIZE);
@@ -415,10 +457,12 @@ final class WeaponVfx {
             for (int s = -1; s <= 1; s += 2) if (open > .03) {
                 int slot = s < 0 ? 0 : 3;
                 Quat turn = Quat.axis(V.UP, s * (.35 + .25 * (1 - open)));
-                V hinge = place.add(new V(s * .62, 0, -.06)), middle = hinge.add(turn.rotate(new V(s * .62 * open, .48, 0)));
-                c.model(slot, PLATE, middle, new V(1.22 * open, 1.15, .1), turn);
-                c.model(slot + 1, STEEL, middle.add(new V(0, .6, 0)), new V(1.26 * open, .1, .17), turn);
-                c.model(slot + 2, GOLD, middle.add(turn.rotate(new V(0, .1, .07))), new V(.26 * open, .26, .08), turn.mul(Quat.axis(V.FORWARD, Math.PI / 4)));
+                // A low board and a rail over it: a wall from the front, a window from behind.
+                V hinge = place.add(new V(s * .62, 0, -.06)), middle = hinge.add(turn.rotate(new V(s * .62 * open, 0, 0))), post = hinge.add(turn.rotate(new V(s * 1.24 * open, .5, 0)));
+                c.model(slot, PLATE, middle.add(V.UP.mul(.2)), new V(1.22 * open, .5, .12), turn);
+                c.model(slot + 1, STEEL, middle.add(V.UP.mul(.84)), new V(1.3 * open, .1, .17), turn);
+                c.model(slot + 2, STEEL, post, new V(.18, 1.3 * open, .2), turn);
+                c.model(s < 0 ? 36 : 37, GOLD, post.add(V.UP.mul(.72 * open)), new V(.24 * open, .24, .24), turn.mul(Quat.axis(V.FORWARD, Math.PI / 4)));
             }
             // Three small plates rise around everybody it covers.
             double up = span(t, 1, 12);

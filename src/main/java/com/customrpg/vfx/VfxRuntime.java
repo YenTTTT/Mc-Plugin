@@ -113,7 +113,7 @@ public final class VfxRuntime {
         public Limits {
             if(models<0||models>1024||ownerModels<0||ownerModels>256||modelUpdates<1||modelUpdates>1024)throw new IllegalArgumentException("Unsafe model limits");
             if(instances<1||instances>128||perOwner<1||perOwner>16||samples<128||samples>16384||viewerSends<24||viewerSends>512||globalSends<64||globalSends>16000||deliveryChecks<128||deliveryChecks>64000||sounds<1||sounds>64||distance<8||distance>48)throw new IllegalArgumentException("Unsafe VFX limits");}
-        public static Limits defaults(){return new Limits(128,12,8192,240,4000,16000,32,40,1024,128,600);}
+        public static Limits defaults(){return new Limits(128,16,8192,240,4000,16000,32,40,1024,128,600);}
     }
     public interface Transport {
         boolean valid(Pose pose);
@@ -321,8 +321,8 @@ public final class VfxRuntime {
             if(slot<0||root!=this&&slot>=CHILD_SLOTS)throw new IllegalArgumentException("Model slot out of range");
             slot+=slots*CHILD_SLOTS;
             V at=frame.point(local);
-            // A beam may be as long as an effect may reach.
-            if(Math.abs(scale.x())>32||Math.abs(scale.y())>32||Math.abs(scale.z())>32)throw new IllegalArgumentException("Model scale limit");
+            // A beam may be as long as an effect may reach. A shot from afar or a teleport can stretch one further: that part is left out, the effect goes on.
+            if(Math.abs(scale.x())>32||Math.abs(scale.y())>32||Math.abs(scale.z())>32){rejectedModels++;return;}
             if(at.sub(instance.pose.origin).length()>instance.effect.extent()){rejectedModels++;return;}
             var drawn=instance.models.get(slot);
             if(drawn==null){

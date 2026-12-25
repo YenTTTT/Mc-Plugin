@@ -3,7 +3,7 @@
 # 風門的加成另外算：一支箭穿過一道門約多三成威力，兩道約多五成。
 # 說明 text 可以寫 {數值名稱}，例如 {range}；加 % 會顯示成百分比。
 branch: BOW
-version: 2
+version: 3
 focus: BOW
 signature:
   name: 風門
@@ -202,3 +202,111 @@ talents:
       - '連射、重箭、躍後一箭和真的弓弩都能用。'
     values:
       still: [2.5, 2, 1.5]
+  bow_kick:
+    name: 旋身踢
+    type: ACTIVE
+    kind: 近身
+    icon: LEATHER_BOOTS
+    slot: 26
+    max-rank: 3
+    points: 3
+    cooldown: 8
+    mana: 8
+    power: [0.92, 1.06, 1.20]
+    text:
+      - '把面前 {reach} 格的敵人往前踢飛 {back} 格，再補一箭。'
+      - '敵人飛過風門會再射出 {through} 格，多受 {bonus%} 威力。'
+      - '首領踢不動，換你往後彈開 {spring} 格再放箭。'
+      - '沒踢到人，那一箭還是會射出去。'
+    values:
+      reach: 3
+      range: 20
+      back: 6
+      through: 8
+      bonus: 0.3
+      spring: 3
+  bow_vortex:
+    name: 懸風
+    type: ACTIVE
+    kind: 牽引
+    icon: AZALEA_LEAVES
+    slot: 35
+    max-rank: 3
+    points: 8
+    cooldown: 12
+    mana: 12
+    power: [1.19, 1.37, 1.55]
+    text:
+      - '在瞄準處掛一團風 {seconds} 秒，接住最多 3 支你的箭。'
+      - '接滿、再按一次或時間到：把 {radius} 格內的敵人拉近拋起。'
+      - '每接一支箭，這一下多 {more%}，接住的箭也會射出去。'
+      - '首領拉不動，傷害照吃。'
+    values:
+      range: 16
+      seconds: 8
+      radius: 5
+      more: 0.15
+  bow_spirits:
+    name: 雙弓靈
+    type: ACTIVE
+    kind: 召喚
+    icon: BOW
+    slot: 44
+    max-rank: 3
+    points: 15
+    cooldown: 20
+    mana: 14
+    power: [1.23, 1.42, 1.60]
+    text:
+      - '兩把風做的弓跟在肩後 {seconds} 秒，你射誰就射誰。'
+      - '最快 0.7 秒一輪；你不射，牠們每 2 秒射最近的敵人。'
+      - '你離風門 {near} 格內，牠們會站到門邊，穿門放箭。'
+    values:
+      seconds: 10
+      range: 22
+      near: 4
+  bow_gate_turn:
+    name: 逆風門
+    type: PASSIVE
+    changes: bow_gate
+    icon: SHIELD
+    slot: 18
+    max-rank: 1
+    points: 3
+    after: ['bow_gate:3']
+    text:
+      - '敵人的箭和飛彈碰到這道門，會掉頭射回去。'
+      - '每道門擋 {times} 次，每次相當於 {share} 秒的普攻。'
+    values:
+      share: 0.25
+      times: 3
+  bow_fan_spread:
+    name: 散射
+    type: PASSIVE
+    changes: bow_fan
+    icon: FIREWORK_ROCKET
+    slot: 27
+    max-rank: 1
+    points: 8
+    after: ['bow_fan:3']
+    text:
+      - '蹲著放：五箭同時散開 {degrees} 度，各找各的敵人。'
+      - '貼到面前的敵人，沒人認領的箭全歸他。'
+    values:
+      degrees: 60
+  bow_rain_pole:
+    name: 定音箭
+    type: PASSIVE
+    changes: bow_rain
+    icon: TRIDENT
+    slot: 36
+    max-rank: 1
+    points: 15
+    after: ['bow_rain:3']
+    text:
+      - '最後一波換成一支比人還高的箭，插在正中央。'
+      - '{radius} 格內受兩波的傷害，暈眩 {stun} 秒。'
+      - '箭插著的地方會立起一道風門。'
+    values:
+      radius: 1.8
+      stun: 0.8

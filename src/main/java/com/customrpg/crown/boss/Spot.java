@@ -21,8 +21,11 @@ public final class Spot {
     public Spot onHit(Hit action) { hit = action; return this; }
     /** Told once, when it has taken everything. The spot is gone by then. */
     public Spot onBreak(Hit action) { broken = action; return this; }
-    /** A closed spot can be struck, but nothing comes of it. */
-    public Spot open(boolean open) { closed = !open; return this; }
+    /** A closed spot is no target: blows glance off, and skills that look for an enemy pass it by. */
+    public Spot open(boolean open) {
+        if (closed == open) { closed = !open; body.setInvulnerable(closed); }
+        return this;
+    }
     public boolean open() { return !closed && !gone; }
     public double left() { return left; }
     public Location at() { return body.getLocation(); }

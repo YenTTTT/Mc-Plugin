@@ -78,7 +78,7 @@ class TalentSkillManagerTest {
     @Test void cooldownsCanBeShortenedButSurviveEverythingElse() {
         skills.castSkillDirectly(player, "fire_bolt"); skills.reduceCooldown(player, "fire_bolt", 2.5); assertEquals(3500, skills.remaining(player, "fire_bolt"));
         skills.reduceCooldown(player, "never_cast", 5); skills.prune(); assertEquals(3500, skills.remaining(player, "fire_bolt"));
-        skills.reduceCooldown(player, "fire_bolt", 100); skills.prune(); assertEquals(0, skills.remaining(player, "fire_bolt")); assertTrue(skills.castSkillDirectly(player, "fire_bolt"));
+        skills.reduceCooldown(player, "fire_bolt", -2); assertEquals(5500, skills.remaining(player, "fire_bolt"), "held back while the skill lasts"); skills.reduceCooldown(player, "fire_bolt", 100); skills.reduceCooldown(player, "fire_bolt", -200); assertEquals(0, skills.remaining(player, "fire_bolt"), "what is over stays over"); skills.prune(); assertEquals(0, skills.remaining(player, "fire_bolt")); assertTrue(skills.castSkillDirectly(player, "fire_bolt"));
         skills.resetCooldowns(player); assertEquals(0, skills.remaining(player, "fire_bolt"));
     }
 }

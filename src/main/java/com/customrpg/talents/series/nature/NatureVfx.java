@@ -110,6 +110,14 @@ final class NatureVfx {
         }
     }
 
+    /** A seed on somebody of this height, for demonstrations: a bud that opens at a tick. */
+    static final class Ridden implements Effect {
+        private final MarkField.Spot spot = new MarkField.Spot(V.ZERO, 4); private final int life, opens;
+        Ridden(double height, int life, int opens) { spot.height = height; this.life = life; this.opens = opens; }
+        @Override public int duration() { return life; }
+        @Override public void frame(int age, Canvas c) { spot.count = age < opens ? 2 : 3; spot.since = age < opens ? 20 + age : age - opens; rider(c, spot, age); }
+    }
+
     // ---- the bloom
 
     /** Where a plant opens, how far it has grown, and the height of the enemy that carries it, 0 for the ground. */
@@ -156,7 +164,9 @@ final class NatureVfx {
                 // The petals lie just above each other so their faces never fight.
                 // Every second petal is paler, shorter and lies on top, so the flower keeps its shape from afar.
                 boolean upper = i % 2 == 1;
-                petal(c, slot + i, upper ? PALE[s] : BLOOM[s], low.add(VfxMath.polar(.1 + 1.1 * wilt, a, (upper ? .1 : 0) + .012 * i + .25 * swell(wilt))), a + wilt * .8, .2 + (upper ? 1.1 : 1.24) * open - .5 * swell(wilt), length * (upper ? .84 : 1));
+                // The gardener stands behind: petals on that side stay low while they curl up.
+                double shy = Math.clamp(-1.4 * Math.cos(a), 0, 1);
+                petal(c, slot + i, upper ? PALE[s] : BLOOM[s], low.add(VfxMath.polar(.1 + 1.1 * wilt * (1 - .7 * shy), a, (upper ? .1 : 0) + .012 * i + .25 * swell(wilt) * (1 - shy))), a + wilt * .8, .2 + (upper ? 1.1 : 1.24) * open - .5 * swell(wilt) * (1 - shy), length * (upper ? .84 : 1));
             }
             if (!crowd) {
                 if (s > 1) for (int i = 0; i < 5; i++) {
@@ -165,7 +175,8 @@ final class NatureVfx {
                 }
                 // Loose petals are thrown up and sail down.
                 for (int i = 0; i < (s == 3 ? 3 : 1); i++) {
-                    double a = turn + i * 2.1 + .4, u = t / (double) life;
+                    // Never back toward the gardener: one of them would sail right through their eyes.
+                    double a = 1.7 * Math.sin(turn + i * 2.1 + .4), u = t / (double) life;
                     V fly = at.add(VfxMath.polar(.6 + reach * .95 * out(u), a + u, .5 + 5.2 * u - 5.4 * u * u));
                     leaf(c, slot + 12 + i, BLOOM[s], fly, scatter(c.seed(), i + slot), VfxMath.rotate(V.UP, LEFT, t * .5 + i), .5 * (1 - in(u)));
                 }
@@ -282,7 +293,8 @@ final class NatureVfx {
         private V at(double s) {
             double p = Math.clamp(s / STEP, 0, track.size() - 1.0); int i = Math.min((int) p, track.size() - 2);
             // It leaves the ground at once, dives every few blocks, and goes under for good at the end.
-            double wave = Math.abs(Math.sin((s + .2) * WAVE)) * 1.45 - .35, side = Math.sin(s * .8) * .22;
+            // The first arch stays below the hands of whoever sent it.
+            double wave = Math.abs(Math.sin((s + .2) * WAVE)) * (.8 + .65 * smooth(span(s, 2.4, 4.2))) - .35, side = Math.sin(s * .8) * .22;
             return track.get(i).lerp(track.get(i + 1), p - i).add(new V(side, s > length - .3 ? -.5 : wave, 0));
         }
         @Override public void frame(int age, Canvas c) {
@@ -381,7 +393,10 @@ final class NatureVfx {
         }
     }
 
-    /** The ground bulges, a huge cap shoots out, and everything on it bounces like on a drum. */
+    /**
+     * The ground bulges, a huge cap shoots out, and everything on it bounces like on a drum. Between two bounces it ducks
+     * to a button, so that whoever stands before it sees the fight; chips of its rim show how far it reaches.
+     */
     static final class Mushroom extends TrackedEffect {
         static final int POP = 10, BEAT = 26, LIFE = 92;
         private static final int TAIL = 12;
@@ -404,7 +419,8 @@ final class NatureVfx {
             if (next <= 5) wobble = -.38 * Math.sin((6 - next) / 6.0 * Math.PI / 2);
             int since = age - pressed;
             if (since < 18) wobble = -Math.cos(since * .8) * Math.exp(-since * .2) * .45;
-            double up = pop(span(t, -1, 5)) * (1 - in(closing)), tall = .72 * up * (1 + wobble), wide = (1 - wobble * .28) * (.5 + .5 * Math.min(1, up)) * (1 - .5 * closing);
+            double full = 1 - smooth(span(Math.min(beat, since), 4, 11));
+            double up = pop(span(t, -1, 5)) * (1 - in(closing)), tall = .72 * up * (1 + wobble) * (.5 + .5 * full), wide = (1 - wobble * .28) * (.5 + .5 * Math.min(1, up)) * (1 - .5 * closing) * (.38 + .62 * full);
             if (up < .04) return;
             double r = radius * wide;
             column(c, 0, FLESH, new V(0, -.1, 0), V.UP, 1.0 * tall, r * .75, 0);
@@ -414,6 +430,8 @@ final class NatureVfx {
             c.model(11, RED, new V(0, 1.38 * tall, 0), new V(r * .84, .22 * tall, r * .84), Quat.axis(V.UP, .6));
             c.model(12, DOT, new V(0, 1.49 * tall, 0), new V(r * .36, .08, r * .36), Quat.axis(V.UP, .2));
             for (int i = 0; i < 6; i++) c.model(13 + i, DOT, VfxMath.polar(r * (i % 2 == 0 ? .62 : .88), i * 1.047 + .3, (i % 2 == 0 ? 1.3 : 1.06) * tall), new V(r * .24, .08, r * .2), Quat.axis(V.UP, i * 1.047 + .3));
+            double chip = .34 * up * (1 - .6 * full);
+            for (int i = 0; i < 8; i++) c.model(20 + i, i % 2 == 0 ? RED : DOT, VfxMath.polar(radius * .97, i * Math.PI / 4 + .2, .05), new V(chip * 1.5, .14 * up, chip), Quat.axis(V.UP, i * Math.PI / 4 + .2));
             debris(c, 40, MOSS, 8, V.ZERO, .16, .34, t, .34 * (1 - span(t, 8, 16)) + .01);
             if (beat == 0 && t < BEAT * 3) {
                 wave(c, Layer.IMPACT, ParticleKind.POOF, new V(0, .8, 0), 14, .16);

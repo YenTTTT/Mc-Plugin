@@ -47,7 +47,7 @@ public final class Wards {
             Predicate<Location> inside = at -> at.getWorld().equals(screen.center.getWorld()) && at.distanceSquared(screen.center) <= screen.radius * screen.radius && screen.covers.test(at);
             if (hub.plugin().getMonsterCombat() != null) hub.plugin().getMonsterCombat().stopMissiles(inside);
             for (Entity entity : screen.center.getWorld().getNearbyEntities(screen.center, screen.radius, screen.radius, screen.radius))
-                if (entity instanceof Projectile shot && shot.getShooter() instanceof LivingEntity shooter && hub.targeting().enemy(screen.cast.source, shooter) && inside.test(shot.getLocation())) shot.remove();
+                if (entity instanceof Projectile shot && SeriesRuntime.catchable(shot) && shot.getShooter() instanceof LivingEntity shooter && hub.targeting().enemy(screen.cast.source, shooter) && inside.test(shot.getLocation())) shot.remove();
         }
     }
     void cancel(Player player) {

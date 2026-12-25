@@ -213,7 +213,9 @@ final class BeastVfx {
         static final int BURST = 16;
         private static final Look MOON = Look.block("end_stone"), CRATER = Look.block("sandstone"), ROCK = Look.block("jungle_wood[axis=x]");
         private final List<V> bushes;
-        Call(List<V> bushes) { this.bushes = bushes; }
+        private final BeastSeries.Shape caller;
+        /** The caller is who stands before the moon. */
+        Call(List<V> bushes, BeastSeries.Shape caller) { this.bushes = bushes; this.caller = caller; }
         @Override public int duration() { return 40; }
         @Override public int modelBudget() { return 64; }
         @Override public void frame(int age, Canvas c) {
@@ -250,7 +252,7 @@ final class BeastVfx {
                 for (int k = 0; k < 10; k++) c.point(Layer.IMPACT, Paint.textured(ParticleKind.BLOCK, "jungle_leaves"), at.add(scatter(seed, k).mul(.5)).add(new V(0, .6, 0)));
             }
         }
-        private static void howl(Canvas c, int age) {
+        private void howl(Canvas c, int age) {
             double rise = out(span(age, 0, 9)), gone = in(span(age, 27, 36)), side = c.seed() % 2 == 0 ? 1 : -1, radius = 2.2 * (.4 + .6 * rise) * (1 - gone);
             V moon = new V(0, 2.4 + 2.7 * rise - 1.2 * gone, 8.6);
             if (radius > .05) {
@@ -262,7 +264,12 @@ final class BeastVfx {
             V foot = moon.add(new V(-side * .35, -1.5 * grown, -.75));
             if (grown < .03) return;
             Quat way = Quat.look(new V(side, 0, -.25));
-            wolf(c, 30, foot, way, 1.75 * grown, new Pose(0, 0, .14 * up, 1.0 * up, .8 * up, 0), WOLF_OUTLINE, null);
+            Pose pose = new Pose(0, 0, .14 * up, 1.0 * up, .8 * up, 0);
+            switch (caller) {
+                case WOLF -> wolf(c, 30, foot, way, 1.75 * grown, pose, WOLF_OUTLINE, null);
+                case BEAR -> bear(c, 60, foot, way, 1.2 * grown, new Pose(0, 0, .5 * up, .7 * up, .9 * up, 0), null);
+                case FOX -> fox(c, 60, foot, way, 2.1 * grown, pose, 0);
+            }
             c.model(45, ROCK, foot.add(new V(side * .1, -.22, 0)), new V(2.7, .42, .9).mul(grown), Quat.axis(V.FORWARD, side * .05));
             c.model(46, DARK, foot.add(new V(-side * .35, -.55, .05)), new V(1.5, .5, .7).mul(grown), Quat.axis(V.FORWARD, -side * .12));
             V mouth = foot.add(new V(side * 1.35, 2.5, -.3)), out = new V(side * .62, .78, 0).unit();

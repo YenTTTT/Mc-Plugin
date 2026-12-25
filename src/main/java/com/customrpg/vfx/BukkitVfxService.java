@@ -102,7 +102,7 @@ public final class BukkitVfxService implements Listener,VisualStage {
     @EventHandler public void death(PlayerDeathEvent event){cancelVisuals(event.getEntity());}
     @EventHandler(priority=EventPriority.MONITOR,ignoreCancelled=true) public void teleport(PlayerTeleportEvent event){
         // Skills that move their own caster keep their effects.
-        if(plugin.getTalentRuntimes()==null||!plugin.getTalentRuntimes().moving(event.getPlayer()))cancelVisuals(event.getPlayer());
+        if(plugin.getTalentRuntimes()==null||plugin.getTalentRuntimes().leaving(event))cancelVisuals(event.getPlayer());
     }
     @EventHandler public void world(PlayerChangedWorldEvent event){cancelVisuals(event.getPlayer());}
     @EventHandler(priority=EventPriority.MONITOR,ignoreCancelled=true) public void mode(PlayerGameModeChangeEvent event){cancelVisuals(event.getPlayer());}

@@ -370,6 +370,240 @@ class EarthSeriesTest {
         clean(arena);
     }
 
+    // ---- the stone on the shoulder
+
+    private static EarthSeries series(Arena arena) { return (EarthSeries) arena.hub.of(TalentBranch.EARTH); }
+    private static java.util.List<com.customrpg.talents.runtime.Placed.Item<EarthVfx.Stone>> stones(Arena arena) { return series(arena).stones.of(arena.player); }
+    private static double power(Arena arena, String skill) { return arena.tree.talent(skill).power(3); }
+    /** Fires until the pressure is gone, so that a skill is worth its plain power. */
+    private static void drain(Arena arena) { series(arena).pressure.take(arena.player, 100); }
+
+    @Test void aStandingStoneIsTornOutHitsHarderAndStandsWhereItLands() {
+        Arena arena = arena();
+        assertTrue(arena.cast("earth_shockwave")); arena.tick(60);
+        assertEquals(1, stones(arena).size()); double before = stones(arena).getFirst().at.getZ();
+        Fighter foe = arena.foe(8, 8), beside = arena.foe(9, 9), friend = arena.friend(7.5, 7.5);
+        arena.look(0, 5);
+        assertTrue(arena.cast("earth_throw")); arena.tick(12);
+        assertTrue(stones(arena).isEmpty(), "it hangs behind the shoulder"); assertTrue(gauge(arena, arena.player).contains("扛石"));
+        arena.lookAt(foe); drain(arena);
+        assertTrue(arena.again("earth_throw")); arena.tick(40);
+        assertEquals(power(arena, "earth_throw") * .85 * 1.25, foe.taken(), .01); assertEquals(foe.taken() * .6, beside.taken(), .01); assertTrue(friend.hits.isEmpty());
+        assertEquals(1, stones(arena).size()); var stone = stones(arena).getFirst();
+        assertSame(EarthVfx.Kind.PILLAR, stone.data.kind); assertTrue(stone.at.distance(new org.bukkit.Location(arena.world, 8, Arena.FLOOR, 8)) < 2.5, stone.at + " and before " + before);
+        assertFalse(arena.again("earth_throw"));
+        clean(arena);
+    }
+
+    @Test void aLumpFromTheGroundBreaksAndUnthrownItBecomesAStone() {
+        Arena arena = arena(); Fighter foe = arena.foe(0, 8);
+        arena.lookAt(foe);
+        assertTrue(arena.cast("earth_throw")); assertTrue(arena.again("earth_throw"), "pressed at once it flies as soon as it is out"); arena.tick(40);
+        assertEquals(power(arena, "earth_throw") * .85, foe.taken(), .01); assertTrue(stones(arena).isEmpty());
+        foe.hits.clear();
+        assertTrue(arena.cast("earth_throw")); arena.tick(81);
+        assertEquals(1, stones(arena).size()); assertTrue(stones(arena).getFirst().at.distance(arena.hero.at) < 2.5); assertTrue(foe.hits.isEmpty()); assertFalse(arena.again("earth_throw"));
+        clean(arena);
+    }
+
+    @Test void aStoneThrownAtAWallStandsBeforeItAndHitsNobodyBehind() {
+        Arena arena = arena(); Fighter hidden = arena.foe(0, 8.5);
+        arena.wall(-6, 7, 6, 8, 5);
+        assertTrue(arena.cast("earth_guard")); arena.tick(10); assertTrue(arena.again("earth_guard")); arena.tick(30);
+        arena.look(0, 20); assertTrue(arena.cast("earth_throw")); arena.tick(10); assertTrue(stones(arena).isEmpty());
+        arena.look(0, 0); assertTrue(arena.again("earth_throw")); arena.tick(40);
+        assertEquals(1, stones(arena).size()); double z = stones(arena).getFirst().at.getZ();
+        assertTrue(z > 4 && z < 6.8, "before the wall: " + z); assertTrue(hidden.hits.isEmpty());
+        clean(arena);
+    }
+
+    @Test void anOathStoneKeepsItsWordWhereItLands() {
+        Arena arena = beginner("earth_oath", "earth_throw"); Fighter foe = arena.foe(0, -4);
+        assertTrue(arena.cast("earth_oath")); arena.tick(5);
+        arena.lookAt(foe); arena.look(Math.toDegrees(Math.atan2(-stones(arena).getFirst().at.getX(), stones(arena).getFirst().at.getZ())), 15);
+        assertTrue(arena.cast("earth_throw")); arena.tick(10);
+        assertTrue(stones(arena).isEmpty()); assertEquals(100, struck(arena, arena.player, foe, 100), 1e-6, "a stone in the air carries nothing");
+        arena.look(0, 30); assertTrue(arena.again("earth_throw")); arena.tick(30);
+        assertEquals(88, struck(arena, arena.player, foe, 100), 1e-6);
+        clean(arena);
+    }
+
+    @Test void twoCarryTheirOwnStonesAndACancelledOneIsGone() {
+        Arena arena = arena(); Fighter foe = arena.foe(0, 8), friend = arena.friend(-3, 0); Player other = (Player) friend.body;
+        learn(arena, other, "earth_throw");
+        arena.lookAt(foe);
+        assertTrue(arena.cast("earth_throw")); assertTrue(arena.hub.cast(other, arena.tree.talent("earth_throw"), 1)); arena.tick(12);
+        arena.hub.cancel(arena.player); arena.tick(80);
+        assertTrue(stones(arena).isEmpty()); assertEquals(1, series(arena).stones.of(other).size(), "the other one keeps theirs");
+        assertTrue(foe.hits.isEmpty());
+        clean(arena);
+    }
+
+    // ---- the rammer
+
+    /** Rams with these offsets from the beat; returns what the foe took. A missing one is not pressed at all. */
+    private static double ram(Arena arena, Fighter foe, int... offsets) {
+        assertTrue(arena.cast("earth_ram"));
+        for (int off : offsets) {
+            int wait = CraftVfx.Rammer.RING + off;
+            arena.tick(wait); assertTrue(arena.again("earth_ram"), "open at " + off); arena.tick(CraftVfx.Rammer.DROP);
+        }
+        arena.tick(60);
+        return foe.taken();
+    }
+
+    @Test void threeBlowsOnTheBeatAreWorthEverythingAndFillPressure() {
+        Arena arena = arena(); Fighter foe = arena.foe(0, 2), far = arena.foe(4.6, 0), friend = arena.friend(1, 1);
+        assertEquals(power(arena, "earth_ram") * .85, ram(arena, foe, 0, 3, -3), .01);
+        assertEquals(24, pressure(arena)); assertEquals(1, far.hits.size(), "only the last one reaches so far"); assertTrue(friend.hits.isEmpty());
+        assertFalse(arena.open("earth_ram"));
+        clean(arena);
+    }
+
+    @Test void besideTheBeatItIsHalfABlowAndOver() {
+        for (int off : new int[]{-8, 4}) {
+            Arena arena = arena(); Fighter foe = arena.foe(0, 2);
+            assertEquals(power(arena, "earth_ram") * .85 * (.22 + .33 * .5), off > 3 ? late(arena, foe) : ram(arena, foe, 0, off), .01);
+            assertEquals(8, pressure(arena)); assertFalse(arena.open("earth_ram"));
+            clean(arena);
+        }
+    }
+    /** The second blow is never answered. */
+    private static double late(Arena arena, Fighter foe) { return ram(arena, foe, 0); }
+
+    @Test void aHandStillOnTheKeyDoesNotSpoilTheFirstBeat() {
+        Arena arena = arena(); arena.foe(0, 2);
+        assertTrue(arena.cast("earth_ram")); arena.tick(3);
+        assertFalse(arena.open("earth_ram")); arena.tick(4); assertTrue(arena.open("earth_ram"));
+        arena.tick(11); assertTrue(arena.again("earth_ram")); arena.tick(3);
+        assertEquals(8, pressure(arena));
+        clean(arena);
+    }
+
+    @Test void theBeatKeepsStonesStanding() {
+        Arena arena = arena(); Fighter foe = arena.foe(0, 2);
+        assertTrue(arena.cast("earth_guard")); arena.tick(6); assertTrue(arena.again("earth_guard")); arena.tick(12);
+        var stone = stones(arena).getFirst(); long left = stone.left(arena.now());
+        arena.tick(100); ram(arena, foe, 0, 0, 0);
+        assertFalse(stone.gone()); assertTrue(stone.left(arena.now()) > left - 80, "its time began again: " + stone.left(arena.now()) + " of " + left);
+        clean(arena);
+    }
+
+    // ---- the ox
+
+    @Test void anOxIsWorthMoreTheLongerItSleptAndLeavesAHorn() {
+        double[] dealt = new double[2];
+        for (int way = 0; way < 2; way++) {
+            Arena arena = arena(); Fighter foe = arena.foe(0, 7), edge = arena.foe(4, 7), out = arena.foe(0, 13), friend = arena.friend(1, 7);
+            arena.lookAt(foe); assertTrue(arena.cast("earth_ox"));
+            arena.tick(way == 0 ? 2 : 90); assertTrue(foe.hits.isEmpty(), "it only sleeps");
+            assertTrue(arena.again("earth_ox")); arena.tick(CraftVfx.Ox.HIT + 3);
+            dealt[way] = foe.taken(); assertTrue(foe.at.getY() > Arena.FLOOR + .5, "thrown up");
+            assertEquals(dealt[way] * .6, edge.taken(), .01); assertTrue(out.hits.isEmpty()); assertTrue(friend.hits.isEmpty());
+            arena.tick(CraftVfx.Ox.GONE);
+            assertEquals(1, stones(arena).size()); assertSame(EarthVfx.Kind.HORN, stones(arena).getFirst().data.kind);
+            arena.tick(200); assertEquals(1, foe.hits.size(), "it turns once");
+            clean(arena);
+        }
+        assertEquals(1.6 * .85, dealt[1], .01); assertEquals(.6, dealt[0] / dealt[1], .02);
+    }
+
+    @Test void leftAloneItTurnsByItselfAndShakesStonesApart() {
+        Arena arena = arena(); Fighter boss = arena.foe(0, 7); boss.boss = true; boss.width = 1.4; boss.height = 3;
+        assertTrue(arena.cast("earth_shockwave")); arena.tick(20); boss.hits.clear();
+        assertEquals(1, stones(arena).size());
+        arena.lookAt(boss); assertTrue(arena.cast("earth_ox"));
+        arena.tick(158); assertTrue(boss.hits.isEmpty()); arena.tick(30);
+        assertEquals(power(arena, "earth_ox") * (.85 + .12), boss.taken(), .02);
+        assertTrue(boss.taken() <= power(arena, "earth_ox") * 1.5);
+        clean(arena);
+    }
+
+    // ---- variants
+
+    @Test void theWallWalksWithItsOwnerPushesEnemiesAndStopsArrows() {
+        Arena arena = arena(); Fighter foe = arena.foe(0, 4), friend = arena.friend(.6, 3.2), shooter = arena.foe(0, 30);
+        assertTrue(arena.cast("earth_guard")); arena.tick(8);
+        for (int i = 0; i < 30; i++) { arena.hero.at.setZ(arena.hero.at.getZ() + .15); arena.tick(1); }
+        assertTrue(foe.at.getZ() > arena.hero.at.getZ() + 1.8, "pushed along: " + foe.at.getZ()); assertTrue(foe.hits.isEmpty()); assertEquals(3.2, friend.at.getZ(), 1e-6, "friends pass");
+        boolean[] struck = {false};
+        arena.combat.launch(arena.hero.at.clone().add(0, 1.2, 9), new Vector(0, 0, -.8)).onHit((missile, who) -> { struck[0] = true; return true; });
+        int before = pressure(arena); arena.tick(16);
+        assertFalse(struck[0]); assertTrue(pressure(arena) >= before + 4);
+        // Half a turn takes it a while.
+        arena.look(180, 0); arena.tick(5);
+        Fighter behind = arena.foe(0, arena.hero.at.getZ() - 5);
+        assertEquals(10, struck(arena, arena.player, behind, 10), 1e-6); arena.tick(38);
+        assertTrue(struck(arena, arena.player, behind, 10) < 7);
+        clean(arena);
+        Arena plain = arena().without("earth_guard_march"); Fighter still = plain.foe(0, 6);
+        assertTrue(plain.cast("earth_guard")); plain.tick(8); plain.hero.at.setZ(-4); plain.tick(20);
+        assertTrue(struck(plain, plain.player, still, 10) < 7); assertTrue(plain.again("earth_guard")); plain.tick(30);
+        assertTrue(stones(plain).getFirst().at.getZ() > 1, "it stayed where it was");
+    }
+
+    @Test void theHandThrowsItsCatchAtTheCrosshairAndWhomItHitsPaysToo() {
+        Arena arena = arena(); Fighter caught = arena.foe(0, 7), other = arena.foe(6, 4);
+        double power = power(arena, "earth_grasp");
+        arena.lookAt(caught); assertTrue(arena.cast("earth_grasp")); arena.tick(32);
+        assertTrue(arena.hub.controls().stunned(caught.body)); assertEquals(0, other.taken()); double first = caught.taken();
+        assertTrue(caught.at.getZ() < 4);
+        arena.lookAt(other); assertTrue(arena.again("earth_grasp")); arena.tick(24);
+        assertEquals(power * .25, caught.taken() - first, .01); assertEquals(power * .25, other.taken(), .01);
+        assertTrue(caught.at.getX() > 3, "flown over: " + caught.at); assertEquals(1, stones(arena).size());
+        clean(arena);
+    }
+
+    @Test void theHandOpensByItselfAndThrowsNobodyThroughAWall() {
+        Arena arena = arena(); Fighter caught = arena.foe(0, 7);
+        arena.lookAt(caught); assertTrue(arena.cast("earth_grasp")); arena.tick(62);
+        assertFalse(arena.open("earth_grasp")); assertEquals(1, caught.hits.size()); assertEquals(1, stones(arena).size()); assertFalse(arena.hub.controls().stunned(caught.body));
+        Arena walled = arena(); Fighter prey = walled.foe(0, 6);
+        walled.wall(3, -8, 4, 10, 5);
+        walled.lookAt(prey); assertTrue(walled.cast("earth_grasp")); walled.tick(32);
+        walled.look(-90, 0); assertTrue(walled.again("earth_grasp")); walled.tick(30);
+        assertTrue(prey.at.getX() < 3, "stopped before the wall: " + prey.at);
+        clean(arena); clean(walled);
+    }
+
+    @Test void theBoulderRollsOnAndAWallSendsItBack() {
+        Arena arena = arena(), plain = arena().without("earth_rush_roll");
+        double[] dealt = new double[2];
+        for (Arena one : new Arena[]{arena, plain}) {
+            Fighter foe = one.foe(0, 14);
+            assertTrue(one.cast("earth_rush")); one.tick(50);
+            dealt[one == arena ? 0 : 1] = foe.taken();
+        }
+        assertEquals(power(arena, "earth_rush") * .85 * .3, dealt[0], .01); assertEquals(0, dealt[1]);
+        Arena walled = arena(); walled.wall(-6, 13, 6, 14, 5);
+        Fighter side = walled.foe(-6.9, 5.6);
+        walled.look(20, 0); assertTrue(walled.cast("earth_rush")); walled.tick(60);
+        assertEquals(1, side.hits.size(), "met on the way back");
+        clean(arena); clean(walled);
+    }
+
+    @Test void theBoulderRollsUpAStepAndTurnsOnlyAtAWall() {
+        for (int high = 1; high <= 2; high++) {
+            Arena arena = arena(); arena.wall(-6, 11, 6, 40, high);
+            Fighter foe = arena.foe(0, 14); foe.at.setY(Arena.FLOOR + high);
+            assertTrue(arena.cast("earth_rush")); arena.tick(50);
+            assertEquals(high == 1 ? power(arena, "earth_rush") * .85 * .3 : 0, foe.taken(), .01, high + " high");
+            clean(arena);
+        }
+    }
+
+    @Test void whoeverWalksIntoATownPutsEverythingDown() {
+        boolean[] town = {false};
+        for (String id : new String[]{"earth_throw", "earth_ram"}) {
+            Arena arena = arena(); arena.lookAt(arena.foe(0, 6)); town[0] = false;
+            var zones = mock(com.customrpg.managers.WorldZoneManager.class, withSettings().stubOnly());
+            when(zones.isSafeZone(any(org.bukkit.Location.class))).thenAnswer(call -> town[0]); when(arena.plugin.getWorldZoneManager()).thenReturn(zones);
+            assertTrue(arena.cast(id)); arena.tick(10); town[0] = true; arena.tick(120); town[0] = false; arena.tick(5);
+            assertTrue(gauge(arena, arena.player) == null || !gauge(arena, arena.player).matches(".*(扛石|夯).*"), id + ": " + gauge(arena, arena.player));
+            clean(arena);
+        }
+    }
+
     @Test void twoGuardiansKeepTheirPressureApartAndNothingOutlivesThem() {
         Arena arena = arena();
         Fighter foe = arena.foe(0, 5), friend = arena.friend(3, 0);

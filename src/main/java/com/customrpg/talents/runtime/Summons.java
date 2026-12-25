@@ -36,7 +36,7 @@ public final class Summons implements Listener {
         long until, nextAttack, nextPath;
         private BiConsumer<Summon, LivingEntity> attack;
         private Consumer<Summon> end = summon -> {};
-        private boolean brave;
+        private boolean brave, mount;
         private Summon(Cast cast, Mob body, Nature nature, long now) {
             this.cast = cast; this.body = body; this.nature = nature; born = now; until = now + nature.lifetime; anchor = new Anchor(VisualStage.v(body.getLocation()));
         }
@@ -45,6 +45,12 @@ public final class Summons implements Listener {
         public Summon onAttack(BiConsumer<Summon, LivingEntity> action) { attack = action; return this; }
         /** Monsters it hits turn on it for a while instead of its owner. Bosses know better. */
         public Summon brave() { brave = true; return this; }
+        /**
+         * The owner gets on. From now on it has no will at all: whoever called it moves it by its velocity. False when the game refuses.
+         * Crouching gets the rider off, as with every animal; {@link #ridden} tells.
+         */
+        public boolean ride() { mount = true; target = null; body.getPathfinder().stopPathfinding(); return body.addPassenger(owner()); }
+        public boolean ridden() { return body.getPassengers().contains(owner()); }
         /** Runs once when the summon dies, expires or is dismissed. */
         public Summon onEnd(Consumer<Summon> action) { end = action; return this; }
         public boolean gone() { return body.isDead() || !body.isValid(); }
@@ -124,7 +130,7 @@ public final class Summons implements Listener {
                 if (near != null) summon.body.teleport(near);
                 summon.target = null; continue;
             }
-            if (hub.controls().stunned(summon.body)) continue;
+            if (summon.mount || hub.controls().stunned(summon.body)) continue;
             Order order = orders.get(owner.getUniqueId());
             if (order != null && hub.targeting().enemy(owner, order.target)) summon.target = order.target;
             else if (summon.target == null || !hub.targeting().enemy(owner, summon.target) || summon.target.getLocation().distanceSquared(owner.getLocation()) > 18 * 18)
@@ -190,7 +196,11 @@ public final class Summons implements Listener {
     @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
     public void onInteract(PlayerInteractEntityEvent event) { if (is(event.getRightClicked())) event.setCancelled(true); }
     @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
-    public void onMount(EntityMountEvent event) { if (is(event.getMount()) || is(event.getEntity())) event.setCancelled(true); }
+    public void onMount(EntityMountEvent event) {
+        if (!is(event.getMount()) && !is(event.getEntity())) return;
+        Summon carrier = summons.get(event.getMount().getUniqueId());
+        if (carrier == null || !carrier.mount || !event.getEntity().equals(carrier.owner())) event.setCancelled(true);
+    }
     @EventHandler(priority = EventPriority.LOWEST)
     public void onDeath(EntityDeathEvent event) {
         if (!is(event.getEntity())) return;

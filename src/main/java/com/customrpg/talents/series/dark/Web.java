@@ -24,12 +24,14 @@ final class Web {
         /** The ground below it, where its feet are, and its size. */
         V at, feet; double height = 1.8, width = .6;
         long until; int ticks;
-        /** The owner is dead, only the shadow is left. */
-        boolean alone;
+        /** The owner is dead, or the shadow was cut off it: only the shadow is on the thread. */
+        boolean alone, cut;
         /** Ticks since it was sewn, since its last wound, and since it came loose (below zero while it holds). */
         int since, wounded = 1000, loose = -1;
         /** Its shadow is busy elsewhere until this tick, and how far it has left its place, 0 to 1. */
         long lent; double away;
+        /** Something holds it to the ground until this tick: it does not stand up even if it is the only one. */
+        long low;
         /** Where its shadow falls, and the way to whoever sewed it: standing shadows look there. */
         V side = new V(1, 0, 0), front = new V(0, 0, -1);
         Knot(LivingEntity target, long seed, int place, V at) { this.target = target; this.seed = seed; this.place = place; this.at = at; feet = at; }
@@ -66,7 +68,7 @@ final class Web {
     List<Knot> alone() { return knots.stream().filter(k -> k.holds() && k.alone).toList(); }
     Knot of(Entity target) { for (Knot knot : knots) if (knot.target == target && knot.holds() && !knot.alone) return knot; return null; }
     /** The only sewn enemy when nothing else is on the thread; its own shadow takes the other end. */
-    Knot single() { List<Knot> held = held(); return held.size() == 1 && !held.getFirst().alone ? held.getFirst() : null; }
+    Knot single() { List<Knot> held = held(); return held.size() == 1 && !held.getFirst().alone && held.getFirst().low <= now ? held.getFirst() : null; }
 
     Knot add(LivingEntity target, long seed, V at) {
         Set<Integer> taken = new HashSet<>();

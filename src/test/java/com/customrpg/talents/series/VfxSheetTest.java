@@ -29,21 +29,30 @@ class VfxSheetTest {
             arena.tick(1);
         }
     }
+    /** The rest of a cast, with what a variant may wait for: the key again at these ticks, or a player who crouches. */
+    private static void settle(Arena arena, String skill, List<Integer> again) {
+        for (int i = 0; i < 200 && (i < 5 || arena.vfx.stats().active() > 0); i++) { if (again.contains(i)) arena.again(skill); arena.tick(1); }
+    }
     @Test void draw() throws Exception {
         String only = System.getProperty("vfx.skill", ""), view = System.getProperty("vfx.view", "");
         String how = System.getProperty("vfx.live", ""); boolean live = !how.isBlank(), played = how.equals("played");
         int[] frames = System.getProperty("vfx.frames", "").isBlank() ? null : Arrays.stream(System.getProperty("vfx.frames").split(",")).mapToInt(s -> Integer.parseInt(s.trim())).toArray();
+        List<Integer> again = System.getProperty("vfx.again", "").isBlank() ? List.of() : Arrays.stream(System.getProperty("vfx.again").split(",")).map(s -> Integer.parseInt(s.trim())).toList();
         for (String name : System.getProperty("vfx.sheets").split(",")) {
             TalentBranch branch = TalentBranch.valueOf(name.trim().toUpperCase(Locale.ROOT));
             for (Talent talent : Arena.bundled(branch).talents().values()) {
                 if (!only.isBlank() && !List.of(only.split(",")).contains(talent.id())) continue;
                 List<VfxSheet.Frame> drawn; double ground;
                 if (live) {
-                    if (!talent.type().castable()) continue;
+                    if (!talent.type().castable() && !talent.variant()) continue;
+                    // A variant is seen by using the skill it changes.
+                    String skill = talent.variant() ? talent.changes() : talent.id();
                     Arena arena = Boolean.getBoolean("vfx.close") ? EyeReport.close(branch) : SeriesContractTest.scene(branch);
-                    if (!SeriesContractTest.prepared(arena, talent.id())) { System.out.println(talent.id() + " does not cast"); continue; }
+                    if (Boolean.getBoolean("vfx.friend")) { var friend = arena.friend(-1.2, 3.6); friend.health = 40; arena.lookAt(friend); }
+                    if (Boolean.getBoolean("vfx.crouch")) arena.crouch(true);
+                    if (!SeriesContractTest.prepared(arena, skill)) { System.out.println(talent.id() + " does not cast"); continue; }
                     arena.keepFrames = true; arena.tick(1);
-                    if (played) play(arena); else arena.settle(200);
+                    if (played) play(arena); else settle(arena, skill, again);
                     drawn = arena.frames; ground = Arena.FLOOR;
                 } else {
                     Arena arena = Arena.of(branch);

@@ -295,6 +295,227 @@ class SukunaSeriesTest {
         assertFalse(blow(foe).cancelled[0]); arena.tick(40);
         assertTrue(foe.hits.isEmpty()); clean();
     }
+    // ---- coming when called
+
+    private static final int ARRIVED = BeckonVfx.YANK + BeckonVfx.PULL + 6;
+    @Test void whoCarriesMoreCutsComesFarther() {
+        Fighter three = arena.foe(0, 12), one = arena.foe(5, 10), none = arena.foe(-4, 10);
+        cut(three, 3); cut(one, 1);
+        double far = Math.hypot(5, 10);
+        assertTrue(cast("sukuna_beckon", three)); arena.tick(BeckonVfx.YANK);
+        assertEquals(12, three.at.getZ(), EPS, "first the threads go tight"); assertEquals(3, lines(three));
+        arena.tick(ARRIVED - BeckonVfx.YANK);
+        assertEquals(6, three.at.getZ(), .3); assertEquals(far - 2, Math.hypot(one.at.getX(), one.at.getZ()), .3); assertEquals(10, none.at.getZ(), EPS);
+        assertEquals(4, lines(three)); assertEquals(2, lines(one)); assertEquals(0, lines(none));
+        clean();
+    }
+    @Test void nobodyIsPulledIntoTheCasterOrThroughAWall() {
+        Fighter foe = arena.foe(0, 7), behind = arena.foe(6, 0);
+        cut(foe, 6); cut(behind, 6);
+        assertTrue(cast("sukuna_beckon", foe));
+        // A gate that falls shut before the threads pull.
+        arena.wall(2, -3, 4.5, 3, 3); arena.tick(ARRIVED);
+        assertEquals(2.1, foe.at.getZ(), .2, "just in front of him"); assertTrue(behind.at.getX() > 4.6, "stopped at " + behind.at.getX());
+    }
+    @Test void stepsAndSlopesDoNotHoldThem() {
+        Fighter over = arena.foe(0, 9), up = arena.foe(9, 0);
+        arena.wall(-1, 5, 1, 6, 1);
+        cut(over, 4); assertTrue(cast("sukuna_beckon", over)); arena.tick(ARRIVED + 6);
+        assertEquals(2.1, over.at.getZ(), .4, "over a block in the way"); assertEquals(Arena.FLOOR, over.at.getY(), .1);
+        arena.kill(over); arena.tick(200);
+        // The caster stands three steps higher than the enemy.
+        for (int i = 0; i < 3; i++) arena.wall(-3, -3, 6.5 - i * 1.5, 3, i + 1);
+        arena.hero.at.setY(Arena.FLOOR + 3); arena.tick(1);
+        cut(up, 5); assertTrue(cast("sukuna_beckon", up)); arena.tick(ARRIVED + 6);
+        assertTrue(up.at.getX() < 3.5, "up the stairs: " + up.at); assertEquals(Arena.FLOOR + 3, up.at.getY(), .1); clean();
+    }
+    @Test void withoutCutsOnlyTheOneInTheCrosshairComes() {
+        Fighter aimed = arena.foe(0, 10), other = arena.foe(2, 6);
+        assertTrue(cast("sukuna_beckon", aimed)); arena.tick(ARRIVED);
+        assertEquals(6, aimed.at.getZ(), .3); assertEquals(1, lines(aimed)); assertEquals(6, other.at.getZ(), EPS); assertEquals(0, lines(other));
+    }
+    @Test void aBossOnlyTakesAStep() {
+        Fighter boss = arena.monster(Warden.class, EntityType.WARDEN, 0, 9);
+        cut(boss, 5);
+        assertTrue(cast("sukuna_beckon", boss)); arena.tick(ARRIVED);
+        assertEquals(8.2, boss.at.getZ(), .2); assertEquals(6, lines(boss));
+    }
+    @Test void noMoreThanFourComeAndACancelledCallMovesNobody() {
+        for (int i = 0; i < 6; i++) cut(arena.foe(i * 1.5 - 4, 11), 1);
+        List<Fighter> foes = arena.fighters.stream().filter(f -> !(f.body instanceof Player)).toList();
+        arena.look(0, 0);
+        assertTrue(arena.cast("sukuna_beckon")); arena.tick(ARRIVED);
+        assertEquals(4, foes.stream().filter(foe -> foe.at.getZ() < 10).count());
+        Fighter late = arena.foe(0, 8);
+        cut(late, 3); assertTrue(cast("sukuna_beckon", late)); arena.tick(4); arena.hub.cancel(arena.player); arena.tick(ARRIVED);
+        assertEquals(8, late.at.getZ(), EPS); clean();
+    }
+
+    // ---- the line on the ground
+
+    @Test void theLineCutsWhoeverCrossesItAndNobodyElse() {
+        Fighter comes = arena.foe(0, 7).walking(0, -.2), waits = arena.foe(6, 0), friend = arena.friend(0, -6);
+        friend.walk.setZ(.2);
+        assertTrue(arena.cast("sukuna_circle"));
+        while (comes.at.getZ() > 4.01) { assertEquals(0, lines(comes)); arena.tick(1); }
+        arena.tick(2);
+        assertEquals(2, lines(comes)); assertTrue(comes.taken() > 0); assertEquals(0, lines(waits));
+        arena.tick(90);
+        assertTrue(waits.hits.isEmpty() && friend.hits.isEmpty()); clean();
+    }
+    @Test void aBlowFromInsideIsAnsweredThreeTimesAtMost() {
+        Fighter near = arena.foe(0, 3), archer = arena.foe(0, 9);
+        double power = arena.tree.talent("sukuna_circle").power(3);
+        assertTrue(arena.cast("sukuna_circle")); arena.tick(Circle.DRAWN + 2);
+        assertEquals(power / 3 * .2, near.taken(), EPS, "inside when it closes"); assertEquals(2, lines(near));
+        for (int i = 0; i < 88; i++) { if (i % 8 == 0) { arena.hurt(near, 1); arena.hurt(archer, 1); arena.hero.health = 100; } arena.tick(1); }
+        long scratches = near.hits.stream().filter(hit -> Math.abs(hit.k() - power / 3 * .2) < EPS).count();
+        assertEquals(3, scratches, "again only after a pause"); assertTrue(archer.hits.isEmpty());
+        arena.tick(40);
+        assertTrue(near.taken() > power * .75 && near.taken() < power * 1.3, "worth " + near.taken());
+        double taken = near.taken();
+        arena.hurt(near, 1); arena.tick(40);
+        assertEquals(taken, near.taken(), EPS, "the line is gone");
+    }
+    @Test void theLineWalksAlongAndWhatItCostsComesBack() {
+        Fighter foe = arena.foe(0, 10);
+        double pace = walk();
+        assertTrue(arena.cast("sukuna_circle")); arena.tick(20);
+        assertTrue(walk() < pace); assertTrue(series.gauge(arena.player).contains("領域"), series.gauge(arena.player));
+        arena.hero.at.setZ(7); arena.tick(2);
+        assertEquals(2, lines(foe), "he did not move, the line did");
+        arena.tick(90);
+        assertEquals(pace, walk(), EPS); assertNull(series.gauge(arena.player));
+        assertTrue(arena.cast("sukuna_circle")); arena.tick(10); arena.hub.cancel(arena.player); arena.tick(105);
+        assertEquals(pace, walk(), EPS); clean();
+    }
+    private double walk() { return arena.player.getAttribute(org.bukkit.attribute.Attribute.MOVEMENT_SPEED).getValue(); }
+    @Test void twoLinesOfTwoPlayersAnswerForThemselves() {
+        Fighter foe = arena.foe(0, 3), friend = arena.friend(0, 6);
+        assertTrue(arena.cast("sukuna_circle"));
+        assertTrue(arena.hub.cast((Player) friend.body, arena.tree.talent("sukuna_circle"), 1)); arena.tick(Circle.DRAWN + 2);
+        assertEquals(2, lines(foe)); assertEquals(2, series.lines((Player) friend.body, foe.body));
+        arena.hub.cancel(arena.player); arena.tick(1);
+        assertEquals(2, series.lines((Player) friend.body, foe.body));
+    }
+
+    // ---- the beat
+
+    /** One blow whose second press comes after so many ticks. True when it met the beat. */
+    private boolean beat(Fighter foe, int press) {
+        foe.hits.clear(); foe.at.setX(0); foe.at.setZ(3);
+        assertTrue(cast("sukuna_flash", foe)); arena.tick(press);
+        assertTrue(arena.again("sukuna_flash"));
+        boolean met = lines(foe) > 0;
+        arena.tick(80);
+        return met;
+    }
+    @Test void onlyTheRightMomentCounts() {
+        double power = arena.tree.talent("sukuna_flash").power(3);
+        for (int press = 1; press <= FlashVfx.BEAT + 3; press++) {
+            Arena fresh = Arena.of(TalentBranch.SUKUNA);
+            Fighter foe = fresh.foe(0, 3);
+            fresh.lookAt(foe);
+            assertTrue(fresh.cast("sukuna_flash")); fresh.tick(press); assertTrue(fresh.again("sukuna_flash")); fresh.tick(1);
+            int cuts = ((SukunaSeries) fresh.hub.of(TalentBranch.SUKUNA)).lines(fresh.player, foe.body);
+            assertEquals(press >= FlashVfx.BEAT - 3 ? 3 : 0, cuts, "pressed after " + press);
+            assertEquals(power * (cuts > 0 ? .35 : .4), foe.taken(), EPS);
+            fresh.tick(20);
+            assertEquals(cuts > 0, foe.at.getZ() > 4.5, "thrown back or not: " + foe.at.getZ());
+        }
+        Fighter foe = arena.foe(0, 3);
+        assertTrue(cast("sukuna_flash", foe)); arena.tick(FlashVfx.BEAT + 4);
+        assertFalse(arena.again("sukuna_flash")); arena.tick(40);
+        assertEquals(power * .4, foe.taken(), EPS, "nobody pressed: a fist"); clean();
+    }
+    @Test void hammeringTheKeyIsAMiss() {
+        Fighter foe = arena.foe(0, 3);
+        assertTrue(cast("sukuna_flash", foe));
+        for (int i = 0; i < 40; i++) { arena.tick(1); arena.again("sukuna_flash"); }
+        assertEquals(1, foe.hits.size()); assertEquals(0, lines(foe));
+    }
+    @Test void aBlowOnTheBeatMakesTheNextOneEasier() {
+        Fighter foe = arena.foe(0, 3);
+        assertFalse(beat(foe, FlashVfx.BEAT - 5)); arena.tick(260);
+        assertTrue(beat(foe, FlashVfx.BEAT)); assertTrue(series.gauge(arena.player).contains("黑閃"));
+        arena.tick(80);
+        assertTrue(beat(foe, FlashVfx.BEAT - 5)); arena.tick(260);
+        assertFalse(beat(foe, FlashVfx.BEAT - 5));
+    }
+    @Test void aSlowConnectionIsNoFault() {
+        Fighter foe = arena.foe(0, 3);
+        arena.hero.memory.put("Ping", 200);
+        assertTrue(beat(foe, FlashVfx.BEAT + 7)); arena.tick(300);
+        assertFalse(beat(foe, FlashVfx.BEAT - 1), "somebody who sees it late cannot press that early"); clean();
+    }
+    @Test void aFullBodyIsWorthTheBeat() {
+        Fighter boss = arena.monster(Warden.class, EntityType.WARDEN, 0, 3);
+        cut(boss, 7);
+        assertTrue(cast("sukuna_flash", boss)); arena.tick(FlashVfx.BEAT); assertEquals(7, lines(boss), "nothing opens while the fist waits");
+        assertTrue(arena.again("sukuna_flash")); arena.tick(60);
+        double power = arena.tree.talent("sukuna_flash").power(3);
+        assertEquals(power * (.35 + .65 * 1.2) + 7 * TOUCH * 1.2, boss.taken(), EPS); assertTrue(boss.taken() < power * 1.6);
+        assertTrue(boss.at.getZ() < 4, "bosses hardly move");
+    }
+
+    // ---- old skills played another way
+
+    @Test void everyThirdCutLiesAcrossTheField() {
+        Fighter aimed = arena.foe(0, 8), left = arena.foe(3.8, 7), right = arena.foe(-3.8, 11), out = arena.foe(6, 8), friend = arena.friend(2, 5);
+        for (int i = 0; i < 2; i++) { assertNull(i == 0 ? series.gauge(arena.player) : null); assertTrue(cast("sukuna_dismantle", aimed)); arena.tick(60); }
+        assertTrue(left.hits.isEmpty()); assertEquals("§f下一刀橫解", series.gauge(arena.player));
+        aimed.hits.clear();
+        assertTrue(cast("sukuna_dismantle", aimed)); arena.tick(8);
+        double power = arena.tree.talent("sukuna_dismantle").power(3);
+        for (Fighter foe : List.of(aimed, left, right)) assertEquals(2, lines(foe));
+        assertEquals(power * .15, aimed.taken(), EPS); assertEquals(power * .15 * .6, left.taken(), EPS); assertEquals(0, lines(out)); assertTrue(friend.hits.isEmpty());
+        arena.tick(60);
+        assertTrue(cast("sukuna_dismantle", aimed)); arena.tick(12);
+        assertEquals(3, lines(aimed)); assertEquals(0, lines(left)); clean();
+    }
+    @Test void aWideCutThatWouldMeetNobodyIsKept() {
+        Fighter foe = arena.foe(0, 8);
+        for (int i = 0; i < 2; i++) { assertTrue(cast("sukuna_dismantle", foe)); arena.tick(60); }
+        arena.look(180, 0);
+        assertFalse(arena.cast("sukuna_dismantle")); assertEquals("§f下一刀橫解", series.gauge(arena.player));
+        arena.look(-15, 0);
+        assertTrue(arena.cast("sukuna_dismantle"), "wide enough to meet him without aiming at him"); arena.tick(8);
+        assertEquals(2, lines(foe));
+    }
+    @Test void theArrowFliesAsSoonAsOneWantsWithWhatItHas() {
+        double power = arena.tree.talent("sukuna_flame").power(3), last = 0;
+        for (int draw : new int[]{1, 9, 15}) {
+            Fighter foe = arena.foe(0, 10);
+            cut(foe, 7); foe.hits.clear();
+            assertTrue(cast("sukuna_flame", foe)); arena.tick(draw);
+            assertTrue(arena.again("sukuna_flame")); assertFalse(arena.again("sukuna_flame")); arena.tick(8);
+            assertEquals(0, lines(foe)); assertEquals(power * (.4 + .6 * draw / SukunaVfx.Nock.DRAW) + 7 * TOUCH * 1.2, foe.taken(), EPS);
+            assertTrue(foe.taken() > last); last = foe.taken();
+            arena.tick(30); assertEquals(last, foe.taken(), EPS, "only one arrow"); arena.kill(foe);
+        }
+        clean();
+    }
+    @Test void aFriendIsMendedAndHalfOfItComesBack() {
+        Fighter friend = arena.friend(3, 6), foe = arena.foe(0, 4);
+        friend.maxHealth = 100; friend.health = 50; arena.hero.health = 50;
+        cut(foe, 7);
+        arena.hub.controls().slow(arena.player, friend.body, .5, 400);
+        assertTrue(cast("sukuna_reverse", friend)); assertEquals(0, arena.hub.controls().slowed(friend.body));
+        arena.tick(SukunaVfx.Reverse.CLOSED + 1);
+        assertEquals(7.5, friend.healed, EPS); assertEquals(3.75, arena.hero.healed, EPS);
+        arena.tick(SukunaSeries.DORMANT);
+        assertEquals(7.5 + 7 * .4, friend.healed, EPS, "his threads, too"); assertEquals(3.75 + 7 * .2, arena.hero.healed, EPS);
+        assertTrue(friend.hits.isEmpty()); clean();
+    }
+    @Test void anEnemyInTheWayDoesNotSpoilTheMendingAndAloneItIsForOneself() {
+        Fighter friend = arena.friend(0, 8), foe = arena.foe(0, 4), far = arena.friend(9, 14);
+        friend.maxHealth = far.maxHealth = 100; friend.health = far.health = arena.hero.health = 50;
+        assertTrue(cast("sukuna_reverse", foe)); arena.tick(20);
+        assertEquals(7.5, friend.healed, EPS); assertTrue(foe.hits.isEmpty());
+        arena.hero.healed = 0; arena.hero.health = 50;
+        assertTrue(cast("sukuna_reverse", far)); arena.tick(20);
+        assertEquals(7.5, arena.hero.healed, EPS); assertEquals(0, far.healed, EPS);
+    }
     @Test void everyPlayerHasCutsOfTheirOwn() {
         Fighter foe = arena.foe(0, 4), friend = arena.friend(1, 0);
         Player other = (Player) friend.body;

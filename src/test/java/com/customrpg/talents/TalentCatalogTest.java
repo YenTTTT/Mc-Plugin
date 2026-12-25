@@ -15,6 +15,7 @@ class TalentCatalogTest {
             talents:
               fire_a: {name: 甲, type: ACTIVE, kind: 投射, icon: BOOK, slot: 10, max-rank: 3, cooldown: 5, mana: 5, power: [1, 1.1, 1.2], text: [甲], values: {radius: 3, burn: [2, 3, 4]}}
               fire_b: {name: 乙, type: PASSIVE, icon: BOOK, slot: 11, max-rank: 2, points: 4, after: ['fire_a:2'], text: [乙]}
+              fire_d: {name: 丁, type: PASSIVE, icon: BOOK, slot: 13, max-rank: 1, changes: fire_a, after: ['fire_a:3'], text: [丁]}
               fire_c: {name: 丙, type: ULTIMATE, kind: 爆發, icon: BOOK, slot: 12, max-rank: 1, cooldown: 90, mana: 60, power: 6, text: [丙], after: [fire_b]}
             """;
     private static TalentTree parse(String text) { return TalentCatalog.parse(TalentBranch.FIRE, yaml(text)); }
@@ -30,8 +31,13 @@ class TalentCatalogTest {
     }
     @Test void aGoodFileIsReadCompletely() {
         TalentTree tree = parse(GOOD); Talent a = tree.talent("fire_a"), b = tree.talent("fire_b");
-        assertEquals(3, tree.talents().size()); assertEquals(1.2, a.power(3)); assertEquals(3, a.value("radius", 1)); assertEquals(3, a.value("radius", 3)); assertEquals(4, a.value("burn", 3));
+        assertEquals(4, tree.talents().size()); assertEquals(1.2, a.power(3)); assertEquals(3, a.value("radius", 1)); assertEquals(3, a.value("radius", 3)); assertEquals(4, a.value("burn", 3));
         assertEquals(4, b.needPoints()); assertEquals(new Talent.Prerequisite("fire_a", 2), b.after().getFirst()); assertEquals(1, tree.talent("fire_c").after().getFirst().rank());
+        assertTrue(tree.talent("fire_d").variant()); assertEquals("fire_a", tree.talent("fire_d").changes()); assertFalse(a.variant()); assertFalse(b.variant());
+    }
+    @Test void aVariantNamesASkillThatComesBeforeIt() {
+        refused("changes: fire_a", "changes: fire_x", "changes"); refused("changes: fire_a", "changes: fire_b", "changes"); refused("after: ['fire_a:3']", "after: [fire_b]", "after");
+        refused("kind: 投射,", "kind: 投射, changes: fire_c,", "changes");
     }
     @Test void numbersAndWordsAreChecked() {
         refused("branch: FIRE", "branch: FROST", "branch"); refused("focus: BLAZE_POWDER", "focus: BLAZE_PODER", "focus"); refused("slot: 10", "slot: 4", "slot"); refused("slot: 11", "slot: 10", "slot");

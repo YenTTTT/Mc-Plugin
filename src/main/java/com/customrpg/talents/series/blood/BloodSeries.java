@@ -1,6 +1,5 @@
 package com.customrpg.talents.series.blood;
 
-import com.customrpg.talents.TalentBranch;
 import com.customrpg.talents.runtime.*;
 import com.customrpg.utils.TalentMitigation;
 import com.customrpg.vfx.*;
@@ -16,7 +15,7 @@ import java.util.*;
  * Blood pays with health and wants it back. Every hit spills a pool; pools are walked over, turned into
  * threads, used as doors, dragged home by the blade or called back all at once. Nothing here can kill its caster.
  */
-public final class BloodSeries extends SeriesRuntime {
+public final class BloodSeries extends BloodArts {
     /** What one pool gives back, as a share of maximum health. */
     static final double POOL = .025, ORB = .008, SCALE_COST = .01;
     /** Below FLOOR no skill takes health any more; it works with WEAK of its power instead. */
@@ -32,6 +31,10 @@ public final class BloodSeries extends SeriesRuntime {
     static final double ROPE = 24, JUMP = 8;
     private static final double[] THROBS = {.2, .2, .2, .4};
     private static final int FRESH = 12;
+    /** Ticks between two bites of a hanging saw. */
+    private static final int BITE = 5;
+    /** Orbs meet a missile this near to the caster, or one that would strike within the next ticks. */
+    private static final double CATCH = 2.4, SOON = 1.6, PASSING = 1.7;
 
     private static final class Pool { MarkField.Spot spot; Cast by; boolean lit; }
     /** The one effect that draws all pools of a player. */
@@ -73,7 +76,7 @@ public final class BloodSeries extends SeriesRuntime {
     private final List<Held> held = new ArrayList<>();
 
     public BloodSeries(TalentRuntimes hub) {
-        super(hub, TalentBranch.BLOOD);
+        super(hub);
         active("blood_blade", this::blade).value("cost", 0, .1).value("range", 6, 16);
         active("blood_pierce", this::pierce).value("cost", 0, .1).value("range", 8, 21);
         active("blood_return", this::recall).value("range", 8, 28);
@@ -85,19 +88,22 @@ public final class BloodSeries extends SeriesRuntime {
         passive("blood_brink").value("below", .2, .6).value("more", 0, .25);
         passive("blood_share").value("linger", 0, 10).value("friend", 0, .06);
         passive("blood_brim").value("cap", 0, .2).value("hold", 2, 12);
+        passive("blood_blade_hang").value("seconds", .5, 3).value("share", 0, .5);
+        passive("blood_orbs_guard");
     }
 
     // ---- paying and getting back
 
     /** Takes the price in health and returns how strong the skill is. Too little health means a weaker skill, never none. */
-    private double pay(Player source, double cost) {
+    @Override double pay(Player source, double cost) {
         if (cost <= 0) return 1;
         double max = source.getMaxHealth();
         if (source.getHealth() - cost * max < FLOOR * max || !bleed(source, cost)) return WEAK;
-        owed.merge(source.getUniqueId(), cost, Double::sum);
+        owe(source, cost);
         return 1;
     }
-    private static double missing(Player player) { return Math.max(0, 1 - player.getHealth() / player.getMaxHealth()); }
+    @Override void owe(Player source, double share) { owed.merge(source.getUniqueId(), share, Double::sum); }
+    static double missing(Player player) { return Math.max(0, 1 - player.getHealth() / player.getMaxHealth()); }
     /** Blood flows back into its owner: first what was spent, then healing, and what does not fit may become a shield. */
     private void regain(Player player, double share) {
         if (player.isDead() || share <= 0) return;
@@ -119,10 +125,10 @@ public final class BloodSeries extends SeriesRuntime {
         if (hub.shield(player, player, "blood_brim", before + Math.min(room, extra), cast.ticks("hold")) > 0 && before < .001)
             onBody(cast, player, new BloodVfx.Shell(facing(follow(cast, player, 0), player)));
     }
-    private static Anchor facing(Anchor anchor, Player player) { return anchor.turn(v(Targeting.flat(player))); }
+    static Anchor facing(Anchor anchor, Player player) { return anchor.turn(v(Targeting.flat(player))); }
     private void onBody(Cast cast, Player body, VfxRuntime.Effect effect) { show(cast, body.getLocation(), Targeting.flat(body), effect, VisualStage.STATUS); }
     private boolean desperate(Player source) { return knows(source, "blood_brink") && left(source) < passive(source, "blood_brink", "below", 0); }
-    private boolean strike(Cast cast, LivingEntity target, double k) {
+    @Override boolean strike(Cast cast, LivingEntity target, double k) {
         return hit(cast, target, desperate(cast.source) ? k * (1 + passive(cast.source, "blood_brink", "more", 0)) : k);
     }
     private List<LivingEntity> strikeAll(Cast cast, List<LivingEntity> targets, double k) {
@@ -156,14 +162,16 @@ public final class BloodSeries extends SeriesRuntime {
         pools.add(proc(cast.source, null), best, pool, POOLS, POOL_TICKS + (int) (passive(cast.source, "blood_share", "linger", 0) * 20));
         fields.computeIfAbsent(cast.source.getUniqueId(), id -> new Field(cast.source));
     }
-    private void spill(Cast cast, LivingEntity target) { spill(cast, target.getLocation(), target.getWidth() / 2 + .45); }
+    @Override void spill(Cast cast, LivingEntity target) { spill(cast, target.getLocation(), target.getWidth() / 2 + .45); }
     /** Whoever walks over a pool drinks it, if it does them any good. */
     private void sip(Placed.Item<Pool> pool) {
         if (now() - pool.born < FRESH || (now() + pool.born) % 2 != 0) return;
         Player owner = pool.owner();
-        if (on(owner, pool.at) && (missing(owner) > .004 || brimRoom(owner) > .004)) {
+        if (on(owner, pool.at) && (missing(owner) > .004 || brimRoom(owner) > .004 || clotted(owner))) {
             drink(pool, owner);
-            later(pool.cast, BloodVfx.Homeward.FLY, () -> regain(owner, POOL));
+            // The blood that washes a debt away is used up by it; only what is left of the pool comes back.
+            double rest = POOL - wash(owner);
+            if (rest > 1e-6) later(pool.cast, BloodVfx.Homeward.FLY, () -> regain(owner, rest));
             return;
         }
         if (!knows(owner, "blood_share")) return;
@@ -177,6 +185,10 @@ public final class BloodSeries extends SeriesRuntime {
     private static boolean on(Player player, Location at) {
         Location feet = player.getLocation();
         return Math.hypot(feet.getX() - at.getX(), feet.getZ() - at.getZ()) <= SIP && Math.abs(feet.getY() - at.getY()) < 1.5;
+    }
+    @Override boolean tap(Player source, Player drinker, double radius) {
+        for (Placed.Item<Pool> pool : pools.near(source, drinker.getLocation(), radius)) { drink(pool, drinker); return true; }
+        return false;
     }
     private void drink(Placed.Item<Pool> pool, Player by) { pools.remove(pool); flow(pool.cast, by, List.of(pool.at), true); }
     /** Shows blood streaming from these places into a player. */
@@ -270,7 +282,7 @@ public final class BloodSeries extends SeriesRuntime {
     }
 
     /** One flight of the blade, out and back. */
-    private static final class Flight { Location turn; LivingEntity main; boolean back; int age, length = BloodVfx.Saw.OUT, caught, cuts; final Set<UUID> cut = new HashSet<>(); }
+    private static final class Flight { Location turn; LivingEntity main; boolean back; int age, length = BloodVfx.Saw.OUT, caught, cuts, hang; final Set<UUID> cut = new HashSet<>(); }
     private boolean blade(Cast cast) {
         Player source = cast.source;
         LivingEntity aimed = targeting.aim(source, cast.value("range"));
@@ -280,10 +292,20 @@ public final class BloodSeries extends SeriesRuntime {
         Vector way = aimed == null ? look : Targeting.chest(aimed).toVector().subtract(hand(source, look).toVector()).normalize(), across = new Vector(way.getZ(), 0, -way.getX()), side = across.lengthSquared() < .01 ? new Vector(1, 0, 0) : across.normalize();
         Location start = hand(source, way), goal = start.clone().add(way.clone().multiply(range)), at = start.clone();
         Anchor disc = hold(cast, new Anchor(v(start)).turn(v(way)));
-        show(cast, start, way, new BloodVfx.Saw(disc));
+        BloodVfx.Saw saw = new BloodVfx.Saw(disc);
+        show(cast, start, way, saw);
         Flight fly = new Flight(); fly.main = aimed;
-        every(cast, 1, 1, 64, i -> {
+        int hang = (int) (passive(source, "blood_blade_hang", "seconds", 0) * 20);
+        if (hang > 0) again(cast, 40, () -> { fly.hang = hang; saw.hung = true; });
+        every(cast, 1, 1, 64 + hang, i -> {
             if (disc.ended()) return;
+            if (fly.hang > 0) {
+                if (fly.hang % BITE == 0) gnaw(cast, fly, at, k * 2 * passive(source, "blood_blade_hang", "share", 0) * BITE / hang, disc);
+                if (--fly.hang > 0) return;
+                // Home from here. Whoever was cut on the way back already is not cut again.
+                saw.hung = false; if (!fly.back) { fly.cut.clear(); fly.cuts = 0; }
+                fly.turn = at.clone(); fly.back = true; fly.age = 0; fly.length = home(at, source);
+            }
             double t = Math.min(1, ++fly.age / (double) fly.length), bow = BloodVfx.Saw.bow(t, fly.back);
             Location from = fly.back ? fly.turn : start, to = fly.back ? source.getLocation().add(0, 1.05, 0) : goal;
             Location next = from.clone().add(to.toVector().subtract(from.toVector()).multiply(fly.back ? t : VfxShapes.out(t) * .35 + t * .65)).add(side.clone().multiply(bow));
@@ -303,14 +325,23 @@ public final class BloodSeries extends SeriesRuntime {
             }
             if (!fly.back && (wall || t >= 1)) {
                 fly.turn = at.clone(); fly.back = true; fly.cut.clear(); fly.cuts = fly.age = 0;
-                fly.length = (int) Math.max(7, at.distance(source.getLocation()) / 1.05);
+                fly.length = home(at, source);
             } else if (fly.back && (wall || t >= 1)) {
-                disc.end();
+                disc.end(); close(cast);
                 // What it carries is never lost: it reaches the hand, or falls where the blade broke.
                 if (!wall) regain(source, fly.caught * POOL); else for (int n = 0; n < fly.caught; n++) spill(cast, at, .4);
             }
         });
         return true;
+    }
+
+    private static int home(Location at, Player source) { return (int) Math.max(7, at.distance(source.getLocation()) / 1.05); }
+    /** One bite of the saw that hangs in the air. */
+    private void gnaw(Cast cast, Flight fly, Location at, double k, Anchor disc) {
+        for (LivingEntity target : targeting.around(cast.source, at.clone().subtract(0, .6, 0), 1.5, 2)) {
+            if (fly.main == null) fly.main = target;
+            if (strike(cast, target, target.equals(fly.main) ? k : k * SECONDARY)) disc.phase++;
+        }
     }
 
     /** The blade brings home what it touches. What it spilled itself comes along for certain, as soon as the blade is level with it. */
@@ -382,6 +413,27 @@ public final class BloodSeries extends SeriesRuntime {
         if (halo.left == 0 && halos.remove(source.getUniqueId(), halo)) halo.anchor.end();
     }
 
+    /** An orb leaves its circle for every arrow that comes at the caster. Both are gone. */
+    private void guard(Halo halo) {
+        Player source = halo.cast.source;
+        Location chest = source.getLocation().add(0, 1, 0);
+        for (Incoming missile : incoming(source, chest, 7)) {
+            if (halo.left <= 0) break;
+            Vector gap = chest.toVector().subtract(missile.at().toVector()), way = missile.velocity();
+            double speed = way.lengthSquared(), soon = speed < 1e-6 ? 0 : gap.dot(way) / speed;
+            if (soon < 0 || gap.clone().subtract(way.clone().multiply(soon)).length() > PASSING || gap.length() > CATCH && soon > SOON) continue;
+            missile.stop().run();
+            int index = --halo.left;
+            halo.anchor.value = halo.left;
+            var seat = VfxMath.Frame.facing(v(source.getLocation()), halo.anchor.direction(), 0);
+            // It is met on its way in, never in the caster's face.
+            Location at = gap.length() > CATCH ? missile.at() : chest.clone().subtract(gap.lengthSquared() < .01 ? Targeting.flat(source).multiply(-CATCH) : gap.normalize().multiply(CATCH));
+            show(halo.cast, source.getLocation(), Targeting.flat(source), new BloodArtsVfx.Gulp(new Anchor(v(source.getLocation())).turn(v(Targeting.flat(source))), seat.point(BloodVfx.Orbit.place(index, halo.total, (int) (now() - halo.born))), v(at), v(way)));
+        }
+        if (halo.left > 0) return;
+        halo.anchor.end(); close(halo.cast);
+    }
+
     private boolean bind(Cast cast) {
         Player source = cast.source;
         LivingEntity main = targeting.aim(source, cast.value("range"));
@@ -395,10 +447,11 @@ public final class BloodSeries extends SeriesRuntime {
             for (Placed.Item<Pool> pool : pools.near(source, target.getLocation(), 6))
                 if (roots.size() < (first ? 4 : 1) && targeting.clear(pool.at.clone().add(0, .3, 0), Targeting.chest(target))) roots.add(v(pool.at));
             int count = roots.size(), tied = 16 + 6 * count;
-            if (roots.isEmpty()) roots.add(v(hand(source, Targeting.flat(source))));
+            Vector flat = Targeting.flat(source);
+            if (roots.isEmpty()) roots.add(VfxMath.Frame.facing(v(source.getLocation()), v(flat), 0).point(new V(bound.indexOf(target) % 2 == 0 ? -.45 : .45, .75, .3)));
             double k = cast.power() * force * (first ? .6 + .1 * count : .7 * SECONDARY);
             Anchor body = facing(follow(cast, target, 0), source);
-            show(cast, target.getLocation(), Targeting.flat(source), new BloodVfx.Threads(body, roots, tied, target.getWidth(), target.getHeight(), first));
+            show(cast, target.getLocation(), Targeting.flat(source), new BloodVfx.Threads(body, roots, tied, target.getWidth(), target.getHeight(), first, count == 0));
             later(cast, BloodVfx.Threads.SHOOT, () -> { if (strike(cast, target, k * .4) && !controls.root(source, target, tied)) controls.slow(source, target, .3, tied); });
             later(cast, BloodVfx.Threads.SHOOT + tied, () -> { if (strike(cast, target, k * .6)) spill(cast, target); });
         }
@@ -413,7 +466,7 @@ public final class BloodSeries extends SeriesRuntime {
         body.value = count;
         Scales made = new Scales(cast, body, now() + ticks, count);
         scales.put(cast.source.getUniqueId(), made);
-        show(cast, new BloodVfx.Plates(body, count, ticks));
+        show(cast, new BloodVfx.Plates(body, count, ticks, knows(cast.source, "blood_scale_clot")));
         later(cast, ticks, () -> { if (scales.remove(cast.source.getUniqueId(), made)) body.end(); });
         return true;
     }
@@ -505,7 +558,7 @@ public final class BloodSeries extends SeriesRuntime {
     }
     private static double owing(Cast cast, double left) { return owing(cast.power(), cast.value("least"), cast.value("cost"), left); }
     private double fury(Player source, double left) { return left < passive(source, "blood_brink", "below", 0) ? 1 + passive(source, "blood_brink", "more", 0) : 1; }
-    private static double left(Player source) { return source.getHealth() / source.getMaxHealth(); }
+    static double left(Player source) { return source.getHealth() / source.getMaxHealth(); }
 
     private boolean debt(Cast cast) {
         Player source = cast.source;
@@ -594,6 +647,7 @@ public final class BloodSeries extends SeriesRuntime {
     // ---- what happens by itself
 
     @Override public void basicHit(Player source, LivingEntity target, double damage) {
+        super.basicHit(source, target, damage);
         Scales worn = scales.get(source.getUniqueId());
         if (worn == null || worn.until <= now() || worn.next > now()) return;
         worn.next = now() + 8;
@@ -612,6 +666,7 @@ public final class BloodSeries extends SeriesRuntime {
         if (worn != null && worn.until > now() && attacker != null) TalentMitigation.reduce(event, worn.cast.value("guard"));
         if (event.getCause() != EntityDamageEvent.DamageCause.VOID && event.getCause() != EntityDamageEvent.DamageCause.KILL) {
             if (sunk.containsKey(victim.getUniqueId())) { avert(event); return; }
+            if (worn != null && worn.until > now() && knows(victim, "blood_scale_clot")) withhold(event, victim);
             Tie tie = ties.get(victim.getUniqueId());
             if (tie != null && !tie.filled && event.getFinalDamage() >= victim.getHealth()) {
                 victim.setHealth(Math.min(1, victim.getHealth()));
@@ -634,6 +689,7 @@ public final class BloodSeries extends SeriesRuntime {
         if (count > 0) line.add("§c血窪 " + count);
         if (halo != null) line.add("§4血星 " + halo.left);
         if (worn != null) line.add("§4赤鱗 " + worn.left);
+        tell(player, line);
         Tie tie = ties.get(player.getUniqueId());
         if (tie != null) { if (!tie.bond.turned) line.add(tie.mode.bar("§4換命 " + percent(owing(tie.cast, tie.low) * fury(player, tie.low)))); }
         else if (ready(player, "blood_debt")) line.add(forecast(player));
@@ -641,9 +697,12 @@ public final class BloodSeries extends SeriesRuntime {
     }
 
     @Override protected void onTick(long now) {
+        super.onTick(now);
         for (Held item : held) if (!item.anchor.ended() && !alive(item.cast)) item.anchor.end();
         held.removeIf(item -> item.anchor.ended());
         halos.values().removeIf(halo -> !alive(halo.cast));
+        for (Halo halo : List.copyOf(halos.values())) if (knows(halo.cast.source, "blood_orbs_guard")) guard(halo);
+        halos.values().removeIf(halo -> halo.left <= 0);
         scales.values().removeIf(worn -> !alive(worn.cast));
         ties.values().removeIf(tie -> { if (alive(tie.cast)) return false; tie.anchor.end(); return true; });
         for (Tie tie : ties.values()) { facing(tie.anchor, tie.cast.source); if (!tie.lost()) tie.bond.foe = v(tie.target.getLocation()); }
@@ -677,6 +736,7 @@ public final class BloodSeries extends SeriesRuntime {
         if (hub.stage().show(field.source, name(), at, at.getDirection(), new MarkField(field.anchor, field.spots, BloodVfx::pool), 0, VisualStage.ULTIMATE) == null) { field.anchor = null; field.retry = now + 20; }
     }
     @Override protected void onCancel(Player player) {
+        super.onCancel(player);
         UUID id = player.getUniqueId();
         held.removeIf(item -> { if (!item.cast.source.getUniqueId().equals(id)) return false; item.anchor.end(); return true; });
         halos.remove(id); scales.remove(id); sunk.remove(id);
@@ -687,6 +747,7 @@ public final class BloodSeries extends SeriesRuntime {
         if (field != null && field.anchor != null) field.anchor.end();
     }
     @Override protected void onClear() {
+        super.onClear();
         held.forEach(item -> item.anchor.end()); held.clear();
         fields.values().forEach(field -> { if (field.anchor != null) field.anchor.end(); }); fields.clear();
         ties.values().forEach(tie -> tie.anchor.end()); ties.clear(); sunk.clear();

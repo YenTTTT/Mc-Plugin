@@ -234,4 +234,63 @@ final class BondVfx {
             if (age == 0) c.sound(Layer.WARNING, "block.bell.use", .6f, 1.2f);
         }
     }
+
+    // ---- the holy chain
+
+    /**
+     * The same chain with another errand: golden links wind loosely around somebody in need, below the eyes, and light runs
+     * along them into the body. One's own chain rises from the ground and needs no hand.
+     */
+    static final class Holy extends TrackedEffect {
+        /** When it touches, and with that heals. */
+        static final int TOUCH = 5;
+        private static final int LIFE = 30, COIL = 22, LEASH = 9;
+        private final Anchor friend; private final boolean own, staged; private final int form;
+        Holy(Anchor giver, Anchor friend, boolean own, int form, boolean staged) { super(giver, LIFE, 8); this.friend = friend; this.own = own; this.form = form; this.staged = staged; }
+        @Override public double extent() { return 32; }
+        @Override public int modelBudget() { return 64; }
+        private static V coil(V feet, double share, double turn, double radius) { return feet.add(VfxMath.polar(radius, share * Math.PI * 3.6 + turn, .12 + .98 * share)); }
+        private static void link(Canvas c, int slot, V a, V b, double size, int twist) {
+            V along = b.sub(a);
+            // Flat golden links, every second one on its edge.
+            if (along.length() > .02 && size > .03) c.model(slot, twist % 2 == 0 ? GOLD : SUN, a.lerp(b, .5), new V((twist % 2 == 0 ? .15 : .06) * size, along.length() * (twist % 2 == 0 ? .96 : 1.2), (twist % 2 == 0 ? .05 : .11) * size), Quat.stand(along));
+        }
+        @Override protected void draw(int age, double closing, Canvas c) {
+            V feet = own ? V.ZERO : seen(c, staged, friend.at());
+            double fly = out(span(age, 0, TOUCH)), wind = own ? smooth(span(age, 0, TOUCH + 3)) : out(span(age, TOUCH - 1, TOUCH + 6)), gone = 1 - in(closing), turn = age * .06, radius = .78 + .5 * (1 - wind) + .25 * closing;
+            if (!own && age < 18) {
+                V goal = feet.add(new V(0, 1, 0)).add(HAND.sub(feet).scale(new V(1, 0, 1)).unit().mul(.78)), tip = HAND.lerp(goal, fly), before = HAND;
+                double slack = age < TOUCH ? .35 * Math.sin(age * 1.3) : .5 * span(age, TOUCH, 14), size = 1 - in(span(age, 11, 18));
+                for (int k = 1; k <= LEASH; k++) {
+                    V next = HAND.lerp(tip, k / (double) LEASH).sub(new V(0, Math.sin(Math.PI * k / LEASH) * slack, 0));
+                    link(c, COIL + k, before, next, 1.1 * size, k);
+                    before = next;
+                }
+                if (age <= TOUCH) crystal(c, 40, SUN, tip.sub(goal.sub(HAND).unit().mul(.2)), goal.sub(HAND), .6, .2, age * .5);
+            }
+            if (own || age >= TOUCH - 1) for (int k = 1; k <= COIL; k++) {
+                double end = k / (double) COIL * wind;
+                link(c, k - 1, coil(feet, (k - 1.0) / COIL * wind, turn, radius), coil(feet, end, turn, radius), 1.15 * gone * Math.min(1, wind * 2), k);
+            }
+            // Light runs up the links and goes out in the pendant at their end.
+            if (age >= TOUCH) for (int i = 0; i < 3 + form; i++) {
+                double q = ((age - TOUCH) * .055 + i / (double) (3 + form)) % 1;
+                c.model(52 + i, form == 2 ? SUN : i % 2 == 0 ? SUN : GLOW, coil(feet, q * wind, turn, radius), (.1 + .12 * swell(q)) * gone, Quat.axis(V.UP, age * .3 + i));
+            }
+            V end = coil(feet, wind, turn, radius);
+            if (own || age >= TOUCH) { V drop = end.sub(new V(0, .16, 0)); link(c, 57, end, drop, .7 * gone, 0); crystal(c, 58, GOLD, drop, new V(0, -1, 0), .34 * gone * wind + .01, .17 * gone, age * .1); }
+            double open = span(age, TOUCH, TOUCH + 9);
+            if (open > 0 && open < 1) {
+                ring(c, 42, form == 0 ? GLOW : SUN, feet.add(new V(0, .06, 0)), V.UP, .4 + (.8 + .3 * form) * out(open), 10, .1 * (1 - open) + .004, 0);
+                // What was wrong with them drops off as dull splinters.
+                debris(c, 33, DARK, 6, feet.add(new V(0, .9, 0)), .1, .12, age - TOUCH, .12 * (1 - open) + .01);
+            }
+            if (age == 0) { c.sound(Layer.IMPACT, "block.chain.place", .9f, 1.3f); c.sound(Layer.IMPACT, "item.armor.equip_gold", .7f, 1.2f); }
+            if (age == TOUCH) {
+                for (int i = 0; i < 6 + 3 * form; i++) c.point(Layer.IMPACT, Paint.trail(form == 0 ? GREEN : PALE, new V(0, .7, 0), 12), feet.add(VfxMath.polar(.7, i * Math.PI * 2 / (6 + 3 * form), .1)));
+                c.soundAt(Layer.IMPACT, feet, "block.amethyst_block.resonate", 1, 1.1f + .15f * form); c.soundAt(Layer.IMPACT, feet, "block.note_block.bell", .6f, 1.2f + .2f * form);
+            }
+            if (closing > 0 && closing < .2) c.soundAt(Layer.BODY, feet, "block.chain.fall", .5f, 1.4f);
+        }
+    }
 }

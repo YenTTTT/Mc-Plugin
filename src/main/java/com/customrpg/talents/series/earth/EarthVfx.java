@@ -12,25 +12,31 @@ import static com.customrpg.vfx.VfxShapes.*;
 final class EarthVfx {
     private EarthVfx() {}
     static final Look TUFF = Look.block("tuff_bricks"), CARVED = Look.block("chiseled_tuff_bricks"), BRICK = Look.block("mud_bricks"), PACKED = Look.block("packed_mud"),
-            MUD = Look.block("mud"), DRIP = Look.block("dripstone_block"), RAW = Look.block("tuff"), DEEP = Look.block("cobbled_deepslate"), SEAM = Look.block("ochre_froglight[axis=y]");
-    private static final Look[] ROCKS = {TUFF, BRICK, RAW, PACKED, DRIP};
-    private static final V LEFT = new V(1, 0, 0);
+            MUD = Look.block("mud"), DRIP = Look.block("dripstone_block"), RAW = Look.block("tuff"), DEEP = Look.block("cobbled_deepslate"), SEAM = Look.block("ochre_froglight[axis=y]"), TIP = Look.block("calcite");
+    static final Look[] ROCKS = {TUFF, BRICK, RAW, PACKED, DRIP};
+    static final V LEFT = new V(1, 0, 0);
 
     // ---- a common language
 
     /** A block standing on a point: width across, height along the axis, depth toward the face. */
-    private static void stand(Canvas c, int slot, Look look, V base, V axis, V face, double w, double h, double d) {
+    static void stand(Canvas c, int slot, Look look, V base, V axis, V face, double w, double h, double d) {
         if (w < .02 || h < .02 || d < .02) return;
         V up = axis.unit();
         c.model(slot, look, base.add(up.mul(h / 2)), new V(w, h, d), orient(up, face));
     }
+    /** The same on something that is turned as a whole around a point. */
+    private static void stand(Canvas c, Quat turn, V pivot, int slot, Look look, V base, V axis, V face, double w, double h, double d) {
+        if (w < .02 || h < .02 || d < .02) return;
+        V up = axis.unit();
+        c.model(slot, look, pivot.add(turn.rotate(base.add(up.mul(h / 2)).sub(pivot))), new V(w, h, d), turn.mul(orient(up, face)));
+    }
     /** An axis leaning from upright toward a direction on the ground. */
-    private static V lean(V toward, double angle) { return new V(0, Math.cos(angle), 0).add(toward.mul(Math.sin(angle))); }
-    private static void dust(Canvas c, V at, String material, int count, double radius) {
+    static V lean(V toward, double angle) { return new V(0, Math.cos(angle), 0).add(toward.mul(Math.sin(angle))); }
+    static void dust(Canvas c, V at, String material, int count, double radius) {
         for (int i = 0; i < count; i++) c.point(Layer.BODY, Paint.textured(ParticleKind.BLOCK, material), at.add(VfxMath.polar(radius * noise(c.seed(), i + 300), i * 2.4, .1 + .3 * noise(c.seed(), i + 330))));
     }
     /** Ground that rears up in a ring: every slab is torn loose, stands for a moment and falls back. One slot per slab. */
-    private static void upheaval(Canvas c, int slot, int slabs, double radius, double height, double turn, double t) {
+    static void upheaval(Canvas c, int slot, int slabs, double radius, double height, double turn, double t) {
         if (t < 0 || t >= 18) return;
         double up = out(span(t, 0, 3)), down = in(span(t, 6, 13)), gone = in(span(t, 13, 18));
         for (int i = 0; i < slabs; i++) {
@@ -133,13 +139,16 @@ final class EarthVfx {
 
     // ---- standing stones
 
-    enum Kind { PILLAR, STUMP, HAND, OATH, SHELL }
+    enum Kind { PILLAR, STUMP, HAND, OATH, SHELL, HORN }
     /** One standing stone. Its frame turns places in the world into places on it. */
     static final class Stone {
-        final Kind kind; final Frame frame; private List<V> throwAt;
-        Stone(Kind kind, Frame frame) { this.kind = kind; this.frame = frame; }
+        final Kind kind; final Frame frame; final long seed; private final boolean dropped; private List<V> throwAt; private boolean torn;
+        Stone(Kind kind, Frame frame) { this(kind, frame, false); }
+        Stone(Kind kind, Frame frame, boolean dropped) { this.kind = kind; this.frame = frame; this.dropped = dropped; seed = Double.hashCode(Math.floor(frame.origin().x() * 4) + 512 * Math.floor(frame.origin().z() * 4)); }
         /** It flies apart instead of crumbling, and these places are hit. */
         void burst(List<V> targets) { throwAt = List.copyOf(targets); }
+        /** Somebody carries it away; only the hole is left. */
+        void tear() { torn = true; }
     }
     static final class Standing extends TrackedEffect {
         static final int FLIGHT = 7;
@@ -147,16 +156,20 @@ final class EarthVfx {
         private final Stone stone; private int seen, jolt = -100;
         Standing(Anchor anchor, Stone stone, int ticks) { super(anchor, ticks + TAIL, TAIL); this.stone = stone; }
         @Override public int sampleBudget() { return 90; }
+        V place() { return anchor.at(); }
+        boolean over() { return anchor.ended(); }
         @Override protected void draw(int age, double closing, Canvas c) {
             if (anchor.phase != seen) { seen = anchor.phase; jolt = age; c.sound(Layer.BODY, "block.tuff_bricks.hit", .9f, .5f); dust(c, new V(0, 1, 0), "tuff", 6, .5); }
             double tall = height(stone.kind);
             if (closing > 0 && stone.throwAt != null) { apart(closing * TAIL - 1, tall, c); return; }
+            if (closing > 0 && stone.torn) { hole(closing * TAIL - 1, c); return; }
             double hit = Math.max(0, 1 - (age - jolt) / 8.0), shake = .07 * hit * Math.sin(age * 2.6);
-            double rise = above(stone.kind) ? 1 : pop(span(age, -1, 4)), sink = in(closing);
+            boolean above = stone.dropped || stone.kind == Kind.HAND || stone.kind == Kind.SHELL;
+            double rise = above ? 1 : pop(span(age, -1, 4)), sink = in(closing);
             // Crumbling: it tilts, grinds and goes back where it came from.
             V axis = lean(new V(.6, 0, .8), shake + .22 * sink);
-            solid(c, stone.kind, c.seed(), new V(0, -(1 - rise) * tall - sink * (tall + .2), 0), axis, 1, hit);
-            if (age == 0 && !above(stone.kind)) { dust(c, V.ZERO, "tuff", 10, .8); c.sound(Layer.BODY, "block.deepslate.place", .8f, .5f); }
+            solid(c, stone.kind, stone.seed, new V(0, -(1 - rise) * tall - sink * (tall + .2), 0), axis, 1, hit);
+            if (age == 0 && !above) { dust(c, V.ZERO, "tuff", 10, .8); c.sound(Layer.BODY, "block.deepslate.place", .8f, .5f); }
             if (closing > 0 && sink < .9) { dust(c, V.ZERO, "tuff", 2, .7); if (closing * TAIL <= 1.01) c.sound(Layer.BODY, "block.tuff.break", .5f, .5f); }
         }
         private void apart(double t, double tall, Canvas c) {
@@ -166,61 +179,115 @@ final class EarthVfx {
                 double go = span(t, 0, FLIGHT), after = t - FLIGHT, size = .46 * (1 - in(span(after, 0, 5)));
                 V at = heart.lerp(to, go).add(new V(0, Math.sin(Math.PI * go) * (.7 + .16 * to.length()), 0));
                 if (size > .03) c.model(i, i == 0 ? BRICK : TUFF, at, size, Quat.axis(new V(1, .4, .2), t * .8 + i));
-                if (t == FLIGHT) { c.sound(Layer.IMPACT, "block.dripstone_block.break", .9f, .6f); for (int p = 0; p < 6; p++) c.point(Layer.IMPACT, Paint.textured(ParticleKind.BLOCK, "mud_bricks"), to.add(scatter(c.seed(), p).mul(.4))); }
+                if (t == FLIGHT) { c.sound(Layer.IMPACT, "block.dripstone_block.break", .9f, .6f); for (int p = 0; p < 6; p++) c.point(Layer.IMPACT, Paint.textured(ParticleKind.BLOCK, "mud_bricks"), to.add(scatter(stone.seed, p).mul(.4))); }
             }
             // What was one stone is a cloud of pieces at once.
             for (int i = 0; i < 4; i++) {
-                V way = scatter(c.seed(), i + 10); way = new V(way.x(), Math.abs(way.y()) * .5 + .2, way.z());
+                V way = scatter(stone.seed, i + 10); way = new V(way.x(), Math.abs(way.y()) * .5 + .2, way.z());
                 V at = heart.add(new V(0, tall * .2 * (i - 1.5), 0)).add(way.mul(1.7 * out(span(t, 0, 9)))).sub(new V(0, .012 * t * t, 0));
                 double size = (.62 - .08 * i) * (1 - in(span(t, 3, 16)));
-                if (size > .04 && at.y() > -.4) c.model(10 + i, ROCKS[i], at, new V(size, size * 1.3, size), Quat.axis(scatter(c.seed(), i + 30), t * .28 + i));
+                if (size > .04 && at.y() > -.4) c.model(10 + i, ROCKS[i], at, new V(size, size * 1.3, size), Quat.axis(scatter(stone.seed, i + 30), t * .28 + i));
             }
             if (t < 4) c.model(20, SEAM, heart, .7 * (1 - t / 4), Quat.axis(new V(1, 1, 0), t));
             if (t <= 0) { dust(c, heart, "tuff", 18, 1); burst(c, Layer.IMPACT, ParticleKind.DUST_PLUME, heart, 8, .1); c.sound(Layer.IMPACT, "block.deepslate.break", 1f, .5f); c.sound(Layer.IMPACT, "item.mace.smash_ground", .5f, .8f); }
         }
-        /** The hand and the shell stand already when they become a stone. */
-        private static boolean above(Kind kind) { return kind == Kind.HAND || kind == Kind.SHELL; }
-        static double height(Kind kind) { return switch (kind) { case PILLAR -> 2.1; case STUMP -> 1.2; case HAND -> 1.7; case OATH -> 2.0; case SHELL -> 1.9; }; }
+        private void hole(double t, Canvas c) {
+            double wide = out(span(t, -1, 3)), gone = in(span(t, 9, TAIL - 1));
+            for (int i = 0; i < 5; i++) {
+                double a = i * Math.PI * .4 + noise(stone.seed, i); V out = VfxMath.polar(1, a, 0);
+                stand(c, i, i % 2 == 0 ? MUD : PACKED, VfxMath.polar(.3 + .3 * wide, a, -.1 - .4 * gone), lean(out, .5 + .4 * wide), out, .5, .45, .3);
+            }
+        }
+        /** How many models it needs this moment. */
+        int cost() { return anchor.ended() && stone.throwAt != null ? 8 : anchor.ended() && stone.torn ? 5 : stone.kind == Kind.HAND ? 11 : 6; }
+        static double height(Kind kind) { return switch (kind) { case PILLAR -> 2.1; case STUMP -> 1.2; case HAND -> 1.7; case OATH -> 2.0; case SHELL -> 1.9; case HORN -> 2.1; }; }
+    }
+    /** All stones of one player. Each is drawn in its own place, so the effect only has to stay near its owner. */
+    static final class Field extends TrackedEffect {
+        private static final int MOST = 62;
+        private static final double SIGHT = 28;
+        private static final class Part { final Standing standing; final V facing; final int slot; int age; Part(Standing standing, V facing, int slot) { this.standing = standing; this.facing = facing; this.slot = slot; } }
+        private final List<Part> parts;
+        private int made; int frames;
+        /** What the one before it still showed goes on here. */
+        Field(Anchor anchor, Field before) {
+            super(anchor, 6000, 1);
+            parts = before == null ? new ArrayList<>() : before.parts; made = before == null ? 0 : before.made;
+        }
+        void add(Anchor at, Stone stone) { parts.add(new Part(new Standing(at, stone, 6000 - Standing.TAIL), stone.frame.forward(), made++ % 60)); }
+        boolean empty() { return parts.isEmpty(); }
+        @Override public int modelBudget() { return 64; }
+        @Override public int sampleBudget() { return 220; }
+        @Override public double extent() { return 32; }
+        @Override protected void draw(int age, double closing, Canvas c) {
+            frames++;
+            if (closing > 0) return;
+            Frame frame = Frame.facing(anchor.at(), V.FORWARD, 0);
+            int left = MOST;
+            // The newest first: when there is no room it is an old one, already sinking, that goes.
+            for (int i = parts.size() - 1; i >= 0; i--) {
+                Part part = parts.get(i);
+                if (part.age > 0 && part.standing.done(part.age)) { parts.remove(i); continue; }
+                V at = frame.local(part.standing.place());
+                int cost = part.standing.cost();
+                if (cost <= left && at.length() < SIGHT) { left -= cost; part.standing.frame(part.age, c.child(part.slot, at, part.facing)); }
+                else if (part.standing.over()) { parts.remove(i); continue; }
+                part.age++;
+            }
+        }
     }
     /** Draws one whole stone: at most 11 slots from 0. */
-    private static void solid(Canvas c, Kind kind, long seed, V base, V axis, double size, double hot) {
+    static void solid(Canvas c, Kind kind, long seed, V base, V axis, double size, double hot) { solid(c, Quat.IDENTITY, base, kind, seed, base, axis, size, hot); }
+    static void solid(Canvas c, Quat turn, V pivot, Kind kind, long seed, V base, V axis, double size, double hot) {
         Look seam = hot > .4 ? SEAM : CARVED;
         V z = V.FORWARD;
         switch (kind) {
             case PILLAR -> {
                 V side = VfxMath.polar(1, 1 + noise(seed, 1) * 2, 0), up = axis.add(side.mul(.07));
-                stand(c, 0, RAW, base, axis, VfxMath.polar(1, .3, 0), 1.1 * size, .5 * size, 1.0 * size);
-                stand(c, 1, TUFF, base, up, VfxMath.polar(1, .9, 0), .76 * size, 1.5 * size, .76 * size);
-                stand(c, 2, RAW, base, up, VfxMath.polar(1, .9 + Math.PI / 4, 0), .68 * size, 1.8 * size, .68 * size);
-                stand(c, 3, BRICK, base, axis.add(side.mul(.11)), VfxMath.polar(1, .4, 0), .42 * size, 2.2 * size, .46 * size);
-                stand(c, 4, seam, base.add(up.mul(.82 * size)), up, VfxMath.polar(1, .9, 0), .86 * size, .22 * size, .86 * size);
-                stand(c, 5, DRIP, base.add(side.mul(-.42)), axis.add(side.mul(-.4)), side, .36 * size, 1.0 * size, .36 * size);
+                stand(c, turn, pivot, 0, RAW, base, axis, VfxMath.polar(1, .3, 0), 1.1 * size, .5 * size, 1.0 * size);
+                stand(c, turn, pivot, 1, TUFF, base, up, VfxMath.polar(1, .9, 0), .76 * size, 1.5 * size, .76 * size);
+                stand(c, turn, pivot, 2, RAW, base, up, VfxMath.polar(1, .9 + Math.PI / 4, 0), .68 * size, 1.8 * size, .68 * size);
+                stand(c, turn, pivot, 3, BRICK, base, axis.add(side.mul(.11)), VfxMath.polar(1, .4, 0), .42 * size, 2.2 * size, .46 * size);
+                stand(c, turn, pivot, 4, seam, base.add(up.mul(.82 * size)), up, VfxMath.polar(1, .9, 0), .86 * size, .22 * size, .86 * size);
+                stand(c, turn, pivot, 5, DRIP, base.add(side.mul(-.42)), axis.add(side.mul(-.4)), side, .36 * size, 1.0 * size, .36 * size);
             }
             case STUMP -> {
                 for (int i = 0; i < 4; i++) {
-                    double tall = new double[]{.95, 1.2, .6, .85}[i] * size, x = (i - 1.5) * .5;
+                    double tall = new double[]{.95, 1.2, .6, .85}[i] * size, x = (i - 1.5) * .5 * size;
                     V lean = axis.add(new V(.1 * jitter(seed, i), 0, .16 * jitter(seed, i + 8)));
-                    stand(c, i, i % 2 == 0 ? TUFF : BRICK, base.add(new V(x, 0, .08 * jitter(seed, i + 4))), lean, z, .48, tall, .36);
+                    stand(c, turn, pivot, i, i % 2 == 0 ? TUFF : BRICK, base.add(new V(x, 0, .08 * size * jitter(seed, i + 4))), lean, z, .48 * size, tall, .36 * size);
                 }
-                stand(c, 4, seam, base.add(new V(0, 0, .22)), axis.add(new V(0, 0, .5)), z, .7, .4, .2);
+                stand(c, turn, pivot, 4, seam, base.add(new V(0, 0, .22 * size)), axis.add(new V(0, 0, .5)), z, .7 * size, .4 * size, .2 * size);
             }
-            case HAND -> hand(c, 0, base.sub(new V(0, .35, 0)), axis, 1, 1.5, hot);
+            case HAND -> hand(c, turn, pivot, 0, base.sub(new V(0, .35 * size, 0)), axis, size, 1.5, hot);
             case OATH -> {
-                stand(c, 0, RAW, base, axis, z, 1.15 * size, .32 * size, .8 * size);
-                stand(c, 1, TUFF, base, axis, z, .8 * size, 1.55 * size, .36 * size);
-                stand(c, 2, CARVED, base.add(axis.mul(.8 * size)), axis, z, .62 * size, .62 * size, .46 * size);
-                stand(c, 3, BRICK, base.add(axis.mul(1.55 * size)), axis, z, .96 * size, .26 * size, .5 * size);
-                stand(c, 4, SEAM, base.add(axis.mul(.36 * size)), axis, z, (.1 + .1 * hot) * size, 1.12 * size, .42 * size);
-                stand(c, 5, TUFF, base.add(axis.mul(1.8 * size)), axis, z, .5 * size, .2 * size, .4 * size);
+                stand(c, turn, pivot, 0, RAW, base, axis, z, 1.15 * size, .32 * size, .8 * size);
+                stand(c, turn, pivot, 1, TUFF, base, axis, z, .8 * size, 1.55 * size, .36 * size);
+                stand(c, turn, pivot, 2, CARVED, base.add(axis.mul(.8 * size)), axis, z, .62 * size, .62 * size, .46 * size);
+                stand(c, turn, pivot, 3, BRICK, base.add(axis.mul(1.55 * size)), axis, z, .96 * size, .26 * size, .5 * size);
+                stand(c, turn, pivot, 4, SEAM, base.add(axis.mul(.36 * size)), axis, z, (.1 + .1 * hot) * size, 1.12 * size, .42 * size);
+                stand(c, turn, pivot, 5, TUFF, base.add(axis.mul(1.8 * size)), axis, z, .5 * size, .2 * size, .4 * size);
+            }
+            // One horn of the ox, still sticking out of the ground.
+            case HORN -> {
+                stand(c, turn, pivot, 0, PACKED, base, axis, z, 1.05 * size, .3 * size, .9 * size);
+                stand(c, turn, pivot, 1, BRICK, base, axis, VfxMath.polar(1, .6, 0), .78 * size, .52 * size, .78 * size);
+                V at = base.add(axis.mul(.4 * size));
+                for (int i = 0; i < 4; i++) {
+                    V way = axis.add(new V(.75 - .5 * i, 0, 0)).unit();
+                    double wide = (.5 - .1 * i) * size, tall = (.55 - .04 * i) * size;
+                    stand(c, turn, pivot, 2 + i, hot > .4 && i == 0 ? SEAM : i == 3 ? TIP : DRIP, at, way, z, wide, tall * 1.15, wide);
+                    at = at.add(way.mul(tall));
+                }
             }
             // A plate of the titan, set upright with the hollow side inward.
             case SHELL -> {
                 V in = z.mul(-1);
-                stand(c, 0, TUFF, base, axis, z, 1.0 * size, 1.7 * size, .34 * size);
-                for (int side = -1; side <= 1; side += 2) stand(c, side < 0 ? 1 : 2, RAW, base.add(new V(side * .56, 0, -.16).mul(size)), axis.add(new V(side * .1, 0, 0)), new V(side * .8, 0, 1), .5 * size, 1.25 * size, .32 * size);
-                stand(c, 3, CARVED, base.add(axis.mul(1.62 * size)), axis, z, 1.12 * size, .26 * size, .5 * size);
-                stand(c, 4, SEAM, base.add(axis.mul(.3 * size)).add(in.mul(.15 * size)), axis.add(new V(.16, 0, 0)), z, (.1 + .08 * hot) * size, 1.1 * size, .12 * size);
-                stand(c, 5, DRIP, base.add(axis.mul(1.7 * size)), axis.add(new V(.25, 0, .3)), z, .26 * size, .5 * size, .26 * size);
+                stand(c, turn, pivot, 0, TUFF, base, axis, z, 1.0 * size, 1.7 * size, .34 * size);
+                for (int side = -1; side <= 1; side += 2) stand(c, turn, pivot, side < 0 ? 1 : 2, RAW, base.add(new V(side * .56, 0, -.16).mul(size)), axis.add(new V(side * .1, 0, 0)), new V(side * .8, 0, 1), .5 * size, 1.25 * size, .32 * size);
+                stand(c, turn, pivot, 3, CARVED, base.add(axis.mul(1.62 * size)), axis, z, 1.12 * size, .26 * size, .5 * size);
+                stand(c, turn, pivot, 4, SEAM, base.add(axis.mul(.3 * size)).add(in.mul(.15 * size)), axis.add(new V(.16, 0, 0)), z, (.1 + .08 * hot) * size, 1.1 * size, .12 * size);
+                stand(c, turn, pivot, 5, DRIP, base.add(axis.mul(1.7 * size)), axis.add(new V(.25, 0, .3)), z, .26 * size, .5 * size, .26 * size);
             }
         }
     }
@@ -293,14 +360,20 @@ final class EarthVfx {
         static final int FALL = 8;
         static final double AHEAD = 2, HALF = 2, DEPTH = 2.6;
         private static final int TAIL = FALL + 16;
-        private final double half; private int seen, jolt = -100;
+        private final double half; private int seen, jolt = -100, steps; private double walked, pace; private V last;
         Rampart(Anchor anchor, double half, int ticks) { super(anchor, ticks + TAIL, TAIL); this.half = half; }
         @Override public int sampleBudget() { return 140; }
         @Override protected void draw(int age, double closing, Canvas c) {
             if (anchor.phase != seen) { seen = anchor.phase; jolt = age; c.sound(Layer.IMPACT, "block.anvil.land", .3f, .5f); c.sound(Layer.BODY, "block.tuff_bricks.break", .8f, .6f); }
+            // It walks like furniture that is pushed: one end after the other.
+            if (last != null) { double gone = anchor.at().sub(last).length(); walked += gone; pace += (Math.min(1, gone / .12) - pace) * .4; }
+            last = anchor.at();
+            if (closing == 0 && (int) (walked / 1.1) > steps) { steps = (int) (walked / 1.1); c.sound(Layer.BODY, "block.deepslate.step", .8f, .5f); c.sound(Layer.DECORATION, "entity.ravager.step", .3f, .5f); dust(c, new V(steps % 2 == 0 ? half * .6 : -half * .6, 0, 0), "packed_mud", 5, .6); }
             int slabs = half > 2.45 ? 7 : 5; double w = half * 2 / slabs, t = closing * TAIL - 1, hit = Math.max(0, 1 - (age - jolt) / 9.0);
             for (int i = 0; i < slabs; i++) {
-                double x = -half + w * (i + .5), far = Math.abs(x) / half, wait = Math.abs(i - slabs / 2) * 2, tall = 1.08 + .95 * Math.pow(far, 1.4) + (i % 2 == 0 ? .12 : 0);
+                double x = -half + w * (i + .5), far = Math.abs(x) / half, wait = Math.abs(i - slabs / 2) * 2;
+                // Low in the middle, so that its owner looks and strikes over it, with a tower at each end. Falling it grows to its full reach.
+                double low = .66, tall = low + (2.5 - low) * Math.pow(far, 2.1) + (closing > 0 ? Math.max(0, 1.6 - low) * (1 - far) * in(span(t, 2, FALL)) : 0);
                 // It stands up like a drawbridge pulled too hard, and stops dead.
                 double open = span(age, wait, wait + 6), angle = 1.5 * (1 - in(open)) - .12 * swell(span(age, wait + 6, wait + 11)) - .16 * hit * (1 - far * .5), slide = 0, sink = 0;
                 if (closing > 0) {
@@ -309,7 +382,7 @@ final class EarthVfx {
                     if (t > FALL) angle -= .12 * swell(span(t, FALL, FALL + 4)) * (i % 2 == 0 ? 1 : .4);
                 }
                 double grow = out(span(age, wait, wait + 4));
-                V base = new V(x, .04 - sink * .6 + (closing > 0 && t >= FALL - 1 ? .12 : 0), slide - .25 * far * far), axis = lean(V.FORWARD, angle), face = axis.cross(LEFT).mul(-1).unit();
+                V base = new V(x, .04 + .2 * pace * Math.max(0, Math.sin(walked * Math.PI / 1.1 + (x > .1 ? Math.PI : 0))) * far - sink * .6 + (closing > 0 && t >= FALL - 1 ? .12 : 0), slide - .25 * far * far), axis = lean(V.FORWARD, angle), face = axis.cross(LEFT).mul(-1).unit();
                 stand(c, i * 3, i % 2 == 0 ? TUFF : RAW, base, axis, face, w * .97, tall * grow, .34);
                 stand(c, i * 3 + 1, hit > .45 ? SEAM : i % 2 == 0 ? BRICK : PACKED, base.add(axis.mul(tall * .12)), axis, face, w * .62, tall * .64 * grow, .48);
                 stand(c, i * 3 + 2, CARVED, base.add(axis.mul(tall * grow - .1)), axis, face, w * .84, .26 * grow, .56);
@@ -317,7 +390,7 @@ final class EarthVfx {
                 if (Math.abs(t - FALL) < .01) dust(c, new V(x, 0, 1.2), i % 2 == 0 ? "tuff" : "mud_bricks", 7, 1.1);
             }
             if (age == 0) c.sound(Layer.WARNING, "entity.warden.dig", .5f, .7f);
-            if (hit == 1) dust(c, new V(0, .9, .3), "tuff", 8, 1);
+            if (hit == 1) dust(c, new V(0, .6, .3), "tuff", 8, 1);
             if (closing > 0 && Math.abs(t) < .01) c.sound(Layer.WARNING, "block.grindstone.use", .6f, .5f);
             if (Math.abs(t - FALL) < .01) {
                 burst(c, Layer.IMPACT, ParticleKind.DUST_PLUME, new V(0, .1, 1.6), 16, .18);
@@ -329,33 +402,38 @@ final class EarthVfx {
     /**
      * 11 slots. A hand standing on its wrist with the palm toward +z. Grip 0 is open, 1 holds somebody, 1.5 is a fist.
      */
-    private static void hand(Canvas c, int slot, V base, V axis, double size, double grip, double hot) {
+    private static void hand(Canvas c, int slot, V base, V axis, double size, double grip, double hot) { hand(c, Quat.IDENTITY, base, slot, base, axis, size, grip, hot); }
+    private static void hand(Canvas c, Quat turn, V pivot, int slot, V base, V axis, double size, double grip, double hot) {
         double hold = Math.min(1, grip), fist = Math.clamp((grip - 1) * 2, 0, 1);
         V back = new V(0, 0, -.62 * size * (1 - fist * .55));
-        stand(c, slot, DEEP, base.add(back), axis, V.FORWARD, .85 * size, .95 * size, .6 * size);
+        stand(c, turn, pivot, slot, DEEP, base.add(back), axis, V.FORWARD, .85 * size, .95 * size, .6 * size);
         V palm = base.add(back).add(axis.mul(.8 * size));
-        stand(c, slot + 1, TUFF, palm, axis, V.FORWARD, 1.4 * size, 1.05 * size, .46 * size);
+        stand(c, turn, pivot, slot + 1, TUFF, palm, axis, V.FORWARD, 1.4 * size, 1.05 * size, .46 * size);
         V root = palm.add(axis.mul(1.0 * size));
         for (int i = 0; i < 4; i++) {
             double x = (i - 1.5) * .36, reach = (i == 0 || i == 3 ? .58 : .7) * size, spread = x * .55 * (1 - hold);
             double first = -.3 + hold * 1.35 + fist * .65, second = first + .25 + hold * .95 + fist * .55;
             V from = root.add(new V(x * size, 0, 0)), one = new V(spread, Math.cos(first), Math.sin(first)), two = new V(spread, Math.cos(second), Math.sin(second)), knuckle = from.add(one.unit().mul(reach));
-            stand(c, slot + 2 + i * 2, i % 2 == 0 ? BRICK : RAW, from, one, new V(0, -one.z(), one.y()), .33 * size, reach * 1.1, .36 * size);
-            stand(c, slot + 3 + i * 2, hot > .4 ? SEAM : i % 2 == 0 ? RAW : BRICK, knuckle, two, new V(0, -two.z(), two.y()), .28 * size, reach * .95, .3 * size);
+            stand(c, turn, pivot, slot + 2 + i * 2, i % 2 == 0 ? BRICK : RAW, from, one, new V(0, -one.z(), one.y()), .33 * size, reach * 1.1, .36 * size);
+            stand(c, turn, pivot, slot + 3 + i * 2, hot > .4 ? SEAM : i % 2 == 0 ? RAW : BRICK, knuckle, two, new V(0, -two.z(), two.y()), .28 * size, reach * .95, .3 * size);
         }
         V thumb = new V(.75 - 1.1 * hold, .75 - .35 * hold, .25 + .9 * hold);
-        stand(c, slot + 10, BRICK, palm.add(new V(.68 * size, .28 * size, .12 * size)), thumb, V.FORWARD.sub(thumb.unit().mul(thumb.unit().z())), .34 * size, .85 * size, .34 * size);
+        stand(c, turn, pivot, slot + 10, BRICK, palm.add(new V(.68 * size, .28 * size, .12 * size)), thumb, V.FORWARD.sub(thumb.unit().mul(thumb.unit().z())), .34 * size, .85 * size, .34 * size);
     }
     /** Knuckles push the ground up, the hand tears out of it, closes and ploughs its way to the caster. */
     static final class Hand extends TrackedEffect {
-        static final int GRAB = 10, SQUEEZE = 3, DRAG = 14;
+        static final int GRAB = 10, SQUEEZE = 3, DRAG = 14, WHIP = 4;
         /** At the end the fist sets down this far behind the victim, so it hides nobody. */
         static final double REST = .95;
-        private final double radius;
-        Hand(Anchor anchor, double radius) { super(anchor, GRAB + SQUEEZE + DRAG + 10, 3); this.radius = radius; }
+        private final double radius; private final int hold; private int thrown = -1; private V before, facing;
+        Hand(Anchor anchor, double radius) { this(anchor, radius, 0); }
+        /** After the drag it keeps its catch for so many ticks. When the anchor's phase rises it throws where the anchor points then. */
+        Hand(Anchor anchor, double radius, int hold) { super(anchor, GRAB + SQUEEZE + DRAG + 10 + (hold == 0 ? 0 : hold + WHIP + 8), 3); this.radius = radius; this.hold = hold; }
+        /** The hand itself turns to throw, not everything around it. */
+        @Override public V direction() { if (before == null || anchor.phase == 0) before = anchor.direction(); return before; }
         @Override public int sampleBudget() { return 120; }
         @Override protected void draw(int age, double closing, Canvas c) {
-            V start = Frame.facing(anchor.at(), anchor.direction() == null ? V.FORWARD : anchor.direction(), 0).local(anchor.start());
+            V start = Frame.facing(anchor.at(), before == null ? V.FORWARD : before, 0).local(anchor.start());
             double size = 1.12 + .3 * anchor.value, warn = out(span(age, 0, 7)), settle = in(span(age, GRAB + 2, GRAB + 12));
             // Where it will reach: clods in a ring, bulging before the hand comes.
             for (int i = 0; i < 9 && settle < 1; i++) {
@@ -366,8 +444,11 @@ final class EarthVfx {
             if (age == 0) { c.sound(Layer.WARNING, "block.mud.break", 1f, .5f); c.sound(Layer.WARNING, "entity.warden.dig", .4f, .8f); }
             if (age < GRAB - 3) { if (age % 2 == 0) dust(c, V.ZERO, "packed_mud", 3, radius); return; }
             double rise = pop(span(age, GRAB - 4, GRAB + 1)), grip = age <= GRAB ? 0 : pop(span(age, GRAB, GRAB + SQUEEZE)) + .5 * smooth(span(age, GRAB + SQUEEZE + DRAG - 4, GRAB + SQUEEZE + DRAG));
-            double late = span(age, GRAB + SQUEEZE + DRAG - 4, GRAB + SQUEEZE + DRAG), pull = age > GRAB + SQUEEZE ? .2 * (1 - late) : 0, tremor = pull > 0 ? .03 * Math.sin(age * 2.7) : 0;
+            if (hold > 0) grip = age <= GRAB ? 0 : pop(span(age, GRAB, GRAB + SQUEEZE));
+            double late = hold > 0 ? 0 : span(age, GRAB + SQUEEZE + DRAG - 4, GRAB + SQUEEZE + DRAG), pull = age > GRAB + SQUEEZE ? .2 * (1 - late) : 0, tremor = pull > 0 ? .03 * Math.sin(age * 2.7) : 0;
             double scale = size + (1 - size) * late;
+            if (anchor.phase > 0) { fling(age, size, c); return; }
+            if (hold > 0 && age > GRAB + SQUEEZE + DRAG) { pull = -.12 + .05 * Math.sin(age * .5); if (age % 10 == 0) c.sound(Layer.BODY, "block.grindstone.use", .25f, .5f); }
             if (closing < 1) hand(c, 0, new V(tremor, -(1 - rise) * 3 * size - .35 * late, -REST * late), lean(V.FORWARD, pull), scale, grip, 0);
             // The furrow it leaves, thrown up on both sides.
             double gone = start.length();
@@ -380,6 +461,15 @@ final class EarthVfx {
             if (age > GRAB + SQUEEZE && age % 2 == 0) dust(c, new V(0, 0, .3), "packed_mud", 5, .7);
             if (age == GRAB) { dust(c, V.ZERO, "packed_mud", 18, radius); burst(c, Layer.IMPACT, ParticleKind.DUST_PLUME, V.ZERO, 10, .14); c.sound(Layer.IMPACT, "entity.iron_golem.attack", .9f, .5f); c.sound(Layer.IMPACT, "block.deepslate.break", 1f, .5f); }
             if (age == GRAB + SQUEEZE) { c.sound(Layer.IMPACT, "block.heavy_core.place", 1f, .5f); c.sound(Layer.BODY, "block.grindstone.use", .5f, .5f); }
+        }
+        /** The arm turns, snaps forward like that of a catapult, opens and sinks. */
+        private void fling(int age, double size, Canvas c) {
+            if (thrown < 0) { thrown = age; facing = Frame.facing(V.ZERO, before == null ? V.FORWARD : before, 0).local(anchor.direction()); c.sound(Layer.WARNING, "item.mace.smash_air", .8f, .5f); }
+            int t = age - thrown;
+            double turn = smooth(span(t, 0, WHIP - 1.0)), snap = in(span(t, WHIP - 1.0, WHIP + 1)), bend = -.15 * turn + 1.35 * snap, low = in(span(t, WHIP + 1, WHIP + 6));
+            // It steps away from whoever stands behind it, or its back would fill his view.
+            hand(c, Quat.axis(V.UP, Math.atan2(facing.x(), facing.z()) * turn), V.ZERO, 0, new V(0, -.35 * turn - 2.2 * low, 1.15 * turn), lean(V.FORWARD, bend), size + (.9 - size) * turn, 1 - snap, 0);
+            if (t == WHIP) { dust(c, V.ZERO, "packed_mud", 12, .9); c.sound(Layer.IMPACT, "entity.iron_golem.attack", .9f, .6f); c.sound(Layer.IMPACT, "block.deepslate.break", .8f, .5f); }
         }
     }
 
@@ -425,14 +515,21 @@ final class EarthVfx {
         static final int ROLL = 10;
         static final double AHEAD = 1.45;
         private static final int TAIL = 14, LUMPS = 10;
-        private double size;
-        Boulder(Anchor anchor) { super(anchor, ROLL + 8 + TAIL, TAIL); }
+        private final double ahead; private final List<V> ruts = new ArrayList<>();
+        private double size; private int met; private V first, last, way = V.FORWARD; private Quat turned = Quat.IDENTITY;
+        /** In front of whoever pushes it. Phase 1 when the anchor ends: another one takes over from here. */
+        Boulder(Anchor anchor) { super(anchor, ROLL + 8 + TAIL, TAIL); ahead = AHEAD; }
+        /** On its own, exactly at its anchor. Phase 2: it has met a wall. */
+        Boulder(Anchor anchor, int ticks) { super(anchor, ticks + 4 + TAIL, TAIL); ahead = 0; }
         @Override public int sampleBudget() { return 120; }
+        /** On its own it may be thrown back by a wall; what it left on the ground does not turn with it. */
+        @Override public V direction() { if (ahead > 0) return anchor.direction(); if (first == null) first = anchor.direction(); return first; }
         @Override protected void draw(int age, double closing, Canvas c) {
-            size = age == 0 ? anchor.value * .6 : size + (anchor.value - size) * .4;
+            if (closing > 0 && anchor.phase == 1) return;
+            size = age == 0 ? anchor.value * (ahead > 0 ? .6 : 1) : size + (anchor.value - size) * .4;
             double gone = anchor.offset().length(), r = .78 * size, t = closing * TAIL - 1;
-            V heart = new V(0, r * .92, AHEAD);
-            Quat roll = Quat.axis(LEFT, (gone + age * .12) / r);
+            V heart = new V(0, r * .92, ahead);
+            Quat roll = ahead > 0 ? Quat.axis(LEFT, (gone + age * .12) / r) : alone(closing, r, c);
             for (int i = 0; i < LUMPS; i++) {
                 V off = i == 0 ? V.ZERO : scatter(99, i * 3).mul(r * .5);
                 double lump = r * (i == 0 ? 1.3 : .78 + .3 * noise(7, i));
@@ -448,15 +545,29 @@ final class EarthVfx {
                 if (lump > .05 && at.y() > -.5) c.model(i, ROCKS[i % 5], at, lump, turn);
             }
             V back = Frame.facing(anchor.at(), anchor.direction() == null ? V.FORWARD : anchor.direction(), 0).local(anchor.start());
-            for (int i = 0; i < 6; i++) {
+            for (int i = 0; i < 6 && ahead > 0; i++) {
                 double along = .9 + i * 1.5;
                 if (along > gone + AHEAD - .5) break;
                 double in = out(span(gone + AHEAD - along, 0, 1)), settle = in(closing);
                 c.model(20 + i, i % 2 == 0 ? PACKED : MUD, new V(0, .02 - settle * .08, back.z() + along), new V(.9 * in * (1 - settle * .5), .1, 1.2), Quat.axis(V.UP, jitter(c.seed(), i) * .3).mul(Quat.axis(LEFT, .05)));
             }
-            if (closing == 0) { dust(c, new V(0, 0, AHEAD - r), "packed_mud", 4, .6); if (age % 3 == 0) c.sound(Layer.BODY, "entity.ravager.step", .8f, .5f); }
-            if (age == 0) { c.sound(Layer.IMPACT, "block.deepslate.break", .9f, .5f); c.sound(Layer.IMPACT, "entity.ravager.roar", .25f, .6f); }
+            if (closing == 0) { dust(c, new V(0, 0, ahead - r), "packed_mud", 4, .6); if (age % 3 == 0) c.sound(Layer.BODY, "entity.ravager.step", .8f, .5f); }
+            if (age == 0 && ahead > 0) { c.sound(Layer.IMPACT, "block.deepslate.break", .9f, .5f); c.sound(Layer.IMPACT, "entity.ravager.roar", .25f, .6f); }
             if (Math.abs(t) < .01) { dust(c, heart, "tuff", 14, .8); c.sound(Layer.IMPACT, "item.mace.smash_ground", .9f, .5f); }
+        }
+        /** It turns about the axis across its way, whichever way that is, and leaves clods behind. */
+        private Quat alone(double closing, double r, Canvas c) {
+            Frame frame = Frame.facing(anchor.at(), first == null ? V.FORWARD : first, 0);
+            V step = last == null ? V.ZERO : anchor.at().sub(last);
+            if (step.length() > .01) { way = frame.local(frame.origin().add(step)).unit(); turned = Quat.axis(V.UP.cross(way).unit(), step.length() / r).mul(turned).unit(); }
+            last = anchor.at();
+            if (ruts.isEmpty() || ruts.getLast().sub(last).length() > 1.4) ruts.add(last);
+            for (int i = Math.max(0, ruts.size() - 6); i < ruts.size(); i++) {
+                double old = (ruts.size() - 1 - i) / 6.0, wide = (1 - old * .5) * (1 - in(closing));
+                if (wide > .05) c.model(20 + i % 8, i % 2 == 0 ? PACKED : MUD, frame.local(ruts.get(i)).add(new V(0, .02, 0)), new V(.85, .1, .85).mul(wide), Quat.axis(V.UP, i * 1.1).mul(Quat.axis(LEFT, .08)));
+            }
+            if (anchor.phase == 2 && met == 0) { met = 1; dust(c, new V(0, .8, 0), "tuff", 14, .9); c.sound(Layer.IMPACT, "block.deepslate.break", 1f, .5f); c.sound(Layer.IMPACT, "item.mace.smash_ground", .7f, .8f); }
+            return turned;
         }
     }
     /** A ring of shields drives out of the ground around everybody it protects. */

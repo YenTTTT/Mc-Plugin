@@ -3,7 +3,7 @@
 # 說明 text 可以寫 {數值名稱}，例如 {range}；加 % 會顯示成百分比，例如 {guard%}。
 # 一個數字代表每一級都相同；寫成清單就是每一級各一個。
 branch: ASSASSIN
-version: 2
+version: 3
 focus: ECHO_SHARD
 signature:
   name: 分身
@@ -205,3 +205,111 @@ talents:
     values:
       window: [1, 1.5, 2]
       guard: [0.50, 0.65, 0.80]
+  assassin_venom:
+    name: 淬毒
+    type: ACTIVE
+    kind: 強化
+    icon: LIME_DYE
+    slot: 26
+    max-rank: 3
+    points: 3
+    cooldown: 14
+    mana: 8
+    power: [0.95, 1.08, 1.20]
+    text:
+      - '{duration} 秒內，你的普攻和分身的刀都帶毒。'
+      - '每一劑毒發作 4 秒，最多疊 5 劑。'
+      - '背刺中了 5 劑毒的敵人：剩下的毒一次發作，'
+      - '並濺 {doses} 劑給 {spread} 格內的其他敵人。'
+    values:
+      duration: [6, 7, 8]
+      spread: 4
+      doses: 2
+  assassin_decoy:
+    name: 空蟬
+    type: ACTIVE
+    kind: 格檔
+    icon: HAY_BLOCK
+    slot: 35
+    max-rank: 3
+    points: 8
+    cooldown: 13
+    mana: 8
+    power: [0.95, 1.08, 1.20]
+    text:
+      - '{wait} 秒內，下一次挨打由草人承受，火和毒不算。'
+      - '看得見 {range} 格內的對方，就閃到他背後，留下分身，'
+      - '{window} 秒內下一擊是伏擊。'
+      - '沒人打你：草人引開小怪 {stays} 秒，冷卻少 {back} 秒。'
+    values:
+      wait: 1.5
+      range: 16
+      window: 3
+      stays: 4
+      back: 4
+  assassin_pack:
+    name: 放影
+    type: ACTIVE
+    kind: 追獵
+    icon: WOLF_ARMOR
+    slot: 44
+    max-rank: 3
+    points: 15
+    cooldown: 14
+    mana: 12
+    power: [1.25, 1.42, 1.60]
+    text:
+      - '放所有分身去追 {range} 格內的敵人，一個追一個。'
+      - '{duration} 秒內，它們繞到背後不停地捅，'
+      - '敵人倒了就換下一個，最後站在那裡等你用。'
+      - '沒有分身的話，會先從你身上走出一個。'
+    values:
+      range: 16
+      duration: 3.5
+  assassin_cross_caltrops:
+    name: 撒菱
+    type: PASSIVE
+    changes: assassin_cross
+    icon: IRON_NUGGET
+    slot: 18
+    max-rank: 1
+    points: 3
+    after: ['assassin_cross:3']
+    text:
+      - '彎刃交會的地方撒下鐵菱，鋪 {radius} 格，留 {duration} 秒。'
+      - '踩上去的敵人變慢 {slow%}，每人最多被扎 {pricks} 下。'
+    values:
+      radius: 2.2
+      duration: 5
+      slow: 0.3
+      pricks: 3
+  assassin_smoke_blast:
+    name: 爆煙
+    type: PASSIVE
+    changes: assassin_smoke
+    icon: GUNPOWDER
+    slot: 27
+    max-rank: 1
+    points: 8
+    after: ['assassin_smoke:3']
+    text:
+      - '煙還在時再按一次，就把它引爆：'
+      - '煙裡的敵人暈 {stun} 秒，剩下的刀一次砍完。'
+      - '煙也就沒了。'
+    values:
+      stun: 0.8
+  assassin_flurry_more:
+    name: 不停手
+    type: PASSIVE
+    changes: assassin_flurry
+    icon: SUGAR
+    slot: 36
+    max-rank: 1
+    points: 15
+    after: ['assassin_flurry:3']
+    text:
+      - '每有一刀是背刺，收尾後就多砍一刀，最多 {most} 刀。'
+      - '敵人在 {reach} 格內但砍不到時，會先滑到他面前。'
+    values:
+      most: 3
+      reach: 7

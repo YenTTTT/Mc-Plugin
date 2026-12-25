@@ -57,6 +57,8 @@ public final class Arena {
         private final org.bukkit.inventory.EntityEquipment equipment = mock(org.bukkit.inventory.EntityEquipment.class, withSettings().stubOnly());
         private final Map<String, org.bukkit.attribute.AttributeInstance> attributes = new HashMap<>();
         private int frames, fire; private boolean aware = true, gravity = true;
+        /** What it sits on, and who sits on it. */
+        private Fighter carrier; private final List<Fighter> riders = new ArrayList<>();
         /** Until when each potion effect lasts. */
         public final Map<org.bukkit.potion.PotionEffectType, Long> potions = new HashMap<>();
         public long potion(org.bukkit.potion.PotionEffectType type) { return Math.max(0, potions.getOrDefault(type, 0L) - now); }
@@ -69,6 +71,10 @@ public final class Arena {
         public Fighter health(double amount) { maxHealth = health = amount; return this; }
         public Fighter walking(double x, double z) { walk = new Vector(x, 0, z); return this; }
         public boolean dead() { return removed || health <= 0; }
+        /** The attributes that somebody still changes. */
+        public List<String> changed() { return attributes.entrySet().stream().filter(entry -> !entry.getValue().getModifiers().isEmpty()).map(entry -> entry.getKey() + entry.getValue().getModifiers().stream().map(m -> m.getKey().toString()).toList()).sorted().toList(); }
+        /** Stands in the middle of a block, where the game would let it suffocate. */
+        public boolean buried() { return carrier == null && blocked(box().expand(-.1)); }
         /** Everything this fighter took, in seconds of reference DPS. */
         public double taken() { return hits.stream().mapToDouble(Hit::k).sum(); }
         public double taken(DamagePool pool) { return hits.stream().filter(h -> h.pool == pool).mapToDouble(Hit::k).sum(); }
@@ -99,16 +105,16 @@ public final class Arena {
                 case "getEyeHeight": return height * grown() * .9;
                 case "getX": return at.getX(); case "getY": return at.getY(); case "getZ": return at.getZ();
                 case "getYaw": return at.getYaw(); case "getPitch": return at.getPitch(); case "getBodyYaw": return at.getYaw();
-                case "getWorld": return world; case "getServer": return server; case "getUniqueId": return id; case "getEntityId": return id.hashCode();
+                case "getWorld": return at.getWorld() == null ? world : at.getWorld(); case "getServer": return server; case "getUniqueId": return id; case "getEntityId": return id.hashCode();
                 case "getType": return kind; case "getName": return body instanceof Player ? "P" + id.toString().substring(0, 6) : kind.name();
-                case "isDead": return dead(); case "isValid": return !dead(); case "isOnline", "isConnected": return !removed; case "isOnGround": return at.getY() <= FLOOR + .03;
+                case "isDead": return dead(); case "isValid": return !dead(); case "isOnline", "isConnected": return !removed; case "isOnGround": return at.getY() <= support() + .03;
                 case "isSneaking": return Boolean.TRUE.equals(memory.get("sneaking"));
-                case "getGameMode": return GameMode.SURVIVAL; case "isInvulnerable": return false; case "getHeight": return height * grown(); case "getWidth": return width * grown();
+                case "getGameMode": return GameMode.SURVIVAL; case "isInvulnerable": return Boolean.TRUE.equals(memory.get("Invulnerable")); case "getHeight": return height * grown(); case "getWidth": return width * grown();
                 case "getBoundingBox": return box();
                 case "getVelocity": return velocity.clone();
                 case "setVelocity": velocity = ((Vector) a[0]).clone(); return null;
                 case "teleport", "teleportAsync": { Location to = a[0] instanceof Location l ? l : ((Entity) a[0]).getLocation(); at = to.clone(); at.setWorld(world); velocity = new Vector(); return name.equals("teleport") ? true : java.util.concurrent.CompletableFuture.completedFuture(true); }
-                case "collidesAt": { Location to = (Location) a[0]; return blocked(BoundingBox.of(to.toVector().add(new Vector(0, height / 2, 0)), width / 2 - .01, height / 2 - .02, width / 2 - .01)); }
+                case "collidesAt": { double tall = height * grown() / 2, wide = width * grown() / 2; return blocked(BoundingBox.of(((Location) a[0]).toVector().add(new Vector(0, tall, 0)), wide - .01, tall - .02, wide - .01)); }
                 case "getHealth": return health; case "getMaxHealth": return maxHealth;
                 case "setHealth": { double next = (double) a[0]; if (next > health) healed += next - health; health = next; return null; }
                 case "heal": { double before = health; health = Math.min(maxHealth, health + (double) a[0]); healed += health - before; return null; }
@@ -122,6 +128,12 @@ public final class Arena {
                 case "isAware": return aware; case "setAware": aware = (boolean) a[0]; return null;
                 case "hasGravity": return gravity; case "setGravity": gravity = (boolean) a[0]; return null;
                 case "remove": removed = true; return null;
+                case "addPassenger": { Fighter rider = of((Entity) a[0]); if (rider.carrier != null) return false; rider.carrier = this; riders.add(rider); rider.at = seat(); return true; }
+                case "removePassenger": { Fighter rider = of((Entity) a[0]); if (rider.carrier != this) return false; rider.dismount(); return true; }
+                case "eject": { boolean any = !riders.isEmpty(); List.copyOf(riders).forEach(Fighter::dismount); return any; }
+                case "getPassengers": return riders.stream().map(f -> (Entity) f.body).toList();
+                case "getVehicle": return carrier == null ? null : carrier.body; case "isInsideVehicle": return carrier != null;
+                case "leaveVehicle": { boolean sat = carrier != null; dismount(); return sat; }
                 case "addPotionEffect": { var effect = (org.bukkit.potion.PotionEffect) a[0]; potions.merge(effect.getType(), now + effect.getDuration(), Math::max); return true; }
                 case "removePotionEffect": potions.remove(a[0]); return null;
                 case "hasPotionEffect": return potion((org.bukkit.potion.PotionEffectType) a[0]) > 0;
@@ -166,19 +178,40 @@ public final class Arena {
             }));
         }
         public BoundingBox box() { double tall = height * grown(), wide = width * grown(); return BoundingBox.of(at.toVector().add(new Vector(0, tall / 2, 0)), wide / 2, tall / 2, wide / 2); }
+        private Location seat() { return at.clone().add(0, height * grown() * .75, 0); }
+        /** The game moves a player who gets off to a place beside the animal and calls that a teleport. */
+        public void dismount() {
+            if (carrier == null) return;
+            carrier.riders.remove(this); carrier = null;
+            if (body instanceof Player rider && !dead()) hub.onTeleport(new org.bukkit.event.player.PlayerTeleportEvent(rider, at.clone(), at.clone(), org.bukkit.event.player.PlayerTeleportEvent.TeleportCause.DISMOUNT));
+        }
+        /** The top of whatever is under these feet: the floor or a wall. */
+        private double support() {
+            BoundingBox box = box(); double top = FLOOR;
+            for (BoundingBox wall : walls) if (wall.getMaxY() > top && wall.getMaxY() <= at.getY() + 1e-3 && wall.getMinX() < box.getMaxX() && wall.getMaxX() > box.getMinX() && wall.getMinZ() < box.getMaxZ() && wall.getMaxZ() > box.getMinZ()) top = wall.getMaxY();
+            return top;
+        }
+        /**
+         * One tick as in the game. Fast bodies go in short steps, so that none passes through a thin wall. Whoever stood on something
+         * when the tick began loses nearly half of the way at once, in the air it is 9% each tick, and 2% of the fall.
+         */
         private void move() {
-            if (dead()) return;
-            boolean held = !(body instanceof Player) && (hub.controls().held(body) || !aware);
+            if (dead()) { List.copyOf(riders).forEach(Fighter::dismount); dismount(); return; }
+            if (carrier != null) { Location seat = carrier.seat(); at.set(seat.getX(), seat.getY(), seat.getZ()); velocity = new Vector(); return; }
+            boolean held = !(body instanceof Player) && (hub.controls().held(body) || !aware), flying = Boolean.TRUE.equals(memory.get("Flying")), stood = !flying && at.getY() <= support() + 1e-6;
             Vector step = velocity.clone();
-            if (!held) step.add(walk.clone().multiply(1 - hub.controls().slowed(body)));
-            for (double[] axis : new double[][]{{step.getX(), 0}, {0, step.getZ()}}) {
-                BoundingBox next = box().shift(axis[0], .05, axis[1]);
-                if (!blocked(next)) at.add(axis[0], 0, axis[1]);
+            // Nobody walks on in the air: he only drifts.
+            if (!held) step.add(walk.clone().multiply((1 - hub.controls().slowed(body)) * (stood || flying ? 1 : .3)));
+            int parts = (int) Math.max(1, Math.ceil(Math.max(Math.abs(step.getX()), Math.abs(step.getZ())) / .3));
+            for (int i = 0; i < parts; i++) {
+                if (step.getX() != 0) { if (blocked(box().shift(step.getX() / parts, .001, 0))) { step.setX(0); velocity.setX(0); } else at.add(step.getX() / parts, 0, 0); }
+                if (step.getZ() != 0) { if (blocked(box().shift(0, .001, step.getZ() / parts))) { step.setZ(0); velocity.setZ(0); } else at.add(0, 0, step.getZ() / parts); }
             }
-            at.setY(Math.max(FLOOR, at.getY() + step.getY()));
-            boolean ground = at.getY() <= FLOOR + 1e-6;
-            velocity.multiply(ground ? .55 : .91);
-            if (gravity && !ground && !Boolean.TRUE.equals(memory.get("Flying"))) velocity.setY(velocity.getY() - .08); else if (ground && velocity.getY() < 0) velocity.setY(0);
+            double floor = support(), rise = step.getY();
+            if (rise > 0 && walls.stream().anyMatch(box().shift(0, rise, 0)::overlaps)) { rise = 0; velocity.setY(0); }
+            at.setY(Math.max(floor, at.getY() + rise));
+            double weight = !gravity ? 0 : velocity.getY() <= 0 && potion(org.bukkit.potion.PotionEffectType.SLOW_FALLING) > 0 ? .01 : .08, fall = flying ? velocity.getY() * .6 : (velocity.getY() - weight) * .98;
+            velocity.multiply(stood ? .546 : .91).setY(at.getY() <= floor + 1e-6 && fall < 0 ? 0 : fall);
         }
         private boolean shown() { return !dead(); }
     }
@@ -203,6 +236,50 @@ public final class Arena {
     }
     private record Key(String id) {}
 
+    /** The state behind one mocked arrow, as a skeleton shoots it: it falls, breaks at a wall and hurts the hero. */
+    public final class Flight implements Answer<Object> {
+        public Location at; public Vector velocity; public boolean gone, struck;
+        public final Fighter shooter; public final AbstractArrow body;
+        private final UUID id = nextId(); private final Map<String, Object> memory = new HashMap<>();
+        private Flight(Fighter shooter, Location at, Vector velocity) {
+            this.shooter = shooter; this.at = at; this.velocity = velocity;
+            body = mock(org.bukkit.entity.Arrow.class, withSettings().stubOnly().defaultAnswer(this));
+        }
+        @Override public Object answer(InvocationOnMock call) throws Throwable {
+            Object[] a = call.getArguments(); String name = call.getMethod().getName();
+            return switch (name) {
+                case "getLocation" -> at.clone(); case "getVelocity" -> velocity.clone(); case "getWorld" -> world; case "getUniqueId" -> id; case "getType" -> EntityType.ARROW;
+                case "setVelocity" -> { velocity = ((Vector) a[0]).clone(); yield null; }
+                case "teleport" -> { at = ((Location) a[0]).clone(); yield true; }
+                case "getShooter" -> memory.getOrDefault("Shooter", shooter.body); case "isInBlock" -> false; case "isDead" -> gone; case "isValid" -> !gone;
+                case "getBoundingBox" -> BoundingBox.of(at.toVector(), .25, .25, .25);
+                case "remove" -> { gone = true; yield null; }
+                default -> {
+                    if (name.startsWith("set") && a.length == 1) memory.put(name.substring(3), a[0]);
+                    else if (a.length == 0 && name.startsWith("get") && memory.containsKey(name.substring(3))) yield memory.get(name.substring(3));
+                    yield RETURNS_DEFAULTS.answer(call);
+                }
+            };
+        }
+        private void move() {
+            int parts = (int) Math.max(1, Math.ceil(velocity.length() / .25)); Vector part = velocity.clone().multiply(1.0 / parts);
+            for (int i = 0; i < parts && !gone; i++) {
+                at.add(part);
+                if (at.getY() < FLOOR || walls.stream().anyMatch(wall -> wall.contains(at.toVector()))) gone = true;
+                else if (hero.box().expand(.1).contains(at.toVector()) && body.getShooter() != player) { gone = struck = true; hurt(shooter, 6); }
+            }
+            velocity.multiply(.99).setY(velocity.getY() - .05);
+        }
+    }
+    /** What flies through the world and is no monster's missile. */
+    public final List<Flight> arrows = new ArrayList<>();
+    /** An enemy shoots a real arrow from where he stands at the hero. */
+    public Flight arrow(Fighter shooter, double speed) {
+        Location from = shooter.eye(); Vector way = hero.at.toVector().add(new Vector(0, 1.2, 0)).subtract(from.toVector());
+        double ticks = way.length() / speed;
+        Flight made = new Flight(shooter, from, way.multiply(1 / ticks).add(new Vector(0, .025 * ticks, 0))); arrows.add(made); return made;
+    }
+
     public final CustomRPG plugin = mock(CustomRPG.class, withSettings().stubOnly());
     public final Server server = mock(Server.class, withSettings().stubOnly());
     public final World world;
@@ -224,6 +301,11 @@ public final class Arena {
     public final Player player;
     /** Effects that found no room on stage, and the worst numbers seen. */
     public int refused, worstModels, rejectedModels, rejectedSamples;
+    /** Which effects these were, and all that found their place. */
+    public final List<String> refusals = new ArrayList<>(), playing = new ArrayList<>();
+    private final Map<UUID, String> shown = new LinkedHashMap<>();
+    /** The effects that are on stage now, and since when. */
+    public List<String> onStage() { shown.keySet().removeIf(id -> !vfx.active(id)); return List.copyOf(shown.values()); }
     public boolean keepFrames;
     /** How much of the sky every block sees: 15 under the open sky, 0 in a cave. */
     public int skyLight;
@@ -235,11 +317,15 @@ public final class Arena {
      * -Darena.luck=2 gives all of them another chance.
      */
     private static final Map<String, Integer> OPENED = new java.util.concurrent.ConcurrentHashMap<>();
-    private final long place = place();
+    private final long place;
     private int ids;
-    private final UUID worldId = nextId();
+    private final UUID worldId;
     private String skill = "";
     private long now, effects;
+    /** Faults of a skill. In the game they are lines in the console, here they fail the test, unless it says that it causes them itself. */
+    public final List<String> faults = new ArrayList<>();
+    public boolean faulty;
+    private final java.util.logging.Logger log = java.util.logging.Logger.getAnonymousLogger();
 
     private static long place() {
         String test = StackWalker.getInstance().walk(calls -> calls.filter(call -> call.getClassName().endsWith("Test")).map(call -> call.getClassName() + "#" + call.getMethodName()).findFirst()).orElse("no test");
@@ -250,8 +336,21 @@ public final class Arena {
     private UUID nextId() { return new UUID(place, (place ^ ++ids) * 0x9E3779B97F4A7C15L); }
 
     /** A hero who has learned every talent of one branch to its highest rank. */
-    public static Arena of(TalentBranch branch) { return new Arena(branch, 99); }
-    public static Arena of(TalentBranch branch, int rank) { return new Arena(branch, rank); }
+    public static Arena of(TalentBranch branch) { return of(branch, 99); }
+    public static Arena of(TalentBranch branch, int rank) { return new Arena(branch, rank, place()); }
+    /** The same arena once more: everything that is left to chance falls out the same way. */
+    public Arena twin() { return new Arena(tree.branch(), 99, place); }
+    /** The hero learns every talent of every branch, which takes more points than anybody has. Two branches side by side are allowed. */
+    public Arena master() {
+        for (TalentBranch branch : TalentBranch.values()) {
+            if (trees.containsKey(branch)) continue;
+            TalentTree more = bundled(branch); trees.put(branch, more); hub.of(branch).validate(more);
+            for (Talent talent : more.talents().values()) talents.getPlayerTalents(player).setTalentLevel(talent.id(), talent.maxRank());
+        }
+        return this;
+    }
+    /** The hero has never learned these. */
+    public Arena without(String... ids) { for (String id : ids) talents.getPlayerTalents(player).setTalentLevel(id, 0); return this; }
     /** The bundled talent file of a branch. */
     public static TalentTree bundled(TalentBranch branch) {
         String path = "config/talents/" + branch.name().toLowerCase(Locale.ROOT) + ".yml";
@@ -263,11 +362,22 @@ public final class Arena {
         } catch (IOException | org.bukkit.configuration.InvalidConfigurationException error) { throw new IllegalStateException(path + ": " + error.getMessage(), error); }
     }
 
-    private Arena(TalentBranch branch, int rank) {
+    private Arena(TalentBranch branch, int rank, long place) {
+        this.place = place; worldId = nextId();
         tree = bundled(branch); trees.put(branch, tree);
         world = mock(World.class, withSettings().stubOnly().defaultAnswer(this::world));
         when(plugin.getServer()).thenReturn(server);
-        when(plugin.getLogger()).thenReturn(java.util.logging.Logger.getLogger("arena"));
+        log.setUseParentHandlers(false);
+        log.addHandler(new java.util.logging.Handler() {
+            @Override public void publish(java.util.logging.LogRecord record) {
+                if (record.getLevel().intValue() < java.util.logging.Level.WARNING.intValue()) return;
+                StringWriter text = new StringWriter(); if (record.getThrown() != null) record.getThrown().printStackTrace(new PrintWriter(text));
+                faults.add(record.getMessage() + " " + text.toString().lines().limit(8).toList());
+            }
+            @Override public void flush() {}
+            @Override public void close() {}
+        });
+        when(plugin.getLogger()).thenReturn(log);
         when(plugin.getCombatBalance()).thenReturn(balance);
         when(plugin.getTalentManager()).thenReturn(talents);
         PluginManager events = mock(PluginManager.class, withSettings().stubOnly());
@@ -297,15 +407,18 @@ public final class Arena {
         VisualStage stage = new VisualStage() {
             public UUID show(Player owner, String id, Location origin, Vector direction, VfxRuntime.Effect effect, int delay, int priority) {
                 UUID shown = vfx.play(id, new VfxRuntime.Pose(owner.getUniqueId(), worldId, VisualStage.v(origin), VisualStage.v(direction), 0, null), VfxRuntime.Mode.COMBAT, effect, 42 + effects++, false, delay, priority);
-                if (shown == null) refused++;
-                return shown;
+                return noted(shown, id, effect);
             }
             public void cancel(Player owner) { cancel(owner.getUniqueId()); }
             public UUID show(UUID owner, String id, Location origin, Vector direction, VfxRuntime.Effect effect, int delay, int priority) {
                 V facing = VisualStage.v(direction);
                 UUID shown = vfx.play(id, new VfxRuntime.Pose(owner, worldId, VisualStage.v(origin), facing, Math.atan2(-facing.x(), facing.z()), null, true), VfxRuntime.Mode.COMBAT, effect, 42 + effects++, false, delay, priority);
-                if (shown == null) refused++;
-                return shown;
+                return noted(shown, id, effect);
+            }
+            private UUID noted(UUID made, String id, VfxRuntime.Effect effect) {
+                String name = effect.getClass().getSimpleName();
+                if (made == null) { refused++; refusals.add(name + " of " + id + " at " + now); } else { playing.add(name + "@" + now); shown.put(made, name + " of " + id + " since " + now); }
+                return made;
             }
             public void cancel(UUID owner) { vfx.cancel(owner, VfxRuntime.Mode.COMBAT); }
         };
@@ -332,6 +445,10 @@ public final class Arena {
         Fighter made = new Fighter(type, kind, at.clone()); made.at.setWorld(world); fighters.add(made); return made;
     }
     private Fighter of(Entity entity) { return fighters.stream().filter(f -> f.body == entity).findFirst().orElseThrow(); }
+    /** Whether players may hurt each other here. */
+    public boolean pvp;
+    /** Another player who is on nobody's side; an enemy where players may fight. */
+    public Fighter rival(double x, double z) { return join(x, z); }
     private Fighter join(double x, double z) { Fighter made = add(Player.class, EntityType.PLAYER, new Location(null, x, FLOOR, z, 0, 0)); made.maxHealth = made.health = 100; return made; }
 
     // ---- building the scene
@@ -363,15 +480,15 @@ public final class Arena {
 
     /** Casts without asking for mana or cooldown. */
     public boolean cast(String id) {
-        Talent talent = Objects.requireNonNull(tree.talent(id), id);
+        Talent talent = Objects.requireNonNull(talents.findTalent(id), id);
         skill = id;
         return hub.cast(player, talent, talents.getPlayerTalents(player).getTalentLevel(id));
     }
     /** Presses the same skill a second time. False when its first use offers nothing any more. */
-    public boolean again(String id) { skill = id; return hub.again(player, tree.talent(id)); }
-    public boolean open(String id) { return hub.open(player, tree.talent(id)); }
+    public boolean again(String id) { skill = id; return hub.again(player, talents.findTalent(id)); }
+    public boolean open(String id) { return hub.open(player, talents.findTalent(id)); }
     public void swing() { for (TalentRuntime runtime : hub.all()) runtime.swung(player); }
-    public void crouch(boolean down) { hero.memory.put("sneaking", down); for (TalentRuntime runtime : hub.all()) runtime.crouched(player, down); }
+    public void crouch(boolean down) { hero.memory.put("sneaking", down); if (down) hero.dismount(); for (TalentRuntime runtime : hub.all()) runtime.crouched(player, down); }
     /** An ordinary weapon hit that landed. */
     public void basic(Fighter target) { hub.basicHit(player, target.body, 20); }
     /** A whole ordinary attack: the arm, the weapon's own damage worth half a second, and the hit. */
@@ -382,8 +499,32 @@ public final class Arena {
     /** How many times as large as usual the hero is. */
     public double scale() { return player.getAttribute(org.bukkit.attribute.Attribute.SCALE).getValue(); }
     public void basics(Fighter target, int times) { for (int i = 0; i < times; i++) { basic(target); tick(10); } }
+    /** An ordinary weapon hit of a friend. */
+    public void basic(Fighter friend, Fighter target) { hub.basicHit((Player) friend.body, target.body, 20); }
     /** The hero lost health to this attacker. */
     public void hurt(Fighter attacker, double amount) { hero.health = Math.max(1, hero.health - amount); hub.hurt(player, attacker.body, amount); }
+    /** The blow of an enemy as the fight rules handle it: what skills keep off or put off is gone, the rest hurts. Returns the rest. */
+    public double blow(Fighter attacker, double amount) { return blow(attacker, amount, org.bukkit.event.entity.EntityDamageEvent.DamageCause.ENTITY_ATTACK); }
+    public double blow(Fighter attacker, double amount, org.bukkit.event.entity.EntityDamageEvent.DamageCause cause) {
+        double[] left = {amount}; boolean[] off = {false};
+        var event = mock(org.bukkit.event.entity.EntityDamageEvent.class, withSettings().stubOnly().defaultAnswer(call -> switch (call.getMethod().getName()) {
+            case "getDamage", "getFinalDamage" -> left[0];
+            case "setDamage" -> { left[0] = call.getArgument(call.getArguments().length - 1); yield null; }
+            case "isCancelled" -> off[0]; case "setCancelled" -> { off[0] = call.getArgument(0); yield null; }
+            case "getEntity" -> player; case "getCause" -> cause;
+            default -> RETURNS_DEFAULTS.answer(call);
+        }));
+        hub.mitigate(event, player, attacker.body, amount);
+        if (!off[0]) hub.share(event, player, attacker.body);
+        if (off[0] || left[0] <= 0) return 0;
+        hurt(attacker, left[0]);
+        return left[0];
+    }
+    /** Somebody goes to another world, where nobody of this arena can reach them. */
+    public void depart(Fighter who) {
+        UUID other = nextId();
+        who.at.setWorld(mock(World.class, withSettings().stubOnly().defaultAnswer(call -> switch (call.getMethod().getName()) { case "getUID" -> other; case "getName" -> "elsewhere"; case "isChunkLoaded" -> true; default -> RETURNS_DEFAULTS.answer(call); })));
+    }
     /** A friend dies and looks at the death screen. */
     public void fall(Fighter friend) { friend.health = 0; friend.die(null); }
     public void kill(Fighter target) { target.health = 0; target.die(player); }
@@ -394,9 +535,12 @@ public final class Arena {
         hub.tick();
         combat.tick();
         for (Fighter fighter : List.copyOf(fighters)) fighter.move();
+        for (Flight arrow : List.copyOf(arrows)) if (!arrow.gone) arrow.move();
+        arrows.removeIf(arrow -> arrow.gone);
         vfx.tick();
         // In a real server a broken effect only writes a line into the console and is gone.
         if (!recorder.failures.isEmpty()) throw new AssertionError("an effect broke: " + recorder.failures);
+        if (!faulty && !faults.isEmpty()) throw new AssertionError("a skill broke: " + faults);
         var stats = vfx.stats();
         worstModels = Math.max(worstModels, stats.models()); rejectedModels += stats.rejectedModels(); rejectedSamples += stats.rejectedSamples();
         var frame = recorder.capture(fighters.stream().filter(Fighter::shown).map(f -> new VfxSheet.Figure(VisualStage.v(f.at), f.width * f.grown(), f.height * f.grown(), Math.toRadians(-f.at.getYaw()), Math.toRadians(f.at.getPitch()), f.rgb)).toList());
@@ -411,7 +555,7 @@ public final class Arena {
     private Object world(InvocationOnMock call) throws Throwable {
         Object[] a = call.getArguments();
         switch (call.getMethod().getName()) {
-            case "getUID": return worldId; case "getName": return "arena"; case "isChunkLoaded": return true; case "getPVP": return false;
+            case "getUID": return worldId; case "getName": return "arena"; case "isChunkLoaded": return true; case "getPVP": return pvp;
             case "getMinHeight": return -64; case "getMaxHeight": return 320;
             case "getWorldBorder": return mock(WorldBorder.class, withSettings().stubOnly().defaultAnswer(c -> c.getMethod().getName().equals("isInside") ? true : RETURNS_DEFAULTS.answer(c)));
             case "getBlockAt": {
@@ -425,7 +569,8 @@ public final class Arena {
             case "getNearbyEntities": {
                 BoundingBox area = a[0] instanceof BoundingBox box ? box : BoundingBox.of(((Location) a[0]).toVector(), (double) a[1], (double) a[2], (double) a[3]);
                 List<Entity> found = new ArrayList<>();
-                for (Fighter f : fighters) if (!f.removed && f.box().overlaps(area)) found.add(f.body);
+                for (Fighter f : fighters) if (!f.removed && f.at.getWorld() == world && f.box().overlaps(area)) found.add(f.body);
+                for (Flight arrow : arrows) if (!arrow.gone && area.contains(arrow.at.toVector())) found.add(arrow.body);
                 return found;
             }
             case "getNearbyPlayers": {

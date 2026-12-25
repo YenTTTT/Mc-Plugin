@@ -2,7 +2,7 @@
 # 威力 power：整招全部命中一個目標時，相當於幾秒的普攻傷害（1.0 = 一秒）。
 # 說明 text 可以寫 {數值名稱}；加 % 會顯示成百分比。清單就是每一級各一個數字。
 branch: LIGHT
-version: 2
+version: 3
 focus: SEA_LANTERN
 signature:
   name: 聖印
@@ -207,3 +207,115 @@ talents:
     values:
       health: [0.15, 0.20, 0.25]
       cooldown: [180, 150, 120]
+  light_mend_chain:
+    name: 接力
+    type: PASSIVE
+    changes: light_mend
+    icon: LEAD
+    slot: 18
+    max-rank: 1
+    points: 3
+    after: ['light_mend:3']
+    text:
+      - '光接著跳給 {radius} 格內傷最重的兩個人，補 {first%} 和 {second%}。'
+      - '沒有別人受傷時，{wait} 秒後回到你身上，補 {back%}。'
+    values:
+      radius: 8
+      first: 0.60
+      second: 0.40
+      back: 0.40
+      wait: 2
+  light_tether:
+    name: 拉你一把
+    type: ACTIVE
+    kind: 牽引
+    icon: STRING
+    slot: 26
+    max-rank: 3
+    points: 3
+    cooldown: 12
+    mana: 8
+    power: [0.54, 0.62, 0.70]
+    text:
+      - '隊友（{range} 格）：飛到你身邊，得 {shield%} 護盾，蹲下就鬆手。'
+      - '敵人（{drag} 格）：受傷，並拖進聖域中央。'
+      - '沒有聖域就拖到最近的聖印，再沒有就拖近 5 格。'
+      - '首領只拖得動 1 格。聖印沒滿時，會多留一枚。'
+    values:
+      range: [20, 22, 24]
+      drag: [14, 15, 16]
+      shield: [0.06, 0.07, 0.08]
+  light_pillar_sweep:
+    name: 移光
+    type: PASSIVE
+    changes: light_pillar
+    icon: QUARTZ_BRICKS
+    slot: 27
+    max-rank: 1
+    points: 8
+    after: ['light_pillar:3']
+    text:
+      - '光柱多留 {stay} 秒，跟著你的準星走。'
+      - '每 0.3 秒再燒一次，威力 {more%}；半路碰到的先受六成。'
+      - '有角柱時，要等它們會合才走得動。'
+    values:
+      stay: 1.5
+      more: 0.05
+  light_rewind:
+    name: 日晷倒轉
+    type: ACTIVE
+    kind: 回溯
+    icon: CLOCK
+    slot: 35
+    max-rank: 3
+    points: 8
+    cooldown: 22
+    mana: 12
+    power: 0
+    text:
+      - '腳下的日晷記住你的位置和血量。{window} 秒內再按：'
+      - '人回到原地，血量回到當時，最多補 {most%}，也不會變少。'
+      - '負面效果消失，所有聖印重新計時。'
+      - '超過 40 格或站不下就留在原地。沒用到，冷卻退一半。'
+    values:
+      window: 6
+      most: [0.15, 0.20, 0.25]
+  light_aegis_flash:
+    name: 盾破生光
+    type: PASSIVE
+    changes: light_aegis
+    icon: GLASS
+    slot: 36
+    max-rank: 1
+    points: 15
+    after: ['light_aegis:3']
+    text:
+      - '光盾被打破或時間到，會爆出強光：'
+      - '{radius} 格內的敵人退開，3 秒內造成的傷害少 {dazzle%}。'
+      - '拿盾的人回復 {heal%} 生命。'
+    values:
+      radius: 3
+      dazzle: 0.16
+      heal: 0.03
+  light_bounty:
+    name: 懸賞
+    type: ACTIVE
+    kind: 標記
+    icon: PAPER
+    slot: 44
+    max-rank: 3
+    points: 15
+    cooldown: 18
+    mana: 12
+    power: [0.70, 0.80, 0.90]
+    text:
+      - '在一個敵人頭上掛出懸賞，{duration} 秒。'
+      - '你或隊友用武器打他，都多燒他一下，最多 10 下。'
+      - '出手的人回 {heal%} 生命：半秒一次，每人最多 {most%}。'
+      - '他倒下就發賞：10 格內的人回 {reward%}，原地一枚聖印。'
+    values:
+      range: 20
+      duration: 8
+      heal: [0.006, 0.007, 0.008]
+      most: [0.06, 0.07, 0.08]
+      reward: [0.03, 0.035, 0.04]

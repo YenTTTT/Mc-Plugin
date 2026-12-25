@@ -11,9 +11,9 @@ import java.util.function.IntConsumer;
 /** Acts out every skill with the effects of the real cast. Machines are driven by a script instead of by enemies. */
 final class TechDemo {
     private static final V FROM = new V(0, 1.1, -3.5);
-    private final Timeline line; private final int length;
-    private final List<Rig> rigs = new ArrayList<>(); private final Map<Rig, Integer> started = new IdentityHashMap<>(); private final Wires wires = new Wires();
-    private TechDemo(int length) { this.length = length; line = Timeline.of(length); }
+    final Timeline line; private final int length;
+    private final List<Rig> rigs = new ArrayList<>(); private final Map<Rig, Integer> started = new IdentityHashMap<>(); final Wires wires = new Wires();
+    TechDemo(int length) { this.length = length; line = Timeline.of(length); }
 
     static Preview of(String skill) {
         return switch (skill) {
@@ -37,7 +37,7 @@ final class TechDemo {
                     if (t == 27) line.caught = true;
                     // The one who hangs on the cable is only an anchor here.
                     if (t > 27 && t <= 34) hand.move(from.lerp(new V(0, 0, 2.6), (t - 27) / 7.0));
-                    if (t == 35) { line.over = true; line.landed = hand.at(); demo.wires.stretch(Rig.peg(new Anchor(floor)), end, 100); }
+                    if (t == 35) { line.over = true; line.landed = hand.at(); demo.wires.stretch(Wires.LOOSE, Rig.peg(new Anchor(floor)), end, 100); }
                     if (t > 44 && t < 104 && t % 20 == 4) for (Wire wire : demo.wires.list) { wire.spark = new V(.35, 1, -2 + t * .02); wire.sparkedAt = wire.age + 1; }
                     if (t == 112) for (Wire wire : demo.wires.list) wire.cut = wire.age;
                 }), Stand.AHEAD);
@@ -82,6 +82,12 @@ final class TechDemo {
                 });
             }
             case "tech_mech" -> mech();
+            case "tech_pinball" -> ArcadeDemo.pinball();
+            case "tech_gate" -> ArcadeDemo.gate();
+            case "tech_claw" -> ArcadeDemo.claw();
+            case "tech_turret_upgrade" -> ArcadeDemo.storey();
+            case "tech_mine_jump" -> ArcadeDemo.jump();
+            case "tech_drone_medic" -> ArcadeDemo.medic();
             // The passives show the grid itself.
             case "tech_rack" -> {
                 TechDemo demo = new TechDemo(130); demo.base(126); demo.put(30, Kind.MINE, new V(0, 0, -3), 3, 96);
@@ -134,12 +140,13 @@ final class TechDemo {
     }
     /** Three machines in a triangle. */
     private void base(int length) { put(0, Kind.TURRET, new V(-2.8, 0, -1), 0, length); put(3, Kind.TURRET, new V(0, 0, 2.4), 0, length - 3); put(6, Kind.TURRET, new V(2.8, 0, -.6), 0, length - 6); }
-    private Rig put(int at, Kind kind, V place, double radius, int length) {
+    Rig put(int at, Kind kind, V place, double radius, int length) {
         Rig rig = new Rig(kind, kind == Kind.DRONE ? place : FROM, radius, new Anchor(place).turn(V.FORWARD));
-        line.add(at, TechVfx.machine(rig, length), place);
+        show(at, rig, place, length);
         rigs.add(rig); started.put(rig, at);
         return rig;
     }
+    void show(int at, Rig rig, V place, int length) { line.add(at, TechVfx.machine(rig, length), place); }
     private int standing(Rig rig) { return started.get(rig) + rig.kind.ready; }
     /** Wires up what has unfolded and lets it shoot now and then. */
     private void work(int t, int until) {
@@ -150,15 +157,17 @@ final class TechDemo {
             if (own > 20) { rig.look = new V(-.5, 1, 6); if (own % 14 == 0) rig.fire(List.of(rig.look)); }
         }
     }
-    private Preview run(IntConsumer script) {
-        boolean wired = rigs.size() > 1;
-        if (wired) { wires.anchor = new Anchor(V.ZERO).turn(V.FORWARD); line.add(0, new TechVfx.Cables(wires), V.ZERO); }
+    /** Shows cables, also when there is only one machine. */
+    void wire() { wires.anchor = new Anchor(V.ZERO).turn(V.FORWARD); line.add(0, new TechVfx.Cables(wires), V.ZERO); }
+    private Preview run(IntConsumer script) { return run(script, rigs.stream().anyMatch(r -> r.kind == Kind.DRONE) ? Stand.FEET : Stand.AHEAD); }
+    Preview run(IntConsumer script, Stand stand) {
+        if (rigs.size() > 1) wire();
         line.each(t -> {
             script.accept(t);
-            if (!wired) return;
+            if (wires.anchor == null) return;
             wires.tick();
             if (t == length - 22) for (Wire wire : wires.list) if (wire.live()) wire.cut = wire.age;
         });
-        return new Preview(line, rigs.stream().anyMatch(r -> r.kind == Kind.DRONE) ? Stand.FEET : Stand.AHEAD);
+        return new Preview(line, stand);
     }
 }

@@ -24,6 +24,8 @@ final class Troupe extends TrackedEffect {
     private final Map<Shade, Integer> places = new IdentityHashMap<>();
     private int used;
 
+    /** A phase of 1 on the anchor puts poison on every blade. */
+    static final int COATED = 1;
     Troupe(Anchor anchor, List<Shade> shades, List<Cut> cuts) { super(anchor, 5800, 6); this.shades = shades; this.cuts = cuts; }
     @Override public V direction() { return V.FORWARD; }
     @Override public int modelBudget() { return 64; }
@@ -86,9 +88,26 @@ final class Troupe extends TrackedEffect {
             V to = s.goal.sub(s.at);
             if (Math.hypot(to.x(), to.z()) > .2) s.facing = new V(to.x(), 0, to.z()).unit();
         }
-        if (a >= 15) s.act = Shade.Act.STAND;
+        if (s.act == Shade.Act.STAB && s.goal != null) {
+            V to = s.goal.sub(s.at);
+            if (Math.hypot(to.x(), to.z()) > .2) s.facing = new V(to.x(), 0, to.z()).unit();
+            pose = a < Shade.STAB ? Figure.mix(Figure.READY, Figure.COCK, out(span(a, 0, 2))) : Figure.mix(Figure.STRIKE, Figure.READY, smooth(span(a, 5, 11)));
+            speed = .8 * swell(span(a, 1, 8));
+            home = home.add(s.facing.mul(.45 * swell(span(a, Shade.STAB - 1, 9))));
+            if (a == 0) c.soundAt(Layer.BODY, home, "entity.phantom.flap", .25f, 2);
+        } else home = running(c, s, home, age);
+        if (s.act == Shade.Act.STAND && s.pace > .05) { pose = Figure.mix(Figure.READY, Figure.run(s.stride), Math.min(1, s.pace)); speed = s.pace; }
+        if (a >= (s.act == Shade.Act.STAB ? 11 : 15)) s.act = Shade.Act.STAND;
         body(c, slot, home, s.facing, pose, open, tall, speed, s.left < .22, age + (int) (s.seed & 63));
         return true;
+    }
+    /** How a double looks that is moving over the ground: how fast, which leg is in front, and dust under its feet. */
+    private V running(Canvas c, Shade s, V home, int age) {
+        double step = s.seen == null || !s.hunting ? 0 : s.at.sub(s.seen).length();
+        s.seen = s.at;
+        s.pace += (Math.min(1, step / Pack.SPEED) - s.pace) * .5; s.stride += Math.min(1, step) * 1.9;
+        if (s.pace > .4 && age % 3 == 0) c.point(Layer.BODY, Paint.of(ParticleKind.SMOKE), home.add(new V(0, .1, 0)));
+        return s.pace < .05 ? home : home.add(new V(0, .09 * s.pace * Math.abs(Math.sin(s.stride)), 0));
     }
     /** Out in four ticks, a cut, then it folds up at the enemy and unfolds at home. */
     private void lunge(Canvas c, int slot, Shade s, V home, int a, double open, double tall, int age) {
@@ -119,7 +138,7 @@ final class Troupe extends TrackedEffect {
     private void body(Canvas c, int slot, V at, V facing, double[] pose, double open, double tall, double speed, int age) { body(c, slot, at, facing, pose, open, tall, speed, false, age); }
     private void body(Canvas c, int slot, V at, V facing, double[] pose, double open, double tall, double speed, boolean worn, int age) {
         if (used + Figure.PARTS > 60 || open < .04) return;
-        Figure.draw(c, slot, at, facing, pose, open, tall, speed, true, worn, age);
+        Figure.draw(c, slot, at, facing, pose, open, tall, speed, true, worn, anchor.phase == COATED ? VenomVfx.FRESH : Figure.STEEL, age);
         used += Figure.PARTS;
     }
     /** Two thin threads of shadow between where it was and where it is. */

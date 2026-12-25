@@ -1,6 +1,8 @@
 package com.customrpg.gui;
 
+import com.customrpg.players.PlayerTalents;
 import com.customrpg.talents.Talent;
+import com.customrpg.talents.TalentTree;
 import com.customrpg.talents.TalentType;
 
 import java.util.*;
@@ -17,11 +19,23 @@ public final class TalentLore {
     public static List<String> describe(Talent talent, int learned) {
         return describe(talent, learned, talent.type() == TalentType.ULTIMATE ? "§8按 Shift＋F 施放" : "§8按 1～4 或 F 施放");
     }
+    /** With what the rest of the tree has to say: the skill a variant changes, and below a skill the variants there are of it. */
+    public static List<String> describe(Talent talent, TalentTree tree, PlayerTalents own) {
+        List<String> lines = describe(talent, own.getTalentLevel(talent.id()));
+        if (talent.variant()) lines.set(0, "§d變招§8・§f" + tree.talent(talent.changes()).name() + "　§7學會就有效");
+        int below = 1 + talent.text().size();
+        for (Talent other : tree.talents().values()) if (other.changes().equals(talent.id())) {
+            int learned = own.getTalentLevel(other.id());
+            lines.add(below++, learned > 0 ? "§d變招・" + other.name() : "§8變招・" + other.name() + "　還沒學");
+            if (learned > 0) for (String line : other.text()) lines.add(below++, "§7" + fill(other, line, Math.clamp(learned, 1, other.maxRank()), learned));
+        }
+        return lines;
+    }
     /** For skills on other keys, such as those of races. */
     public static List<String> describe(Talent talent, int learned, String key) {
         int rank = Math.clamp(learned, 1, talent.maxRank());
         List<String> lines = new ArrayList<>();
-        lines.add(switch (talent.type()) { case ACTIVE -> "§b主動技能"; case ULTIMATE -> "§d§l大絕"; case PASSIVE -> "§a被動，學會就有效"; } + (talent.kind().isEmpty() ? "" : "§8・§f" + talent.kind()));
+        lines.add(switch (talent.type()) { case ACTIVE -> "§b主動技能"; case ULTIMATE -> "§d§l大絕"; case PASSIVE -> talent.variant() ? "§d變招，學會就有效" : "§a被動，學會就有效"; } + (talent.kind().isEmpty() ? "" : "§8・§f" + talent.kind()));
         for (String line : talent.text()) lines.add("§7" + fill(talent, line, rank, learned));
         if (talent.type().castable()) {
             lines.add("");

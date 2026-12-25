@@ -7,15 +7,17 @@ import com.customrpg.talents.runtime.Arena.Fighter;
 import org.bukkit.NamespacedKey;
 import org.bukkit.attribute.Attribute;
 import org.bukkit.entity.*;
+import org.bukkit.event.entity.EntityDamageEvent;
 import org.junit.jupiter.api.Test;
 
 import java.util.*;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.*;
 
 class StormSeriesTest {
     private static final double CLOSE = 1e-6;
-    private static final String[] SKILLS = {"storm_arc", "storm_strike", "storm_gust", "storm_rod", "storm_dash", "storm_ball", "storm_flip", "storm_unity"};
+    private static final String[] SKILLS = {"storm_arc", "storm_strike", "storm_gust", "storm_rod", "storm_dash", "storm_ball", "storm_flip", "storm_whirl", "storm_cloud", "storm_surge", "storm_unity"};
 
     private final Arena arena = Arena.of(TalentBranch.STORM);
 
@@ -362,6 +364,273 @@ class StormSeriesTest {
         assertEquals("", read(arena, second, foe));
         assertEquals("++", read(foe));
         assertTrue(storm(arena).gauge(arena.player).contains(Pole.PLUS.text), "only a player's own skills turn the sign");
+    }
+
+    // ---- whirlwind
+
+    private static final int WHIRL = 60;
+    private static double away(Arena arena, Fighter foe) { return Math.hypot(foe.at.getX() - arena.hero.at.getX(), foe.at.getZ() - arena.hero.at.getZ()); }
+
+    @Test void theWindCarriesEverybodyRoundAndKeepsTheEyeEmpty() {
+        Fighter close = arena.foe(.2, 1), middle = arena.foe(0, 4), rim = arena.foe(-5.5, 0), out = arena.foe(0, 9);
+        Fighter friend = arena.friend(3, 0);
+        assertTrue(arena.cast("storm_whirl"));
+        double turned = 0, last = Math.atan2(middle.at.getX(), middle.at.getZ());
+        for (int i = 0; i < WHIRL; i++) {
+            arena.tick(1);
+            double now = Math.atan2(middle.at.getX(), middle.at.getZ());
+            turned += Math.IEEEremainder(now - last, Math.PI * 2); last = now;
+            if (i > 15) for (Fighter foe : List.of(close, middle, rim)) assertTrue(away(arena, foe) > WindVfx.EYE && away(arena, foe) < 6, "at " + away(arena, foe));
+        }
+        assertTrue(turned > Math.PI * 1.5, "came round by " + turned);
+        assertTrue(out.hits.isEmpty()); assertEquals(9, out.at.getZ(), CLOSE);
+        assertEquals(3, friend.at.getX(), CLOSE); assertTrue(friend.hits.isEmpty());
+    }
+
+    @Test void neighboursRubToOppositeSignsAndGoOffTogether() {
+        List<Fighter> foes = List.of(arena.foe(0, 4), arena.foe(4, 0), arena.foe(0, -4), arena.foe(-4, 0));
+        assertTrue(arena.cast("storm_whirl")); arena.tick(WHIRL + 1);
+        for (int i = 0; i < 4; i++) {
+            assertEquals(3, read(foes.get(i)).length());
+            assertNotEquals(read(foes.get(i)), read(foes.get((i + 1) % 4)), "neighbours");
+        }
+        List<Double> before = foes.stream().map(Fighter::taken).toList();
+        arena.tick(8);
+        for (int i = 0; i < 4; i++) { assertEquals("", read(foes.get(i))); assertTrue(foes.get(i).taken() > before.get(i)); }
+    }
+
+    @Test void aBossStaysButPaysTheWholePower() {
+        for (double far : new double[]{1.2, 5}) {
+            Arena scene = Arena.of(TalentBranch.STORM);
+            Fighter boss = scene.monster(Warden.class, EntityType.WARDEN, 0, far);
+            boss.boss = true;
+            assertTrue(scene.cast("storm_whirl")); scene.tick(WHIRL);
+            assertEquals(far, boss.at.getZ(), CLOSE);
+            assertEquals(3, read(scene, scene.player, boss).length());
+            scene.tick(20);
+            assertEquals(power("storm_whirl"), boss.taken(), CLOSE);
+        }
+    }
+
+    @Test void theWindGoesWithItsCasterAndWallsStopIt() {
+        Fighter foe = arena.foe(0, 4);
+        arena.hero.walk = new org.bukkit.util.Vector(.2, 0, 0);
+        assertTrue(arena.cast("storm_whirl")); arena.tick(WHIRL - 1);
+        assertTrue(arena.hero.at.getX() > 8 && away(arena, foe) < 6);
+
+        Arena room = Arena.of(TalentBranch.STORM);
+        Fighter stuck = room.foe(0, 4);
+        room.wall(1, 2.2, 1.4, 8, 5); room.wall(-1.4, 2.2, -1, 8, 5);
+        assertTrue(room.cast("storm_whirl")); room.tick(WHIRL - 1);
+        assertTrue(Math.abs(stuck.at.getX()) < 1, "between two walls at " + stuck.at.getX());
+    }
+
+    // ---- cloud
+
+    @Test void theCloudStrikesSignAfterSign() {
+        Fighter foe = arena.foe(0, 6);
+        arena.lookAt(foe);
+        assertTrue(arena.cast("storm_cloud"));
+        Set<String> seen = new LinkedHashSet<>();
+        for (int i = 0; i < 230; i++) { arena.tick(1); seen.add(read(foe)); }
+        assertEquals(Set.of("", "+"), seen, "every second bolt sets off what the one before has left");
+        assertEquals(4, foe.hits.stream().filter(hit -> hit.k() > .2).count());
+        assertEquals(0, arena.vfx.stats().active());
+    }
+
+    @Test void theCloudFindsRoomUnderALowCeiling() {
+        Fighter boss = arena.foe(0, 5); boss.boss = true; arena.lookAt(boss);
+        arena.walls.add(new org.bukkit.util.BoundingBox(-3, Arena.FLOOR + 2, 2, 3, Arena.FLOOR + 3, 9));
+        assertTrue(arena.cast("storm_cloud")); arena.tick(190);
+        assertTrue(boss.hits.size() >= 5, "bolts that came down: " + boss.hits.size());
+    }
+
+    @Test void theCloudKeepsItsBoltWhileItsCasterIsStunned() {
+        Fighter boss = arena.foe(0, 5); boss.boss = true; arena.lookAt(boss);
+        assertTrue(arena.cast("storm_cloud")); arena.tick(10);
+        arena.hub.controls().stun(null, arena.player, 30); arena.tick(29);
+        assertTrue(boss.hits.isEmpty(), "it would hurt nobody");
+        arena.tick(12); assertEquals(1, boss.hits.size());
+    }
+
+    @Test void whoeverStrikesUnderTheCloudIsAnswered() {
+        for (boolean friendly : new boolean[]{false, true}) {
+            Arena scene = Arena.of(TalentBranch.STORM);
+            Fighter foe = scene.foe(0, 6), other = scene.foe(3, 6), friend = scene.friend(1, 4);
+            scene.lookAt(foe);
+            assertTrue(scene.cast("storm_cloud")); scene.tick(26);
+            int before = foe.hits.size();
+            if (friendly) scene.hub.hurt((Player) friend.body, other.body, 5); else scene.hurt(other, 5);
+            scene.tick(CloudVfx.GROWL + 3);
+            assertEquals(before, foe.hits.size(), "somebody else's blow");
+            for (int i = 0; i < 160; i++) {
+                if (i % 5 == 0) { if (friendly) scene.hub.hurt((Player) friend.body, foe.body, 1); else scene.hurt(foe, 1); }
+                scene.tick(1);
+            }
+            assertEquals(6, foe.hits.stream().filter(hit -> hit.k() > .2).count(), "no more than it holds");
+            assertTrue(foe.taken() <= 1.5 * power("storm_cloud") && foe.taken() >= .9 * power("storm_cloud"), "took " + foe.taken());
+            assertTrue(other.hits.isEmpty());
+        }
+    }
+
+    @Test void theCloudDriftsToTheNextWithTheBoltsItHasLeft() {
+        Fighter foe = arena.foe(0, 6), next = arena.foe(6, 8), far = arena.foe(-14, 6);
+        arena.lookAt(foe);
+        assertTrue(arena.cast("storm_cloud")); arena.tick(30);
+        arena.kill(foe); arena.tick(12);
+        assertTrue(next.hits.isEmpty(), "it needs a moment");
+        arena.tick(180);
+        assertEquals(3, next.hits.stream().filter(hit -> hit.k() > .2).count());
+        assertTrue(far.hits.isEmpty());
+    }
+
+    // ---- surge
+
+    private static double pace(Player player) { return Objects.requireNonNull(player.getAttribute(Attribute.MOVEMENT_SPEED)).getValue() / .25; }
+
+    @Test void theSurgeGoesToAFriendAndHalfOfItStays() {
+        Fighter friend = arena.friend(0, 5), foe = arena.foe(1, 7), second = arena.foe(-1, 8);
+        Player other = (Player) friend.body;
+        arena.lookAt(friend);
+        assertTrue(arena.cast("storm_surge"));
+        assertEquals(1.25, arena.hub.haste(other), CLOSE); assertEquals(1.125, arena.hub.haste(arena.player), CLOSE);
+        assertEquals(1.15, pace(other), CLOSE); assertEquals(1.075, pace(arena.player), CLOSE);
+        for (int i = 0; i < 2; i++) { arena.basic(friend, foe); arena.tick(10); }
+        assertTrue(foe.hits.isEmpty(), "two hits only light the lamps");
+        assertEquals("", read(foe));
+        arena.basic(friend, foe); arena.tick(6);
+        assertEquals(1, foe.hits.size()); assertEquals(1, second.hits.size());
+        assertEquals("-", read(foe), "charged for the one who cast it"); assertEquals("+", read(second));
+        arena.tick(160);
+        for (Player player : List.of(other, arena.player)) { assertEquals(1, arena.hub.haste(player), CLOSE); assertEquals(1, pace(player), CLOSE); }
+    }
+
+    @Test void slowAndFastWeaponsGetTheSameOutOfIt() {
+        for (int interval : new int[]{8, 12, 20}) {
+            Arena scene = Arena.of(TalentBranch.STORM);
+            Fighter boss = scene.monster(Warden.class, EntityType.WARDEN, 0, 3);
+            boss.boss = true;
+            assertTrue(scene.cast("storm_surge"));
+            for (int i = 0; i < 170; i++) { if (i % interval == 0) scene.basic(boss); scene.tick(1); }
+            double sparks = boss.taken(DamagePool.TALENT);
+            assertTrue(sparks >= .6 * power("storm_surge") && sparks <= 1.5 * power("storm_surge"), interval + " ticks a swing: " + sparks);
+        }
+    }
+
+    @Test void whateverEndsTheSurgeGivesEverythingBack() {
+        for (boolean caster : new boolean[]{true, false}) {
+            Arena scene = Arena.of(TalentBranch.STORM);
+            Fighter friend = scene.friend(0, 5);
+            Player other = (Player) friend.body;
+            scene.lookAt(friend);
+            assertTrue(scene.cast("storm_surge")); scene.tick(10);
+            scene.hub.cancel(caster ? scene.player : other); scene.tick(1);
+            assertEquals(1, scene.hub.haste(other), CLOSE); assertEquals(1, pace(other), CLOSE);
+            assertEquals(caster ? 1 : 1.125, scene.hub.haste(scene.player), CLOSE, "one who leaves does not take it from the other");
+            assertEquals(caster ? 1 : 1.075, pace(scene.player), CLOSE);
+            scene.hub.clear();
+            assertEquals(1, scene.hub.haste(scene.player), CLOSE); assertEquals(1, pace(scene.player), CLOSE);
+        }
+    }
+
+    @Test void halfOfOnesOwnNeverReplacesTheGiftOfAFriend() {
+        Fighter friend = arena.friend(0, 5);
+        Player other = (Player) friend.body;
+        arena.talents.getPlayerTalents(other).setTalentLevel("storm_surge", 3);
+        friend.at.setYaw(180);
+        assertTrue(arena.hub.cast(other, arena.tree.talent("storm_surge"), 3));
+        arena.tick(5);
+        arena.lookAt(friend);
+        assertTrue(arena.cast("storm_surge"));
+        assertEquals(1.25, arena.hub.haste(arena.player), CLOSE);
+        assertEquals(1.25, arena.hub.haste(other), CLOSE);
+    }
+
+    // ---- variants
+
+    @Test void whatFlewAwayComesBackCharged() {
+        for (boolean learned : new boolean[]{true, false}) {
+            Arena scene = learned ? Arena.of(TalentBranch.STORM) : Arena.of(TalentBranch.STORM).without("storm_gust_pull");
+            Fighter equal = scene.foe(.5, 4), hooked = scene.foe(-1.5, 5);
+            storm(scene).charges.add(scene.player, equal.body, Pole.PLUS, 1); storm(scene).charges.add(scene.player, hooked.body, Pole.MINUS, 1);
+            assertTrue(scene.cast("storm_gust")); scene.tick(25);
+            double far = equal.at.getZ(), before = equal.taken(), other = hooked.taken();
+            assertTrue(far > 5);
+            assertEquals(learned, scene.again("storm_gust"));
+            scene.tick(30);
+            if (!learned) continue;
+            assertTrue(equal.at.getZ() < 3, "lies at " + equal.at.getZ());
+            assertEquals("+++", read(scene, scene.player, equal));
+            assertEquals(.25 * power("storm_gust"), equal.taken() - before, CLOSE);
+            assertEquals(other, hooked.taken(), CLOSE, "only those that flew");
+            assertTrue(storm(scene).gauge(scene.player).contains(Pole.MINUS.text));
+            scene.basic(equal); scene.tick(2);
+            assertEquals("", read(scene, scene.player, equal), "the next blow sets it off");
+        }
+    }
+
+    /** What is left of a blow of ten. */
+    private static double blow(Arena arena, Fighter victim, Fighter attacker) {
+        EntityDamageEvent event = mock(EntityDamageEvent.class);
+        double[] damage = {10};
+        when(event.getDamage()).thenAnswer(call -> damage[0]);
+        doAnswer(call -> { damage[0] = call.getArgument(0); return null; }).when(event).setDamage(anyDouble());
+        arena.hub.mitigate(event, (Player) victim.body, attacker == null ? null : attacker.body, 10);
+        return damage[0];
+    }
+
+    @Test void theRodTakesABlowAndGivesItOn() {
+        Fighter foe = arena.foe(0, 5), friend = arena.friend(2, 4), away = arena.friend(-9, 0);
+        arena.lookAt(foe);
+        assertTrue(arena.cast("storm_rod")); arena.tick(12);
+        assertEquals(10, blow(arena, friend, null), CLOSE, "a fall is no blow");
+        assertEquals(10, blow(arena, away, foe), CLOSE);
+        assertEquals(5, blow(arena, friend, foe), CLOSE);
+        assertEquals(10, blow(arena, arena.hero, foe), CLOSE, "one in four seconds");
+        arena.tick(15);
+        double strong = foe.hits.getFirst().k();
+        foe.hits.clear(); arena.tick(70);
+        assertEquals(1.5, strong / foe.hits.stream().mapToDouble(Arena.Hit::k).max().orElseThrow(), CLOSE);
+        assertEquals(5, blow(arena, arena.hero, foe), CLOSE);
+
+        Arena plain = Arena.of(TalentBranch.STORM).without("storm_rod_ground");
+        Fighter enemy = plain.foe(0, 5);
+        plain.lookAt(enemy);
+        assertTrue(plain.cast("storm_rod")); plain.tick(20);
+        assertEquals(10, blow(plain, plain.hero, enemy), CLOSE);
+    }
+
+    @Test void theSecondDashGoesAnotherWayWithTheOtherSign() {
+        Fighter first = arena.foe(0, 4), aside = arena.foe(-4, 8);
+        arena.look(0, 0);
+        assertTrue(arena.cast("storm_dash")); arena.tick(12);
+        assertEquals("++", read(first));
+        arena.look(90, 0);
+        assertTrue(arena.again("storm_dash")); arena.tick(12);
+        assertTrue(arena.hero.at.getX() < -5, "stands at " + arena.hero.at.getX());
+        assertEquals("--", read(aside)); assertEquals(power("storm_dash"), aside.taken(), CLOSE);
+        assertFalse(arena.open("storm_dash"), "twice, not for ever");
+
+        Arena back = Arena.of(TalentBranch.STORM);
+        Fighter boss = back.monster(Warden.class, EntityType.WARDEN, 0, 4);
+        boss.boss = true;
+        back.look(0, 0);
+        assertTrue(back.cast("storm_dash")); back.tick(12);
+        back.look(180, 0);
+        assertTrue(back.again("storm_dash")); back.tick(20);
+        assertEquals("", read(back, back.player, boss), "there and back is a discharge");
+        assertTrue(boss.taken() > 1.2 * power("storm_dash") && boss.taken() <= 1.5 * power("storm_dash"), "took " + boss.taken());
+    }
+
+    @Test void aWallInFrontDoesNotUseUpTheSecondDash() {
+        arena.look(0, 0);
+        assertTrue(arena.cast("storm_dash")); arena.tick(12);
+        arena.wall(-3, 8.35, 3, 9, 4);
+        assertTrue(arena.again("storm_dash")); arena.tick(1);
+        assertTrue(arena.open("storm_dash"));
+        arena.look(180, 0);
+        assertTrue(arena.again("storm_dash")); arena.tick(12);
+        assertTrue(arena.hero.at.getZ() < 2);
     }
 
     @Test void friendsStayUnharmedAndNothingOutlivesItsCaster() {

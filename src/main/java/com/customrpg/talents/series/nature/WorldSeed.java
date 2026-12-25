@@ -253,7 +253,7 @@ final class WorldSeed {
     }
 
     /** A straw man for the demonstration, looking along +z. */
-    static final class Straw implements Effect {
+    static class Straw implements Effect {
         private static final Look HAY = Look.block("hay_block[axis=y]"), HEAD = Look.block("carved_pumpkin[facing=south]");
         private final int life;
         Straw(int life) { this.life = life; }

@@ -3,7 +3,7 @@
 # 說明 text 可以寫 {數值名稱}，例如 {range}；加 % 會顯示成百分比。
 # 一個數字代表每一級都相同；寫成清單就是每一級各一個。
 branch: NECROMANCER
-version: 2
+version: 3
 focus: BONE
 signature:
   name: 魂火
@@ -208,3 +208,111 @@ talents:
     values:
       health: [0.20, 0.25, 0.30]
       cooldown: [180, 150, 120]
+  necro_plague:
+    name: 屍毒
+    type: ACTIVE
+    kind: 標記
+    icon: FERMENTED_SPIDER_EYE
+    slot: 26
+    max-rank: 3
+    points: 3
+    cooldown: 10
+    mana: 10
+    power: [1.00, 1.15, 1.30]
+    text:
+      - '讓 {range} 格內一個敵人染上屍毒，爛 {last} 秒。'
+      - '每 2 秒傳給 {spread} 格內最近的人，傷害剩六成。'
+      - '帶病死的留下一座墳，多 1 朵魂火，旁邊的全染上。'
+      - '同時最多 5 人生病，同一場病每人只得一次。'
+    values:
+      range: 16
+      last: 8
+      spread: 4
+  necro_bones:
+    name: 骨甲
+    type: ACTIVE
+    kind: 防護
+    icon: BONE_MEAL
+    slot: 35
+    max-rank: 3
+    points: 8
+    cooldown: 16
+    mana: 10
+    power: [0.45, 0.52, 0.60]
+    text:
+      - '{range} 格內的墳和僕從各飛一根骨頭給你，最多 {bones} 根。'
+      - '骨頭不夠就從地下挖，至少 2 根。墳和僕從都還在。'
+      - '繞著你轉 {last} 秒。敵人打你就碎一根，那一下少 {guard%}。'
+      - '碎片會飛去扎打你的人。火和毒不會碰碎骨頭。'
+    values:
+      range: 12
+      bones: [4, 4, 5]
+      last: 12
+      guard: [0.27, 0.31, 0.35]
+  necro_reap:
+    name: 收魂鐮
+    type: ACTIVE
+    kind: 掃蕩
+    icon: NETHERITE_HOE
+    slot: 44
+    max-rank: 3
+    points: 15
+    cooldown: 10
+    mana: 12
+    power: [1.25, 1.42, 1.60]
+    text:
+      - '往後拉半秒，巨鐮掃過身前半圈，{range} 格內都砍到。'
+      - '生命不到 {low%} 的敵人，砍得兩倍深。'
+      - '有人死在刀下，鐮刀馬上反手再掃一次，威力一半。'
+    values:
+      range: 5
+      low: 0.35
+      back: 0.5
+  necro_lance_graves:
+    name: 群脊
+    type: PASSIVE
+    changes: necro_lance
+    icon: POINTED_DRIPSTONE
+    slot: 18
+    max-rank: 1
+    points: 3
+    after: ['necro_lance:3']
+    text:
+      - '骨矛刺中的第一個敵人，{range} 格內最近的 {graves} 座墳'
+      - '也各刺他一根，每根 {share%} 威力。墳還在。'
+      - '附近沒有墳，就從他旁邊的地下刺一根。'
+    values:
+      range: 12
+      graves: 3
+      share: 0.10
+  necro_summon_archers:
+    name: 骨弓手
+    type: PASSIVE
+    changes: necro_summon
+    icon: BOW
+    slot: 27
+    max-rank: 1
+    points: 8
+    after: ['necro_summon:3']
+    text:
+      - '叫出來的骸骨，每兩具有一具是弓手。'
+      - '弓手能射 {reach} 格遠，敵人靠近就往後跳。'
+    values:
+      reach: 10
+  necro_sacrifice_bones:
+    name: 收骨
+    type: PASSIVE
+    changes: necro_sacrifice
+    icon: SHIELD
+    slot: 36
+    max-rank: 1
+    points: 15
+    after: ['necro_sacrifice:3']
+    text:
+      - '每炸開一具僕從或一座墳，就飛一根骨頭回你身上。'
+      - '一根給 {each%} 護盾，最多 {most%}，撐 {last} 秒。'
+      - '附近什麼都沒有時，從準心那個敵人腳下挖一座來炸。'
+    values:
+      each: 0.02
+      most: 0.08
+      last: 6

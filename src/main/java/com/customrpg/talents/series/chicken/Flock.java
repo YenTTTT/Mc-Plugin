@@ -7,7 +7,7 @@ import org.bukkit.entity.*;
 import org.bukkit.util.Vector;
 
 import java.util.*;
-import java.util.function.Supplier;
+import java.util.function.*;
 
 /**
  * The birds of one player: who belongs to the flock, where everybody should be, and whom they peck. A skill borrows
@@ -32,8 +32,12 @@ final class Flock {
         long nextPeck;
         private long nextPath, nextSpot, nextHop;
         private Location spot;
+        /** Where a game needs it instead. The game draws it itself, larger, so the real one is hidden meanwhile. */
+        private Supplier<com.customrpg.vfx.VfxMath.V> place;
         Bird(Summons.Summon summon, int rhythm) { this.summon = summon; this.rhythm = rhythm; }
         Mob body() { return summon.body; }
+        boolean lent() { return place != null; }
+        void release() { place = null; body().setInvisible(false); body().setVelocity(new Vector(0, .25, 0)); }
     }
     /** Moves one bird for one tick. False sets this bird free. */
     private interface Drill { boolean move(Bird bird, int index); }
@@ -55,10 +59,15 @@ final class Flock {
     private Drill drill;
     private long now, moved, drillEnds;
 
+    /** A chicken only for the moment. Two of the flock keep him company. */
+    private LivingEntity guest;
+
     private final Targeting targeting;
     private final Marks yolks;
+    /** Nobody pecks one of these. */
+    private final Predicate<LivingEntity> family;
 
-    Flock(Player owner, Targeting targeting, Marks yolks) { this.owner = owner; this.targeting = targeting; this.yolks = yolks; }
+    Flock(Player owner, Targeting targeting, Marks yolks, Predicate<LivingEntity> family) { this.owner = owner; this.targeting = targeting; this.yolks = yolks; this.family = family; }
     int hens() { int hens = 0; for (Bird bird : birds) if (bird.hen) hens++; return hens; }
     int weight() { return birds.size() + hens(); }
     /** How much of a full audience there is, from 0 to 1. */
@@ -85,6 +94,15 @@ final class Flock {
         if (prey.contains(target)) prey = prey.stream().filter(other -> !other.equals(target)).toList();
     }
 
+    void visit(LivingEntity one) { guest = one; }
+    void leave(LivingEntity one) { if (one.equals(guest)) guest = null; }
+    /** Chicks for a game, as many as there are up to this number. Each keeps to its place until it is released. */
+    List<Bird> lend(int count, IntFunction<com.customrpg.vfx.VfxMath.V> places) {
+        List<Bird> lent = birds.stream().filter(bird -> !bird.hen && !bird.lent()).limit(count).toList();
+        for (int i = 0; i < lent.size(); i++) { int index = i; lent.get(i).place = () -> places.apply(index); lent.get(i).body().setInvisible(true); }
+        return lent;
+    }
+
     void tick(long tick) {
         now = tick;
         track();
@@ -93,7 +111,9 @@ final class Flock {
         int[] attackers = new int[3];
         for (int i = 0; i < birds.size(); i++) {
             Bird bird = birds.get(i);
+            if (bird.lent()) { bird.summon.target = null; keepUp(bird); continue; }
             if (drill != null && drill.move(bird, i)) { bird.summon.target = null; continue; }
+            if (guest != null && i < 2) { bird.summon.target = null; if (flatGap(bird, guest.getLocation()) > 1.7) walk(bird, guest.getLocation(), 1.4); else nibble(bird); continue; }
             // Three of five go for the first choice, the others keep its neighbours busy.
             int choice = prey.isEmpty() ? -1 : i % 5 < 3 ? 0 : Math.min(i % 5 - 2, prey.size() - 1);
             LivingEntity target = choice < 0 ? null : prey.get(choice);
@@ -105,7 +125,7 @@ final class Flock {
 
     private void seek() {
         prey = birds.isEmpty() ? List.of() : targeting.around(owner, owner.getLocation(), SIGHT, 6).stream()
-                .sorted(Comparator.comparingInt(t -> rampage != null && t.equals(chosen) ? 0 : yolks.count(owner, t) > 0 ? 1 : t.equals(struck) ? 2 : 3)).limit(3).toList();
+                .filter(t -> !family.test(t)).sorted(Comparator.comparingInt(t -> rampage != null && t.equals(chosen) ? 0 : yolks.count(owner, t) > 0 ? 1 : t.equals(struck) ? 2 : 3)).limit(3).toList();
     }
 
     // ---- by themselves
@@ -221,6 +241,13 @@ final class Flock {
     }
 
     // ---- moving one bird
+
+    private void keepUp(Bird bird) {
+        var place = bird.place.get();
+        Vector gap = new Vector(place.x(), place.y(), place.z()).subtract(bird.body().getLocation().toVector()).multiply(.5);
+        if (gap.length() > 1.3) gap.normalize().multiply(1.3);
+        bird.body().setVelocity(gap);
+    }
 
     private double flatGap(Bird bird, Location at) {
         Location here = bird.body().getLocation();

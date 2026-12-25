@@ -5,6 +5,7 @@ import com.customrpg.talents.TalentBranch;
 import com.customrpg.talents.runtime.Arena;
 import com.customrpg.talents.runtime.Arena.Fighter;
 import com.customrpg.talents.runtime.Summons.Summon;
+import org.bukkit.Location;
 import org.bukkit.entity.*;
 import org.bukkit.event.entity.*;
 import org.bukkit.event.player.PlayerQuitEvent;
@@ -454,5 +455,265 @@ class NecromancerSeriesTest {
             assertEquals(0, arena.recorder.models()); assertTrue(arena.hub.summons().of(second).isEmpty());
             clean(arena);
         }
+    }
+
+    // ---- the plague
+
+    private static int sick(Arena arena) { return number(arena, "屍毒 "); }
+    private static int number(Arena arena, String word) {
+        String text = arena.hub.of(TalentBranch.NECROMANCER).gauge(arena.player);
+        int at = text == null ? -1 : text.indexOf(word);
+        return at < 0 ? 0 : Integer.parseInt(text.substring(at + word.length()).split("\\D")[0]);
+    }
+    private static Arena novice(String... known) {
+        Arena arena = Arena.of(TalentBranch.NECROMANCER, 0);
+        for (String id : known) arena.talents.getPlayerTalents(arena.player).setTalentLevel(id, arena.tree.talent(id).maxRank());
+        return arena;
+    }
+
+    @Test void theRotWandersToTheNearestAndNobodyHasItTwice() {
+        Arena arena = novice("necro_plague");
+        Fighter first = arena.foe(0, 6), next = arena.foe(2, 6), third = arena.foe(5, 6), far = arena.foe(-9, 6), friend = arena.friend(0, 5);
+        arena.lookAt(first);
+        assertTrue(arena.cast("necro_plague"));
+        arena.tick(45);
+        assertTrue(first.taken() > 0 && next.hits.isEmpty(), "two seconds until it jumps");
+        assertEquals(List.of(1, 0, 0), bar(arena));
+        arena.tick(400);
+        double full = power(arena, "necro_plague");
+        assertEquals(full, first.taken(), .01, "once and no more, whoever stands beside him");
+        assertEquals(full * .6, next.taken(), .01); assertEquals(full * .6, third.taken(), .01, "from the second one to the third");
+        assertEquals(first.taken(), first.taken(DamagePool.DOT), .001);
+        assertTrue(far.hits.isEmpty() && friend.hits.isEmpty());
+        assertEquals(0, sick(arena));
+        clean(arena);
+    }
+
+    @Test void whoDiesSickLeavesOneGraveAndInfectsHisNeighboursAtOnce() {
+        for (int way = 0; way < 2; way++) {
+            Arena arena = novice("necro_plague");
+            Fighter first = arena.foe(0, 6);
+            for (int i = 0; i < 7; i++) arena.foe(-3 + i, 7.5);
+            arena.lookAt(first);
+            assertTrue(arena.cast("necro_plague")); arena.tick(15);
+            assertEquals(1, sick(arena));
+            // By the caster's hand, or by somebody else's.
+            if (way == 0) arena.kill(first); else arena.fall(first);
+            arena.tick(2);
+            assertEquals(List.of(way == 0 ? 3 : 1, 1, 0), bar(arena), "one soul more than usual, and never two graves");
+            assertEquals(5, sick(arena), "five at most");
+            int most = 0;
+            for (int i = 0; i < 400; i++) { arena.tick(1); most = Math.max(most, sick(arena)); }
+            assertEquals(5, most); assertEquals(0, sick(arena), "and it ends");
+            clean(arena);
+        }
+    }
+
+    @Test void aSecondDoseBeginsAgainAndTheRotEndsWithItsMaster() {
+        Arena arena = novice("necro_plague");
+        Fighter boss = arena.foe(0, 6); boss.boss = true; boss.width = 2; boss.height = 3.5;
+        arena.lookAt(boss);
+        assertTrue(arena.cast("necro_plague")); arena.tick(100);
+        double before = boss.taken();
+        assertTrue(arena.cast("necro_plague")); arena.tick(300);
+        assertEquals(before + power(arena, "necro_plague"), boss.taken(), .01, "renewed, not stacked");
+        assertTrue(arena.cast("necro_plague")); arena.tick(50); arena.hub.cancel(arena.player);
+        before = boss.taken(); arena.tick(100);
+        assertEquals(before, boss.taken(), .001); assertEquals(0, arena.recorder.models());
+        clean(arena);
+    }
+
+    // ---- the bone armour
+
+    private static double struck(Arena arena, LivingEntity attacker) {
+        double[] damage = {10};
+        EntityDamageEvent event = mock(EntityDamageEvent.class);
+        when(event.getDamage()).thenAnswer(call -> damage[0]);
+        doAnswer(call -> { damage[0] = call.getArgument(0); return null; }).when(event).setDamage(anyDouble());
+        arena.hub.mitigate(event, arena.player, attacker, 10);
+        return damage[0];
+    }
+
+    @Test void everyBoneTakesOneBlowAndFliesBack() {
+        Arena arena = novice("necro_bones");
+        Fighter foe = arena.foe(0, 3);
+        for (int i = 0; i < 6; i++) fall(arena, -4 + i * 1.5, 6);
+        int graves = bar(arena).get(1);
+        assertTrue(arena.cast("necro_bones")); arena.tick(14);
+        assertEquals(5, number(arena, "骨甲 ")); assertEquals(graves, bar(arena).get(1), "the graves stay whole");
+        assertEquals(10, struck(arena, null), LITTLE, "a fall breaks no bone");
+        double guard = value(arena, "necro_bones", "guard");
+        EntityDamageEvent burn = mock(EntityDamageEvent.class); when(burn.getDamage()).thenReturn(2.0); when(burn.getCause()).thenReturn(EntityDamageEvent.DamageCause.FIRE_TICK);
+        arena.hub.mitigate(burn, arena.player, foe.body, 2); assertEquals(5, number(arena, "骨甲 "), "fire breaks none either");
+        for (int i = 0; i < 5; i++) {
+            assertEquals(10 * (1 - guard), struck(arena, foe.body), LITTLE);
+            assertEquals(10, struck(arena, foe.body), LITTLE, "one bone at a time");
+            assertEquals(4 - i, number(arena, "骨甲 "));
+            arena.tick(7);
+        }
+        assertEquals(10, struck(arena, foe.body), LITTLE);
+        arena.tick(20);
+        double k = foe.taken(), full = power(arena, "necro_bones");
+        assertTrue(k > full && k < full * 1.6, "five splinters: " + k);
+        clean(arena);
+    }
+
+    @Test void withoutTheDeadTwoBonesComeFromTheGroundAndTheyFallInTime() {
+        Arena arena = novice("necro_bones", "necro_summon");
+        Fighter foe = arena.foe(0, 14);
+        assertTrue(arena.cast("necro_bones")); arena.tick(12);
+        assertEquals(2, number(arena, "骨甲 "));
+        raise(arena);
+        int up = servants(arena).size();
+        assertTrue(arena.cast("necro_bones")); arena.tick(12);
+        assertEquals(Math.max(2, up), number(arena, "骨甲 "), "one from every servant"); assertEquals(up, servants(arena).size());
+        arena.tick((int) (20 * value(arena, "necro_bones", "last")));
+        assertEquals(0, number(arena, "骨甲 ")); assertEquals(10, struck(arena, foe.body), LITTLE);
+        clean(arena);
+    }
+
+    // ---- the scythe
+
+    @Test void theScytheCutsHalfACircleAndTwiceAsDeepIntoTheWeak() {
+        Arena arena = novice("necro_reap");
+        Fighter ahead = arena.foe(0, 4), left = arena.foe(4, .5), behind = arena.foe(0, -3), far = arena.foe(0, 7);
+        Fighter weak = arena.foe(-3, 1); weak.health = weak.maxHealth * .3;
+        assertTrue(arena.cast("necro_reap")); arena.tick(ReapVfx.DRAW);
+        assertTrue(arena.fighters.stream().allMatch(f -> f.hits.isEmpty()), "half a second of drawing back");
+        arena.tick(50);
+        double full = power(arena, "necro_reap");
+        // From his right to his left: the weak one is the first.
+        assertEquals(full, weak.taken(), .01); assertEquals(full * .5 * .6, ahead.taken(), .01); assertEquals(full * .5 * .6, left.taken(), .01);
+        assertTrue(weak.hits.getFirst().tick() < ahead.hits.getFirst().tick() && ahead.hits.getFirst().tick() < left.hits.getFirst().tick(), "one after the other");
+        assertTrue(behind.hits.isEmpty() && far.hits.isEmpty()); assertEquals(1, ahead.hits.size(), "nobody fell, so it does not come back");
+        clean(arena);
+    }
+
+    @Test void whoFallsByTheScytheBringsItBackOnce() {
+        Arena arena = novice("necro_reap");
+        Fighter boss = arena.foe(0, 4), poor = arena.foe(-3, 2), second = arena.foe(3, 2);
+        boss.boss = true; poor.health = 1;
+        assertTrue(arena.cast("necro_reap")); arena.tick(ReapVfx.DRAW + ReapVfx.SWEEP + 1);
+        assertTrue(poor.dead()); second.health = 1;
+        arena.tick(60);
+        double full = power(arena, "necro_reap");
+        assertTrue(second.dead(), "the way back kills as well");
+        assertEquals(2, boss.hits.size(), "but there is no third cut");
+        assertEquals(full * .5 * .6 * (1 + value(arena, "necro_reap", "back")), boss.taken(), .01);
+        assertEquals(2, bar(arena).get(1)); assertEquals(5, bar(arena).getFirst(), "one for the cast, two for each of the dead");
+        clean(arena);
+    }
+
+    @Test void theScytheTurnsWithItsMasterUntilItCuts() {
+        Arena arena = novice("necro_reap");
+        Fighter ahead = arena.foe(0, 4), behind = arena.foe(0, -4);
+        assertTrue(arena.cast("necro_reap")); arena.tick(5); arena.look(180, 0); arena.tick(40);
+        assertTrue(ahead.hits.isEmpty() && behind.taken() > 0);
+        assertEquals(0, arena.recorder.models() - bar(arena).getFirst());
+        clean(arena);
+    }
+
+    // ---- variants
+
+    @Test void gravesStabAtWhomTheLanceStruckAndStay() {
+        double[] taken = new double[2];
+        for (int way = 0; way < 2; way++) {
+            Arena arena = way == 1 ? arena() : arena().without("necro_lance_graves");
+            for (int i = 0; i < 4; i++) fall(arena, -3 + i * 2, 8);
+            Fighter boss = arena.foe(0, 5), beside = arena.foe(3, 5); boss.boss = true;
+            arena.lookAt(boss);
+            assertTrue(arena.cast("necro_lance")); arena.tick(40);
+            taken[way] = boss.taken(); assertEquals(4, bar(arena).get(1)); assertTrue(beside.hits.isEmpty());
+            clean(arena);
+        }
+        assertEquals(taken[0] * 1.3, taken[1], .01, "three spines of a tenth each");
+    }
+
+    @Test void everySecondSkeletonShootsAndKeepsItsDistance() {
+        Arena arena = arena(), plain = arena().without("necro_summon_archers");
+        Fighter boss = arena.foe(0, 7), same = plain.foe(0, 7); boss.boss = same.boss = true;
+        for (Arena one : List.of(arena, plain)) { for (int i = 0; i < 3; i++) one.kill(one.foe(-3 + i, 12)); one.tick(2); raise(one); }
+        List<Summon> archers = servants(arena).stream().filter(s -> s.nature.reach() > 5).toList();
+        assertEquals(4, servants(arena).size()); assertEquals(2, archers.size()); assertTrue(servants(plain).stream().noneMatch(s -> s.nature.reach() > 5));
+        arena.tick(60); plain.tick(60);
+        for (Summon archer : archers) assertTrue(archer.body.getLocation().distance(boss.at) > 3.5, "keeps away: " + archer.body.getLocation().distance(boss.at));
+        arena.tick(300); plain.tick(300);
+        assertTrue(boss.taken() > same.taken() * .85 && boss.taken() < same.taken() * 1.25, boss.taken() + " with archers, without " + same.taken());
+        assertEquals(boss.taken(), boss.taken(DamagePool.TALENT), .01);
+        clean(arena);
+    }
+
+    @Test void anArcherJumpsAwayFromWhoeverComesClose() {
+        Arena arena = arena();
+        Fighter foe = arena.foe(0, 9);
+        raise(arena); arena.tick(20);
+        Summon archer = servants(arena).stream().filter(s -> s.nature.reach() > 5).findFirst().orElseThrow();
+        foe.at = archer.body.getLocation().add(1, 0, 1);
+        arena.tick(16);
+        double away = archer.body.getLocation().distance(foe.at);
+        assertTrue(away > 3.5, "after the jump: " + away);
+        assertTrue(archer.body.getLocation().distance(arena.hero.at) < 16);
+        clean(arena);
+    }
+
+    @Test void burstBodiesSendTheirBonesHomeAsAShield() {
+        Arena arena = novice("necro_summon", "necro_sacrifice", "necro_sacrifice_bones");
+        Fighter foe = arena.foe(0, 5);
+        raise(arena); fall(arena, 2, 6); fall(arena, -2, 6); fall(arena, 0, 7);
+        assertTrue(servants(arena).size() + bar(arena).get(1) >= 5);
+        assertTrue(arena.cast("necro_sacrifice")); arena.tick(60);
+        assertEquals(8, arena.hero.absorption, .01, "four of them are the most");
+        arena.tick(120);
+        assertEquals(0, arena.hero.absorption, .01);
+        // With nobody left to blow up, an old grave under the enemy has to do.
+        arena.hub.cancel(arena.player); arena.tick(5); foe.hits.clear(); arena.lookAt(foe);
+        assertTrue(arena.cast("necro_sacrifice")); arena.tick(40);
+        assertEquals(power(arena, "necro_sacrifice") / 3, foe.taken(), .01); assertEquals(2, arena.hero.absorption, .01);
+        arena.look(180, 0); arena.hub.cancel(arena.player);
+        assertFalse(arena.cast("necro_sacrifice"), "nobody in sight");
+        clean(arena);
+    }
+
+    @Test void twoOfThemKeepTheirRotAndTheirBonesApart() {
+        Arena arena = novice("necro_plague", "necro_bones");
+        Player second = (Player) arena.friend(0, -1.5).body;
+        for (String id : List.of("necro_plague", "necro_bones")) arena.talents.getPlayerTalents(second).setTalentLevel(id, 3);
+        Fighter foe = arena.foe(0, 6); arena.lookAt(foe);
+        assertTrue(arena.cast("necro_plague") && arena.hub.cast(second, arena.tree.talent("necro_plague"), 3));
+        assertTrue(arena.cast("necro_bones") && arena.hub.cast(second, arena.tree.talent("necro_bones"), 3));
+        arena.tick(14);
+        struck(arena, foe.body); assertEquals(1, number(arena, "骨甲 "));
+        assertTrue(arena.hub.of(TalentBranch.NECROMANCER).gauge(second).contains("骨甲 2"));
+        arena.hub.cancel(arena.player); arena.tick(40);
+        assertNull(arena.hub.of(TalentBranch.NECROMANCER).gauge(arena.player));
+        foe.hits.clear(); arena.tick(40); assertTrue(foe.taken() > 0, "the other one's rot goes on");
+        clean(arena);
+    }
+    @Test void oneBodyFillsOneGraveHoweverManySkillsAskForIt() {
+        for (int way = 0; way < 3; way++) {
+            Arena arena = novice("necro_plague", "necro_drain");
+            Fighter foe = arena.foe(0, 6); arena.lookAt(foe);
+            assertTrue(arena.cast("necro_plague")); arena.tick(15); arena.lookAt(foe);
+            assertTrue(arena.cast("necro_drain")); arena.tick(13);
+            // Somebody else's blow, one's own, or the poison itself.
+            if (way == 0) arena.fall(foe); else if (way == 1) arena.kill(foe); else foe.health = 1;
+            arena.tick(25);
+            assertTrue(foe.dead()); assertEquals(1, bar(arena).get(1), "way " + way); assertEquals(0, sick(arena));
+            clean(arena);
+        }
+    }
+    @Test void anArcherDoesNotJumpIntoAPit() {
+        Arena arena = arena();
+        // A roof with a gap in it, two blocks behind the archer.
+        arena.wall(-9, -9, 9, 4, 5); arena.wall(-9, 7, 9, 20, 5);
+        arena.hero.at.setY(Arena.FLOOR + 5); arena.hero.at.setZ(-3); arena.tick(1);
+        raise(arena); arena.tick(20);
+        Summon archer = servants(arena).stream().filter(s -> s.nature.reach() > 5).findFirst().orElseThrow();
+        Fighter foe = arena.foe(0, 0); foe.at.setY(Arena.FLOOR + 5);
+        for (int i = 0; i < 6; i++) {
+            archer.body.teleport(new Location(arena.world, 0, Arena.FLOOR + 5, 3.4)); foe.at.setZ(2); foe.at.setX(0);
+            for (int t = 0; t < 35; t++) { arena.tick(1); assertTrue(archer.body.getLocation().getY() > Arena.FLOOR + 4.9, "fell at " + archer.body.getLocation()); }
+        }
+        clean(arena);
     }
 }

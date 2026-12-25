@@ -40,10 +40,12 @@ final class FireVfx {
 
     /** A spinning molten lump with a burning tail. */
     static final class Spark extends TrackedEffect {
-        Spark(Anchor anchor) { super(anchor, 44, 3); }
+        private final double scale;
+        Spark(Anchor anchor) { this(anchor, 1); }
+        Spark(Anchor anchor, double scale) { super(anchor, 44, 3); this.scale = scale; }
         @Override public int sampleBudget() { return 120; }
         @Override protected void draw(int age, double closing, Canvas c) {
-            double size = out(span(age, 0, 4)) * (1 - closing);
+            double size = scale * out(span(age, 0, 4)) * (1 - closing);
             c.model(0, MAGMA, V.ZERO, .42 * size, Quat.axis(new V(1, .4, 0), age * .7));
             c.model(1, CORE, V.ZERO, .34 * size, Quat.axis(new V(.3, 1, .5), -age * .9));
             for (int i = 0; i < 4; i++) {
@@ -54,7 +56,7 @@ final class FireVfx {
             c.point(Layer.OUTLINE, Paint.of(ParticleKind.FLAME), new V(0, 0, -.5));
             c.point(Layer.BODY, Paint.moving(ParticleKind.SMOKE, new V(0, 1, -.5), .03), new V(0, 0, -1.1));
             if (age % 4 == 0) c.point(Layer.DECORATION, Paint.of(ParticleKind.LAVA), V.ZERO);
-            if (age == 0) c.sound(Layer.IMPACT, "item.firecharge.use", .5f, 1.35f);
+            if (age == 0) c.sound(Layer.IMPACT, "item.firecharge.use", .5f, scale < 1 ? 1.8f : 1.35f);
         }
     }
 
@@ -79,28 +81,38 @@ final class FireVfx {
     /** A wall of fire that rolls away from the caster across a whole arc. */
     static final class Wave implements Effect {
         private static final int COLUMNS = 11;
-        private final double range, half;
-        Wave(double range, double degrees) { this.range = range; half = Math.toRadians(degrees / 2); }
-        @Override public int duration() { return 20; }
+        /** When a wall that comes back turns, and when it is home. */
+        static final int TURN = 13, HOME = 25;
+        private final double range, half; private final Anchor home;
+        /** @param home the place it returns to, or null when it burns out at its end */
+        Wave(double range, double degrees, Anchor home) { this.range = range; half = Math.toRadians(degrees / 2); this.home = home; }
+        /** How far from its owner the returning crest is. */
+        static double front(int age, double range) { return range + (1.7 - range) * smooth(span(age, TURN, HOME)); }
+        @Override public V offset() { return home == null ? V.ZERO : home.offset(); }
+        @Override public int duration() { return home == null ? 20 : HOME + 7; }
         @Override public double extent() { return range + 4; }
         @Override public void frame(int age, Canvas c) {
-            double head = .8 + (range - .8) * out(span(age, 0, 12)), life = 1 - in(span(age, 10, 20));
+            boolean back = home != null && age > TURN;
+            double head = back ? front(age, range) : .8 + (range - .8) * out(span(age, 0, 12)), life = home == null ? 1 - in(span(age, 10, 20)) : 1 - in(span(age, HOME - 1, HOME + 7));
+            // While it turns the wall draws itself up and falls over to the other side.
+            double lean = home == null ? .55 : .55 - 1.35 * smooth(span(age, TURN - 3, TURN + 3)), rear = home == null ? 1 : (1 + .45 * swell(span(age, TURN - 3, TURN + 5))) * (1 - .72 * span(age, HOME - 7, HOME - 1));
             for (int i = 0; i < COLUMNS; i++) {
                 double a = -half + half * 2 * i / (COLUMNS - 1), uneven = noise(c.seed(), i);
-                double tall = (1.1 + .9 * uneven + .35 * Math.sin(age * .8 + i * 1.7)) * life * out(span(age, 0, 3));
+                double tall = (1.1 + .9 * uneven + .35 * Math.sin(age * .8 + i * 1.7)) * life * rear * out(span(age, 0, 3));
                 V crest = VfxMath.polar(head - .5 * uneven, a, 0);
                 // The crest: a leaning slab of molten rock with flames standing on it.
-                c.model(i, i % 3 == 1 ? CORE : MAGMA, crest.add(new V(0, tall * .16, 0)), new V(head * half * 1.5 / COLUMNS + .12, tall * .42, .3), Quat.axis(V.UP, a).mul(Quat.axis(LEFT, .55)));
+                c.model(i, i % 3 == 1 ? CORE : MAGMA, crest.add(new V(0, tall * .16, 0)), new V(head * half * 1.5 / COLUMNS + .12, tall * .42, .3), Quat.axis(V.UP, a).mul(Quat.axis(LEFT, lean)));
                 flame(c, 20 + i, crest.add(new V(0, tall * .18, 0)), tall, a + age * .12);
                 // What it leaves behind burns lower.
-                if (i % 2 == 0) flame(c, 40 + i / 2, VfxMath.polar(head * .62, a, 0), tall * .5, -a);
-                if (age < 12) {
-                    c.point(Layer.OUTLINE, Paint.moving(ParticleKind.FLAME, VfxMath.polar(1, a, .25), .16), crest.add(new V(0, .3, 0)));
+                if (i % 2 == 0) flame(c, 40 + i / 2, VfxMath.polar(back ? head + (range - head) * .4 : head * .62, a, 0), tall * .5, -a);
+                if (age < 12 || back && age < HOME) {
+                    c.point(Layer.OUTLINE, Paint.moving(ParticleKind.FLAME, VfxMath.polar(back ? -1 : 1, a, .25), .16), crest.add(new V(0, .3, 0)));
                     if ((age + i) % 3 == 0) c.point(Layer.BODY, Paint.of(ParticleKind.LAVA), crest);
                 }
             }
             if (age == 0) { c.sound(Layer.IMPACT, "entity.blaze.shoot", .7f, .65f); c.sound(Layer.BODY, "item.firecharge.use", .6f, .7f); }
             if (age == 5) c.sound(Layer.BODY, "block.fire.ambient", .9f, .8f);
+            if (home != null && age == TURN) { c.sound(Layer.IMPACT, "entity.breeze.inhale", .7f, .7f); c.sound(Layer.IMPACT, "entity.blaze.shoot", .6f, 1.1f); }
         }
     }
 
@@ -197,15 +209,45 @@ final class FireVfx {
 
     /** Footprints of fire along a path, lighting up one after the other. */
     static final class Trail implements Effect {
-        private final List<V> steps; private final int life;
-        Trail(List<V> steps, int life) { this.steps = List.copyOf(steps); this.life = life; }
-        @Override public int duration() { return life; }
+        /** Between two prints that go off, and how long each of them shows it. */
+        static final int GAP = 2;
+        private static final int BLAST = 10;
+        private final List<V> steps; private final int life; private final Anchor prints;
+        private int lit = -1;
+        /** @param prints phase 1 sets them off, the first one first */
+        Trail(List<V> steps, int life, Anchor prints) { this.steps = List.copyOf(steps); this.life = life; this.prints = prints; }
+        @Override public int duration() { return life + GAP * steps.size() + BLAST; }
+        @Override public boolean done(int age) { return lit < 0 ? age >= life : age - lit > GAP * steps.size() + BLAST; }
         @Override public void frame(int age, Canvas c) {
+            if (lit < 0 && prints.phase == 1) lit = age;
             for (int i = 0; i < steps.size(); i++) {
+                if (lit >= 0 && age - lit >= i * GAP) { goOff(c, i, age - lit - i * GAP); continue; }
                 double lit = out(span(age, i, i + 4)) * (1 - in(span(age, life - 14 + i, life)));
-                flame(c, i, steps.get(i), (.95 + .25 * Math.sin(age * .5 + i)) * lit, i * 1.3 + age * .04);
+                // Broad and no higher than a knee: whoever has run past looks back over them.
+                double wide = .95 * lit, tall = (.56 + .14 * Math.sin(age * .5 + i)) * lit;
+                if (lit > .04) c.model(i, FLAME, steps.get(i).add(new V(0, tall / 2, 0)), new V(wide, tall, wide), Quat.axis(V.UP, i * 1.3 + age * .04));
                 if (lit > .05 && i % 2 == 0) c.model(30 + i, MAGMA, steps.get(i).add(new V(0, .02, 0)), new V(.6 * lit, .05, .6 * lit), Quat.axis(V.UP, i));
                 if (age == i) c.point(Layer.OUTLINE, Paint.of(ParticleKind.LAVA), steps.get(i));
+            }
+        }
+        /** The ground under a print bursts: two slabs fold up and a jet of fire stands between them. */
+        private void goOff(Canvas c, int i, int t) {
+            if (t >= BLAST) return;
+            V at = steps.get(i);
+            // The runner mostly stands at the last print still, so the fire stays below their eyes there.
+            int before = steps.size() - 1 - i;
+            double up = out(span(t, 0, 4)), left = 1 - in(span(t, 3, BLAST)), high = before == 0 ? .42 : before == 1 ? .7 : 1;
+            column(c, 60 + i * 5, CORE, at, V.UP, 1.5 * high * up * left, .26 * left, t * .4 + i);
+            tongue(c, 61 + i * 5, at, V.UP, 2.7 * high * up * left, .95 * left, i + t * .15);
+            for (int side = -1; side <= 1; side += 2) {
+                double open = 1.15 * up;
+                V hinge = at.add(new V(side * .3, 0, 0)), slab = new V(side * Math.sin(open), Math.cos(open), 0);
+                c.model((side < 0 ? 62 : 63) + i * 5, CRUST, hinge.add(slab.mul(.4)), new V(.18, .8, .9).mul(left), Quat.stand(slab));
+            }
+            c.model(64 + i * 5, MAGMA, at.add(new V(0, .03, 0)), new V(1.5 * up * left + .01, .05, 1.1 * left), Quat.axis(V.UP, i));
+            if (t == 0) {
+                burst(c, Layer.IMPACT, ParticleKind.FLAME, at.add(new V(0, .3, 0)), 9, .15); c.point(Layer.BODY, Paint.of(ParticleKind.LAVA), at);
+                c.soundAt(Layer.IMPACT, at, "entity.generic.explode", .4f, 1.1f + .09f * i); c.soundAt(Layer.BODY, at, "item.firecharge.use", .35f, .9f + .08f * i);
             }
         }
     }

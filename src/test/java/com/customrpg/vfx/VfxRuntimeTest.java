@@ -159,6 +159,13 @@ class VfxRuntimeTest {
         runtime.play("c",new Pose(UUID.randomUUID(),WORLD,V.ZERO,V.FORWARD,0,null),Mode.COMBAT,greedy,1,false,0,1);runtime.tick();assertEquals(30,scene.alive);
         assertTrue(runtime.stats().rejectedModels()>0);
     }
+    /** A shot from afar or a teleport can stretch a part beyond every measure. */
+    @Test void aPartThatIsTooLongIsLeftOutAndTheRestGoesOn(){
+        var scene=new Models();var runtime=new VfxRuntime(scene,Limits.defaults(),()->0);
+        runtime.play("stretched",pose(),Mode.COMBAT,effect(6,(age,c)->{c.model(0,Look.block("stone"),V.UP,1);c.beam(1,Look.block("dirt"),V.ZERO,new V(0,0,age==2?40:4),.1);}),1,false,0,1);
+        for(int i=0;i<3;i++)runtime.tick();assertEquals(1,scene.alive);assertEquals(0,scene.failures);
+        runtime.tick();assertEquals(2,scene.alive);
+    }
     @Test void aRefusedModelIsNotRequestedEveryTick(){
         var scene=new Models(){int asked;public Model model(Pose p,Mode mode,V anchor,Look look,V at,V scale,com.customrpg.vfx.VfxMath.Quat rotation){asked++;return null;}};
         var runtime=new VfxRuntime(scene,Limits.defaults(),()->0);

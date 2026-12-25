@@ -16,23 +16,23 @@ final class LightVfx {
     static final Look QUARTZ = Look.block("quartz_pillar[axis=y]").light(13), RAIL = Look.block("quartz_pillar[axis=z]").light(13), STONE = Look.block("smooth_quartz").light(12),
             LAMP = Look.block("sea_lantern"), WARM = Look.block("ochre_froglight[axis=y]"), GOLD = Look.block("gold_block").light(9), GLASS = Look.block("white_stained_glass");
     private static final int PALE = 0xFFF1C4, GILT = 0xE8B64A;
-    private static final V LEFT = new V(1, 0, 0);
+    static final V LEFT = new V(1, 0, 0);
     /** Turns a cube so that it stands on one corner. */
-    private static final Quat CORNER = Quat.between(new V(1, 1, 1).unit(), V.UP);
+    static final Quat CORNER = Quat.between(new V(1, 1, 1).unit(), V.UP);
 
-    private static V up(double y) { return new V(0, y, 0); }
+    static V up(double y) { return new V(0, y, 0); }
     /** An upright, see-through sheet standing on a line. */
-    private static void curtain(Canvas c, int slot, int argb, V a, V b, double height) {
+    static void curtain(Canvas c, int slot, int argb, V a, V b, double height) {
         V d = b.sub(a);
         if (height < .02 || d.length() < .05) return;
         V normal = d.cross(V.UP).unit(), up = normal.cross(d).unit();
         c.model(slot, Look.panel(argb), a.lerp(b, .5).add(up.mul(height / 2)), new V(d.length(), height, 1), Quat.look(normal, up));
     }
-    private static void lantern(Canvas c, int slot, V at, double size, double turn) {
+    static void lantern(Canvas c, int slot, V at, double size, double turn) {
         if (size > .01) c.model(slot, LAMP, at, size, Quat.axis(V.UP, turn).mul(CORNER));
     }
     /** 4 slots. A flashing star: two long and two short rays around an axis. */
-    private static void star(Canvas c, int slot, V at, V axis, double size, double width, double turn) {
+    static void star(Canvas c, int slot, V at, V axis, double size, double width, double turn) {
         if (width < .01) return;
         for (int i = 0; i < 4; i++) {
             V ray = around(V.ZERO, axis, size * (i % 2 == 0 ? 1 : .55), turn + i * Math.PI / 4);
@@ -80,8 +80,10 @@ final class LightVfx {
     /** The lines between the sigils and the clear floor they enclose. Corners and the middle of every edge are local. */
     static final class Sanctum extends TrackedEffect {
         static final int DRAW = 9;
-        private final List<V> corners, tops; private final boolean fresh;
-        Sanctum(Anchor anchor, List<V> corners, List<V> tops, boolean fresh) { super(anchor, 6000, 9); this.corners = corners; this.tops = tops; this.fresh = fresh; }
+        private List<V> corners, tops; private final boolean fresh;
+        Sanctum(Anchor anchor, List<V> corners, List<V> tops, boolean fresh) { super(anchor, 6000, 9); this.fresh = fresh; shape(corners, tops); }
+        /** Another sigil took the place of an old one: the lines swing over to it. Seen from where the anchor is now. */
+        void shape(List<V> corners, List<V> tops) { this.corners = corners; this.tops = tops; }
         @Override public double extent() { return 30; }
         @Override protected void draw(int age, double closing, Canvas c) {
             int n = corners.size();
@@ -276,9 +278,21 @@ final class LightVfx {
     /** A sundial counts one turn, then a fluted column drops on it. Columns on the corners slide in and shatter against it. */
     static final class Judgement implements Effect {
         static final int FALL = 14, GLIDE = 12;
-        private static final int DROP = 5;
-        private final double radius; private final List<V> corners;
-        Judgement(double radius, List<V> corners) { this.radius = radius; this.corners = corners; }
+        static final int DROP = 5;
+        private final double radius; private final List<V> corners; private final boolean walks;
+        Judgement(double radius, List<V> corners) { this(radius, corners, false); }
+        /** The column of a pillar that walks is an effect of its own. */
+        Judgement(double radius, List<V> corners, boolean walks) { this.radius = radius; this.corners = corners; this.walks = walks; }
+        /** 8 slots. The column itself: t counts the ticks since it struck the ground, gone rises to 1 while it vanishes. */
+        static void shaft(Canvas c, int slot, double radius, V foot, double gone, int t, double ring) {
+            double w = radius * .48 * (1 - gone), tall = 6.2 * (1 + .5 * gone), squash = t >= 0 ? 1 + .22 * Math.sin(t * 1.1) * Math.exp(-t * .45) : 1;
+            column(c, slot, QUARTZ, foot.add(up(.3)), V.UP, tall, w, 0);
+            c.model(slot + 1, GOLD, foot.add(up(.16)), new V(radius * 1.05 * squash, .32, radius * 1.05 * squash).mul(1 - gone), Quat.IDENTITY);
+            c.model(slot + 2, STONE, foot.add(up(.42)), new V(radius * .86 * squash, .24, radius * .86 * squash).mul(1 - gone), Quat.IDENTITY);
+            c.model(slot + 3, GOLD, foot.add(up(tall + .2)), new V(radius * .68, .22, radius * .68).mul(1 - gone), Quat.IDENTITY);
+            // Four lines of light down the corners of the shaft keep it from being a grey block.
+            for (int i = 0; i < 4; i++) column(c, slot + 4 + i, WARM, foot.add(VfxMath.polar(w * .7071, Math.PI / 4 + i * Math.PI / 2, .5)), V.UP, tall - .4, .09 * (1 - gone) + .06 * ring * (t >= 0 ? 1 : 0), 0);
+        }
         /** Share of the way to the middle a corner column has gone. */
         static double glide(double t) { return t * t; }
         @Override public int duration() { return FALL + (corners.isEmpty() ? 20 : GLIDE + 18); }
@@ -301,15 +315,7 @@ final class LightVfx {
                 if (age % 4 == 1) c.sound(Layer.WARNING, "block.note_block.bell", .45f, 1f + age * .06f);
             }
             double y = 13 * (1 - in(span(age, FALL - DROP, FALL)));
-            if (age > FALL - DROP && gone < 1) {
-                double w = radius * .48 * (1 - gone), tall = 6.2 * (1 + .5 * gone), squash = t >= 0 ? 1 + .22 * Math.sin(t * 1.1) * Math.exp(-t * .45) : 1;
-                column(c, 22, QUARTZ, up(y + .3), V.UP, tall, w, 0);
-                c.model(23, GOLD, up(y + .16), new V(radius * 1.05 * squash, .32, radius * 1.05 * squash).mul(1 - gone), Quat.IDENTITY);
-                c.model(24, STONE, up(y + .42), new V(radius * .86 * squash, .24, radius * .86 * squash).mul(1 - gone), Quat.IDENTITY);
-                c.model(25, GOLD, up(y + tall + .2), new V(radius * .68, .22, radius * .68).mul(1 - gone), Quat.IDENTITY);
-                // Four lines of light down the corners of the shaft keep it from being a grey block.
-                for (int i = 0; i < 4; i++) column(c, 26 + i, WARM, VfxMath.polar(w * .7071, Math.PI / 4 + i * Math.PI / 2, y + .5), V.UP, tall - .4, .09 * (1 - gone) + .06 * ring * (t >= 0 ? 1 : 0), 0);
-            }
+            if (age > FALL - DROP && gone < 1 && !walks) shaft(c, 22, radius, up(y), gone, t, ring);
             if (age > FALL - DROP && t <= GLIDE) for (int i = 0; i < corners.size(); i++) {
                 double go = glide(span(t, 1, GLIDE + 1));
                 V at = corners.get(i).lerp(V.ZERO, go), lean = V.UP.add(corners.get(i).mul(-.55 * span(t, 1, 6) / Math.max(1, corners.get(i).length())));
@@ -339,10 +345,11 @@ final class LightVfx {
         Gate(V goal) { this.goal = goal; }
         @Override public int duration() { return 24; }
         @Override public double extent() { return 32; }
-        private static void door(Canvas c, int slot, V at, double open, double tall) {
+        /** The pane is how much light still stands in the frame. */
+        private static void door(Canvas c, int slot, V at, double open, double tall, double pane) {
             if (open < .03 || tall < .03) return;
             double w = .68 * open, h = 2.15 * tall;
-            c.model(slot, Look.panel(0x72FFF4D2), at.add(up(h / 2)), new V(w * 2, h, 1), Quat.IDENTITY);
+            if (pane > .05) c.model(slot, Look.panel((int) (0x72 * pane) << 24 | 0xFFF4D2), at.add(up(h / 2)), new V(w * 2, h, 1), Quat.IDENTITY);
             for (int side = -1; side <= 1; side += 2) {
                 column(c, slot + 2 + side, QUARTZ, at.add(new V(side * w, 0, 0)), V.UP, h, .16, 0);
                 // The two halves of a pointed arch.
@@ -352,10 +359,11 @@ final class LightVfx {
         }
         @Override public void frame(int age, Canvas c) {
             V way = goal.length() < .1 ? V.FORWARD : goal.unit();
-            door(c, 0, new V(0, 0, -.1), pop(span(age, 0, 3)) * (1 - in(span(age, 7, 13))), 1);
-            door(c, 10, goal.sub(way.mul(.75)), pop(span(age, 2, 7)) * (1 - in(span(age, 14, 22))), 1);
-            V a = up(1), b = goal.sub(way.mul(.8)).add(up(1));
-            double width = age < RAY ? .05 : .3 * (1 - in(span(age, RAY, 13)));
+            door(c, 0, new V(0, 0, -.1), pop(span(age, 0, 3)) * (1 - in(span(age, 7, 13))), 1, 1);
+            // Far enough behind the traveller to see past it after turning round, and soon only a frame to look through.
+            door(c, 10, goal.sub(way.mul(Math.min(1.8, goal.length() * .5))), pop(span(age, 2, 7)) * (1 - in(span(age, 10, 17))), 1, 1 - span(age, 3, 6));
+            V a = up(1), b = goal.sub(way.mul(Math.min(1.9, goal.length() * .5))).add(up(1));
+            double width = age < RAY ? .05 : .22 * (1 - in(span(age, RAY, 13)));
             if (width > .01 && age >= 1) {
                 c.beam(20, WARM, a.lerp(b, out(span(age, 5, 13))), b, width);
                 for (int k = -1; k <= 1; k += 2) c.beam(22 + k, GOLD, a.lerp(b, out(span(age, 4, 12))).add(new V(k * (.12 + width), 0, 0)), b.add(new V(k * (.12 + width), 0, 0)), .05);
@@ -674,17 +682,17 @@ final class LightVfx {
 
     // ---- demonstrations, acted on a small stage of their own
 
-    private static final List<V> TRIANGLE = List.of(new V(-3.6, 0, 2.6), new V(3.8, 0, 3.4), new V(.4, 0, 9));
-    private static V centre(List<V> corners) { V sum = V.ZERO; for (V corner : corners) sum = sum.add(corner.mul(1.0 / corners.size())); return sum; }
-    private static List<V> seen(List<V> corners, V from) { return corners.stream().map(p -> p.sub(from)).toList(); }
-    private static Timeline area(Timeline stage, List<V> corners, int at, int end, boolean fresh) {
+    static final List<V> TRIANGLE = List.of(new V(-3.6, 0, 2.6), new V(3.8, 0, 3.4), new V(.4, 0, 9));
+    static V centre(List<V> corners) { V sum = V.ZERO; for (V corner : corners) sum = sum.add(corner.mul(1.0 / corners.size())); return sum; }
+    static List<V> seen(List<V> corners, V from) { return corners.stream().map(p -> p.sub(from)).toList(); }
+    static Timeline area(Timeline stage, List<V> corners, int at, int end, boolean fresh) {
         V middle = centre(corners);
         Anchor lines = new Anchor(middle);
         List<V> local = seen(corners, middle), tops = new ArrayList<>();
         for (int i = 0; i < local.size(); i++) tops.add(local.get(i).lerp(local.get((i + 1) % local.size()), .5));
         return stage.each(t -> { if (t >= end) lines.end(); }).add(at, new Sanctum(lines, local, tops, fresh), middle);
     }
-    private static Timeline sigil(Timeline stage, V at, int start, int end) { return sigil(stage, at, start, end, false); }
+    static Timeline sigil(Timeline stage, V at, int start, int end) { return sigil(stage, at, start, end, false); }
     private static Timeline sigil(Timeline stage, V at, int start, int end, boolean grown) {
         Anchor anchor = new Anchor(at);
         anchor.value = 1;
@@ -737,7 +745,7 @@ final class LightVfx {
                 yield new Preview(area(stage, TRIANGLE, land + 4, 160, true), Stand.FEET);
             }
             case "light_catch" -> new Preview(new Catch(a), Stand.AHEAD);
-            default -> null;
+            default -> LightCraft.demonstration(skill);
         };
     }
 }

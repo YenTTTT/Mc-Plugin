@@ -165,12 +165,12 @@ final class HunterVfx {
     private static final String[] SUIT = {"♠", "♥", "♣", "♦"};
     private static final int[] INK = {0xFF23233A, 0xFFE03058, 0xFF23233A, 0xFFE03058};
     /** 3 slots. One playing card lying across its normal. */
-    private static void card(Canvas c, int slot, int suit, V at, V normal, V top, double size) {
+    private static void card(Canvas c, int slot, Look paper, Look sign, V at, V normal, V top, double size) {
         if (size < .03) return;
         V n = normal.unit();
-        c.model(slot, CARD, at, new V(.66 * size, .03, size), Quat.look(top, n));
-        c.model(slot + 1, Look.glyph(SUIT[suit % 4], INK[suit % 4]), at.add(n.mul(.02)), .62 * size, Quat.look(n, top));
-        c.model(slot + 2, Look.glyph(SUIT[suit % 4], INK[suit % 4]), at.sub(n.mul(.02)), .62 * size, Quat.look(n.mul(-1), top));
+        c.model(slot, paper, at, new V(.66 * size, .03, size), Quat.look(top, n));
+        c.model(slot + 1, sign, at.add(n.mul(.02)), .62 * size, Quat.look(n, top));
+        c.model(slot + 2, sign, at.sub(n.mul(.02)), .62 * size, Quat.look(n.mul(-1), top));
     }
     /**
      * One volley: the cards open like a fan in the hand, leave it one by one on their own curves, and whoever they
@@ -185,7 +185,14 @@ final class HunterVfx {
         private final Anchor body; private final int cards; private final boolean staged;
         private final Flight[] flights;
         private final List<Cut> cuts = new ArrayList<>();
-        Deck(Anchor body, int cards, boolean staged) { this.body = body; this.cards = cards; this.staged = staged; flights = new Flight[cards]; }
+        /** What the last card does, or null for an ordinary one. */
+        final JokerVfx.Trick joker;
+        Deck(Anchor body, int cards, boolean staged, JokerVfx.Trick joker) { this.body = body; this.cards = cards; this.staged = staged; this.joker = joker; flights = new Flight[cards]; }
+        private boolean trick(int i) { return joker != null && i == cards - 1; }
+        private void card(Canvas c, int slot, int i, V at, V normal, V top, double size) {
+            if (trick(i)) HunterVfx.card(c, slot, joker.card, Look.glyph(joker.sign, 0xFFFFFFFF), at, normal, top, size * 1.25);
+            else HunterVfx.card(c, slot, CARD, Look.glyph(SUIT[i % 4], INK[i % 4]), at, normal, top, size);
+        }
         void fly(int i, Anchor card) { flights[i] = new Flight(card); }
         void cut(V at, V way, boolean bounced) { cuts.add(new Cut(at, way, bounced, new int[]{-1})); }
         @Override public int duration() { return LIFE; }
@@ -231,7 +238,7 @@ final class HunterVfx {
             V before = at;
             for (int k = 1; k <= WAKE; k++) {
                 V next = seen(c, staged, past[k * 2]), way = next.sub(before);
-                if (way.length() > .06) c.model(i * 6 + 2 + k, card.phase > 0 ? k == 1 ? GUM_CORE : GUM : i % 2 == 0 ? k == 1 ? GLOW : LIME : CLEAR, before.lerp(next, .5), new V(.35 - .08 * k, .018, way.length() * 1.05), Quat.look(way, normal));
+                if (way.length() > .06) c.model(i * 6 + 2 + k, card.phase > 0 ? k == 1 ? GUM_CORE : GUM : trick(i) ? joker.card : i % 2 == 0 ? k == 1 ? GLOW : LIME : CLEAR, before.lerp(next, .5), new V(.35 - .08 * k, .018, way.length() * 1.05), Quat.look(way, normal));
                 before = next;
             }
         }
@@ -253,13 +260,19 @@ final class HunterVfx {
     static final class En implements Effect {
         static final int GROW = 12, SHRINK = 10;
         private static final int RIM = 14;
-        private final double radius; private final int hold; private final boolean full;
-        En(double radius, int hold, boolean full) { this.radius = radius; this.hold = hold; this.full = full; }
+        private static final int SNAP = 8, CLOSED = 18;
+        private final double radius; private final int hold; private final boolean full, staged;
+        /** Set to call the circle back: where its owner is. */
+        Anchor home;
+        private int called = -1;
+        En(double radius, int hold, boolean full, boolean staged) { this.radius = radius; this.hold = hold; this.full = full; this.staged = staged; }
+        @Override public boolean done(int age) { return called >= 0 && age - called >= CLOSED; }
         @Override public int duration() { return GROW + hold + SHRINK; }
         @Override public double extent() { return Math.min(32, radius + 6); }
         /** How far the front has come; the series feels people with the same curve. */
         static double front(double radius, int age) { return radius * out(span(age, 0, GROW)); }
         @Override public void frame(int age, Canvas c) {
+            if (home != null) { if (called < 0) called = age; close(c, age, age - called); return; }
             double gone = in(span(age, GROW + hold, duration())), r = Math.max(.3, front(radius, age) * (1 - gone)), dome = 1 - in(span(age, GROW - 2, GROW + 12));
             Look line = full ? SUN : GLOW, veil = full ? AMBER : LIME;
             double w = .045 + .004 * radius;
@@ -276,6 +289,22 @@ final class HunterVfx {
             if (age < GROW && age % 2 == 0) circle(c, Layer.OUTLINE, Paint.dust(full ? PALE : GREEN, 1.2f), new V(0, .15, 0), V.UP, r, 26, age);
             if (age == 0) { c.sound(Layer.IMPACT, "block.conduit.activate", .8f, 1.5f); c.sound(Layer.BODY, "block.beacon.activate", .4f, 1.8f); }
             if (age == GROW + hold) c.sound(Layer.BODY, "block.conduit.deactivate", .5f, 1.5f);
+        }
+        /** The rim races home over the ground, pulls the grass flat behind it and is swallowed by the feet. */
+        private void close(Canvas c, int age, int t) {
+            V feet = seen(c, staged, home.at());
+            double run = in(span(t, 0, SNAP)), r = radius * (1 - run) + .42, thin = 1 - in(span(t, SNAP, CLOSED)), w = .07 + .1 * run;
+            V middle = V.ZERO.lerp(feet, run).add(new V(0, .08, 0));
+            ring(c, 0, full ? SUN : GLOW, middle, V.UP, r + (t < SNAP ? 0 : 1.1 * out(span(t, SNAP, CLOSED))), RIM, w * thin + .004, age * .012);
+            // Hooks of light on the rim, all bent toward the one who calls.
+            if (t < SNAP + 2) for (int i = 0; i < 9; i++) {
+                double a = i * Math.PI * 2 / 9 + age * .012, back = 1 - run;
+                V at = middle.add(VfxMath.polar(r, a, .05)), tail = middle.add(VfxMath.polar(r + .5 + 1.7 * swell(span(t, 0, SNAP + 2)), a + .1, .05)), tip = at.lerp(feet, .16).add(new V(0, .3 + .35 * back, 0));
+                c.beam(16 + i * 2, full ? AMBER : LIME, tail, at, .1); c.beam(17 + i * 2, full ? GOLD : EMERALD, at, tip, .12);
+            }
+            if (t >= SNAP - 1) flare(c, 36, full ? HARD : WILD, full ? SUN : GLOW, feet.add(new V(0, .25, 0)), V.UP, 4, .8, t - SNAP + 1);
+            if (t == 0) { c.sound(Layer.IMPACT, "entity.breeze.inhale", .9f, 1); c.sound(Layer.IMPACT, "entity.fishing_bobber.retrieve", .7f, .7f); }
+            if (t == SNAP) { c.soundAt(Layer.IMPACT, feet, "block.conduit.activate", .7f, 1.8f); c.soundAt(Layer.IMPACT, feet, "block.beacon.power_select", .5f, 1.5f); }
         }
         private static V dome(double r, double a, double share) { double e = share * Math.PI / 2; return VfxMath.polar(r * Math.cos(e), a, .05 + r * .62 * Math.sin(e)); }
     }
@@ -331,8 +360,9 @@ final class HunterVfx {
         Jolt(double size, List<V> next) { this.size = size; this.next = next; }
         @Override public int duration() { return 12; }
         @Override public void frame(int age, Canvas c) {
-            double spread = out(span(age, 0, 3)), gone = 1 - in(span(age, 3, 11));
-            Hand.draw(c, 0, LIVE, new V(0, 0, -.25 + .3 * spread), V.UP, V.FORWARD, size * (1 + .2 * spread) * gone, -.08, .14 + .3 * spread, 1);
+            // The palm is between the eyes and the enemy, so it is gone first; the current outlasts it.
+            double spread = out(span(age, 0, 3)), gone = 1 - in(span(age, 3, 11)), palm = 1 - smooth(span(age, 2, 7));
+            Hand.draw(c, 0, LIVE, new V(0, 0, -.25 + .3 * spread), V.UP, V.FORWARD, size * (1 + .2 * spread) * palm, -.08, .14 + .3 * spread, 1);
             for (int i = 0; i < 5; i++) {
                 V out = around(V.ZERO, V.FORWARD, 1, i * 1.257 + .4), mid = out.mul(size * (.5 + .3 * spread)).add(new V(0, 0, .1 * jitter(age / 2, i)));
                 c.beam(12 + i, i % 2 == 0 ? SPARK : MINT, mid, mid.add(out.mul(size * .7 * spread)).add(new V(jitter(age / 2, i + 9) * .2, jitter(age / 2, i + 19) * .2, 0)), .08 * size * gone + .004);

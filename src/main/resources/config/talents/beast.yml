@@ -1,10 +1,12 @@
 # 野獸系
 # 威力 power：整招全部命中一個目標時，相當於幾秒的普攻傷害（1.0 = 一秒）。大絕上限 8，一般技能上限 2.5。
 # 野性呼喚的威力是 30 口的總和；首領號令的威力以爪印全紅計算。化身的威力只算出手那一下，之後的普攻加成另外寫在數值裡。
+# 誘餌的威力是獸群撲上去的那一下；騎野豬的威力是路上撞到三次再加最後一衝。
+# 有寫 changes 的是變化：學了以後，那個技能會多一種用法。
 # 說明 text 可以寫 {數值名稱}，例如 {range}；加 % 會顯示成百分比，例如 {guard%}。
 # 一個數字代表每一級都相同；寫成清單就是每一級各一個。
 branch: BEAST
-version: 2
+version: 3
 focus: BONE
 signature:
   name: 獵物
@@ -221,3 +223,112 @@ talents:
       radius: [6, 8, 10]
       blood: [1, 2, 3]
       refund: [1, 2, 3]
+  beast_call_kin:
+    name: 百獸
+    type: PASSIVE
+    changes: beast_call
+    icon: POLAR_BEAR_SPAWN_EGG
+    slot: 18
+    max-rank: 1
+    points: 3
+    after: ['beast_call:3']
+    text:
+      - '熊形叫來熊，狐形叫來狐，狼形叫來狼，沒化身就混著來。'
+      - '熊的體力是狼的 {health} 倍，咬得慢但重，引開 {lure} 格內的怪。'
+      - '狐每口多紅 {blood} 格爪印，咬完就跳開，讓人打不到。'
+    values:
+      health: 2
+      lure: 6
+      blood: 1
+  beast_bees_honey:
+    name: 蜂蜜
+    type: PASSIVE
+    changes: beast_bees
+    icon: HONEYCOMB
+    slot: 27
+    max-rank: 1
+    points: 8
+    after: ['beast_bees:3']
+    text:
+      - '蜂群散去的地方會留下一塊蜂巢蜜，放 {stay} 秒。'
+      - '你或隊友受傷時走過去就吃掉，回復 {heal%} 生命。'
+    values:
+      stay: 10
+      heal: 0.05
+  beast_roar_fear:
+    name: 嚇退
+    type: PASSIVE
+    changes: beast_roar
+    icon: ECHO_SHARD
+    slot: 36
+    max-rank: 1
+    points: 15
+    after: ['beast_roar:3']
+    text:
+      - '被吼到的小怪會轉身逃跑 {time} 秒。首領不怕。'
+      - '你的狼跟著嚎，每隻多嚇 {more} 秒，最多 {most} 秒。'
+    values:
+      time: 1.5
+      more: 0.5
+      most: 3
+  beast_bait:
+    name: 誘餌
+    type: ACTIVE
+    kind: 嘲諷
+    icon: BEEF
+    slot: 26
+    max-rank: 3
+    points: 3
+    cooldown: 14
+    mana: 8
+    power: [0.55, 0.62, 0.70]
+    text:
+      - '丟出一大塊肉，最遠 {range} 格，在地上放 {stay} 秒。'
+      - '{smell} 格內的怪會忘了獵物，跑過去吃。'
+      - '誰先開動，獸群就撲誰：牠成為獵物，爪印紅 {blood} 格。'
+      - '首領不吃，但會回頭看一眼。獸群等的就是那一眼。'
+    values:
+      range: 14
+      smell: [6, 7, 8]
+      stay: 5
+      blood: 2
+  beast_python:
+    name: 巨蟒纏身
+    type: ACTIVE
+    kind: 束縛
+    icon: LEAD
+    slot: 35
+    max-rank: 3
+    points: 8
+    cooldown: 13
+    mana: 12
+    power: [1.25, 1.42, 1.60]
+    text:
+      - '巨蟒竄過草叢，纏住 {range} 格內的獵物或準星上的敵人。'
+      - '牠動彈不得 {hold} 秒，被勒四下，每下爪印紅一格。'
+      - '首領太粗，纏不牢，只會變慢。'
+      - '牠先斷氣的話，蟒蛇就溜去纏 {next} 格內的下一個。'
+    values:
+      range: 14
+      hold: [1.8, 2.0, 2.2]
+      next: 8
+  beast_boar:
+    name: 騎野豬
+    type: ACTIVE
+    kind: 騎乘
+    icon: HOGLIN_SPAWN_EGG
+    slot: 44
+    max-rank: 3
+    points: 15
+    cooldown: 20
+    mana: 14
+    power: [1.00, 1.15, 1.30]
+    text:
+      - '吹聲口哨，大野豬鑽到你胯下，載你跑 {ride} 秒，邊騎邊打。'
+      - '你看哪裡牠就跑哪裡，比你跑步快 {speed%}，撞開敵人。'
+      - '蹲下、再按一次或時間到，你就跳下來，'
+      - '牠會自己再衝 {charge} 格，這一撞最重。'
+    values:
+      ride: 5
+      speed: [0.40, 0.50, 0.60]
+      charge: 10

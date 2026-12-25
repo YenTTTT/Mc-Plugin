@@ -92,7 +92,7 @@ public class TalentManager {
         if (yaml.getInt("version", 0) >= own.getInt("version", 1)) return yaml;
         BalanceMigration.backup(file.toPath(), plugin.getDataFolder().toPath().resolve("data/config-backups/talents"));
         plugin.saveResource(resource(branch), true);
-        plugin.getLogger().info("天賦設定 " + file.getName() + " 已更新到新版，舊檔備份在 data/config-backups/talents。");
+        plugin.getLogger().info("天賦設定 " + file.getName() + " 是舊版的招式，這一版用不了，已經換成新版。舊檔備份在 data/config-backups/talents，改過的數字要自己搬過來。");
         return own;
     }
     public Talent findTalent(String id) { return id == null ? null : index.get(id); }
@@ -224,6 +224,8 @@ public class TalentManager {
         player.sendMessage("§a學會了 §e" + talent.name() + "§a，等級 §6" + rank + "§7／" + talent.maxRank());
         player.playSound(player.getLocation(), "entity.player.levelup", 1f, 1.2f);
         if (rank == 1 && talent.type().castable()) equipIfFree(player, talents, talent);
+        if (rank == talent.maxRank()) for (Talent other : tree.talents().values()) if (id.equals(other.changes()) && talents.getTalentLevel(other.id()) <= 0)
+            player.sendMessage("§7「" + talent.name() + "」練滿了。同一頁最左邊那排，可以學它的變招 §d" + other.name() + "§7。");
         return true;
     }
     /** A freshly learned skill goes straight into the first free slot, so a new player can use it at once. */
@@ -275,6 +277,7 @@ public class TalentManager {
         Talent talent = findTalent(id);
         if (broken.contains(player.getUniqueId())) return false;
         if (plugin.getCombatBalance() != null && plugin.getCombatBalance().inCombat(player)) { player.sendMessage("§c戰鬥中不能更換技能，請脫戰八秒後再試。"); return false; }
+        if (talent != null && talent.variant()) { player.sendMessage("§e" + talent.name() + " 是變招，不用放進技能槽，學會就有效。"); return false; }
         if (talent == null || talents.getTalentLevel(id) <= 0 || !talent.type().castable()) { player.sendMessage("§c請選擇已學會的主動技能。"); return false; }
         if (ultimate != talent.ultimate() || !ultimate && (slot < 0 || slot >= PlayerTalents.SLOTS)) { player.sendMessage("§c一般技能放 1～4 或 F，大絕放 Shift＋F。"); return false; }
         if (ultimate) talents.setUltimateSkill(id); else talents.setSelectedSkill(slot, id);

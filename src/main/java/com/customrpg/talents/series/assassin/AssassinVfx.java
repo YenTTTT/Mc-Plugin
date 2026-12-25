@@ -35,6 +35,9 @@ final class AssassinVfx {
     static final class Slip implements Effect {
         static final int STAB = 3;
         private final V from, to; private final boolean both;
+        /** Whether something else already stands where the body left, so that no door has to close there. */
+        private boolean filled;
+        Slip filled() { filled = true; return this; }
         Slip(V from, V to, boolean both) { this.from = from; this.to = to; this.both = both; }
         @Override public int duration() { return 14; }
         @Override public double extent() { return 32; }
@@ -46,7 +49,7 @@ final class AssassinVfx {
             double shut = out(span(age, 0, 5)), thin = 1 - in(span(age, 4, 11));
             for (int i = 0; i < 2; i++) {
                 V at = from.add(side.mul((i * 2 - 1) * (.62 * (1 - shut) + .03))).add(new V(0, 1 + .2 * shut, 0));
-                if (thin > .02) c.model(20 + i, i == 0 ? BLACK : PALE, at, new V(.34 * (1 - shut) + .03 * thin, (1.9 + .7 * shut) * thin, .03), Quat.look(way.length() < .01 ? V.FORWARD : new V(way.x(), 0, way.z()), V.UP));
+                if (thin > .02 && !filled) c.model(20 + i, i == 0 ? BLACK : PALE, at, new V(.34 * (1 - shut) + .03 * thin, (1.9 + .7 * shut) * thin, .03), Quat.look(way.length() < .01 ? V.FORWARD : new V(way.x(), 0, way.z()), V.UP));
             }
             if (age == 0) {
                 burst(c, Layer.BODY, ParticleKind.SMOKE, from.add(new V(0, .9, 0)), 10, .05);
@@ -112,13 +115,20 @@ final class AssassinVfx {
     static final class Flurry extends TrackedEffect {
         static final int[] BEATS = {2, 3, 5, 6, 8, 9, 11};
         static final int FINISH = 15, LENGTH = FINISH + 14;
+        /** Ticks between the cuts that are added after the last one, and how many there can be. */
+        static final int MORE = 4, EXTRA = 3;
         private final double range;
-        Flurry(Anchor anchor, double range) { super(anchor, LENGTH, 4); this.range = range; }
+        /** The combat clock says how many cuts it adds. */
+        int extra;
+        Flurry(Anchor anchor, double range) { this(anchor, range, false); }
+        /** With more to come it stays around for as long as the added cuts may need. */
+        Flurry(Anchor anchor, double range, boolean more) { super(anchor, LENGTH + (more ? EXTRA * MORE : 0), 4); this.range = range; }
+        private static int beat(int i) { return i < BEATS.length ? BEATS[i] : FINISH + MORE * (i - BEATS.length + 1); }
         @Override public int modelBudget() { return 64; }
         @Override protected void draw(int age, double closing, Canvas c) {
             V middle = new V(0, 1.05, range * .62);
-            for (int i = 0; i < BEATS.length; i++) {
-                int t = age - BEATS[i];
+            for (int i = 0; i < BEATS.length + extra; i++) {
+                int t = age - beat(i);
                 int hand = i % 2 == 0 ? 1 : -1;
                 if (t >= 0 && t < 3) {
                     // Beside the enemy for three ticks, already gone when you look.
@@ -129,6 +139,8 @@ final class AssassinVfx {
                 double turn = hand * (.35 + .9 * noise(c.seed(), i + 10)), thin = 1 - in(span(t, 1, 5));
                 V normal = VfxMath.rotate(V.UP, V.FORWARD, turn), toward = VfxMath.rotate(V.FORWARD, normal, hand * (.9 - 1.5 * out(span(t, -1, 3))));
                 edge(c, i % 3 * 10, new V(0, 1.05, range * .28), normal, toward, range * .46, 105, 5, .20 * thin);
+                // An added cut is one the enemy has asked for: it carries the red line.
+                if (i >= BEATS.length && thin > .05) crescent(c, 70 + i % 2 * 5, RED, new V(0, 1.05, range * .28), normal, toward, range * .40, 90, 5, .09 * thin);
                 if (t == 0) c.sound(Layer.BODY, "entity.player.attack.sweep", .35f, 1.5f + i * .07f);
             }
             int t = age - FINISH;
@@ -172,13 +184,20 @@ final class AssassinVfx {
         private static final class Stab { final V at, side; int began = -1, place; Stab(V at, V side) { this.at = at; this.side = side; } }
         private final V hand; private final double radius; private final int ticks;
         private final List<Stab> stabs = new ArrayList<>();
+        /** The combat clock lights it, and FUSE ticks later all of it goes off. */
+        static final int FUSE = 4;
+        boolean lit; private int litAt = -1;
         private int next;
         Smoke(V hand, double radius, int ticks) { this.hand = hand; this.radius = radius; this.ticks = ticks; }
         /** A silhouette comes out of the fog at this side and cuts STAB ticks later. */
         void stab(V at, V side) { if (stabs.size() < 2) stabs.add(new Stab(at, side)); }
         @Override public int duration() { return THROW + ticks + 12; }
         @Override public double extent() { return 28; }
+        @Override public int modelBudget() { return 64; }
+        @Override public boolean done(int age) { return litAt >= 0 && age - litAt > FUSE + 16; }
         @Override public void frame(int age, Canvas c) {
+            if (lit && litAt < 0) litAt = age;
+            int blast = litAt < 0 ? -FUSE : age - litAt - FUSE;
             if (age < THROW) {
                 double t = (age + 1) / (double) THROW;
                 V at = hand.lerp(new V(0, .1, 0), t).add(new V(0, 1.9 * swell(t), 0));
@@ -190,14 +209,14 @@ final class AssassinVfx {
                 return;
             }
             int t = age - THROW;
-            double end = 1 - in(span(t, ticks - 4, ticks + 11));
+            double end = (1 - in(span(t, ticks - 4, ticks + 11))) * (1 - in(span(blast, 0, 7))), burst = 1 + .45 * out(span(blast, 0, 7)) - .12 * span(blast, -FUSE, 0);
             // Three torn ribbons of smoke wind around the true edge; the fog itself is dust, so whoever stands in it stays visible.
             for (int i = 0; i < 3; i++) {
                 double grow = out(span(t, i * 2, i * 2 + 9)), turn = t * (i == 1 ? -.045 : .035) + i * 2.1, wide = (.85 - .18 * i) * grow * end;
-                if (wide > .02) crescent(c, i * 5, i == 1 ? HAZE : MIST, new V(0, .22 + .55 * i + .08 * Math.sin(t * .07 + i * 2), 0), new V(.12 * Math.sin(turn), 1, .12 * Math.cos(turn)), VfxMath.polar(1, turn, 0), radius * (1 - .14 * i) * grow, 190, 5, wide);
+                if (wide > .02) crescent(c, i * 5, i == 1 ? HAZE : MIST, new V(0, .22 + .55 * i + .08 * Math.sin(t * .07 + i * 2), 0), new V(.12 * Math.sin(turn), 1, .12 * Math.cos(turn)), VfxMath.polar(1, turn, 0), radius * (1 - .14 * i) * grow * burst, 190, 5, wide);
             }
             if (end > .02) for (int i = 0; i < 2; i++) c.model(16 + i, Look.sheet(i == 0 ? 0x70303036 : 0x50505058), new V(0, .035 + i * .012, 0), radius * 1.7 * out(span(t, 0, 7)) * end, flat(i * Math.PI / 4));
-            if (t < ticks - 8) for (int i = 0; i < 10; i++) {
+            if (t < ticks - 8 && blast < 0) for (int i = 0; i < 10; i++) {
                 // Every other puff rolls along the edge.
                 double far = i % 2 == 0 ? .97 : Math.sqrt(noise(c.seed(), t * 9 + i)), high = .2 + 1.5 * noise(c.seed(), t * 9 + i + 5000) * (1.15 - .6 * far);
                 c.point(Layer.BODY, Paint.fade(i % 3 == 0 ? 0x9A9AA2 : 0x55555C, 0x2C2C32, 3.4f), VfxMath.polar(radius * far, t * 2.4 + i * 2.1, high));
@@ -207,6 +226,7 @@ final class AssassinVfx {
                 wave(c, Layer.IMPACT, ParticleKind.WHITE_SMOKE, new V(0, .3, 0), 24, .22); burst(c, Layer.BODY, ParticleKind.POOF, new V(0, .4, 0), 12, .16);
                 c.sound(Layer.IMPACT, "block.fire.extinguish", .7f, .7f); c.sound(Layer.IMPACT, "block.decorated_pot.shatter", .6f, .9f); c.sound(Layer.BODY, "block.wool.break", .8f, .5f);
             }
+            if (litAt >= 0) blast(c, blast);
             for (int i = stabs.size() - 1; i >= 0; i--) {
                 Stab stab = stabs.get(i);
                 if (stab.began < 0) { stab.began = age; stab.place = next++ % 2; }
@@ -217,6 +237,30 @@ final class AssassinVfx {
                 Figure.draw(c, 30 + stab.place * 12, stab.at.add(stab.side.mul(1.5 - .9 * go)).add(way.mul(1.6 * gone)), way,
                         Figure.mix(Figure.DASH, Figure.STRIKE, go), (.25 + .75 * go) * (1 - gone), 1 + .3 * gone, 1 - go, true, age);
                 if (s == STAB) c.soundAt(Layer.IMPACT, stab.at, "entity.player.attack.sweep", .4f, 1.7f);
+            }
+        }
+        /** The canister glows, then every knife in the fog comes out at once: a low black star with pale edges. */
+        private void blast(Canvas c, int t) {
+            if (t < 0) {
+                c.model(56, RED, new V(0, .3 + .1 * (t + FUSE), 0), .20 + .06 * (t + FUSE), Quat.axis(new V(1, 1, 0).unit(), t * .8));
+                if (t == -FUSE) c.sound(Layer.WARNING, "entity.creeper.primed", .6f, 1.8f);
+                return;
+            }
+            double open = out(span(t, -1, 4)), tail = in(span(t, 2, 11));
+            for (int i = 0; i < 7; i++) {
+                double a = i * Math.PI * 2 / 7 + noise(c.seed(), 40), far = radius * (.95 + .25 * noise(c.seed(), i + 41));
+                V way = VfxMath.polar(1, a, .06 + .16 * noise(c.seed(), i + 50));
+                // The one that would point at its owner's eyes stays short.
+                if (new V(hand.x(), 0, hand.z()).length() > .1 && way.dot(new V(hand.x(), 0, hand.z()).unit()) > .8) far *= .5;
+                V from = way.mul(far * tail * .9).add(new V(0, .35, 0)), to = way.mul(far * open).add(new V(0, .35, 0));
+                if (to.sub(from).length() < .1) continue;
+                needle(c, 56 + i * 3, BLACK, from.lerp(to, .5), way, to.sub(from).length() / 2, .24 * (1 - .7 * tail));
+                c.beam(58 + i * 3, i % 3 == 0 ? RED : PALE, from.lerp(to, .3).add(new V(0, .13, 0)), to.add(way.mul(.35 * (1 - tail))), .06 * (1 - .7 * tail));
+            }
+            if (t < 12) debris(c, 80, TILE, 6, new V(0, .4, 0), .26, .3, t, .20 * (1 - span(t, 6, 12)) + .004);
+            if (t == 0) {
+                wave(c, Layer.IMPACT, ParticleKind.LARGE_SMOKE, new V(0, .4, 0), 20, .30); burst(c, Layer.BODY, ParticleKind.POOF, new V(0, .7, 0), 14, .30);
+                c.sound(Layer.IMPACT, "entity.generic.explode", .5f, 1.6f); c.sound(Layer.IMPACT, "entity.player.attack.sweep", .9f, .6f); c.sound(Layer.IMPACT, "item.trident.hit", .7f, .9f);
             }
         }
     }
