@@ -1,6 +1,7 @@
 package com.customrpg.equipment;
 
 import com.customrpg.balance.*;
+import com.customrpg.players.Stat;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -40,16 +41,28 @@ class EquipmentCatalogTest {
         assertTrue(catalog.problems().getFirst().contains("accessories.yml") && catalog.problems().getFirst().contains("slot"));
         assertEquals(14 * 4 + 31, catalog.items().size());
     }
-    /** Four pieces, a ring, half a ring and a necklace of one's level stay within a tenth of what the balance expects. */
-    @Test void aFullCharacterMatchesTheBalance() {
+    /** Whatever somebody finds to wear counts in full: the limit is for enhancing the best of everything, not for wearing it. */
+    @Test void aFullCharacterStaysBelowTheLimit() {
         var places = List.of(EquipmentSlot.HELMET, EquipmentSlot.CHESTPLATE, EquipmentSlot.LEGGINGS, EquipmentSlot.BOOTS, EquipmentSlot.RING_1, EquipmentSlot.RING_2, EquipmentSlot.NECKLACE);
-        for (int level = 5; level <= 60; level++) {
+        for (int level = 1; level <= 60; level++) {
             double sum = 0;
             for (var place : places) for (double value : BalanceItemRules.equipment(level, place, EquipmentAttribute.PRIMARY).values()) sum += place == EquipmentSlot.RING_2 ? value / 2 : value;
-            var expected = InitialBalanceModel.referenceGear(level);
-            double wanted = expected.primary() + expected.vitality() + expected.defense();
-            assertTrue(Math.min(sum, BalancePlayerRules.equipmentCap(level)) >= wanted * .999 && Math.min(sum, BalancePlayerRules.equipmentCap(level)) <= wanted * 1.1 + 1, level + ": " + sum + " / " + wanted);
+            for (var place : EquipmentSlot.values()) if (!place.isWeapon()) sum += BalanceItemRules.own(level, place, EquipmentRarity.LEGENDARY) * (place == EquipmentSlot.RING_2 ? .5 : 1);
+            for (int points : BalanceItemRules.held(level, com.customrpg.managers.WeaponManager.WeaponRarity.LEGENDARY, List.of(Stat.STRENGTH, Stat.AGILITY)).values()) sum += points;
+            assertTrue(sum <= BalancePlayerRules.equipmentCap(level), level + ": " + sum + " / " + BalancePlayerRules.equipmentCap(level));
+            assertTrue(BalancePlayerRules.equipmentCap(level) <= sum * 1.5 + 6, level + ": " + sum + " / " + BalancePlayerRules.equipmentCap(level));
         }
-        for (var place : EquipmentSlot.values()) if (place.isAccessory() && !place.isRing() && place != EquipmentSlot.NECKLACE) assertTrue(BalanceItemRules.equipment(60, place, EquipmentAttribute.PRIMARY).isEmpty());
+    }
+    @Test void everythingToWearAddsAnAttribute() {
+        var catalog = EquipmentCatalog.load(REAL);
+        for (var item : catalog.items().values()) {
+            var values = item.getBaseAttributes(); boolean plain = item.getSlot().isAccessory() && !item.getSlot().isRing() && item.getSlot() != EquipmentSlot.NECKLACE;
+            assertTrue(plain ? values.size() == 1 : values.size() >= (item.getSlot().isArmor() ? 3 : 2), item.getId() + values); assertTrue(values.values().stream().allMatch(value -> value >= 1 && value == Math.rint(value)), item.getId() + values);
+        }
+        // Magic on the helmet, spirit on the chestplate.
+        assertEquals(2, catalog.items().get("roadside_charm").getAttribute(EquipmentAttribute.SPIRIT));
+        assertTrue(catalog.items().get("meteor_helmet").getAttribute(EquipmentAttribute.INTELLIGENCE) > 0 && catalog.items().get("meteor_chestplate").getAttribute(EquipmentAttribute.SPIRIT) > 0);
+        assertEquals(Set.of(Stat.values()), catalog.items().values().stream().filter(item -> item.getSlot().isAccessory()).flatMap(item -> item.getBaseAttributes().keySet().stream()).filter(one -> one != EquipmentAttribute.PRIMARY)
+                .map(one -> Arrays.stream(Stat.values()).filter(stat -> EquipmentAttribute.of(stat) == one).findFirst().orElseThrow()).collect(java.util.stream.Collectors.toSet()));
     }
 }

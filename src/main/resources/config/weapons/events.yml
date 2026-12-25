@@ -1,5 +1,6 @@
 # 世界事件的武器。用事件代幣換，或在事件裡贏來。
 # 格式、效果種類和絕招種類都寫在 docs/WEAPONS.md。傷害只看類別和等級，不寫在這裡。
+# stats：拿在手上時加的屬性，第一種加得多，第二種一半；加多少看等級和稀有度。絕招的傷害也看這兩種。
 
 moon_scythe:
   name: 血月鐮
@@ -7,6 +8,7 @@ moon_scythe:
   category: two_hand_scythe
   level: 25
   rarity: epic
+  stats: [agility, vitality]
   material: netherite_hoe
   glint: true
   theme: {color: '#A3161E', accent: '#FF8A8A', block: redstone_block}
@@ -38,6 +40,7 @@ moon_greatsword:
   category: two_hand_sword
   level: 45
   rarity: epic
+  stats: [strength, magic]
   material: netherite_sword
   glint: true
   theme: {color: '#5A1016', accent: '#FFB0A0', block: crimson_hyphae}
@@ -69,6 +72,7 @@ star_iron_axe:
   category: axe
   level: 20
   rarity: epic
+  stats: [strength, magic]
   material: iron_axe
   glint: true
   theme: {color: '#5A3FB0', accent: '#D9C8FF', block: crying_obsidian}
@@ -99,6 +103,7 @@ star_iron_staff:
   category: staff
   level: 42
   rarity: epic
+  stats: [magic, spirit]
   material: amethyst_shard
   glint: true
   theme: {color: '#6A4BE0', accent: '#FFFFFF', block: amethyst_block}
@@ -130,6 +135,7 @@ false_flag_spear:
   category: spear
   level: 22
   rarity: epic
+  stats: [strength, agility]
   material: iron_spear
   theme: {color: '#55504A', accent: '#C9D2DC', block: gray_wool}
   effect: {type: stagger, every: 4, push: 0.5, power: 0.25}
@@ -160,6 +166,7 @@ mask_bow:
   category: bow
   level: 44
   rarity: epic
+  stats: [agility, spirit]
   material: bow
   theme: {color: '#E8E6DF', accent: '#B8322A', block: smooth_quartz}
   effect: {type: backstab, power: 0.1}
@@ -191,6 +198,7 @@ golden_feather:
   category: sword
   level: 30
   rarity: epic
+  stats: [strength, agility]
   material: golden_sword
   theme: {color: '#FFD24A', accent: '#FFFBE0', block: gold_block}
   effect: {type: momentum, power: 0.009, stacks: 6, speed: 0.15}
@@ -221,6 +229,7 @@ egg_cannon:
   category: firearm
   level: 15
   rarity: epic
+  stats: [agility, spirit]
   material: crossbow
   theme: {color: '#F2EFE6', accent: '#FFB84A', block: white_wool}
   effect: {type: chick, every: 8, seconds: 6, power: 0.5}

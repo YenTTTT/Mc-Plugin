@@ -1,5 +1,6 @@
 # 死靈法師系
-# 威力 power：整招全部命中一個目標時，相當於幾秒的普攻傷害（1.0 = 一秒）。大絕上限 8，一般技能上限 2.5。
+# 威力 power：整招全部命中一個目標時打多少，1.0 就是 /stats 裡的「技能 100%」。大絕上限 8，一般技能上限 2.5。
+# stats：有寫的技能，把這兩種屬性加起來算（體力和防禦只算一半）；沒寫的看最高的那種。加起來比最高的那種低，就用最高的。
 # 說明 text 可以寫 {數值名稱}，例如 {range}；加 % 會顯示成百分比。
 # 一個數字代表每一級都相同；寫成清單就是每一級各一個。
 branch: NECROMANCER
@@ -40,6 +41,7 @@ talents:
     cooldown: 12
     mana: 10
     power: [1.00, 1.15, 1.30]
+    stats: [magic, spirit]
     text:
       - '叫 {count} 具骸骨爬出來打 {life} 秒，同時最多 3 具。'
       - '每花 1 朵魂火多叫 1 具，最多多 {extra} 具，滿了就不加。'
@@ -129,6 +131,7 @@ talents:
     cooldown: 10
     mana: 10
     power: [1.10, 1.25, 1.40]
+    stats: [magic, vitality]
     text:
       - '抽走 {range} 格內一個敵人的魂，抽 {hold} 秒。再按就停。'
       - '每半秒補你 {mend%} 生命，每秒放出 1 朵魂火。'
@@ -150,6 +153,7 @@ talents:
     cooldown: 15
     mana: 14
     power: [1.30, 1.50, 1.70]
+    stats: [magic, strength]
     text:
       - '半身巨骨破土而出，站 8 秒，砸 4 次 {reach} 格內的敵人。'
       - '站著時再按一次，僕從全部爬上去，變成它的骨頭。'
@@ -185,6 +189,7 @@ talents:
     cooldown: 120
     mana: 60
     power: 5.8
+    stats: [magic, spirit]
     text:
       - '身後開門 {open} 秒，走出 8 具亡兵。你揮手指誰就圍攻誰。'
       - '開門燒光魂火，每 2 朵讓 1 具馬上出來。關門時魂火全滿。'
@@ -239,6 +244,7 @@ talents:
     cooldown: 16
     mana: 10
     power: [0.45, 0.52, 0.60]
+    stats: [magic, defense]
     text:
       - '{range} 格內的墳和僕從各飛一根骨頭給你，最多 {bones} 根。'
       - '骨頭不夠就從地下挖，至少 2 根。墳和僕從都還在。'

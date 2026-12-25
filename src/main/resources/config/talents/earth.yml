@@ -1,5 +1,6 @@
 # 大地守衛系
-# 威力 power：整招全部命中一個目標時，相當於幾秒的普攻傷害（1.0 = 一秒）。大絕上限 8，一般技能上限 2.5。
+# 威力 power：整招全部命中一個目標時打多少，1.0 就是 /stats 裡的「技能 100%」。大絕上限 8，一般技能上限 2.5。
+# stats：有寫的技能，把這兩種屬性加起來算（體力和防禦只算一半）；沒寫的看最高的那種。加起來比最高的那種低，就用最高的。
 # 地壓滿分 100。一般技能每次最多用掉 30 點，威力從 0.85 倍升到 1.2 倍，招式也跟著變大。
 branch: EARTH
 version: 3
@@ -23,6 +24,7 @@ talents:
     cooldown: 7
     mana: 8
     power: [0.95, 1.08, 1.22]
+    stats: [strength, vitality]
     text:
       - '石錘砸地，一排石柱往前衝 {range} 格，把敵人頂起來。'
       - '最後一根變成立石，沿路最多撞碎 2 根舊的。'
@@ -39,6 +41,7 @@ talents:
     cooldown: 14
     mana: 10
     power: [0.60, 0.70, 0.80]
+    stats: [strength, defense]
     text:
       - '身前立起石牆 {duration} 秒，牆後的隊友和你少受 {guard%} 傷害。'
       - '牆擋下的傷害變成地壓。地壓讓牆更寬。'
@@ -56,6 +59,7 @@ talents:
     cooldown: 9
     mana: 8
     power: [1.20, 1.38, 1.56]
+    stats: [strength, defense]
     text:
       - '一次放出全部地壓，把周圍的地面震翻，敵人被推開。'
       - '地壓越多越痛，範圍從 3 格長到 {radius} 格。'
@@ -146,6 +150,7 @@ talents:
     cooldown: 14
     mana: 8
     power: [0.46, 0.53, 0.60]
+    stats: [strength, vitality]
     text:
       - '跺腳怒喝，{range} 格內的怪物只打你 {duration} 秒，首領減半。'
       - '來一隻加 {points} 地壓。護盾 {shield%} 起，一隻多 {each%}。'
@@ -183,6 +188,7 @@ talents:
     cooldown: 120
     mana: 60
     power: 5.4
+    stats: [strength, vitality]
     text:
       - '長成 {size} 倍大 {duration} 秒，少受 {guard%} 傷害。蹲下就縮小。'
       - '普攻變重拳，砸 {slam} 格；跳起落地震 {quake} 格，2 秒一次。'
@@ -307,6 +313,7 @@ talents:
     cooldown: 16
     mana: 14
     power: [1.22, 1.41, 1.60]
+    stats: [magic, strength]
     text:
       - '叫地牛睡到 {range} 格內的地底，{duration} 秒後牠自己翻身。'
       - '再按一次就叫醒牠：{radius} 格內的敵人全被掀上天。'

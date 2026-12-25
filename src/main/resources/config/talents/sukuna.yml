@@ -1,6 +1,7 @@
 # 宿儺系
 # 遲斬：出刀時只在敵人身上留下切口，大部分威力藏在切口裡，停手之後才一次裂開。
-# 威力 power 以滿 7 道切口計算；切口越少，裂開時越淺。單位是幾秒的普攻傷害。
+# 威力 power 以滿 7 道切口計算；切口越少，裂開時越淺。1.0 就是 /stats 裡的「技能 100%」。
+# stats：有寫的技能，把這兩種屬性加起來算（體力和防禦只算一半）；沒寫的看最高的那種。加起來比最高的那種低，就用最高的。
 # 說明 text 可以寫 {數值名稱}；加 % 會顯示成百分比。清單就是每一級各一個數字。
 branch: SUKUNA
 version: 3
@@ -40,6 +41,7 @@ talents:
     cooldown: 7
     mana: 8
     power: [1.05, 1.20, 1.35]
+    stats: [strength, magic]
     text:
       - '伸手碰到 {range} 格內的敵人，照著他的樣子下刀。'
       - '留下 {lines} 到 {most} 道切口，外加當場見效的一刀。'
@@ -58,6 +60,7 @@ talents:
     cooldown: 11
     mana: 12
     power: [1.15, 1.32, 1.50]
+    stats: [magic, spirit]
     text:
       - '慢慢拉開一支火箭，跟著準星，拉滿才放。'
       - '箭還沒落地，誰身上的切口都不會裂開。'
@@ -111,6 +114,7 @@ talents:
     cooldown: 10
     mana: 8
     power: [0.65, 0.75, 0.85]
+    stats: [agility, strength]
     text:
       - '穿過敵人往前衝 {distance} 格。'
       - '停下來之後，身後的刀痕才浮現，各留下 {lines} 道切口。'
@@ -151,6 +155,7 @@ talents:
     cooldown: 10
     mana: 8
     power: [1.00, 1.15, 1.30]
+    stats: [strength, defense]
     text:
       - '橫刀等 {window} 秒，把下一次打中你的攻擊斬掉。'
       - '出手的人在 {reach} 格內就挨 {cuts} 刀，冷卻還你 {back} 秒。'
@@ -189,6 +194,7 @@ talents:
     cooldown: 120
     mana: 70
     power: 6.0
+    stats: [magic, strength]
     text:
       - '把 {radius} 格內的敵人關起來，{duration} 秒誰都進不來出不去。'
       - '一共 {cuts} 刀，裡面的人平分：只關一個，他就全拿。'

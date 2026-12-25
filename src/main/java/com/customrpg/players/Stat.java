@@ -12,7 +12,7 @@ public enum Stat {
     AGILITY("敏捷", "弓、火槍、鐮刀靠它，也比較容易暴擊", "feather", 0x8FD16A, PlayerStats::getAgility, PlayerStats::getRaceAgility, PlayerStats::getEquipmentAgility, PlayerStats::setAgility),
     VITALITY("體力", "多挨幾下", "apple", 0xF08CA0, PlayerStats::getVitality, PlayerStats::getRaceVitality, PlayerStats::getEquipmentVitality, PlayerStats::setVitality),
     DEFENSE("防禦", "每一下都少痛一點，越多越不划算", "shield", 0xB8BCC6, PlayerStats::getDefense, PlayerStats::getRaceDefense, PlayerStats::getEquipmentDefense, PlayerStats::setDefense),
-    SPIRIT("精神", "魔力多，回得也快", "lapis_lazuli", 0x9C7BD8, PlayerStats::getSpirit, PlayerStats::getRaceSpirit, PlayerStats::getEquipmentSpirit, PlayerStats::setSpirit);
+    SPIRIT("精神", "魔力多、回得快，治療和護盾也比較強", "lapis_lazuli", 0x9C7BD8, PlayerStats::getSpirit, PlayerStats::getRaceSpirit, PlayerStats::getEquipmentSpirit, PlayerStats::setSpirit);
 
     public final String label, about, icon;
     public final TextColor color;
@@ -30,6 +30,8 @@ public enum Stat {
     public void set(PlayerStats stats, int points) { set.accept(stats, points); }
 
     public static int spent(PlayerStats stats) { int sum = 0; for (Stat stat : values()) sum += stat.own(stats); return sum; }
+    /** As they are written in files. */
+    public static String names() { return java.util.Arrays.stream(values()).map(stat -> stat.name().toLowerCase(java.util.Locale.ROOT)).collect(java.util.stream.Collectors.joining("、")); }
     /** By name or label, null when there is none. */
     public static Stat find(String word) {
         for (Stat stat : values()) if (stat.name().equalsIgnoreCase(word) || stat.label.equals(word)) return stat;

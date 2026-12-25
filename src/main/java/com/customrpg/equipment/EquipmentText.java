@@ -43,7 +43,7 @@ public final class EquipmentText {
             deals = set.set.two().kind().deals() || set.set.four().kind().deals();
         }
         lines.add(Component.empty());
-        if (data.getAllAttributes().containsKey(EquipmentAttribute.PRIMARY)) lines.add(plain("專長會加在你點最多的那項屬性上", NamedTextColor.DARK_GRAY));
+        if (data.getAllAttributes().containsKey(EquipmentAttribute.PRIMARY)) lines.add(plain("專長加在你點最多的屬性，都沒點就看手上的武器", NamedTextColor.DARK_GRAY));
         if (deals) lines.add(plain("傷害 100% 就是你打一秒的份量", NamedTextColor.DARK_GRAY));
         if (!data.getSource().isEmpty()) lines.add(plain("來自：" + data.getSource(), NamedTextColor.DARK_GRAY));
         if (playerLevel < data.getRequiredLevel()) lines.add(plain("要到 " + data.getRequiredLevel() + " 級，穿著才有用", NamedTextColor.RED));

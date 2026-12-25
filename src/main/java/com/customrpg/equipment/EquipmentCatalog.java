@@ -1,7 +1,8 @@
 package com.customrpg.equipment;
 
 import com.customrpg.balance.BalanceItemRules;
-import com.customrpg.items.weapon.Fields;
+import com.customrpg.items.weapon.*;
+import com.customrpg.players.Stat;
 import com.customrpg.utils.Explain;
 import org.bukkit.Material;
 import org.bukkit.configuration.ConfigurationSection;
@@ -18,8 +19,8 @@ import java.util.function.BiConsumer;
 public final class EquipmentCatalog {
     public static final String SETS = "config/equipment/sets.yml", ACCESSORIES = "config/equipment/accessories.yml";
     private static final List<EquipmentSlot> PIECES = List.of(EquipmentSlot.HELMET, EquipmentSlot.CHESTPLATE, EquipmentSlot.LEGGINGS, EquipmentSlot.BOOTS);
-    private static final List<String> SET_KEYS = List.of("name", "level", "rarity", "source", "look", "pieces", "two", "four"),
-            ACCESSORY_KEYS = List.of("name", "slot", "level", "rarity", "look", "source", "line", "passive"), MATERIALS = List.of("leather", "chainmail", "iron", "golden", "copper", "diamond", "netherite"),
+    private static final List<String> SET_KEYS = List.of("name", "level", "rarity", "source", "stats", "look", "pieces", "two", "four"),
+            ACCESSORY_KEYS = List.of("name", "slot", "level", "rarity", "look", "source", "stats", "line", "passive"), MATERIALS = List.of("leather", "chainmail", "iron", "golden", "copper", "diamond", "netherite"),
             PATTERNS = List.of("sentry", "dune", "coast", "wild", "ward", "eye", "vex", "tide", "snout", "rib", "spire", "wayfinder", "shaper", "silence", "raiser", "host", "flow", "bolt"),
             METALS = List.of("quartz", "iron", "netherite", "redstone", "copper", "gold", "emerald", "diamond", "lapis", "amethyst", "resin");
     private static final Map<String, EquipmentSlot> SLOTS = new LinkedHashMap<>();
@@ -61,6 +62,7 @@ public final class EquipmentCatalog {
         String name = Fields.text(s, "name", 16), source = Fields.text(s, "source", 40);
         int level = (int) Fields.number(s, "", "level", 1, 60);
         EquipmentRarity rarity = rarity(s);
+        List<Stat> stats = s.contains("stats") ? WeaponCatalog.stats(s, 2) : List.of();
         List<EquipmentData> made = new ArrayList<>();
         for (EquipmentSlot slot : PIECES) {
             String part = slot.name().toLowerCase(Locale.ROOT);
@@ -70,7 +72,8 @@ public final class EquipmentCatalog {
             piece.setDescription(words.get(1)); piece.setSource(source); piece.setSetId(id);
             if (look.size() == 3) { piece.setArmorTrimPattern(look.get(1)); piece.setArmorTrimMaterial(look.get(2)); }
             else if (look.size() == 2) piece.setDye(Integer.parseInt(look.get(1), 16));
-            made.add(numbers(piece, level));
+            // Of two attributes helmet and leggings have the first, chestplate and boots the second.
+            made.add(numbers(piece, level, stats.isEmpty() ? null : stats.get(made.size() % stats.size())));
         }
         GearSet set = new GearSet(id, name, level, rarity, source, GearEffect.parse(s, "two"), GearEffect.parse(s, "four"), made.stream().map(EquipmentData::getId).toList());
         // Only now: half a set would be worse than none.
@@ -87,11 +90,14 @@ public final class EquipmentCatalog {
         if (model == null || !model.isItem() || model.isAir()) throw Fields.bad("look", "沒有「" + look + "」這種物品");
         made.setModel(model.getKey().getKey());
         made.setDescription(Fields.text(s, "line", 60)); made.setSource(Fields.text(s, "source", 24)); made.setPassive(GearEffect.parse(s, "passive"));
-        items.put(id, numbers(made, (int) Fields.number(s, "", "level", 1, 60)));
+        items.put(id, numbers(made, (int) Fields.number(s, "", "level", 1, 60), s.contains("stats") ? WeaponCatalog.stats(s, 1).getFirst() : null));
     }
-    private static EquipmentData numbers(EquipmentData data, int level) {
+    /** @param own the attribute this one has besides those of every piece, or null */
+    private static EquipmentData numbers(EquipmentData data, int level, Stat own) {
         data.setLevel(level); data.setRequiredLevel(level);
-        data.setBaseAttributes(BalanceItemRules.equipment(level, data.getSlot(), EquipmentAttribute.PRIMARY));
+        var values = BalanceItemRules.equipment(level, data.getSlot(), EquipmentAttribute.PRIMARY);
+        if (own != null) values.merge(EquipmentAttribute.of(own), (double) BalanceItemRules.own(level, data.getSlot(), data.getRarity()), Double::sum);
+        data.setBaseAttributes(values);
         return data;
     }
     private String unused(String id) { if (items.containsKey(id)) throw Fields.bad("代號", "「" + id + "」已經有了"); return id; }

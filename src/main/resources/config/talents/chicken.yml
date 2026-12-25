@@ -1,5 +1,6 @@
 # 養雞系
-# 威力 power：整招全部命中一個目標時，相當於幾秒的普攻傷害（1.0 = 一秒）。
+# 威力 power：整招全部命中一個目標時打多少，1.0 就是 /stats 裡的「技能 100%」。
+# stats：有寫的技能，把這兩種屬性加起來算（體力和防禦只算一半）；沒寫的看最高的那種。加起來比最高的那種低，就用最高的。
 # 「隻份」：小雞算 1，母雞算 2。撒米、鬥雞、衝鋒都看雞群有幾隻份，算到 12 為止。
 branch: CHICKEN
 version: 3
@@ -61,6 +62,7 @@ talents:
     cooldown: 12
     mana: 14
     power: [1.30, 1.50, 1.70]
+    stats: [strength, agility]
     text:
       - '公雞帶頭往前衝 {range} 格，把敵人撞飛。'
       - '每 2 隻衝一排，母雞算兩隻。最多 6 排，全中才有全力。'
@@ -135,6 +137,7 @@ talents:
     cooldown: 18
     mana: 12
     power: [0.60, 0.70, 0.80]
+    stats: [spirit, defense]
     text:
       - '超大母雞坐下來孵你們 {duration} 秒，先把敵人擠出去。'
       - '窩裡 {radius} 格的你和隊友少受 {guard%} 傷害。'
@@ -155,6 +158,7 @@ talents:
     cooldown: 15
     mana: 10
     power: [0.45, 0.52, 0.60]
+    stats: [magic, spirit]
     text:
       - '公雞跳上草堆打鳴，把 {radius} 格內的敵人吵暈 {stun} 秒。'
       - '你和隊友解除減速和定身，被打暈的隊友也會醒。'
@@ -190,6 +194,7 @@ talents:
     cooldown: 80
     mana: 45
     power: 5.6
+    stats: [magic, agility]
     text:
       - '投魔力轉一顆蛋，再按一次當場停，看到哪顆就是哪顆。'
       - '白：神雞壓下來。紅：噴火 {breath} 秒，跟著準星。'
@@ -252,6 +257,7 @@ talents:
     cooldown: 6
     mana: 6
     power: [0.97, 1.11, 1.25]
+    stats: [strength, agility]
     text:
       - '台灣小孩的惡夢。連按三下，每下隔 {window} 秒內：'
       - '左臉、右臉，最後往屁股一撈，打飛出去。'
@@ -288,6 +294,7 @@ talents:
     cooldown: 18
     mana: 14
     power: [0.78, 0.89, 1.00]
+    stats: [magic, spirit]
     text:
       - '準星上的敵人變成雞 {duration} 秒，只會散步和咕咕叫。'
       - '挨打就變回來，並受到全部傷害。你的雞群不啄自己人。'

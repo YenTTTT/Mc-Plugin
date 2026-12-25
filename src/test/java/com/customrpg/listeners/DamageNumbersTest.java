@@ -21,7 +21,7 @@ class DamageNumbersTest {
 
     @BeforeEach @SuppressWarnings("unchecked") void setup() {
         plugin = mock(CustomRPG.class); Server server = mock(Server.class); CombatBalance balance = mock(CombatBalance.class); world = mock(World.class); source = mock(Player.class);
-        when(plugin.getServer()).thenReturn(server); when(plugin.getCombatBalance()).thenReturn(balance); when(balance.skillDps(any())).thenReturn(100.0);
+        when(plugin.getServer()).thenReturn(server); when(plugin.getCombatBalance()).thenReturn(balance); when(balance.swingSecond(any())).thenReturn(100.0);
         BukkitScheduler scheduler = mock(BukkitScheduler.class); when(server.getScheduler()).thenReturn(scheduler);
         var data = TestItems.container(); when(source.getPersistentDataContainer()).thenReturn(data);
         when(source.getUniqueId()).thenReturn(UUID.randomUUID()); when(source.isOnline()).thenReturn(true); when(source.getWorld()).thenReturn(world);

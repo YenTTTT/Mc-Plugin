@@ -1,5 +1,6 @@
 # 野獸系
-# 威力 power：整招全部命中一個目標時，相當於幾秒的普攻傷害（1.0 = 一秒）。大絕上限 8，一般技能上限 2.5。
+# 威力 power：整招全部命中一個目標時打多少，1.0 就是 /stats 裡的「技能 100%」。大絕上限 8，一般技能上限 2.5。
+# stats：有寫的技能，把這兩種屬性加起來算（體力和防禦只算一半）；沒寫的看最高的那種。加起來比最高的那種低，就用最高的。
 # 野性呼喚的威力是 30 口的總和；首領號令的威力以爪印全紅計算。化身的威力只算出手那一下，之後的普攻加成另外寫在數值裡。
 # 誘餌的威力是獸群撲上去的那一下；騎野豬的威力是路上撞到三次再加最後一衝。
 # 有寫 changes 的是變化：學了以後，那個技能會多一種用法。
@@ -27,6 +28,7 @@ talents:
     cooldown: 18
     mana: 10
     power: [1.50, 1.75, 2.00]
+    stats: [agility, spirit]
     text:
       - '長嚎一聲，兩隻狼從草叢裡跳出來，同時最多 {pack} 隻。'
       - '狼會跟著你 {stay} 秒。沒有獵物時，牠們先咬誰，誰就是獵物。'
@@ -64,6 +66,7 @@ talents:
     cooldown: 14
     mana: 10
     power: [0.70, 0.80, 0.90]
+    stats: [agility, strength]
     text:
       - '狼頭飛出去，一口咬住準星上的敵人，爪印多紅 {blood} 格。'
       - '接著化身為狼 {duration} 秒，跑速增加 {speed%}。'
@@ -121,6 +124,7 @@ talents:
     cooldown: 15
     mana: 10
     power: [0.70, 0.80, 0.90]
+    stats: [strength, vitality]
     text:
       - '巨大的熊掌拍在你前方，震暈 {radius} 格內的敵人。'
       - '接著化身為熊 {duration} 秒，少受 {guard%} 傷害，很難被擊退。'
@@ -177,6 +181,7 @@ talents:
     cooldown: 13
     mana: 9
     power: [0.50, 0.60, 0.70]
+    stats: [magic, agility]
     text:
       - '繞著敵人衝出一道弧線，留下 {fires} 團會追獵物的狐火。'
       - '接著化身為狐 {duration} 秒，下一次挨打會完全閃開。'
@@ -198,6 +203,7 @@ talents:
     cooldown: 110
     mana: 60
     power: 5.6
+    stats: [strength, spirit]
     text:
       - '叫來和房子一樣高的狼王，替你追獵物 {stay} 秒，跟著號令撲咬。'
       - '你沒化身牠就咬，狼形快咬流血，熊形拍倒並嘲諷，狐形放狐火。'
@@ -323,6 +329,7 @@ talents:
     cooldown: 20
     mana: 14
     power: [1.00, 1.15, 1.30]
+    stats: [strength, defense]
     text:
       - '吹聲口哨，大野豬鑽到你胯下，載你跑 {ride} 秒，邊騎邊打。'
       - '你看哪裡牠就跑哪裡，比你跑步快 {speed%}，撞開敵人。'

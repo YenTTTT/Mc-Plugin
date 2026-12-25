@@ -1,7 +1,9 @@
 package com.customrpg.balance;
 
-import com.customrpg.players.PlayerStats;
-import java.util.Arrays;
+import com.customrpg.equipment.*;
+import com.customrpg.managers.WeaponManager;
+import com.customrpg.players.*;
+import java.util.*;
 
 /** Source budgets shared by login, equipment, talent and race recalculation. */
 public final class BalancePlayerRules {
@@ -30,10 +32,14 @@ public final class BalancePlayerRules {
         return true;
     }
 
-    /** All attributes from equipment together never count for more than this. */
+    /** How far enhancing can lift the best kit there is. An ordinary one gets about half as much again. */
+    private static final double ENHANCED = 1.3;
+    /** All attributes from equipment and from the weapon in hand together never count for more than this. */
     public static int equipmentCap(int level) {
-        var reference = InitialBalanceModel.referenceGear(BalanceMigration.level(level));
-        return (int) Math.ceil((reference.primary() + reference.vitality() + reference.defense()) * 1.10);
+        var kit = BalanceItemRules.kit(level);
+        double pieces = 4 * BalanceItemRules.own(level, EquipmentSlot.HELMET, EquipmentRarity.MYTHIC), accessories = 7.5 * BalanceItemRules.own(level, EquipmentSlot.CHARM, EquipmentRarity.MYTHIC);
+        int weapon = BalanceItemRules.held(level, WeaponManager.WeaponRarity.MYTHIC, List.of(Stat.MAGIC, Stat.SPIRIT)).values().stream().mapToInt(Integer::intValue).sum();
+        return (int) Math.ceil((kit.primary() + kit.vitality() + kit.defense() + pieces + accessories) * ENHANCED) + weapon;
     }
     public static void limitEquipment(PlayerStats stats) {
         int cap = equipmentCap(stats.getLevel());

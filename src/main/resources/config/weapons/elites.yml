@@ -1,5 +1,6 @@
 # 各地精英掉的武器。稀有。
 # 格式、效果種類和絕招種類都寫在 docs/WEAPONS.md。傷害只看類別和等級，不寫在這裡。
+# stats：拿在手上時加的屬性，第一種加得多，第二種一半；加多少看等級和稀有度。絕招的傷害也看這兩種。
 
 lookout_dagger:
   name: 哨兵的匕首
@@ -7,6 +8,7 @@ lookout_dagger:
   category: sword
   level: 6
   rarity: rare
+  stats: [strength, agility]
   material: iron_sword
   theme: {color: '#6E7684', accent: '#E3E8F0', block: cobbled_deepslate}
   effect: {type: backstab, power: 0.08}
@@ -36,6 +38,7 @@ honey_ladle:
   category: axe
   level: 5
   rarity: rare
+  stats: [strength, vitality]
   material: golden_shovel
   theme: {color: '#E39A22', accent: '#FFE08A', block: honey_block}
   effect: {type: sticky, slow: 0.2, seconds: 2}
@@ -65,6 +68,7 @@ black_flag:
   category: spear
   level: 11
   rarity: rare
+  stats: [strength, spirit]
   material: iron_spear
   theme: {color: '#26262C', accent: '#E8B84B', block: black_wool}
   effect: {type: tax, chance: 0.08}
@@ -94,6 +98,7 @@ mist_fang:
   category: sword
   level: 13
   rarity: rare
+  stats: [strength, magic]
   material: iron_sword
   theme: {color: '#8FA9B8', accent: '#E3F1F5', block: cobweb}
   effect: {type: venom, power: 0.08, seconds: 3, stacks: 3}
@@ -125,6 +130,7 @@ ring_staff:
   category: staff
   level: 16
   rarity: rare
+  stats: [magic, vitality]
   material: stick
   theme: {color: '#8A6B3E', accent: '#B9D65E', block: oak_log}
   effect: {type: toll, every: 7, radius: 3.5, power: 0.45}
@@ -154,6 +160,7 @@ split_banner:
   category: spear
   level: 21
   rarity: rare
+  stats: [strength, agility]
   material: iron_spear
   theme: {color: '#2B4C9B', accent: '#6B4E9B', block: white_wool}
   effect: {type: faces, every: 4, power: 0.15, less: 0.12}
@@ -184,6 +191,7 @@ foreman_pick:
   category: axe
   level: 25
   rarity: rare
+  stats: [strength, defense]
   material: golden_pickaxe
   theme: {color: '#B87333', accent: '#FFD98A', block: raw_copper_block}
   effect: {type: pierce, armor: 0.4, every: 4, power: 0.2}
@@ -214,6 +222,7 @@ bog_lantern_staff:
   category: staff
   level: 29
   rarity: rare
+  stats: [magic, spirit]
   material: lantern
   theme: {color: '#6FBF7A', accent: '#E6FFC2', block: verdant_froglight}
   effect: {type: mana, every: 3, mana: 3}
@@ -243,6 +252,7 @@ oath_scythe:
   category: two_hand_scythe
   level: 32
   rarity: rare
+  stats: [agility, vitality]
   material: golden_hoe
   theme: {color: '#D9B24A', accent: '#7FF0E0', block: gilded_blackstone}
   effect: {type: leech, heal: 0.006}
@@ -273,6 +283,7 @@ siege_crossbow:
   category: bow
   level: 36
   rarity: rare
+  stats: [agility, strength]
   material: crossbow
   theme: {color: '#7A6A5A', accent: '#FFB35C', block: spruce_log}
   effect: {type: stagger, every: 4, push: 0.6, power: 0.3}
@@ -302,6 +313,7 @@ mane_claw:
   category: sword
   level: 38
   rarity: rare
+  stats: [strength, agility]
   material: golden_sword
   theme: {color: '#E0421A', accent: '#FFE08A', block: magma_block}
   effect: {type: momentum, power: 0.008, stacks: 5, speed: 0.12, fire: 0.12}
@@ -332,6 +344,7 @@ scorch_maul:
   category: two_hand_axe
   level: 40
   rarity: rare
+  stats: [strength, vitality]
   material: mace
   theme: {color: '#C2441A', accent: '#FFC24A', block: magma_block}
   effect: {type: burn, power: 0.3, seconds: 3}
@@ -362,6 +375,7 @@ crucible_ladle:
   category: two_hand_staff
   level: 45
   rarity: rare
+  stats: [strength, magic]
   material: golden_shovel
   theme: {color: '#E8841C', accent: '#FFF0A8', block: gold_block}
   effect: {type: burn, power: 0.27, seconds: 3}
@@ -392,6 +406,7 @@ tax_sword:
   category: sword
   level: 48
   rarity: rare
+  stats: [strength, magic]
   material: golden_sword
   theme: {color: '#7A1A24', accent: '#FFC85A', block: red_nether_bricks}
   effect: {type: tax, chance: 0.15}
@@ -422,6 +437,7 @@ colonel_sabre:
   category: sword
   level: 51
   rarity: rare
+  stats: [strength, spirit]
   material: netherite_sword
   theme: {color: '#4A4650', accent: '#F2CC6A', block: netherite_block}
   effect: {type: momentum, power: 0.011, stacks: 5, speed: 0.1}
@@ -451,6 +467,7 @@ usher_scepter:
   category: staff
   level: 55
   rarity: rare
+  stats: [magic, spirit]
   material: golden_shovel
   theme: {color: '#D9C98A', accent: '#FFFFFF', block: chiseled_quartz_block}
   effect: {type: echo, every: 4, power: 0.25}
@@ -481,6 +498,7 @@ gate_greatsword:
   category: two_hand_sword
   level: 58
   rarity: rare
+  stats: [strength, defense]
   material: netherite_sword
   theme: {color: '#6E7682', accent: '#6FE6E6', block: chiseled_deepslate}
   effect: {type: guard, rest: 6, less: 0.35}

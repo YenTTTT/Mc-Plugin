@@ -45,7 +45,9 @@ class EquipmentBodyTest {
 
     @Test void theCharmBringsManaBackFaster() {
         double before = aSecond(), more = d.equipment.createEquipment("roadside_charm").getPassive().value("mana");
-        d.dress("roadside_charm"); assertEquals(before + more, aSecond(), 1e-9);
+        // It also adds some spirit, and that brings mana back as well.
+        d.dress("roadside_charm"); int spirit = d.stats.getEquipmentSpirit(); assertTrue(spirit > 0);
+        assertEquals(before + more + InitialBalanceModel.manaRegen(60, spirit) - InitialBalanceModel.manaRegen(60, 0), aSecond(), 1e-9);
         d.equipment.unequip(d.player, EquipmentSlot.BRACELET); assertEquals(before, aSecond(), 1e-9);
     }
     @Test void twoPiecesOfTheGuardGiveHealth() {

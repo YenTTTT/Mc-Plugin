@@ -1,12 +1,13 @@
 package com.customrpg.balance;
 
 /**
- * Separate damage allowances per caster and target, in seconds of the caster's reference DPS.
- * Capacity is the burst that fits at once; refill is what keeps coming every second.
+ * Separate damage allowances per caster and target. Capacity is the burst that fits at once, refill is what keeps coming every
+ * second. Both are written in the unit of the blow that asks: skills count in {@link CombatBalance#skillSecond}, whatever rides
+ * on basic attacks in {@link CombatBalance#swingSecond}.
  */
 public enum DamagePool {
-    /** Ordinary talent and racial skills: about as strong as the basic attack in a long fight. */
-    TALENT(2.5, .70),
+    /** Ordinary talent and racial skills. Two of them in a row always fit, and so does whoever keeps using them in turns. */
+    TALENT(3.0, .90),
     /** One big cast every minute or two. Whoever is ready again also finds the allowance full again. */
     ULTIMATE(6.0, .08),
     /** Burning, bleeding and other periodic damage. */

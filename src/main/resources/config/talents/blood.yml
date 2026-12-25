@@ -1,5 +1,6 @@
 # 赤血操術系
-# 威力 power：整招全部命中一個目標時，相當於幾秒的普攻傷害（1.0 = 一秒）。大絕上限 8，一般技能上限 2.5。
+# 威力 power：整招全部命中一個目標時打多少，1.0 就是 /stats 裡的「技能 100%」。大絕上限 8，一般技能上限 2.5。
+# stats：有寫的技能，把這兩種屬性加起來算（體力和防禦只算一半）；沒寫的看最高的那種。加起來比最高的那種低，就用最高的。
 # 說明 text 可以寫 {數值名稱}，例如 {range}；加 % 會顯示成百分比，例如 {cost%}。
 # 一個數字代表每一級都相同；寫成清單就是每一級各一個。
 # cost 是施放時付出的最大生命比例。付出後會低於一成生命時就不抽血，威力改為七成；大絕例外，剩多少付多少，最少留 1 點。
@@ -59,6 +60,7 @@ talents:
     cooldown: 9
     mana: 6
     power: [1.10, 1.25, 1.40]
+    stats: [magic, vitality]
     text:
       - '{range} 格內的血窪全部飛回你身上，每灘照樣回血。'
       - '炸開的血窪和飛過的血都會傷到敵人。'
@@ -77,6 +79,7 @@ talents:
     cooldown: 11
     mana: 5
     power: [1.10, 1.26, 1.42]
+    stats: [magic, agility]
     text:
       - '付出 {cost%} 生命，凝出 {orbs} 顆血星，留在身邊 {duration} 秒。'
       - '再按一次射一顆，蹲著按就全部射出。'
@@ -134,6 +137,7 @@ talents:
     cooldown: 16
     mana: 6
     power: [1.00, 1.15, 1.30]
+    stats: [strength, defense]
     text:
       - '長出 {scales} 片紅晶，維持 {duration} 秒，少受 {guard%} 傷害。'
       - '普攻震碎一片：多一段傷害，濺出一灘血窪。'
@@ -190,6 +194,7 @@ talents:
     cooldown: 90
     mana: 20
     power: 6.0
+    stats: [magic, vitality]
     text:
       - '付 {cost%} 生命，用血繩綁住一個敵人。{rope} 秒內你倒不下。'
       - '然後交換：你回到 {back%} 生命，傷由他受。'
@@ -227,6 +232,7 @@ talents:
     cooldown: 6
     mana: 3
     power: [0.95, 1.10, 1.25]
+    stats: [strength, vitality]
     text:
       - '付出 {cost%} 生命抽三鞭：左掃、右掃、當頭劈下。'
       - '每按一次抽一鞭，1.2 秒內要接著按。'
@@ -246,6 +252,7 @@ talents:
     cooldown: 14
     mana: 6
     power: [0.54, 0.62, 0.70]
+    stats: [spirit, vitality]
     text:
       - '牽一條血線 2 秒，被擋住或超過 {snap} 格就斷。'
       - '看著夥伴：給他 {cost%} 生命，他回復 {heal%}。'

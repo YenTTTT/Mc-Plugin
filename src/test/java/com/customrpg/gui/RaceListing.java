@@ -18,23 +18,23 @@ class RaceListing {
     @Test void write() throws Exception {
         StringBuilder body = new StringBuilder(), numbers = new StringBuilder();
         for (RaceData race : RaceStage.RACES.values()) {
-            body.append("\n## ").append(plain(race.getDisplayName())).append("\n\n").append(race.getHome()).append("。").append(race.getDescription()).append("\n\n| | 名稱 | 打法 | 冷卻 | 魔力 | 威力 | 說明 |\n|---|---|---|---|---|---|---|\n");
+            body.append("\n## ").append(plain(race.getDisplayName())).append("\n\n").append(race.getHome()).append("。").append(race.getDescription()).append("\n\n| | 名稱 | 打法 | 冷卻 | 魔力 | 威力 | 看 | 說明 |\n|---|---|---|---|---|---|---|---|\n");
             Talent trait = race.getTrait();
             if (trait != null) {
-                body.append("| 天性 | **").append(trait.name()).append("** | 一直有效 | | | | ").append(text(trait)).append(" |\n");
+                body.append("| 天性 | **").append(trait.name()).append("** | 一直有效 | | | | | ").append(text(trait)).append(" |\n");
                 numbers.append("| 天性：").append(trait.name()).append(" | `type: ").append(race.getId()).append("` | ").append(ranges(trait)).append(" |\n");
             }
             for (RaceData.Skill one : race.getSkills()) {
                 Talent skill = one.talent();
                 body.append("| ").append(one.level()).append(" 級 | **").append(skill.name()).append("** | ").append(skill.kind()).append(" | ").append(TalentLore.number(skill.cooldown())).append(" 秒 | ").append(skill.mana() > 0 ? TalentLore.number(skill.mana()) : "")
-                        .append(" | ").append(skill.power(1) > 0 ? TalentLore.percent(skill.power(1)) : "").append(" | ").append(text(skill)).append(" |\n");
+                        .append(" | ").append(skill.power(1) > 0 ? TalentLore.percent(skill.power(1)) : "").append(" | ").append(skill.power(1) <= 0 ? "" : skill.scaling().mixed().isEmpty() ? "最高的" : skill.scaling().label()).append(" | ").append(text(skill)).append(" |\n");
                 numbers.append("| ").append(skill.name()).append(" | `").append(skill.id()).append("` | ").append(ranges(skill)).append(" |\n");
             }
         }
         Files.writeString(Path.of(System.getProperty("races.list")), """
                 # 種族清單
 
-                這份清單由程式從 `src/main/resources/config/races.yml` 產生，請不要手動修改。威力 100% 等於一秒的普攻傷害。
+                這份清單由程式從 `src/main/resources/config/races.yml` 產生，請不要手動修改。威力 100% 是多少傷害，看你的等級和屬性，遊戲裡的說明會直接寫出來。「看」是傷害跟著哪種屬性走，兩種的話加起來算。
                 重新產生：`mvn test -Dtest=RaceListing -Draces.list=docs/RACES.md`。
 
                 - 每族有一個**天性**，選了就有，不用按。

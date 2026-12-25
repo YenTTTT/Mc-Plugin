@@ -387,12 +387,12 @@ public final class Arena {
         when(server.getWorlds()).thenReturn(List.of(world));
         when(server.getPlayer(any(UUID.class))).thenAnswer(call -> fighters.stream().filter(f -> f.id.equals(call.getArgument(0)) && f.body instanceof Player).map(f -> f.body).findFirst().orElse(null));
         doAnswer(call -> fighters.stream().filter(f -> !f.removed && f.body instanceof Player).map(f -> f.body).toList()).when(server).getOnlinePlayers();
-        when(balance.skillDps(any())).thenReturn(DPS);
+        when(balance.swingSecond(any())).thenReturn(DPS); when(balance.skillSecond(any(), any())).thenReturn(DPS); when(balance.skillPower()).thenReturn(1.0);
         when(balance.heal(any(), anyDouble())).thenAnswer(call -> {
             Fighter f = of(call.<Entity>getArgument(0)); double before = f.health, amount = call.getArgument(1);
             f.health = Math.min(f.maxHealth, f.health + amount); f.healed += amount; return f.health - before;
         });
-        doAnswer(call -> { ignited.add(now + " " + call.getArgument(2)); return null; }).when(balance).ignite(any(), any(), anyInt());
+        doAnswer(call -> { ignited.add(now + " " + call.getArgument(2)); return null; }).when(balance).ignite(any(), any(), anyInt(), anyDouble());
         PlayerStats stats = mock(PlayerStats.class, withSettings().stubOnly());
         when(stats.getLevel()).thenReturn(30); when(stats.getTotalSpirit()).thenReturn(0);
         PlayerStatsManager statsManager = mock(PlayerStatsManager.class, withSettings().stubOnly());

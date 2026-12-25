@@ -91,12 +91,12 @@ class BalanceCombatListenerTest {
     }
     @Test void legacyMultiHitSkillsAreBoundedAndProtectionRefundsTheirBudget() {
         var rejected=BalanceTestFixtures.damage(player,mob,99999); listener.onDamage(rejected);
-        assertEquals(balance.skillDps(player)*DamagePool.PROC.capacity,rejected.getFinalDamage(),1e-8);
+        assertEquals(balance.swingSecond(player)*DamagePool.PROC.capacity,rejected.getFinalDamage(),1e-8);
         rejected.setCancelled(true); listener.afterDamage(rejected);
         var accepted=BalanceTestFixtures.damage(player,mob,99999); listener.onDamage(accepted);
-        assertEquals(balance.skillDps(player)*DamagePool.PROC.capacity,accepted.getFinalDamage(),1e-8); listener.afterDamage(accepted);
+        assertEquals(balance.swingSecond(player)*DamagePool.PROC.capacity,accepted.getFinalDamage(),1e-8); listener.afterDamage(accepted);
         var repeated=BalanceTestFixtures.damage(player,mob,99999); listener.onDamage(repeated);
-        assertTrue(repeated.isCancelled()||repeated.getFinalDamage()<=balance.skillDps(player)*(DamagePool.FLOOR+.01)); // The floor, or the tiny elapsed-time refill.
+        assertTrue(repeated.isCancelled()||repeated.getFinalDamage()<=balance.swingSecond(player)*(DamagePool.FLOOR+.01)); // The floor, or the tiny elapsed-time refill.
     }
     @Test void aNormalMobTakesSevenHitsAtFirstAndTenOnceSkillsAreAvailable() {
         var weapons=plugin.getWeaponManager();
@@ -240,14 +240,37 @@ class BalanceCombatListenerTest {
         com.customrpg.utils.SkillDamageGuard.strike(mob,amount,player,pool); return seen[0];
     }
     @Test void eachKindOfTalentDamageSpendsItsOwnAllowance(){
-        double dps=balance.skillDps(player);
+        double dps=balance.swingSecond(player);
         assertEquals(dps*DamagePool.TALENT.capacity,strike(dps*50,DamagePool.TALENT).getFinalDamage(),dps*.02);
         // A spent allowance leaves a twentieth of the hit, so a skill never connects for nothing.
         assertEquals(dps*DamagePool.FLOOR,strike(dps,DamagePool.TALENT).getFinalDamage(),dps*.02);
         assertEquals(dps*DamagePool.ULTIMATE.capacity,strike(dps*50,DamagePool.ULTIMATE).getFinalDamage(),dps*.02);
     }
+    private EntityDamageByEntityEvent strike(LivingEntity target,double amount,DamagePool pool,double unit){
+        var seen=new EntityDamageByEntityEvent[1];
+        doAnswer(i->{var event=BalanceTestFixtures.damage(player,target,i.getArgument(0));listener.onDamage(event);listener.afterDamage(event);seen[0]=event;return null;}).when(target).damage(anyDouble(),eq(player));
+        com.customrpg.utils.SkillDamageGuard.strike(target,amount,player,pool,unit); assertEquals(0,com.customrpg.utils.SkillDamageGuard.unit(player),"nothing is left behind"); return seen[0];
+    }
+    @Test void aSkillDealsWhatItsTextSaysAndTheAllowanceCountsInItsOwnUnit(){
+        double swing=balance.swingSecond(player), skill=balance.skillSecond(player,com.customrpg.players.Scaling.BEST); assertTrue(skill>2*swing);
+        assertEquals(skill*1.3,strike(mob,skill*1.3,DamagePool.TALENT,skill).getFinalDamage(),1e-6,"130% is 130%");
+        assertEquals(skill*(DamagePool.TALENT.capacity-1.3),strike(mob,skill*50,DamagePool.TALENT,skill).getFinalDamage(),skill*.02);
+        assertEquals(skill*DamagePool.ULTIMATE.capacity,strike(mob,skill*50,DamagePool.ULTIMATE,skill).getFinalDamage(),skill*.02);
+        // Whatever only rides on basic attacks stays with them.
+        assertEquals(swing*DamagePool.PROC.capacity,strike(mob,skill*50,DamagePool.PROC,0).getFinalDamage(),swing*.02);
+    }
+    @Test void aLightSkillIsWorthMoreThanASwing(){
+        var attack=balance.calculate(player,item,1,1);
+        assertTrue(balance.skillSecond(player,com.customrpg.players.Scaling.BEST)*.5>attack.damage(),"half of 100% against one full swing of a sword");
+    }
+    @Test void betweenPlayersASkillIsWorthAsMuchAsBefore(){
+        Player victim=mock(Player.class); when(victim.getUniqueId()).thenReturn(UUID.randomUUID()); when(victim.getHealth()).thenReturn(700.0); when(victim.getMaxHealth()).thenReturn(700.0); when(plugin.getPlayerStatsManager().getStats(victim)).thenReturn(stats); when(plugin.getPlayerStatsManager().isDataAvailable(victim)).thenReturn(true);
+        double swing=balance.swingSecond(player), skill=balance.skillSecond(player,com.customrpg.players.Scaling.BEST);
+        double felt=strike(victim,skill,DamagePool.TALENT,skill).getFinalDamage(), ridden=strike(victim,swing,DamagePool.PROC,0).getFinalDamage();
+        assertTrue(felt>0); assertEquals(ridden,felt,1e-6,"100% of a skill and a second of swings are the same between players");
+    }
     @Test void burningNeverEatsTheAllowanceOfSkills(){
-        double dps=balance.skillDps(player);
+        double dps=balance.swingSecond(player);
         strike(dps*50,DamagePool.DOT);
         assertEquals(dps*2,strike(dps*2,DamagePool.TALENT).getFinalDamage(),dps*.02);
     }

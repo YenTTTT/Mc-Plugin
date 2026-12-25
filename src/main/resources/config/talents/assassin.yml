@@ -1,5 +1,6 @@
 # 刺客系
-# 威力 power：整招（連同分身那幾份）全部命中一個目標時，相當於幾秒的普攻傷害。背刺加成另外算。
+# 威力 power：整招（連同分身那幾份）全部命中一個目標時打多少，1.0 就是 /stats 裡的「技能 100%」。背刺加成另外算。
+# stats：有寫的技能，把這兩種屬性加起來算（體力和防禦只算一半）；沒寫的看最高的那種。加起來比最高的那種低，就用最高的。
 # 說明 text 可以寫 {數值名稱}，例如 {range}；加 % 會顯示成百分比，例如 {guard%}。
 # 一個數字代表每一級都相同；寫成清單就是每一級各一個。
 branch: ASSASSIN
@@ -58,6 +59,7 @@ talents:
     cooldown: 6
     mana: 8
     power: [1.00, 1.15, 1.30]
+    stats: [strength, agility]
     text:
       - '半秒內向前連砍七刀，再補一刀收尾並拖慢敵人。'
       - '{reach} 格內的分身會撲上來一起收尾。'
@@ -89,6 +91,7 @@ talents:
     cooldown: 13
     mana: 12
     power: [0.90, 1.05, 1.20]
+    stats: [agility, spirit]
     text:
       - '丟出煙幕，罩住 {radius} 格，維持 {duration} 秒。'
       - '煙裡的敵人變慢、變弱，小怪會忘記要打誰。'
@@ -179,6 +182,7 @@ talents:
     cooldown: 75
     mana: 45
     power: 5.6
+    stats: [strength, agility]
     text:
       - '閃到準星上的敵人背後砍一刀。{seconds} 秒內共 {cuts} 刀，'
       - '再按就砍下一個。敵人血越少越痛，最多兩倍。'
@@ -216,6 +220,7 @@ talents:
     cooldown: 14
     mana: 8
     power: [0.95, 1.08, 1.20]
+    stats: [agility, magic]
     text:
       - '{duration} 秒內，你的普攻和分身的刀都帶毒。'
       - '每一劑毒發作 4 秒，最多疊 5 劑。'
@@ -236,6 +241,7 @@ talents:
     cooldown: 13
     mana: 8
     power: [0.95, 1.08, 1.20]
+    stats: [agility, defense]
     text:
       - '{wait} 秒內，下一次挨打由草人承受，火和毒不算。'
       - '看得見 {range} 格內的對方，就閃到他背後，留下分身，'

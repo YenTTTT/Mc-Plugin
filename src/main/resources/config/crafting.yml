@@ -27,6 +27,8 @@ upgrade:
 #   color accent block   武器特效用的主色、亮色、碎片方塊
 #   effect    這個傳承的武器都有的小特性，種類見 docs/WEAPONS.md。
 #             power 和 heal 寫的是「一秒打一下」的武器要多少，打得快的武器會自動除回去；燒傷不會疊加，所以照寫的算
+#   stats     這個傳承的東西另外加哪種屬性，寫一種或兩種（strength magic agility vitality defense spirit）。
+#             武器加的是「那種武器吃的屬性」和這裡第一個跟它不一樣的；防具、戒指、項鍊每件多加一種，寫兩種就輪流
 #   lean      防具和飾品的個性：把多少 from 換成 to，總點數不變
 #   primary   每個部位加哪一種主屬性。三個同盟剛好錯開：四階以後，任何流派在每個部位都挑得到自己的屬性
 #   tiers     craft 誰做的　tool / wear 看起來是哪一種材質　trim 紋飾　weapons / wears 物品上的那句話
@@ -39,6 +41,7 @@ lines:
     accent: '#FFF1C2'
     block: gold_block
     effect: {type: light, every: 5, heal: 0.012, range: 10}
+    stats: [spirit]
     lean: {from: DEFENSE, to: SPIRIT, share: 0.25}
     primary: {helmet: INTELLIGENCE, chestplate: STRENGTH, leggings: AGILITY, boots: AGILITY, ring: STRENGTH, necklace: INTELLIGENCE}
     tiers:
@@ -104,6 +107,7 @@ lines:
     accent: '#E0B088'
     block: copper_block
     effect: {type: pierce, armor: 0.15, every: 5, power: 0.2}
+    stats: [defense]
     lean: {from: VITALITY, to: DEFENSE, share: 1}
     primary: {helmet: STRENGTH, chestplate: INTELLIGENCE, leggings: STRENGTH, boots: INTELLIGENCE, ring: AGILITY, necklace: AGILITY}
     tiers:
@@ -151,6 +155,7 @@ lines:
     accent: '#FFB45A'
     block: magma_block
     effect: {type: burn, power: 0.15, seconds: 3}
+    stats: [vitality]
     lean: {from: DEFENSE, to: VITALITY, share: 0.25}
     primary: {helmet: AGILITY, chestplate: AGILITY, leggings: INTELLIGENCE, boots: STRENGTH, ring: INTELLIGENCE, necklace: STRENGTH}
     tiers:
@@ -189,6 +194,7 @@ lines:
     accent: '#5FD3D3'
     block: smooth_stone
     effect: {type: echo, every: 5, power: 0.25}
+    stats: [agility, spirit]
     lean: {from: DEFENSE, to: VITALITY, share: 0}
     primary: {helmet: INTELLIGENCE, chestplate: STRENGTH, leggings: AGILITY, boots: STRENGTH, ring: AGILITY, necklace: INTELLIGENCE}
     tiers:

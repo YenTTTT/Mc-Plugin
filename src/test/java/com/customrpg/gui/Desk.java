@@ -39,6 +39,7 @@ public final class Desk {
     public Inventory open;
     private final Map<Inventory, ItemStack[]> contents = new HashMap<>();
     private ItemStack held;
+    public final WeaponManager weapons = mock(WeaponManager.class);
 
     public Desk(Path home) {
         Logger log = Logger.getAnonymousLogger(); log.setUseParentHandlers(false);
@@ -54,7 +55,7 @@ public final class Desk {
             return item;
         });
         stats = new PlayerStatsManager(plugin); when(plugin.getPlayerStatsManager()).thenReturn(stats);
-        when(plugin.getWeaponManager()).thenReturn(mock(WeaponManager.class)); when(plugin.getTalentManager()).thenReturn(talents); when(plugin.getEquipmentManager()).thenReturn(mock(EquipmentManager.class));
+        when(plugin.getWeaponManager()).thenReturn(weapons); when(weapons.category(any())).thenAnswer(call -> WeaponManager.WeaponCategory.detectFromMaterial(call.<ItemStack>getArgument(0).getType(), false)); when(plugin.getTalentManager()).thenReturn(talents); when(plugin.getEquipmentManager()).thenReturn(mock(EquipmentManager.class));
         when(talents.getPlayerTalents(any(Player.class))).thenReturn(learned);
         balance = new CombatBalance(plugin, () -> 1); when(plugin.getCombatBalance()).thenReturn(balance);
         player = player("Mira", true);

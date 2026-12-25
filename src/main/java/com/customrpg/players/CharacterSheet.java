@@ -9,7 +9,7 @@ import org.bukkit.entity.Player;
  * @param health what is earned; above the limit of the server it counts as smaller blows
  * @param hit an average hit with the weapon in hand, critical ones included
  * @param perSecond the same for a second in which every hit lands
- * @param skill one second of fighting, the unit (k) all skills are written in
+ * @param skill what 100% of a skill deals that grows with the highest attribute
  */
 public record CharacterSheet(double health, double reduction, double crit, double hit, double perSecond, double skill, double mana, double regen) {
     public static CharacterSheet of(CustomRPG plugin, Player player) {
@@ -17,7 +17,7 @@ public record CharacterSheet(double health, double reduction, double crit, doubl
         PlayerStats stats = manager.getStats(player);
         var attack = plugin.getCombatBalance().calculate(player, player.getInventory().getItemInMainHand(), 1, 1);
         return new CharacterSheet(BalancePlayerRules.maxHealth(stats) * BalancePlayerRules.beyondLimit(stats), InitialBalanceModel.reduction(stats.getLevel(), stats.getTotalDefense() + stats.getBonusDefenseValue()),
-                attack.critChance(), attack.expectedHit(), attack.expectedHit() * attack.weapon().attacksPerSecond, plugin.getCombatBalance().skillDps(player),
+                attack.critChance(), attack.expectedHit(), attack.expectedHit() * attack.weapon().attacksPerSecond, plugin.getCombatBalance().skillSecond(player, Scaling.BEST),
                 manager.maxMana(player), manager.manaRegen(player));
     }
     /** The same player with more points in one attribute. Nothing about the player changes. */

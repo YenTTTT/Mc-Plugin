@@ -1,5 +1,6 @@
 # 風獵者之道
-# 威力 power：整招全部命中一個目標時，相當於幾秒的普攻傷害（1.0 = 一秒）。大絕上限 8，一般技能上限 2.5。
+# 威力 power：整招全部命中一個目標時打多少，1.0 就是 /stats 裡的「技能 100%」。大絕上限 8，一般技能上限 2.5。
+# stats：有寫的技能，把這兩種屬性加起來算（體力和防禦只算一半）；沒寫的看最高的那種。加起來比最高的那種低，就用最高的。
 # 風門的加成另外算：一支箭穿過一道門約多三成威力，兩道約多五成。
 # 說明 text 可以寫 {數值名稱}，例如 {range}；加 % 會顯示成百分比。
 branch: BOW
@@ -38,6 +39,7 @@ talents:
     cooldown: 6
     mana: 5
     power: [0.36, 0.42, 0.48]
+    stats: [agility, magic]
     text:
       - '在前方 {ahead} 格立起一道風門，正對你看的方向。'
       - '開門的那陣風會吹退門前 {gust} 格內的敵人。'
@@ -54,6 +56,7 @@ talents:
     cooldown: 8
     mana: 9
     power: [1.00, 1.14, 1.28]
+    stats: [agility, strength]
     text:
       - '屏住半口氣，射出貫穿一切的重箭。'
       - '在第一個中箭的敵人面前留下一道風門。'
@@ -125,6 +128,7 @@ talents:
     cooldown: 14
     mana: 10
     power: [0.80, 0.92, 1.04]
+    stats: [agility, spirit]
     text:
       - '放出風鷹盯住目標 {duration} 秒，弓弩的箭會轉向牠。'
       - '技能箭也是，除非你正瞄著別人。'
@@ -179,6 +183,7 @@ talents:
     cooldown: 90
     mana: 50
     power: 5.4
+    stats: [agility, magic]
     text:
       - '飛 {seconds} 秒，最高 {height} 格。揮手或放箭就射出風箭。'
       - '兩道風門跟在你前面，風箭會先分裂再貫穿。'
@@ -213,6 +218,7 @@ talents:
     cooldown: 8
     mana: 8
     power: [0.92, 1.06, 1.20]
+    stats: [strength, agility]
     text:
       - '把面前 {reach} 格的敵人往前踢飛 {back} 格，再補一箭。'
       - '敵人飛過風門會再射出 {through} 格，多受 {bonus%} 威力。'

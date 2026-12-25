@@ -47,11 +47,21 @@ class OwnedFireDamageTest {
         try(var guard=mockStatic(SkillDamageGuard.class)) {
             listener.attributeFireTick(event);
             assertTrue(event.isCancelled());
-            double expected=balance.skillDps(owner)*DamagePool.DOT.refill;
-            guard.verify(()->SkillDamageGuard.damageFireTick(target,expected,owner));
+            double expected=balance.swingSecond(owner)*DamagePool.DOT.refill;
+            guard.verify(()->SkillDamageGuard.damageFireTick(target,expected,owner,0));
             // A recursive typed event is entity-attributed and is never converted a second time.
             listener.attributeFireTick(BalanceTestFixtures.damage(owner,target,expected));
             guard.verifyNoMoreInteractions();
+        }
+    }
+    @Test void fireLitByASkillHurtsLikeASkill() {
+        var events=mock(org.bukkit.plugin.PluginManager.class); var server=plugin.getServer(); when(server.getPluginManager()).thenReturn(events);
+        doAnswer(call->{ if (call.getArgument(0) instanceof EntityCombustByEntityEvent event) listener.onIgnite(event); return null; }).when(events).callEvent(any());
+        double unit=balance.skillSecond(owner,com.customrpg.players.Scaling.BEST); balance.ignite(owner,target,100,unit);
+        try(var guard=mockStatic(SkillDamageGuard.class)) {
+            listener.attributeFireTick(tick()); guard.verify(()->SkillDamageGuard.damageFireTick(target,unit*DamagePool.DOT.refill,owner,unit));
+            // Flint and steel afterwards: plain fire again.
+            ignite(10); listener.attributeFireTick(tick()); double plain=balance.swingSecond(owner)*DamagePool.DOT.refill; guard.verify(()->SkillDamageGuard.damageFireTick(target,plain,owner,0));
         }
     }
     @Test void cancelledExpiredAndUnownedFireCannotCreateAnotherHit() {
@@ -73,7 +83,7 @@ class OwnedFireDamageTest {
         listener.onIgnite(newIgnition);
         try(var guard=mockStatic(SkillDamageGuard.class)) {
             listener.attributeFireTick(tick());
-            guard.verify(()->SkillDamageGuard.damageFireTick(eq(target),anyDouble(),eq(second)));
+            guard.verify(()->SkillDamageGuard.damageFireTick(eq(target),anyDouble(),eq(second),anyDouble()));
             var natural=mock(EntityCombustEvent.class); when(natural.getEntity()).thenReturn(target); when(natural.getDuration()).thenReturn(5f);
             listener.onIgnite(natural); var event=tick(); listener.attributeFireTick(event); assertFalse(event.isCancelled());
             guard.verifyNoMoreInteractions();
@@ -89,7 +99,7 @@ class OwnedFireDamageTest {
         }
     }
     @Test void attributedFireUsesOneBudgetReservationWhichCancellationRefunds() {
-        double dps=balance.skillDps(owner);
+        double dps=balance.swingSecond(owner);
         var first=BalanceTestFixtures.damage(owner,target,dps);
         // Same normalized marker used by the typed fire damage path.
         doAnswer(i->{listener.startDamage(first);listener.onDamage(first);return null;}).when(target).damage(dps,owner);

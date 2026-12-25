@@ -16,8 +16,8 @@ Paper 1.21.11 的 MMORPG 插件，加上一張用 Python 生成的 1536 × 1536 
 | 天賦 | 17 系、289 個，每一系 10 招主動、1 個大絕、3 個被動、3 個變招，有別系沒有的招牌機制和攻擊方式 | [plugin-spec](docs/plugin-spec.md)、[TALENT_LIST](docs/TALENT_LIST.md) |
 | 怪物 | 71 種和 8 個首領，24 種會預警的招式，分布在 18 個怪物區 | [MOB_ABILITIES](docs/MOB_ABILITIES.md) |
 | 首領 | 8 場，每一場要學不一樣的事 | [BOSSES](docs/BOSSES.md) |
-| 武器 | 68 把，每一把有自己的絕招，放出去以後還能再按一次 | [WEAPONS](docs/WEAPONS.md)、[WEAPON_ARTS](docs/WEAPON_ARTS.md) |
-| 裝備 | 14 套、32 件飾品，效果都真的會動 | [EQUIPMENT](docs/EQUIPMENT.md) |
+| 武器 | 68 把，拿在手上加兩種屬性。每一把有自己的絕招，放出去以後還能再按一次 | [WEAPONS](docs/WEAPONS.md)、[WEAPON_ARTS](docs/WEAPON_ARTS.md) |
+| 裝備 | 14 套、32 件飾品，每一件都加屬性，效果都真的會動 | [EQUIPMENT](docs/EQUIPMENT.md) |
 | 合成與商店 | 196 件可以合成的裝備、10 種藥水和飲料、22 家店 | [CRAFTING_AND_SHOPS](docs/CRAFTING_AND_SHOPS.md) |
 | 路邊 | 37 個地點，從祝福碑到會走路的旅人 | [ROADSIDE](docs/ROADSIDE.md) |
 | 世界事件 | 8 種，全部不會改動方塊 | [WORLD_EVENTS](docs/WORLD_EVENTS.md) |
@@ -65,7 +65,8 @@ Paper 1.21.11 的 MMORPG 插件，加上一張用 Python 生成的 1536 × 1536 
 |---|---|---|
 | 主線獎勵、人物、傳送石、怪物區 | `crown/*.yml` | `/crown reload` |
 | 首領 | `crown/bosses.yml` | `/crown reload` |
-| 天賦 | `config/talents/<系>.yml` | `/talent reload` |
+| 所有技能一起變強或變弱 | `config/config.yml` 的 `balance.skill-damage` | `/crown reload` |
+| 天賦，和每一招看哪種屬性（`stats`） | `config/talents/<系>.yml` | `/talent reload` |
 | 種族、天性、種族技能 | `config/races.yml` | `/race reload` |
 | 怪物 | `config/mobs/*.yml` | `/custommob reload` |
 | 武器 | `config/weapons/*.yml` | `/weapon reload` |

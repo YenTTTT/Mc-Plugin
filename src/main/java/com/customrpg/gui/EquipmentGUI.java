@@ -4,6 +4,7 @@ import com.customrpg.CustomRPG;
 import com.customrpg.equipment.*;
 import com.customrpg.equipment.EquipmentSlot;
 import com.customrpg.items.Purse;
+import com.customrpg.items.weapon.WeaponText;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.*;
 import org.bukkit.Material;
@@ -150,13 +151,14 @@ public final class EquipmentGUI implements Listener {
     }
     private ItemStack totals(Player player, int level) {
         var totals = equipment.totals(player);
-        var own = EquipmentManager.primary(plugin.getPlayerStatsManager().getStats(player));
+        var own = equipment.primary(player);
         List<Component> lore = new ArrayList<>();
         new TreeMap<>(totals.values()).forEach((attribute, value) -> lore.add(
                 plain(attribute.getDisplayName() + (attribute == EquipmentAttribute.PRIMARY ? "（你的是" + own.getDisplayName() + "）" : "") + " ", GREY).append(plain("+" + EquipmentText.number(value), WHITE))));
         if (lore.isEmpty()) lore.add(plain("身上什麼都沒有。風很涼。", GREY));
+        lore.add(plain("手上的武器　", GREY).append(totals.weapon().isEmpty() ? plain("沒有加屬性", DIM) : WeaponText.stats(totals.weapon())));
         lore.add(Component.empty());
-        lore.add(plain("你這個等級，裝備最多算 " + totals.cap() + " 點", DIM));
+        lore.add(plain("你這個等級，裝備加武器最多算 " + totals.cap() + " 點", DIM));
         if (totals.capped()) lore.add(plain("現在有 " + EquipmentText.number(totals.sum()) + " 點，多的沒有用", BAD));
         return icon("armor_stand", plain("身上的裝備　Lv." + level, GOLD), lore);
     }
@@ -220,7 +222,7 @@ public final class EquipmentGUI implements Listener {
     private ItemStack enhancing(Player player, EquipmentSlot chosen) {
         EquipmentData data = chosen == null ? null : equipment.toEquipmentData(equipment.worn(player, chosen), chosen);
         if (data == null || data.getId().isEmpty()) return icon("anvil", plain("強化", GREY),
-                List.of(plain(chosen == null ? "先用右鍵點一件身上的裝備" : "這件不能強化", GREY), plain("只有帶屬性的能強化：防具、戒指、項鍊", DIM)));
+                List.of(plain(chosen == null ? "先用右鍵點一件身上的裝備" : "這件不能強化", GREY), plain("有名字的防具和飾品都能強化，原版盔甲不行", DIM)));
         List<Component> lore = new ArrayList<>();
         lore.add(EquipmentText.name(data));
         if (data.getBaseAttributes().isEmpty()) lore.add(plain("它不帶屬性，強化沒有東西可以加", GREY));

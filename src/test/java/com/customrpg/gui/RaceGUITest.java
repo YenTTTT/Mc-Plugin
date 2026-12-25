@@ -1,6 +1,7 @@
 package com.customrpg.gui;
 
 import com.customrpg.CustomRPG;
+import com.customrpg.balance.CombatBalance;
 import com.customrpg.managers.PlayerStatsManager;
 import com.customrpg.players.PlayerStats;
 import com.customrpg.races.*;
@@ -36,6 +37,7 @@ class RaceGUITest {
         when(races.getPlayerRaceId(player)).thenAnswer(i -> own); when(races.hasRace(player)).thenAnswer(i -> own != null); when(races.getPlayerRaceData(player)).thenAnswer(i -> all.get(own));
         when(races.choosePlayerRace(eq(player), any())).thenAnswer(i -> { own = i.getArgument(1); return true; });
         var stats = mock(PlayerStatsManager.class); when(stats.getStats(player)).thenReturn(state); when(plugin.getPlayerStatsManager()).thenReturn(stats);
+        var balance = mock(CombatBalance.class); when(plugin.getCombatBalance()).thenReturn(balance); when(balance.skillSecond(eq(player), any())).thenReturn(40.0);
         when(plugin.getVfxService()).thenReturn(stage); when(plugin.getTalentTreeGUI()).thenReturn(trees); when(plugin.getRacialSkillManager()).thenReturn(skills);
         when(player.getUniqueId()).thenReturn(UUID.randomUUID()); when(player.getLocation()).thenReturn(new Location(mock(World.class), 0, 64, 0));
         screen = new TestMenus(player); gui = new RaceGUI(plugin, races);
@@ -58,6 +60,14 @@ class RaceGUITest {
         for (String part : List.of("12 秒", "60 秒", "1 級學會")) assertTrue(lore.stream().anyMatch(line -> line.contains(part)), part + " in " + lore);
         assertTrue(screen.lore(4).stream().anyMatch(line -> line.contains("赤焰同盟")));
         click(RaceGUI.BACK, ClickType.LEFT); assertTrue(screen.title().contains("哪一族"));
+    }
+    @Test void theSentenceAndTheSumSayTheSameDamage() {
+        gui.openRace(player, "beastkin"); boolean seen = false;
+        for (int slot = RaceGUI.SKILLS; slot < RaceGUI.SKILLS + 3; slot++) {
+            String lore = String.join("\n", screen.lore(slot)).replaceAll("§.", ""); var sum = java.util.regex.Pattern.compile("全部打中 (\\S+) 傷害").matcher(lore); if (!sum.find()) continue;
+            seen = true; assertTrue(lore.substring(0, sum.start()).contains(sum.group(1) + " 傷害"), lore); assertTrue(lore.contains("看敏捷＋力量") || lore.contains("看"), lore);
+        }
+        assertTrue(seen);
     }
     @Test void whoeverHasAPeopleLandsOnItsPage() {
         gui.openOwn(player); assertTrue(screen.title().contains("哪一族"));

@@ -5,6 +5,7 @@ import com.customrpg.crafting.CraftingCatalog.*;
 import com.customrpg.equipment.EquipmentAttribute;
 import com.customrpg.items.weapon.EffectKind;
 import com.customrpg.mobs.*;
+import com.customrpg.players.Stat;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.junit.jupiter.api.*;
 
@@ -42,13 +43,24 @@ class CraftingCatalogTest {
             assertEquals(Set.of(EquipmentAttribute.STRENGTH, EquipmentAttribute.AGILITY, EquipmentAttribute.INTELLIGENCE), offered, kind + " of tier " + tier);
         }
     }
-    @Test void aLineMovesPointsButNeverMakesAny() {
+    @Test void aLineMovesPointsAndAddsOnlyWhatIsItsOwn() {
         for (Craft craft : catalog.crafts().values()) {
             double sum = catalog.gear().values().stream().filter(gear -> gear.craft() == craft && !gear.kind().weapon())
                     .flatMap(gear -> catalog.equipment(gear).getBaseAttributes().values().stream()).mapToDouble(Double::doubleValue).sum();
-            var budget = InitialBalanceModel.referenceGear(craft.tier().level());
-            assertEquals(budget.primary() + budget.vitality() + budget.defense(), sum, 1e-9, craft.id());
+            var budget = BalanceItemRules.kit(craft.tier().level());
+            double own = catalog.gear().values().stream().filter(gear -> gear.craft() == craft && !gear.kind().weapon())
+                    .mapToDouble(gear -> BalanceItemRules.own(craft.tier().level(), gear.kind().slot(), catalog.equipment(gear).getRarity())).sum();
+            assertEquals(budget.primary() + budget.vitality() + budget.defense() + own, sum, 1e-9, craft.id());
         }
+    }
+    @Test void everyWeaponGivesWhatItFeedsOnAndSomethingOfItsLine() {
+        for (Gear gear : catalog.gear().values()) if (gear.kind().weapon()) {
+            var gives = List.copyOf(catalog.weapon(gear).stats().keySet());
+            assertEquals(2, gives.size(), gear.id()); assertEquals(BalanceItemRules.main(gear.kind().category()), gives.getFirst(), gear.id());
+            assertTrue(gear.craft().line().stats().contains(gives.getLast()), gear.id());
+        }
+        assertEquals(List.of(Stat.STRENGTH, Stat.SPIRIT), List.copyOf(catalog.weapon(catalog.gear().get("dawn_t2_sword")).stats().keySet()));
+        assertEquals(List.of(Stat.AGILITY, Stat.SPIRIT), List.copyOf(catalog.weapon(catalog.gear().get("nameless_t7_bow")).stats().keySet()), "it already gives agility");
     }
     @Test void theTraitOfALineIsWorthAFewPercentOnEveryWeapon() {
         for (Gear gear : catalog.gear().values()) if (gear.kind().weapon()) {

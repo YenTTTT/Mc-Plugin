@@ -1,8 +1,9 @@
 package com.customrpg.gui;
 
 import com.customrpg.CustomRPG;
-import com.customrpg.managers.TalentManager;
-import com.customrpg.players.PlayerTalents;
+import com.customrpg.balance.CombatBalance;
+import com.customrpg.managers.*;
+import com.customrpg.players.*;
 import com.customrpg.talents.*;
 import com.customrpg.talents.runtime.Arena;
 import com.customrpg.testing.TestMenus;
@@ -23,6 +24,7 @@ import static org.mockito.Mockito.*;
 class TalentMenusTest {
     static final TalentTree FIRE = Arena.bundled(TalentBranch.FIRE);
     final PlayerTalents own = new PlayerTalents();
+    final PlayerStats stats = new PlayerStats();
     final List<Runnable> scheduled = new ArrayList<>();
     CustomRPG plugin; TalentManager talents; BukkitVfxService stage; Player player; TalentTreeGUI trees; TalentMainMenuGUI menu; TestMenus screen;
     Talent spark = FIRE.talent("fire_spark"), ultimate = FIRE.talents().values().stream().filter(Talent::ultimate).findFirst().orElseThrow();
@@ -38,6 +40,8 @@ class TalentMenusTest {
         when(player.getUniqueId()).thenReturn(UUID.randomUUID()); when(player.getName()).thenReturn("Yen"); when(player.isOnline()).thenReturn(true);
         when(player.getWorld()).thenReturn(world); when(player.getLocation()).thenAnswer(call -> stand.clone());
         when(talents.getPlayerTalents(player)).thenReturn(own); when(talents.findTalent(any())).thenAnswer(call -> FIRE.talent(call.getArgument(0)));
+        var manager = mock(PlayerStatsManager.class); when(plugin.getPlayerStatsManager()).thenReturn(manager); when(manager.getStats(player)).thenReturn(stats); stats.setMagic(12); stats.setSpirit(6);
+        var balance = mock(CombatBalance.class); when(plugin.getCombatBalance()).thenReturn(balance); when(balance.skillSecond(eq(player), any())).thenAnswer(call -> 2 * call.<Scaling>getArgument(1).points(stats));
         when(talents.getTalentTree(any())).thenAnswer(call -> call.getArgument(0) == TalentBranch.FIRE ? FIRE : TalentTree.empty(call.getArgument(0)));
         screen = new TestMenus(player);
         trees = new TalentTreeGUI(plugin, talents); menu = new TalentMainMenuGUI(plugin, talents, trees); when(plugin.getTalentMainMenuGUI()).thenReturn(menu);
@@ -76,7 +80,7 @@ class TalentMenusTest {
     }
     @Test void aVariantAndItsSkillKnowEachOther() {
         TalentTree tree = new TalentTree(TalentBranch.FIRE, 1, "BLAZE_POWDER", FIRE.signature(), Map.of("fire_spark", spark, "skip", new Talent("skip", "彈火", List.of("打中之後再跳 {hops} 個敵人。"), TalentType.PASSIVE, "",
-                TalentBranch.FIRE, 1, 18, "MAGMA_CREAM", 3, List.of(new Talent.Prerequisite("fire_spark", 3)), 0, 0, new double[0], Map.of("hops", new double[]{2}), "fire_spark")));
+                TalentBranch.FIRE, 1, 18, "MAGMA_CREAM", 3, List.of(new Talent.Prerequisite("fire_spark", 3)), 0, 0, new double[0], Map.of("hops", new double[]{2}), "fire_spark", com.customrpg.players.Scaling.BEST)));
         when(talents.getTalentTree(TalentBranch.FIRE)).thenReturn(tree);
         trees.open(player, TalentBranch.FIRE); assertTrue(screen.name(TalentCatalog.VARIANT_SLOT).contains("變招"));
         assertTrue(screen.lore(18).getFirst().contains("火種彈"), screen.lore(18).toString()); assertTrue(screen.lore(18).stream().anyMatch(line -> line.contains("按 Q")));
@@ -109,11 +113,34 @@ class TalentMenusTest {
         var chest = screen.click(player, 3, ClickType.LEFT); trees.onInventoryClick(chest); verify(chest, never()).setCancelled(anyBoolean());
     }
     @Test void textsShowWhatTheNextPointBuys() {
-        List<String> first = TalentLore.describe(spark, 0), second = TalentLore.describe(spark, 1), last = TalentLore.describe(spark, 3);
+        List<String> first = TalentLore.describe(spark, 0, null), second = TalentLore.describe(spark, 1, null), last = TalentLore.describe(spark, 3, null);
         assertTrue(first.stream().anyMatch(line -> line.contains("50%")) && first.stream().noneMatch(line -> line.contains("→")), first.toString());
         assertTrue(second.stream().anyMatch(line -> line.contains("50%") && line.contains("58%")), second.toString());
         assertTrue(last.stream().anyMatch(line -> line.contains("66%")) && last.stream().noneMatch(line -> line.contains("→")), last.toString());
         for (Talent talent : FIRE.talents().values()) for (int rank = 0; rank <= talent.maxRank(); rank++)
-            for (String line : TalentLore.describe(talent, rank)) assertFalse(line.contains("{"), talent.id() + ": " + line);
+            for (SkillSheet reader : new SkillSheet[]{null, SkillSheet.of(plugin, player)}) for (String line : TalentLore.describe(talent, rank, reader)) assertFalse(line.contains("{"), talent.id() + ": " + line);
+    }
+    @Test void thePageSaysHowMuchASkillHurtsAndWhichAttributesCount() {
+        own.setTalentLevel("fire_spark", 1); trees.open(player, TalentBranch.FIRE);
+        // 100% is 24 for twelve points of magic, and 36 where the six of spirit are added.
+        String page = plain(spark.slot()); assertTrue(page.contains("全部打中 12 → 14 傷害　威力 50% → 58%"), page); assertTrue(page.contains("看最高的屬性，你是魔法 12 點"), page);
+        assertEquals(Scaling.of(Stat.MAGIC, Stat.SPIRIT), ultimate.scaling()); page = plain(ultimate.slot());
+        assertTrue(page.contains("全部打中 " + Math.round(36 * ultimate.power(1)) + " 傷害"), page); assertTrue(page.contains("看魔法＋精神，你有 18 點"), page);
+        assertTrue(plain(TalentCatalog.PLAYER_SLOT).contains("你的技能 100% 是 24 傷害"), plain(TalentCatalog.PLAYER_SLOT));
+        stats.setStrength(40); trees.open(player, TalentBranch.FIRE); page = plain(ultimate.slot()); assertTrue(page.contains("看魔法＋精神，你的力量 40 點比較高，用它"), page);
+    }
+    private String plain(int slot) { return String.join("\n", screen.lore(slot)).replaceAll("§.", ""); }
+    @Test void aboutHalfOfTheSkillsMixAndEveryUltimateDoes() {
+        int mixed = 0, all = 0; Map<Stat, Integer> used = new EnumMap<>(Stat.class);
+        for (TalentBranch branch : TalentBranch.values()) {
+            int here = 0, skills = 0; Set<Scaling> ways = new HashSet<>();
+            for (Talent talent : Arena.bundled(branch).talents().values()) {
+                if (!talent.type().castable() || talent.power(1) <= 0) { assertEquals(Scaling.BEST, talent.scaling(), talent.id() + " deals nothing"); continue; }
+                skills++; if (talent.scaling().mixed().isEmpty()) { assertFalse(talent.ultimate(), talent.id()); continue; }
+                here++; ways.add(talent.scaling()); talent.scaling().mixed().forEach(stat -> used.merge(stat, 1, Integer::sum));
+            }
+            assertTrue(here >= 5 && here < skills - 2, branch + " mixes " + here + " of " + skills); assertTrue(ways.size() >= 3, branch + " always mixes the same: " + ways); mixed += here; all += skills;
+        }
+        assertTrue(mixed > all * .4 && mixed < all * .6, mixed + " of " + all); assertEquals(EnumSet.allOf(Stat.class), used.keySet()); assertTrue(used.values().stream().allMatch(times -> times >= 10), used.toString());
     }
 }

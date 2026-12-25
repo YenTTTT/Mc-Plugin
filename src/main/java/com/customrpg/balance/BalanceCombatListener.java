@@ -34,7 +34,7 @@ public final class BalanceCombatListener implements Listener {
     private final Map<EntityDamageEvent,ExtraDamageBudget.Reservation> monsterReservations=new IdentityHashMap<>();
     private final Map<EntityDamageEvent,UUID> mobAttacks=new IdentityHashMap<>();
     private final Map<UUID,Long> nextMobAttack=new HashMap<>();
-    private record FireOwner(UUID source,long expires) {}
+    private record FireOwner(UUID source,long expires,double unit) {}
     private record Hit(UUID source,UUID target) {}
     private static final long BASIC_GATE=200,ENVIRONMENT_GATE=500;
     private final Map<Hit,Long> basicHits=new HashMap<>();
@@ -211,10 +211,12 @@ public final class BalanceCombatListener implements Listener {
                         reservations.put(event,permit); event.setDamage(Math.min(requested,pending.damage()+permit.damage(pending.baselineDps())));
                     }
                 } else {
-                    double baseline=balance.skillDps(source);
+                    double unit=SkillDamageGuard.unit(source), baseline=unit>0?unit:balance.swingSecond(source);
                     double requested=event.getDamage()*(SkillDamageGuard.isNormalized(source)?1:
                             Math.sqrt(InitialBalanceModel.referenceDps(plugin.getPlayerStatsManager().getStats(source).getLevel())/InitialBalanceModel.referenceDps(1)));
                     requested*=talents()==null?1:talents().controls().incoming(target);
+                    // Skills are made to fell monsters. Between players they stay on a level with weapons.
+                    if (unit>0&&target instanceof Player) { double more=balance.skillPower(); requested/=more; baseline/=more; }
                     var permit=balance.pool(SkillDamageGuard.pool(source)).reserve(source.getUniqueId(),target.getUniqueId(),requested,baseline);
                     reservations.put(event,permit);
                     event.setDamage(Math.max(permit.damage(baseline),Math.min(requested,baseline)*DamagePool.FLOOR));
@@ -390,8 +392,10 @@ public final class BalanceCombatListener implements Listener {
         if (source==null || !source.isOnline() || source.isDead() || !source.getWorld().equals(target.getWorld())
                 || target.isDead()) return;
         // Burning belongs to the one who lit it: it scales with that player, not with how much health the target has.
-        double amount=target instanceof Player victim?event.getDamage()*victim.getMaxHealth()/20:BURN_TICK*balance.skillDps(source);
-        if (Double.isFinite(amount) && amount>0) SkillDamageGuard.damageFireTick(target,amount,source);
+        // Between players it is the plain fire of the game.
+        double unit=target instanceof Player?0:fire.unit;
+        double amount=target instanceof Player victim?event.getDamage()*victim.getMaxHealth()/20:BURN_TICK*(unit>0?unit:balance.swingSecond(source));
+        if (Double.isFinite(amount) && amount>0) SkillDamageGuard.damageFireTick(target,amount,source,unit);
     }
 
     @EventHandler(priority=EventPriority.MONITOR,ignoreCancelled=true)
@@ -401,6 +405,6 @@ public final class BalanceCombatListener implements Listener {
         UUID id=event.getEntity().getUniqueId();
         if (source==null) { fires.remove(id); return; }
         if (fires.containsKey(id) || fires.size()<4096) fires.put(id,
-                new FireOwner(source.getUniqueId(),fireClock.getAsLong()+(long)(Math.min(10,event.getDuration())*1000)+1000));
+                new FireOwner(source.getUniqueId(),fireClock.getAsLong()+(long)(Math.min(10,event.getDuration())*1000)+1000,balance.kindling()));
     }
 }

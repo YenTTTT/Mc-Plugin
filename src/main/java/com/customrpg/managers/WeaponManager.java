@@ -3,6 +3,7 @@ package com.customrpg.managers;
 import com.customrpg.CustomRPG;
 import com.customrpg.balance.BalanceItemRules;
 import com.customrpg.items.weapon.*;
+import com.customrpg.players.Stat;
 import io.papermc.paper.datacomponent.DataComponentTypes;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.*;
@@ -98,6 +99,12 @@ public class WeaponManager {
         return item == null || !item.hasItemMeta() ? null : item.getItemMeta().getPersistentDataContainer().get(ID, PersistentDataType.STRING);
     }
     public WeaponData weapon(ItemStack item) { String id = getWeaponKey(item); return id == null ? null : weapons.get(id); }
+    /** What kind of weapon this is, also for plain ones without an id. */
+    public WeaponCategory category(ItemStack item) {
+        if (item == null || item.getType() == Material.AIR) return WeaponCategory.UNKNOWN;
+        WeaponData weapon = weapon(item);
+        return weapon == null ? WeaponCategory.detectFromMaterial(item.getType(), false) : weapon.getCategory();
+    }
     /** The weapon in the main hand, if its holder is strong enough for it. */
     public WeaponData held(Player player) {
         WeaponData weapon = weapon(player.getInventory().getItemInMainHand());
@@ -214,32 +221,40 @@ public class WeaponManager {
         private final WeaponTheme theme;
         private final WeaponEffect effect;
         private final WeaponArt art;
+        private final List<Stat> gives;
 
         private WeaponData(String key, String displayName, Material material, List<String> lore, boolean glint, Map<String, Object> extra, int minLevel,
-                           WeaponRarity rarity, WeaponCategory category, WeaponTheme theme, WeaponEffect effect, WeaponArt art, String source) {
-            this.key = key; this.displayName = displayName; this.material = material; this.lore = List.copyOf(lore); this.glint = glint; this.extra = extra; this.minLevel = minLevel;
+                           WeaponRarity rarity, WeaponCategory category, WeaponTheme theme, WeaponEffect effect, WeaponArt art, String source, List<Stat> gives) {
+            this.gives = List.copyOf(gives); this.key = key; this.displayName = displayName; this.material = material; this.lore = List.copyOf(lore); this.glint = glint; this.extra = extra; this.minLevel = minLevel;
             this.rarity = rarity; this.category = category; this.theme = theme; this.effect = effect; this.art = art; this.source = source;
         }
-        /** A weapon of the files. */
+        /** A weapon of the files. It gives the attribute it feeds on; see {@link #giving} for more. */
         public WeaponData(String key, String displayName, Material material, List<String> about, int level, WeaponRarity rarity, WeaponCategory category,
                           WeaponTheme theme, WeaponEffect effect, WeaponArt art, String source, boolean glint) {
-            this(key, displayName, material, about, glint, Map.of(), level, rarity, category, theme, effect, art, source);
+            this(key, displayName, material, about, glint, Map.of(), level, rarity, category, theme, effect, art, source, List.of(BalanceItemRules.main(category)));
         }
         /** Gear of the forge. Multiplier, effect name and model number are leftovers of the old format and mean nothing. */
         public WeaponData(String key, String displayName, Material material, double damageMultiplier, String specialEffect, List<String> lore, int customModelData,
                           boolean enchantedGlow, Map<String, Object> extra, int minLevel, WeaponRarity rarity, WeaponCategory category) {
-            this(key, displayName, material, lore, enchantedGlow, extra, minLevel, rarity == null ? WeaponRarity.COMMON : rarity,
-                    category != null ? category : WeaponCategory.detectFromMaterial(material, Boolean.TRUE.equals(extra.get("two-handed"))), WeaponTheme.PLAIN, null, null, null);
+            this(key, displayName, material, lore, enchantedGlow, extra, minLevel, rarity == null ? WeaponRarity.COMMON : rarity, kind(category, material, extra), WeaponTheme.PLAIN, null, null, null,
+                    List.of(BalanceItemRules.main(kind(category, material, extra))));
+        }
+        private static WeaponCategory kind(WeaponCategory category, Material material, Map<String, Object> extra) {
+            return category != null ? category : WeaponCategory.detectFromMaterial(material, Boolean.TRUE.equals(extra.get("two-handed")));
+        }
+        /** The same weapon with one or two attributes of its own, the stronger one first. */
+        public WeaponData giving(List<Stat> gives) {
+            return new WeaponData(key, displayName, material, lore, glint, extra, minLevel, rarity, category, theme, effect, art, source, gives);
         }
         /** The same weapon with colours and an effect of its own. */
         public WeaponData with(WeaponTheme theme, WeaponEffect effect) {
-            return new WeaponData(key, displayName, material, lore, glint, extra, minLevel, rarity, category, theme, effect, art, source);
+            return new WeaponData(key, displayName, material, lore, glint, extra, minLevel, rarity, category, theme, effect, art, source, gives);
         }
         /** The same weapon with the numbers the balance gives it. */
         public WeaponData balanced(int level, Map<String, Object> numbers) {
-            return new WeaponData(key, displayName, material, lore, glint, numbers, level, rarity, category, theme, effect, art, source);
+            return new WeaponData(key, displayName, material, lore, glint, numbers, level, rarity, category, theme, effect, art, source, gives);
         }
-        WeaponData with(WeaponArt art) { return new WeaponData(key, displayName, material, lore, glint, extra, minLevel, rarity, category, theme, effect, art, source); }
+        WeaponData with(WeaponArt art) { return new WeaponData(key, displayName, material, lore, glint, extra, minLevel, rarity, category, theme, effect, art, source, gives); }
 
         public String getKey() { return key; }
         public String getDisplayName() { return displayName; }
@@ -256,6 +271,8 @@ public class WeaponManager {
         public WeaponEffect effect() { return effect; }
         /** Null when the weapon has no skill. */
         public WeaponArt art() { return art; }
+        /** What it adds to whoever holds it in the main hand, the stronger attribute first. */
+        public Map<Stat, Integer> stats() { return BalanceItemRules.held(minLevel, rarity, gives); }
         /** Where it comes from, or null. */
         public String getSource() { return source; }
         public double getDoubleExtra(String key, double fallback) { return extra.get(key) instanceof Number number ? number.doubleValue() : fallback; }

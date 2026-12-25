@@ -746,7 +746,7 @@ public final class FrostSeries extends SeriesRuntime {
             if (!controls.boss(one.body) && (drift.getX() * drift.getX() + drift.getZ() * drift.getZ() > 1e-4 || drift.getY() > .01)) one.body.setVelocity(new Vector(0, Math.min(0, drift.getY()), 0));
         }
     }
-    private void count(Stop stop, Held one) { stop.owe(one, one.tally.take() * stop.cast.value("share") / Math.max(1e-6, dps(stop.cast.source))); }
+    private void count(Stop stop, Held one) { stop.owe(one, stop.cast.worth(one.tally.take()) * stop.cast.value("share")); }
     /** The debt of the dead passes to whoever stands nearest. */
     private void inherit(Stop stop, Held dead) {
         if (!stop.held.remove(dead.body.getUniqueId(), dead)) return;

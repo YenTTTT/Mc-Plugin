@@ -112,7 +112,7 @@ public final class Summons implements Listener {
     public boolean strike(Summon summon, LivingEntity target, double k) {
         if (k <= 0 || !hub.usable(summon.owner()) || !hub.targeting().enemy(summon.owner(), target)) return false;
         double before = com.customrpg.managers.MobManager.getVirtualCurrentHP(target) + target.getAbsorptionAmount();
-        SkillDamageGuard.strike(target, k * hub.plugin().getCombatBalance().skillDps(summon.owner()), summon.owner(), summon.cast.ultimate() ? DamagePool.ULTIMATE : DamagePool.TALENT);
+        SkillDamageGuard.strike(target, k * summon.cast.unit, summon.owner(), summon.cast.ultimate() ? DamagePool.ULTIMATE : DamagePool.TALENT, summon.cast.counted());
         if (com.customrpg.managers.MobManager.getVirtualCurrentHP(target) + target.getAbsorptionAmount() >= before) return false;
         if (summon.brave) hub.taunts().draw(target, summon.body, LURED);
         return true;

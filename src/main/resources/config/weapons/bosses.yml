@@ -1,5 +1,6 @@
 # 首領的武器。史詩，元帥的是傳說，無名王的是神話。
 # 格式、效果種類和絕招種類都寫在 docs/WEAPONS.md。傷害只看類別和等級，不寫在這裡。
+# stats：拿在手上時加的屬性，第一種加得多，第二種一半；加多少看等級和稀有度。絕招的傷害也看這兩種。
 
 hollow_sword:
   name: 空心劍
@@ -7,6 +8,7 @@ hollow_sword:
   category: sword
   level: 7
   rarity: epic
+  stats: [strength, magic]
   material: iron_sword
   theme: {color: '#8C8FA0', accent: '#E8ECF2', block: iron_block}
   effect: {type: echo, every: 4, power: 0.22}
@@ -37,6 +39,7 @@ millstone_hammer:
   category: two_hand_axe
   level: 7
   rarity: epic
+  stats: [strength, defense]
   material: mace
   theme: {color: '#9A948A', accent: '#E0D8C6', block: smooth_stone}
   effect: {type: stagger, every: 3, push: 0.5, power: 0.3}
@@ -67,6 +70,7 @@ rotheart_bow:
   category: bow
   level: 17
   rarity: epic
+  stats: [agility, magic]
   material: bow
   theme: {color: '#5E7A34', accent: '#C2D67A', block: mangrove_roots}
   effect: {type: venom, power: 0.09, seconds: 3, stacks: 3, spread: 4}
@@ -96,6 +100,7 @@ thirteenth_branch:
   category: staff
   level: 17
   rarity: epic
+  stats: [magic, spirit]
   material: mangrove_propagule
   theme: {color: '#B9D65E', accent: '#FFFFFF', block: oak_leaves}
   effect: {type: light, every: 3, heal: 0.012, range: 12}
@@ -127,6 +132,7 @@ bell_hammer:
   category: two_hand_axe
   level: 26
   rarity: epic
+  stats: [strength, vitality]
   material: mace
   theme: {color: '#E0B64A', accent: '#FFF3C2', block: gold_block}
   effect: {type: toll, every: 13, radius: 5, power: 1}
@@ -157,6 +163,7 @@ clapper_spear:
   category: spear
   level: 26
   rarity: epic
+  stats: [strength, agility]
   material: golden_spear
   theme: {color: '#B87333', accent: '#FFE6A8', block: raw_gold_block}
   effect: {type: shock, every: 3, power: 0.22, range: 5}
@@ -187,6 +194,7 @@ confession_scythe:
   category: two_hand_scythe
   level: 33
   rarity: epic
+  stats: [agility, magic]
   material: netherite_hoe
   theme: {color: '#2E7F7C', accent: '#9FF5E6', block: soul_soil}
   effect: {type: execute, below: 0.25, power: 0.2}
@@ -217,6 +225,7 @@ tomb_key_sword:
   category: sword
   level: 33
   rarity: epic
+  stats: [strength, defense]
   material: golden_sword
   theme: {color: '#C9A43E', accent: '#7FE3DA', block: gilded_blackstone}
   effect: {type: pierce, armor: 0.6, every: 5, power: 0.22}
@@ -246,6 +255,7 @@ champion_greataxe:
   category: two_hand_axe
   level: 40
   rarity: epic
+  stats: [strength, agility]
   material: netherite_axe
   theme: {color: '#B5622A', accent: '#FFD86A', block: red_sandstone}
   effect: {type: cleave, radius: 3, targets: 3, power: 0.12}
@@ -276,6 +286,7 @@ crowd_roar:
   category: two_hand_sword
   level: 40
   rarity: epic
+  stats: [strength, spirit]
   material: golden_sword
   theme: {color: '#D8452E', accent: '#FFE08A', block: red_wool}
   effect: {type: crowd, range: 6, power: 0.025, most: 5}
@@ -307,6 +318,7 @@ weeping_greatsword:
   category: two_hand_sword
   level: 46
   rarity: epic
+  stats: [strength, magic]
   material: golden_sword
   theme: {color: '#E2AE2C', accent: '#FFF6C8', block: gold_block}
   effect: {type: burn, power: 0.33, seconds: 3}
@@ -338,6 +350,7 @@ crucible_staff:
   category: staff
   level: 46
   rarity: epic
+  stats: [magic, vitality]
   material: blaze_rod
   theme: {color: '#E8841C', accent: '#FFF0A8', block: magma_block}
   effect: {type: burn, power: 0.3, seconds: 3}
@@ -367,6 +380,7 @@ truce_sword:
   category: sword
   level: 52
   rarity: legendary
+  stats: [strength, spirit]
   material: diamond_sword
   theme: {color: '#F2F2F2', accent: '#E8B84B', block: white_concrete}
   effect: {type: guard, rest: 6, less: 0.3}
@@ -398,6 +412,7 @@ three_army_bow:
   category: bow
   level: 52
   rarity: legendary
+  stats: [agility, strength]
   material: bow
   theme: {color: '#2B4C9B', accent: '#FFB070', block: white_wool}
   effect: {type: trio, slow: 0.25, power: 0.2, fire: 0.3, seconds: 3}
@@ -430,6 +445,7 @@ crown_of_none:
   category: two_hand_sword
   level: 60
   rarity: mythic
+  stats: [strength, magic]
   material: netherite_sword
   glint: true
   theme: {color: '#B8BCC6', accent: '#FFD86A', block: chiseled_quartz_block}
@@ -462,6 +478,7 @@ lamp_of_thirteen:
   category: staff
   level: 60
   rarity: mythic
+  stats: [magic, spirit]
   material: soul_lantern
   glint: true
   theme: {color: '#5FD3D3', accent: '#FFF2C0', block: sea_lantern}

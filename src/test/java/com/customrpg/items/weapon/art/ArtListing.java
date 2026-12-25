@@ -23,7 +23,7 @@ class ArtListing {
     @Test void write() throws Exception {
         StringBuilder body = new StringBuilder(), numbers = new StringBuilder(); int arts = 0, answers = 0;
         for (String[] file : FILES) {
-            body.append("\n## ").append(file[1]).append("（`").append(file[0]).append(".yml`）\n\n| 武器 | 絕招 | 打法 | 冷卻 | 魔力 | 威力 | 說明 |\n|---|---|---|---|---|---|---|\n");
+            body.append("\n## ").append(file[1]).append("（`").append(file[0]).append(".yml`）\n\n| 武器 | 絕招 | 打法 | 冷卻 | 魔力 | 威力 | 看 | 說明 |\n|---|---|---|---|---|---|---|---|\n");
             for (String id : YamlConfiguration.loadConfiguration(new File("src/main/resources/config/weapons/" + file[0] + ".yml")).getKeys(false)) {
                 WeaponData weapon = stage.weapon(id);
                 if (weapon == null || weapon.art() == null) continue;
@@ -36,7 +36,7 @@ class ArtListing {
         Files.writeString(Path.of(System.getProperty("arts.list")), """
                 # 武器絕招清單
 
-                這份清單由程式從 `src/main/resources/config/weapons/*.yml` 產生，請不要手動修改。威力 100% 等於一秒的普攻傷害。
+                這份清單由程式從 `src/main/resources/config/weapons/*.yml` 產生，請不要手動修改。威力 100% 是多少傷害，看你的等級和屬性，遊戲裡的說明會直接寫出來。「看」是傷害跟著哪種屬性走，兩種的話加起來算。武器拿在手上會加同樣的兩種屬性。
                 重新產生：`mvn test -Dtest=ArtListing -Darts.list=docs/WEAPON_ARTS.md`。按鍵和 YAML 寫法看 [WEAPONS.md](WEAPONS.md)。
 
                 共\s""" + arts + " 招，" + (answers == arts ? "每一招都" : "其中 " + answers + " 招") + "可以再按一次。`↳` 是再按一次會做的事：不花魔力，冷卻也不重算。\n" + body + """
@@ -50,7 +50,7 @@ class ArtListing {
                 """ + numbers);
     }
     private static String row(String weapon, String name, Talent skill, String cooldown, String mana, List<String> text) {
-        return "| " + String.join(" | ", plain(weapon), name, skill.kind(), cooldown, mana, skill.power(1) > 0 ? number(skill.power(1) * 100) + "%" : "", text.stream().map(ArtListing::plain).collect(Collectors.joining("。"))) + " |\n";
+        return "| " + String.join(" | ", plain(weapon), name, skill.kind(), cooldown, mana, skill.power(1) > 0 ? number(skill.power(1) * 100) + "%" : "", skill.power(1) <= 0 ? "" : skill.scaling().mixed().isEmpty() ? "最高的" : skill.scaling().label(), text.stream().map(ArtListing::plain).collect(Collectors.joining("。"))) + " |\n";
     }
     private String ranges(String type) {
         var runtime = stage.arena.hub.all().stream().filter(one -> one instanceof SeriesRuntime series && series.skills().contains(type)).map(SeriesRuntime.class::cast).findFirst().orElseThrow();

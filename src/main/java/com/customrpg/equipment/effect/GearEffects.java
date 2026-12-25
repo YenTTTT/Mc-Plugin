@@ -43,6 +43,7 @@ public final class GearEffects extends SeriesRuntime implements Listener {
 
     public GearEffects(TalentRuntimes hub) { this(hub, Math::random); }
     GearEffects(TalentRuntimes hub, DoubleSupplier random) { super(hub, "gear"); this.random = random; }
+    @Override protected boolean rides() { return true; }
 
     /** From now on exactly this works for the player. */
     public void wear(Player player, Map<String, GearEffect> effects) {

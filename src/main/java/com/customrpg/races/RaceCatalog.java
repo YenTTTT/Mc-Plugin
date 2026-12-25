@@ -1,5 +1,6 @@
 package com.customrpg.races;
 
+import com.customrpg.players.Scaling;
 import com.customrpg.races.people.RaceRuntime;
 import com.customrpg.talents.*;
 import com.customrpg.utils.Explain;
@@ -12,6 +13,7 @@ import java.util.function.*;
 final class RaceCatalog {
     /** Three skills, two keys: something to choose. */
     static final int MOST = 3;
+    private static final String STATS = "skill-stats";
     private static final int HIGHEST = com.customrpg.balance.InitialBalanceModel.MAX_LEVEL;
     private final Function<String, ConfigurationSection> bundled;
     private final Consumer<Talent> check;
@@ -69,9 +71,17 @@ final class RaceCatalog {
             return trait;
         } catch (IllegalArgumentException error) { complain.accept("races." + race + " 的天性不能用：" + Explain.why(error)); return null; }
     }
+    /** The two attributes the skills of this people grow with. Without any, or with false, it is the highest one, as with most talents. */
+    private Scaling stats(String race, ConfigurationSection s) {
+        ConfigurationSection jar = s.contains(STATS) ? null : bundled.apply(race), from = jar == null ? s : jar;
+        if (!from.contains(STATS) || Boolean.FALSE.equals(from.get(STATS))) return Scaling.BEST;
+        try { return TalentCatalog.scaling(from, STATS); }
+        catch (IllegalArgumentException error) { complain.accept("races." + race + " 的 " + STATS + " 不能用，先看最高的屬性：" + Explain.why(error)); return Scaling.BEST; }
+    }
     private List<RaceData.Skill> skills(String race, ConfigurationSection s) {
         ConfigurationSection list = part(race, s, "skills"), old = s.getConfigurationSection("skill");
         List<RaceData.Skill> skills = new ArrayList<>();
+        Scaling usual = stats(race, s);
         if (list != null) for (String id : list.getKeys(false)) try {
             if (skills.size() == MOST) throw new IllegalArgumentException("一個種族最多 " + MOST + " 個技能");
             ConfigurationSection section = list.getConfigurationSection(id);
@@ -81,7 +91,7 @@ final class RaceCatalog {
             if (old != null && !s.contains("skills") && skills.isEmpty()) for (String key : old.getKeys(false)) skill.set(key, old.get(key));
             int level = section.getInt("level", 1);
             Explain.within("level", level, 1, HIGHEST);
-            Talent talent = TalentCatalog.skill(id, skill);
+            Talent talent = TalentCatalog.skill(id, skill, usual);
             check.accept(talent);
             skills.add(new RaceData.Skill(talent, level));
         } catch (IllegalArgumentException error) { complain.accept("races." + race + " 的技能 " + id + " 不能用：" + Explain.why(error)); }

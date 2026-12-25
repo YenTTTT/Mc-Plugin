@@ -379,7 +379,7 @@ public final class NatureSeries extends NatureWilds {
         double yaw = Math.toRadians(seed.host.getBodyYaw()) + (seed.side + 1) / 2 * (seed.side % 2 == 0 ? -1 : 1) * Math.PI / 2;
         return new Vector(Math.sin(yaw), 0, -Math.cos(yaw));
     }
-    /** What the host loses in a second counts by its root, so five friends fill the seed about twice as fast as one, not five times. */
+    /** What the host loses in a second counts by its root, so five friends fill the seed about twice as fast as one, not five times. Skills hurt more than swings, so they feed it better. */
     private void drink(Seed seed) {
         Location at = seed.host.getLocation();
         seed.at = Targeting.chest(seed.host);

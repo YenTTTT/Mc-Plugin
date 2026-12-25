@@ -1,5 +1,6 @@
 # 幫過一個種族以後，那一族的王會給你的東西。全遊戲最有個性的武器。
 # 格式、效果種類和絕招種類都寫在 docs/WEAPONS.md。傷害只看類別和等級，不寫在這裡。
+# stats：拿在手上時加的屬性，第一種加得多，第二種一半；加多少看等級和稀有度。絕招的傷害也看這兩種。
 
 relic_halfling:
   name: 暖爐丘的平底鍋
@@ -7,6 +8,7 @@ relic_halfling:
   category: axe
   level: 6
   rarity: legendary
+  stats: [strength, vitality]
   material: iron_shovel
   theme: {color: '#3E3E46', accent: '#FFD98A', block: campfire}
   effect: {type: stagger, every: 4, push: 0.5, power: 0.3, clang: 1}
@@ -37,6 +39,7 @@ relic_human:
   category: sword
   level: 9
   rarity: legendary
+  stats: [strength, defense]
   material: iron_sword
   theme: {color: '#2B4C9B', accent: '#E8B84B', block: blue_wool}
   effect: {type: guard, rest: 6, less: 0.3}
@@ -68,6 +71,7 @@ relic_elf:
   category: bow
   level: 14
   rarity: legendary
+  stats: [agility, magic]
   material: bow
   theme: {color: '#8FD0A0', accent: '#F2FFF2', block: azalea_leaves}
   effect: {type: momentum, power: 0.02, stacks: 5, speed: 0.1}
@@ -98,6 +102,7 @@ relic_angel:
   category: spear
   level: 18
   rarity: legendary
+  stats: [strength, spirit]
   material: golden_spear
   glint: true
   theme: {color: '#FFE9A8', accent: '#FFFFFF', block: quartz_block}
@@ -129,6 +134,7 @@ relic_dwarf:
   category: two_hand_axe
   level: 21
   rarity: legendary
+  stats: [strength, defense]
   material: mace
   theme: {color: '#B87333', accent: '#FFE0A0', block: anvil}
   effect: {type: stagger, every: 4, push: 0.5, power: 0.4}
@@ -159,6 +165,7 @@ relic_golem:
   category: two_hand_staff
   level: 25
   rarity: legendary
+  stats: [strength, vitality]
   material: heavy_core
   theme: {color: '#8C8F94', accent: '#C9F0E0', block: smooth_stone}
   effect: {type: toll, every: 5, radius: 3, power: 0.35}
@@ -188,6 +195,7 @@ relic_dark_elf:
   category: sword
   level: 28
   rarity: legendary
+  stats: [strength, agility]
   material: diamond_sword
   theme: {color: '#5B2B86', accent: '#E2CFFF', block: amethyst_block}
   effect: {type: backstab, power: 0.08}
@@ -218,6 +226,7 @@ relic_undead:
   category: two_hand_scythe
   level: 29
   rarity: legendary
+  stats: [agility, magic]
   material: diamond_hoe
   theme: {color: '#2F6F6A', accent: '#B0FFF0', block: soul_sand}
   effect: {type: leech, heal: 0.006}
@@ -248,6 +257,7 @@ relic_beast:
   category: sword
   level: 36
   rarity: legendary
+  stats: [strength, agility]
   material: bone
   theme: {color: '#C8CED8', accent: '#FFB070', block: bone_block}
   effect: {type: bleed, power: 0.3, seconds: 3, wither: 0.3}
@@ -278,6 +288,7 @@ relic_orc:
   category: two_hand_axe
   level: 39
   rarity: legendary
+  stats: [strength, vitality]
   material: netherite_axe
   theme: {color: '#B8322A', accent: '#FFC24A', block: red_sandstone}
   effect: {type: fury, power: 0.15}
@@ -308,6 +319,7 @@ relic_dragon:
   category: two_hand_sword
   level: 42
   rarity: legendary
+  stats: [strength, magic]
   material: golden_sword
   theme: {color: '#E84A12', accent: '#FFE27A', block: magma_block}
   effect: {type: burn, power: 0.36, seconds: 3}
@@ -339,6 +351,7 @@ relic_demon:
   category: scythe
   level: 48
   rarity: legendary
+  stats: [agility, magic]
   material: netherite_hoe
   theme: {color: '#8A1F2A', accent: '#FF9A5C', block: red_nether_bricks}
   effect: {type: pact, every: 10, cost: 0.02, power: 0.7}
@@ -369,6 +382,7 @@ relic_nameless:
   category: staff
   level: 60
   rarity: mythic
+  stats: [magic, spirit]
   material: lantern
   glint: true
   theme: {color: '#FFD98A', accent: '#FFFFFF', block: lantern}

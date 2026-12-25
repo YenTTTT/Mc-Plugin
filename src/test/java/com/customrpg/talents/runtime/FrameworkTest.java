@@ -75,7 +75,7 @@ class FrameworkTest {
     @Test void aSecondPressWorksOnceAndOnlyInTime() {
         Talent talent = arena.tree.talent("fire_spark"); AtomicInteger count = new AtomicInteger();
         assertTrue(arena.cast("fire_spark")); assertFalse(arena.again("fire_spark"));
-        Cast own = new Cast(arena.player, "fire_spark", talent, 1, DamagePool.TALENT, 1, 0, "fire_spark");
+        Cast own = new Cast(arena.player, "fire_spark", talent, 1, DamagePool.TALENT, 1, false, 1, 0, "fire_spark");
         series.again(own, 10, count::incrementAndGet); arena.tick(5);
         assertTrue(arena.open("fire_spark")); assertTrue(arena.again("fire_spark")); assertFalse(arena.again("fire_spark")); assertEquals(1, count.get());
         series.again(own, 10, count::incrementAndGet); arena.tick(11); assertFalse(arena.again("fire_spark")); assertEquals(1, count.get());
@@ -203,6 +203,31 @@ class FrameworkTest {
         arena.swing(); assertEquals(1, extra.swings); arena.hub.cast(extra, arena.player, stomp, 1); arena.hub.cancel(arena.player); assertEquals(1, extra.cancelled);
         arena.tick(10); assertEquals(.8, near.taken(), 1e-9, "a cancelled skill never lands");
         arena.hub.controls().stun(arena.player, arena.player, 20); assertFalse(arena.hub.cast(extra, arena.player, stomp, 1));
+    }
+    @Test void aSkillHurtsAsMuchAsItsAttributesSayAndKeepsThatUntilItEnds() {
+        class Extra extends SeriesRuntime {
+            private final boolean rides;
+            Extra(TalentRuntimes hub, String name, boolean rides) { super(hub, name); this.rides = rides; active(name, cast -> { later(cast, 5, () -> hit(cast, near.body, cast.power())); return true; }); }
+            @Override protected boolean rides() { return rides; }
+        }
+        Extra race = arena.hub.add(new Extra(arena.hub, "race", false)), gear = arena.hub.add(new Extra(arena.hub, "gear", true)); var both = com.customrpg.players.Scaling.of(com.customrpg.players.Stat.MAGIC, com.customrpg.players.Stat.SPIRIT);
+        var balance = arena.plugin.getCombatBalance(); org.mockito.Mockito.when(balance.skillSecond(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.eq(both))).thenReturn(3 * Arena.DPS);
+        java.util.function.BiFunction<String, com.customrpg.players.Scaling, Talent> skill = (id, scaling) -> new Talent(id, "踏", List.of("踏"), TalentType.ACTIVE, "", null, 1, 0, "STONE", 0, List.of(), 5, 5, new double[]{.5}, Map.of(), "", scaling);
+        assertTrue(arena.hub.cast(race, arena.player, skill.apply("race", com.customrpg.players.Scaling.BEST), 1)); arena.tick(6); assertEquals(.5, near.taken(), 1e-9);
+        assertTrue(arena.hub.cast(race, arena.player, skill.apply("race", both), 1)); org.mockito.Mockito.when(balance.skillSecond(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.eq(both))).thenReturn(9 * Arena.DPS);
+        arena.tick(6); assertEquals(2, near.taken(), 1e-9, "another weapon in the hand changes nothing about what is already on its way");
+        assertTrue(arena.hub.cast(gear, arena.player, skill.apply("gear", both), 1)); arena.tick(6); assertEquals(2.5, near.taken(), 1e-9, "what rides on basic attacks does not grow with skills");
+    }
+    /** The client was late: for three ticks the runner seems to stand still, then all steps arrive at once. */
+    @Test void aRushJumpsOverNobodyWhenTheStepsArriveTogether() {
+        List<org.bukkit.Location> passed = new ArrayList<>(); boolean[] arrived = {false};
+        SeriesRuntime runner = arena.hub.add(new SeriesRuntime(arena.hub, "runner") {{ active("runner", cast -> rush(cast, new Vector(0, 0, 1), 7, 4, passed::add, () -> arrived[0] = true)); }});
+        var skill = new Talent("runner", "跑", List.of("跑"), TalentType.ACTIVE, "", null, 1, 0, "STONE", 0, List.of(), 5, 5, new double[]{.5}, Map.of(), "", com.customrpg.players.Scaling.BEST);
+        assertTrue(arena.hub.cast(runner, arena.player, skill, 1)); var start = arena.hero.at.clone();
+        for (int i = 0; i < 3; i++) { arena.tick(1); arena.hero.at = start.clone(); arena.hero.velocity = new Vector(); }
+        arena.hero.at = start.clone().add(0, 0, 5.2); arena.tick(1); arena.hero.at = start.clone().add(0, 0, 7); arena.hero.velocity = new Vector(); arena.tick(2); assertTrue(arrived[0]);
+        for (double z = 0; z <= 7; z += .25) { double there = z; assertTrue(passed.stream().anyMatch(at -> Math.abs(at.getZ() - start.getZ() - there) <= .51), "nobody looked at " + z + ": " + passed.stream().map(at -> at.getZ() - start.getZ()).toList()); }
+        assertEquals(List.of(start), SeriesRuntime.between(start.clone().add(40, 0, 0), start), "who was taken somewhere else passed nobody");
     }
     @Test void payingWithHealthNeverKills() {
         arena.hero.health = 30; assertTrue(series.bleed(arena.player, .2)); assertEquals(10, arena.hero.health); assertFalse(series.bleed(arena.player, .2)); assertEquals(10, arena.hero.health);

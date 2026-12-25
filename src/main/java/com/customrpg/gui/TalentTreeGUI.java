@@ -1,8 +1,9 @@
 package com.customrpg.gui;
 
 import com.customrpg.CustomRPG;
+import com.customrpg.listeners.DamageNumbers;
 import com.customrpg.managers.TalentManager;
-import com.customrpg.players.PlayerTalents;
+import com.customrpg.players.*;
 import com.customrpg.talents.*;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
@@ -37,9 +38,10 @@ public class TalentTreeGUI implements Listener {
         inventory.setItem(TalentCatalog.SIGNATURE_SLOT, icon(material(tree.signature().icon()), "§6§l" + tree.signature().name(), card));
         if (tree.talents().values().stream().anyMatch(Talent::variant)) inventory.setItem(TalentCatalog.VARIANT_SLOT, icon(Material.KNOWLEDGE_BOOK, "§d§l變招", List.of(
                 "§7下面這一排不是新技能。", "§7把一招練滿，再花 1 點，", "§7那一招就多一種玩法。", "§7學會就有效，不佔技能槽。")));
-        for (Talent talent : tree.talents().values()) inventory.setItem(talent.slot(), icon(talent, tree, own));
+        SkillSheet reader = SkillSheet.of(plugin, player);
+        for (Talent talent : tree.talents().values()) inventory.setItem(talent.slot(), icon(talent, tree, own, reader));
         inventory.setItem(TalentCatalog.BACK_SLOT, icon(Material.ARROW, "§e返回流派選單", List.of()));
-        inventory.setItem(TalentCatalog.PLAYER_SLOT, summary(player, tree, own));
+        inventory.setItem(TalentCatalog.PLAYER_SLOT, summary(player, tree, own, reader));
         views.put(player.getUniqueId(), new View(inventory, branch));
         player.openInventory(inventory);
     }
@@ -68,11 +70,11 @@ public class TalentTreeGUI implements Listener {
         }
         return item;
     }
-    private ItemStack icon(Talent talent, TalentTree tree, PlayerTalents own) {
+    private ItemStack icon(Talent talent, TalentTree tree, PlayerTalents own, SkillSheet reader) {
         int rank = own.getTalentLevel(talent.id());
         String locked = talent.locked(own.getTalentLevels(), own.points(tree), tree.talents());
         boolean full = rank >= talent.maxRank(), open = rank > 0 || locked == null;
-        List<String> lore = TalentLore.describe(talent, tree, own);
+        List<String> lore = TalentLore.describe(talent, tree, own, reader);
         lore.add("");
         if (full) lore.add("§a已經練滿"); else if (locked != null) lore.add("§c" + locked); else lore.add("§e點擊花 1 點" + (rank == 0 ? "學習" : "升級"));
         if (talent.type().castable() || talent.variant()) lore.add("§7按 Q 看動畫");
@@ -83,12 +85,16 @@ public class TalentTreeGUI implements Listener {
         if (own.carries(talent.id())) { var meta = item.getItemMeta(); if (meta != null) { meta.setEnchantmentGlintOverride(true); item.setItemMeta(meta); } }
         return item;
     }
-    private ItemStack summary(Player player, TalentTree tree, PlayerTalents own) {
+    private ItemStack summary(Player player, TalentTree tree, PlayerTalents own, SkillSheet reader) {
         List<String> lore = new ArrayList<>(List.of("§7可用點數 §e" + own.getAvailablePoints(), "§7此系已投入 §e" + own.points(tree), ""));
         String[] selected = own.getSelectedSkills();
         for (int slot = 0; slot < selected.length; slot++) lore.add("§7" + (slot == 4 ? "F" : String.valueOf(slot + 1)) + "　" + name(selected[slot]));
         lore.add("§75　§f種族技能");
         lore.add("§7Shift＋F　" + name(own.getUltimateSkill()));
+        lore.add("");
+        lore.add("§7你的技能 100% 是 §c" + DamageNumbers.format(reader.damage(1, Scaling.BEST)) + "§7 傷害");
+        lore.add("§8" + reader.feeds(Scaling.BEST));
+        lore.add("§8有些技能把兩種屬性加起來算，寫在那一招上");
         ItemStack head = icon(Material.PLAYER_HEAD, "§b" + player.getName(), lore);
         Face.paint(head, player);
         return head;

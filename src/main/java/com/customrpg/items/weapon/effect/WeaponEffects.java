@@ -43,6 +43,7 @@ public final class WeaponEffects extends SeriesRuntime {
     public final Wards wards;
 
     public WeaponEffects(TalentRuntimes hub) { super(hub, "weapon_effect"); wards = new Wards(hub); }
+    @Override protected boolean rides() { return true; }
 
     /** An ordinary hit with this weapon took effect. */
     public void landed(Player source, WeaponData weapon, LivingEntity target) {

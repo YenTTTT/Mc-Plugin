@@ -1,6 +1,8 @@
 package com.customrpg.items.weapon;
 
+import com.customrpg.balance.BalanceItemRules;
 import com.customrpg.managers.WeaponManager.*;
+import com.customrpg.players.*;
 import com.customrpg.utils.Explain;
 import org.bukkit.Material;
 import org.bukkit.configuration.ConfigurationSection;
@@ -18,7 +20,7 @@ import java.util.*;
 public final class WeaponCatalog {
     /** The files that come with the plugin. The owner may add others beside them. */
     public static final List<String> BUNDLED = List.of("star", "elites", "bosses", "guns", "events", "relics");
-    private static final List<String> KEYS = List.of("name", "about", "category", "level", "rarity", "material", "glint", "theme", "effect", "art", "source");
+    private static final List<String> KEYS = List.of("name", "about", "category", "level", "rarity", "material", "glint", "stats", "theme", "effect", "art", "source");
 
     private final Map<String, WeaponData> weapons = new LinkedHashMap<>();
     private final List<String> problems = new ArrayList<>();
@@ -64,11 +66,24 @@ public final class WeaponCatalog {
         if (theme == null) throw Fields.bad("theme", "沒有寫");
         for (String key : List.of("effect", "art")) if (s.contains(key) && s.getConfigurationSection(key) == null) throw Fields.bad(key, "要寫成 {type: …} 的樣子，沒有就整行拿掉");
         if (s.contains("glint") && !s.isBoolean("glint")) throw Fields.bad("glint", "要寫 true 或 false");
-        WeaponArt skill = art == null ? null : WeaponArt.parse(art, material.name());
+        WeaponCategory category = Fields.choice(s, "", "category", WeaponCategory.class, Arrays.stream(WeaponCategory.values()).filter(c -> c != WeaponCategory.UNKNOWN).toList());
+        List<Stat> gives = s.contains("stats") ? stats(s, 2) : List.of(BalanceItemRules.main(category));
+        WeaponArt skill = art == null ? null : WeaponArt.parse(art, material.name(), Scaling.suiting(gives));
         return new WeaponData(id, Fields.text(s, "name", 16), material, about,
                 (int) Fields.number(s, "", "level", 1, 60),
-                Fields.choice(s, "", "rarity", WeaponRarity.class, List.of(WeaponRarity.values())),
-                Fields.choice(s, "", "category", WeaponCategory.class, Arrays.stream(WeaponCategory.values()).filter(c -> c != WeaponCategory.UNKNOWN).toList()),
-                WeaponTheme.parse(theme), effect == null ? null : WeaponEffect.parse(effect), skill, Fields.text(s, "source", 24), s.getBoolean("glint"));
+                Fields.choice(s, "", "rarity", WeaponRarity.class, List.of(WeaponRarity.values())), category,
+                WeaponTheme.parse(theme), effect == null ? null : WeaponEffect.parse(effect), skill, Fields.text(s, "source", 24), s.getBoolean("glint")).giving(gives);
+    }
+    /** The attributes something gives, the stronger one first. */
+    public static List<Stat> stats(ConfigurationSection s, int most) {
+        List<Stat> stats = new ArrayList<>();
+        for (String word : s.isList("stats") ? s.getStringList("stats") : List.of(s.getString("stats", ""))) {
+            Stat stat = Stat.find(word);
+            if (stat == null) throw Fields.bad("stats", "沒有「" + word + "」這種屬性。可以寫的是 " + Stat.names());
+            if (stats.contains(stat)) throw Fields.bad("stats", stat.label + "寫了兩次");
+            stats.add(stat);
+        }
+        if (stats.isEmpty() || stats.size() > most) throw Fields.bad("stats", most == 1 ? "寫一種屬性" : "寫一種或兩種屬性，第一種加得多");
+        return stats;
     }
 }

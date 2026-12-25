@@ -34,7 +34,7 @@ public final class StatsCommand implements TabExecutor {
                 .append(text("經驗 " + stats.getExp() + "／" + manager.getRequiredExp(stats.getLevel()) + "　沒用的點數：屬性 " + stats.getStatPoints() + "、天賦 " + stats.getTalentPoints())));
         for (Stat stat : Stat.values()) sender.sendMessage(Component.text(stat.label + " " + stat.total(stats), stat.color)
                 .append(text("　自己 " + stat.own(stats) + "　種族 " + stat.race(stats) + "　裝備 " + stat.gear(stats))));
-        sender.sendMessage(text(String.format(Locale.ROOT, "生命 %.0f　魔力 %.0f（每秒 %.2f）　減傷 %.1f%%　暴擊 %.1f%%　武器一下 %.1f　技能一秒份 %.1f",
+        sender.sendMessage(text(String.format(Locale.ROOT, "生命 %.0f　魔力 %.0f（每秒 %.2f）　減傷 %.1f%%　暴擊 %.1f%%　武器一下 %.1f　技能 100%% %.1f",
                 sheet.health(), sheet.mana(), sheet.regen(), sheet.reduction() * 100, sheet.crit() * 100, sheet.hit(), sheet.skill())));
     }
     private static Component text(String text) { return Component.text(text, NamedTextColor.GRAY); }

@@ -12,11 +12,19 @@ import java.util.*;
 
 /** Whenever the bag may have changed, what it adds up to and what its items say is brought up to date. */
 public final class BalanceItemRefresh implements Listener {
+    /** Things reach the hand and leave it on many ways: thrown away, given by a quest, taken by a command. Twice a second is soon enough for those. */
+    private static final int LOOK=10;
     private static final NamespacedKey SPEED=new NamespacedKey("customrpg","balanced_attack_speed");
     private final CustomRPG plugin;
     /** The tick in which somebody's bag changed last. */
     private final Map<UUID,Integer> soon=new HashMap<>(), settled=new HashMap<>();
     public BalanceItemRefresh(CustomRPG plugin) { this.plugin=plugin; }
+    public void start() {
+        plugin.getServer().getScheduler().runTaskTimer(plugin,()->{ for (Player player:plugin.getServer().getOnlinePlayers()) look(player); },LOOK,LOOK);
+    }
+    private void look(Player player) {
+        if (player.isOnline() && !player.isDead() && plugin.getPlayerStatsManager().isDataAvailable(player)) plugin.getEquipmentManager().lookAtHand(player);
+    }
 
     public void updateSpeed(Player player) {
         var attribute=player.getAttribute(Attribute.ATTACK_SPEED);
@@ -57,8 +65,8 @@ public final class BalanceItemRefresh implements Listener {
         plugin.getWeaponManager().refreshRequiredLevelLore(player,level);
         updateSpeed(player);
     }
-    /** Only the hand changed: nothing but the pace of swings depends on it. */
-    private void hand(Player player) { plugin.getServer().getScheduler().runTask(plugin,()->{ if (player.isOnline()) updateSpeed(player); }); }
+    /** Only the hand changed: the pace of swings depends on it, and what the weapon gives to its holder. */
+    private void hand(Player player) { plugin.getServer().getScheduler().runTask(plugin,()->{ if (player.isOnline()) { updateSpeed(player); look(player); } }); }
     @EventHandler(priority=EventPriority.MONITOR) public void join(PlayerJoinEvent event) { afterServer(event.getPlayer()); }
     @EventHandler(priority=EventPriority.MONITOR,ignoreCancelled=true) public void held(PlayerItemHeldEvent event) { hand(event.getPlayer()); }
     @EventHandler(priority=EventPriority.MONITOR,ignoreCancelled=true) public void swap(PlayerSwapHandItemsEvent event) { hand(event.getPlayer()); }

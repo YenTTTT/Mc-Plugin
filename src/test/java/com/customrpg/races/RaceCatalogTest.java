@@ -1,5 +1,6 @@
 package com.customrpg.races;
 
+import com.customrpg.players.*;
 import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.junit.jupiter.api.Test;
@@ -32,6 +33,16 @@ class RaceCatalogTest {
         assertEquals(List.of("elf_wind 1", "elf_leaves 10"), ids(elf)); var first = elf.getSkills().getFirst().talent(); assertEquals("強風", first.name()); assertEquals(60, first.cooldown()); assertEquals(.5, first.value("speed", 1)); assertEquals("強化", first.kind());
         assertEquals("葉", elf.getSkills().get(1).talent().name()); assertEquals("記性很好", elf.getTrait().name()); assertEquals(List.of(), problems);
     }
+    /** All skills of a people grow with the same two attributes, unless one says otherwise. */
+    @Test void aPeopleMayAddTwoAttributes() {
+        String jar = JAR.replace("elf: {", "elf: {skill-stats: [agility, magic], "); Scaling both = Scaling.of(Stat.AGILITY, Stat.MAGIC);
+        assertEquals(List.of(Scaling.BEST, Scaling.BEST), scalings(read(JAR, "elf"))); assertEquals(List.of(both, both), scalings(read(jar, "elf")));
+        assertEquals(List.of(both, Scaling.of(Stat.MAGIC, Stat.SPIRIT)), scalings(read(jar.replace("power: 0.5", "power: 0.5, stats: [magic, spirit]"), "elf"))); assertEquals(List.of(), problems);
+        var old = new RaceCatalog(yaml(jar)::getConfigurationSection, gift -> {}, problems::add); assertEquals(List.of(both, both), scalings(old.read(yaml("elf: {name: 舊檔}")).get("elf")), "a file from before");
+        assertEquals(List.of(Scaling.BEST, Scaling.BEST), scalings(old.read(yaml("elf: {skill-stats: false}")).get("elf"))); assertEquals(List.of(), problems);
+        assertEquals(List.of(Scaling.BEST, Scaling.BEST), scalings(read(JAR.replace("elf: {", "elf: {skill-stats: [luck, magic], "), "elf"))); assertTrue(problems.getFirst().contains("skill-stats") && problems.getFirst().contains("luck"), problems.toString());
+    }
+    private static List<Scaling> scalings(RaceData race) { return race.getSkills().stream().map(skill -> skill.talent().scaling()).toList(); }
     @Test void whoeverWantsNoneWritesSo() {
         RaceData elf = read("elf: {trait: false, skills: {}}", "elf"); assertNull(elf.getTrait()); assertEquals(List.of(), elf.getSkills());
         RaceData own = read("pirate: {name: 海盜}", "pirate"); assertNull(own.getTrait()); assertEquals(List.of(), own.getSkills()); assertEquals(List.of(), problems);

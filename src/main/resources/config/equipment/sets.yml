@@ -1,11 +1,14 @@
 # 十四套護甲。改完打 /equipment reload，寫錯的那一套會跳過，原因寫在伺服器紀錄裡。格式和每種效果見 docs/EQUIPMENT.md。
 # look：[材質, 染色或 紋飾/紋飾材料]。材質寫 leather、chainmail、iron、golden、diamond、netherite。
-# pieces：[名字, 一句話]。two、four：穿兩件、四件時多出來的效果。屬性只看等級，不用寫。
+# pieces：[名字, 一句話]。two、four：穿兩件、四件時多出來的效果。
+# 每件都有體力、防禦和「專長」（加到穿的人最高的那種屬性）。stats 是這一套另外加的，寫兩種的話頭盔護腿加第一種、胸甲靴子加第二種。
+# 可以寫 strength、magic、agility、vitality、defense、spirit。加多少看等級和稀有度，不用寫。
 
 star:
   name: 拾星村舊衣
   level: 1
   rarity: common
+  stats: [vitality, spirit]
   source: 主線贈送、稻草隊長、史萊姆鎮長
   look:
     helmet: [leather, '#B59A6A']
@@ -24,6 +27,7 @@ mill:
   name: 空甲
   level: 7
   rarity: rare
+  stats: [agility, defense]
   source: 無面斥候長
   look:
     helmet: [chainmail]
@@ -42,6 +46,7 @@ dawn_oath:
   name: 曙光之誓
   level: 15
   rarity: uncommon
+  stats: [spirit, vitality]
   source: 曙光同盟的委託、無面旗手、合成
   look:
     helmet: [iron, host/lapis]
@@ -60,6 +65,7 @@ tree:
   name: 年輪
   level: 17
   rarity: rare
+  stats: [vitality, spirit]
   source: 朽心樹靈
   look:
     helmet: [leather, '#5A4A2E']
@@ -78,6 +84,7 @@ mine:
   name: 第十三下
   level: 26
   rarity: rare
+  stats: [strength, vitality]
   source: 鳴鐘者
   look:
     helmet: [golden, rib/copper]
@@ -96,6 +103,7 @@ deep_oath:
   name: 深岩之誓
   level: 30
   rarity: uncommon
+  stats: [defense, vitality]
   source: 深岩同盟的委託、無面工頭、合成
   look:
     helmet: [iron, sentry/amethyst]
@@ -114,6 +122,7 @@ crypt:
   name: 先王的侍衛
   level: 33
   rarity: epic
+  stats: [vitality, defense]
   source: 守陵王
   look:
     helmet: [golden, ward/diamond]
@@ -132,6 +141,7 @@ moon:
   name: 血月的請帖
   level: 35
   rarity: epic
+  stats: [agility, vitality]
   source: 血月商店、血月伯爵
   look:
     helmet: [leather, '#3A0C12']
@@ -150,6 +160,7 @@ meteor:
   name: 隕鐵
   level: 35
   rarity: epic
+  stats: [magic, spirit]
   source: 隕石商店、隕核守護者
   look:
     helmet: [netherite, bolt/amethyst]
@@ -168,6 +179,7 @@ arena:
   name: 滿場
   level: 40
   rarity: epic
+  stats: [strength, agility]
   source: 血岩鬥技場冠軍
   look:
     helmet: [golden, dune/redstone]
@@ -186,6 +198,7 @@ ember_oath:
   name: 赤焰之誓
   level: 44
   rarity: rare
+  stats: [strength, magic]
   source: 赤焰同盟的委託、熔鬃獸王、焦土之心、合成
   look:
     helmet: [netherite, wild/copper]
@@ -204,6 +217,7 @@ forge:
   name: 泣金
   level: 46
   rarity: epic
+  stats: [magic, defense]
   source: 熔鑄巨像
   look:
     helmet: [golden, flow/resin]
@@ -222,6 +236,7 @@ marshal:
   name: 三色制服
   level: 52
   rarity: legendary
+  stats: [agility, strength]
   source: 無面元帥
   look:
     helmet: [diamond, spire/lapis]
@@ -240,6 +255,7 @@ nameless:
   name: 被刮掉的名字
   level: 58
   rarity: mythic
+  stats: [agility, magic]
   source: 無名王、無名守門人
   look:
     helmet: [netherite, silence/quartz]

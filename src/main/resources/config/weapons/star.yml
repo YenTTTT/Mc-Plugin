@@ -1,5 +1,6 @@
 # 拾星村的八把武器。一級，一點點小脾氣，絕招都是村民平常在做的事。
 # 格式、效果種類和絕招種類都寫在 docs/WEAPONS.md。傷害只看類別和等級，不寫在這裡。
+# stats：拿在手上時加的屬性，第一種加得多，第二種一半；加多少看等級和稀有度。絕招的傷害也看這兩種。
 
 star_sword:
   name: 拾星短劍
@@ -7,6 +8,7 @@ star_sword:
   category: sword
   level: 1
   rarity: common
+  stats: [strength, agility]
   material: iron_sword
   theme: {color: '#C9D2DC', accent: '#FFF3B0', block: iron_block}
   art:
@@ -36,6 +38,7 @@ star_axe:
   category: axe
   level: 1
   rarity: common
+  stats: [strength, vitality]
   material: stone_axe
   theme: {color: '#8A6B3E', accent: '#D8C08A', block: oak_log}
   effect: {type: hunter, prey: plants, power: 0.06}
@@ -66,6 +69,7 @@ star_greatsword:
   category: two_hand_sword
   level: 1
   rarity: common
+  stats: [strength, defense]
   material: wooden_sword
   theme: {color: '#A07845', accent: '#E6C88C', block: oak_planks}
   effect: {type: stagger, every: 5, push: 0.4}
@@ -96,6 +100,7 @@ star_scythe:
   category: scythe
   level: 1
   rarity: common
+  stats: [agility, strength]
   material: stone_hoe
   theme: {color: '#D8B84A', accent: '#FFF0B0', block: hay_block}
   effect: {type: cleave, radius: 2.5, targets: 1, power: 0.06}
@@ -126,6 +131,7 @@ star_spear:
   category: spear
   level: 1
   rarity: common
+  stats: [strength, agility]
   material: wooden_spear
   theme: {color: '#B59A6A', accent: '#FFFFFF', block: white_wool}
   art:
@@ -156,6 +162,7 @@ star_staff:
   category: staff
   level: 1
   rarity: common
+  stats: [magic, spirit]
   material: blaze_rod
   theme: {color: '#F2B84A', accent: '#FFF2C0', block: lantern}
   effect: {type: light, every: 3, heal: 0.01}
@@ -187,6 +194,7 @@ star_bow:
   category: bow
   level: 1
   rarity: common
+  stats: [agility, spirit]
   material: bow
   theme: {color: '#8A6B3E', accent: '#EDE3CC', block: oak_planks}
   art:
@@ -216,6 +224,7 @@ star_musket:
   category: firearm
   level: 1
   rarity: common
+  stats: [agility, magic]
   material: crossbow
   theme: {color: '#D8452E', accent: '#FFD86A', block: red_concrete}
   effect: {type: burn, power: 0.05, seconds: 2, burst: 6, burst-power: 0.15, burst-radius: 2.5}

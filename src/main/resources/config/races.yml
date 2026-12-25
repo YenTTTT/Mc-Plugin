@@ -9,10 +9,12 @@
 #   weapon       武器親和。實際效果限制在 98% 到 102%，不會逼人換武器
 #   passives     被動加成。最多只算到：暴擊率 1%、暴擊傷害 5%、移動速度正負 3%，寫再大也一樣
 #   trait        天性，一直有效。寫成 trait: false 就是沒有
+#   skill-stats  這一族的技能把哪兩種屬性加起來算傷害，例如 [strength, vitality]。體力和防禦只算一半
+#                不寫就看最高的那種；加起來比最高的低，也用最高的。單一個技能可以另外寫 stats
 #   skills       種族技能，最多三個。玩家帶其中兩個，放在數字鍵 5 和 Shift＋5
 #     level      幾級學會
 #     kind       玩法，最多四個字，只用來顯示
-#     power      好好打完，整個技能對一個敵人的傷害，以「一秒普攻」為 1
+#     power      好好打完，整個技能對一個敵人打多少，1 就是 /stats 裡的「技能 100%」
 #     text       說明文字，{名稱} 會換成 values 裡的數字，{名稱%} 換成百分比
 #     values     技能用到的數字。比例寫小數（0.2 是 20%），時間寫秒
 #   enabled      設成 false 可以停用一個種族（已經選了的玩家不受影響）
@@ -72,7 +74,7 @@ races:
           - "跟準心上 {range} 格內的敵人吵三回合。"
           - "他沒空打人；首領和玩家只會傷害 -{weaken%}。"
           - "再按一次：等他說完那一瞬間，回嘴。"
-          - "回三句共 {power}，他啞口無言 {speechless} 秒。"
+          - "回三句共 {power} 傷害，他啞口無言 {speechless} 秒。"
           - "插嘴就算你輸。"
         values: {range: 12, weaken: 0.2, speechless: 1}
       human_ranks:
@@ -88,7 +90,7 @@ races:
           - "盾牆：受到傷害 -{guard%}。"
           - "再按一次：挺槍往前刺，武器傷害 +{bonus%}。"
           - "再按一次：舉盾往外撞，變回盾牆。"
-          - "每 {pause} 秒一道命令，三道都中共 {power}。"
+          - "每 {pause} 秒一道命令，三道都中共 {power} 傷害。"
         values: {seconds: 12, guard: 0.2, bonus: 0.15, pause: 4}
 
   elf:
@@ -110,6 +112,7 @@ races:
         - "他們頭上會長一片小葉子，"
         - "你的普攻對他們傷害 +{bonus%}。"
       values: {enemies: 3, seconds: 20, bonus: 0.08}
+    skill-stats: [agility, magic]
     skills:
       elf_wind:
         level: 1
@@ -146,7 +149,7 @@ races:
         mana: 12
         power: 1.1
         text:
-          - "向準心上 {range} 格內的敵人討債，最多 {power}。"
+          - "向準心上 {range} 格內的敵人討債，最多 {power} 傷害。"
           - "不欠你的也要付 {base%}。{seconds} 秒內打過你的，"
           - "每一下多付 {each%}，最多算 {most} 下。"
           - "你在哪裡挨打，哪裡就有你的影子放箭，"
@@ -171,6 +174,7 @@ races:
         - "對還沒受傷的敵人，"
         - "第一下普攻傷害 +{bonus%}，把他推開一點。"
       values: {bonus: 0.4}
+    skill-stats: [strength, vitality]
     skills:
       orc_roar:
         level: 1
@@ -196,7 +200,7 @@ races:
         power: 1.1
         text:
           - "低頭往前衝 {seconds} 秒，視線只能慢慢帶彎。"
-          - "撞上的第一個敵人扛著走，一共 {power}。"
+          - "撞上的第一個敵人扛著走，一共 {power} 傷害。"
           - "其他人頂開。首領扛不動，就地全力一撞。"
           - "撞牆再加 {wall%}，還會暈 {stun} 秒。"
           - "再按一次：朝視線方向丟出去，沒扛到人就停下。"
@@ -236,6 +240,7 @@ races:
         - "受到的傷害 -{less%}，也不會被推開。"
         - "走一步就垮，轉頭不算。"
       values: {wait: 1.2, less: 0.12}
+    skill-stats: [strength, defense]
     skills:
       dwarf_bulwark:
         level: 1
@@ -260,7 +265,7 @@ races:
         text:
           - "鑽進地下跑 {seconds} 秒，速度 +{speed%}。"
           - "沒人看得到你、打得到你，只看得到一堆土。"
-          - "時間到就破土而出：{radius} 格內 {power}，"
+          - "時間到就破土而出：{radius} 格內 {power} 傷害，"
           - "站得越近飛得越高。出手也會害你冒出來。"
           - "再按一次：現在就出來。"
         values: {seconds: 2.5, speed: 0.4, radius: 2.8}
@@ -300,6 +305,7 @@ races:
         - "還沒還完就殺了誰，剩下的一筆勾銷。"
         - "摔傷、燒傷、中毒不能賒帳。"
       values: {share: 0.25, seconds: 5}
+    skill-stats: [magic, spirit]
     skills:
       undead_drain:
         level: 1
@@ -364,6 +370,7 @@ races:
         - "燃燒 {burn} 秒。同一個敵人每 {pause} 秒一次。"
         - "你受到的火焰和岩漿傷害 -{cool%}。"
       values: {burn: 2, pause: 4, cool: 0.6}
+    skill-stats: [strength, magic]
     skills:
       demon_burst:
         level: 1
@@ -404,7 +411,7 @@ races:
         text:
           - "鑽進 {range} 格內的敵人 {seconds} 秒，沒人碰得到你。"
           - "他會去打你看著的敵人，一下 {blow%}。"
-          - "時間到你炸出來：{power}，旁人受其中 {splash%}。"
+          - "時間到你炸出來：{power} 傷害，旁人受 {splash%}。"
           - "再按一次：提早出來，待越短傷害越少。"
           - "首領和玩家塞不下你，改掛在他背上。"
         values: {range: 12, seconds: 2.5, blow: 0.15, splash: 0.35}
@@ -428,6 +435,7 @@ races:
         - "慢慢飄下去，落地不受傷。"
         - "蹲下就收起來，接著摔。"
       values: {fall: 4}
+    skill-stats: [spirit, magic]
     skills:
       angel_shelter:
         level: 1
@@ -493,6 +501,7 @@ races:
         - "{seconds} 秒沒挨打，一片一片長回來。"
         - "中毒、著火、摔傷不擋。"
       values: {scales: 3, less: 0.2, seconds: 6}
+    skill-stats: [strength, vitality]
     skills:
       dragonkin_wings:
         level: 1
@@ -557,6 +566,7 @@ races:
         - "你隔著牆也聞得到，只有你看得見標記。"
         - "往他們跑的時候快 {speed%}。"
       values: {below: 0.4, range: 24, speed: 0.1}
+    skill-stats: [agility, strength]
     skills:
       beastkin_pounce:
         level: 1
@@ -580,7 +590,7 @@ races:
         power: 0.9
         text:
           - "埋一根骨頭，放 {seconds} 秒，最多 {bones} 根。"
-          - "敵人踩到會被咬，造成 {power}，"
+          - "敵人踩到會被咬，造成 {power} 傷害，"
           - "定住 {hold} 秒（首領只會變慢）。"
           - "受傷時走回來挖：回復 {heal%} 生命，"
           - "{rest} 秒最多吃一根。藏太多會忘記。"
@@ -597,7 +607,7 @@ races:
           - "四腳著地跑 {seconds} 秒，快 {speed%}，"
           - "一格高的地方直接踩上去。"
           - "擦身而過就抓一爪，每個敵人最多兩爪，"
-          - "兩爪共 {power}（第二個人起六成）。"
+          - "兩爪共 {power} 傷害（第二個人起六成）。"
           - "再按一次：撲向準星，補一爪，不跑了。"
         values: {seconds: 6, speed: 0.45}
 
@@ -620,6 +630,7 @@ races:
         - "已經在追你的不會忘，首領不吃這套。"
         - "打過架或用過技能，要先安靜 {quiet} 秒。"
       values: {near: 5, quiet: 5}
+    skill-stats: [magic, agility]
     skills:
       dark_elf_veil:
         level: 1
@@ -645,7 +656,7 @@ races:
         text:
           - "{range} 格內準星上的敵人睡著，最多 {seconds} 秒。"
           - "一受傷就醒，不管是誰打的，"
-          - "而且多痛 {power}。起床氣很重。"
+          - "而且多受 {power} 傷害。起床氣很重。"
           - "首領和玩家只會打瞌睡：慢 {doze%}、"
           - "傷害 -{doze%}，下一擊一樣多痛。"
         values: {range: 14, seconds: 4, doze: 0.25}
@@ -661,7 +672,7 @@ races:
           - "散成一群蛾，{seconds} 秒內往你看的方向飛，"
           - "最遠 {range} 格，誰也碰不到你。"
           - "穿過的敵人慢 {slow%}，持續 {slowed} 秒，"
-          - "碰到和變回來時各咬一口，共 {power}（其他六成）。"
+          - "碰到和變回來都咬，共 {power} 傷害（其他六成）。"
           - "再按一次：馬上變回來。"
         values: {seconds: 1.5, range: 14, slow: 0.3, slowed: 2}
 
@@ -685,6 +696,7 @@ races:
         - "2 點傷害 +{step%}，每多 1 點再 +{step%}。"
         - "6 點傷害 +{six%}。記得裝作是實力。"
       values: {hits: 6, step: 0.1, six: 1}
+    skill-stats: [agility, spirit]
     skills:
       halfling_luck:
         level: 1
@@ -750,6 +762,7 @@ races:
         - "{radius} 格內的敵人受 {hit%} 傷害，每秒最多一次。"
         - "挨打時少退 {firm%}。"
       values: {hit: 0.25, radius: 3, firm: 0.5}
+    skill-stats: [strength, vitality]
     skills:
       golem_quake:
         level: 1

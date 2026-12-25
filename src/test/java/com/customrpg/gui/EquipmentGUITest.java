@@ -1,5 +1,6 @@
 package com.customrpg.gui;
 
+import com.customrpg.balance.BalancePlayerRules;
 import com.customrpg.commands.EquipmentCommand;
 import com.customrpg.equipment.*;
 import com.customrpg.equipment.EquipmentSlot;
@@ -140,7 +141,7 @@ class EquipmentGUITest {
         d.dress("mill_helmet", "mill_boots"); gui.refresh(d.player);
         String set = lore(EquipmentGUI.SETS[0]); assertTrue(set.contains("還缺：" + d.equipment.getEquipmentTemplates().get("mill_chestplate").getName()), set); assertTrue(set.contains("4"), set);
         assertTrue(lore(CHEST).contains(d.equipment.getEquipmentTemplates().get("mill_chestplate").getName()), lore(CHEST));
-        assertTrue(lore(EquipmentGUI.HEAD).contains("裝備最多算")); d.dress("mill_chestplate", "mill_leggings"); gui.refresh(d.player); assertTrue(lore(EquipmentGUI.SETS[0]).contains("一件都沒少"));
+        assertTrue(lore(EquipmentGUI.HEAD).contains("裝備加武器最多算 " + BalancePlayerRules.equipmentCap(d.stats.getLevel()) + " 點"), lore(EquipmentGUI.HEAD)); assertTrue(lore(EquipmentGUI.HEAD).contains("手上的武器　沒有加屬性"), lore(EquipmentGUI.HEAD)); d.dress("mill_chestplate", "mill_leggings"); gui.refresh(d.player); assertTrue(lore(EquipmentGUI.SETS[0]).contains("一件都沒少"));
     }
     @Test void enhancingIsChosenPaidAndShownHonestly() {
         d.stats.setLevel(60); d.dress("nameless_chestplate"); gui.refresh(d.player); click(EquipmentGUI.ENHANCE); assertTrue(d.told.isEmpty());

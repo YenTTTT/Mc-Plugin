@@ -1,6 +1,7 @@
 package com.customrpg.gui;
 
 import com.customrpg.CustomRPG;
+import com.customrpg.players.SkillSheet;
 import com.customrpg.races.*;
 import com.customrpg.talents.Talent;
 import org.bukkit.*;
@@ -84,7 +85,7 @@ public class RaceGUI implements Listener {
         List<Talent> carried = own ? plugin.getRacialSkillManager().carried(player) : List.of(); Map<Integer, String> slots = new HashMap<>();
         for (RaceData.Skill skill : race.getSkills()) {
             int slot = SKILLS + slots.size(); slots.put(slot, skill.talent().id());
-            inventory.setItem(slot, skill(skill, level, own, carried.indexOf(skill.talent())));
+            inventory.setItem(slot, skill(skill, level, own, carried.indexOf(skill.talent()), SkillSheet.of(plugin, player)));
         }
         if (slots.isEmpty()) inventory.setItem(SKILLS + 1, TalentTreeGUI.icon(Material.BOOK, "§7沒有種族技能", List.of("§7至少很誠實。")));
         inventory.setItem(PASSIVES, TalentTreeGUI.icon(Material.BEACON, "§2被動", passiveLore(race)));
@@ -128,10 +129,10 @@ public class RaceGUI implements Listener {
         return TalentTreeGUI.icon(TalentTreeGUI.material(trait.icon()), "§6§l" + trait.name(), lore);
     }
     /** @param key where the player carries it, or -1 */
-    private static ItemStack skill(RaceData.Skill skill, int level, boolean own, int key) {
+    private static ItemStack skill(RaceData.Skill skill, int level, boolean own, int key, SkillSheet reader) {
         Talent talent = skill.talent(); boolean locked = skill.level() > level;
         List<String> lore = new ArrayList<>(TalentLore.describe(talent, 1, !own ? "§8" + skill.level() + " 級學會。學會的技能裡挑兩招帶著" : locked ? "§c" + skill.level() + " 級學會"
-                : key >= 0 ? "§a放在" + RacialSkillManager.KEY_NAMES.get(key) : "§8沒有帶著"));
+                : key >= 0 ? "§a放在" + RacialSkillManager.KEY_NAMES.get(key) : "§8沒有帶著", reader));
         if (own && !locked) lore.add("§7左鍵放到 5，右鍵放到 Shift＋5");
         lore.add("§7按 Q 看動畫");
         ItemStack item = TalentTreeGUI.icon(own && locked ? Material.GRAY_DYE : TalentTreeGUI.material(talent.icon()), (own && locked ? "§7§l" : "§d§l") + talent.name(), lore);

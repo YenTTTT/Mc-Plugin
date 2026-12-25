@@ -22,6 +22,7 @@ public final class SkillDamageGuard {
 
     private static final Set<UUID> TRANSFER_TARGETS = new HashSet<>();
     private static final java.util.Map<UUID, com.customrpg.balance.DamagePool> POOLS = new java.util.HashMap<>();
+    private static final java.util.Map<UUID, Double> UNITS = new java.util.HashMap<>();
 
     private SkillDamageGuard() {
     }
@@ -48,15 +49,20 @@ public final class SkillDamageGuard {
         return POOLS.getOrDefault(source.getUniqueId(),
                 isPeriodic(source) ? com.customrpg.balance.DamagePool.DOT : com.customrpg.balance.DamagePool.PROC);
     }
+    /** What k = 1 is worth for the skill that is hitting right now; 0 for everything that only rides on basic attacks. */
+    public static double unit(Entity source) { return source == null ? 0 : UNITS.getOrDefault(source.getUniqueId(), 0.0); }
+    /** The same for a hit that is measured in seconds of basic attacks. */
+    public static void strike(LivingEntity target, double amount, org.bukkit.entity.Player source, com.customrpg.balance.DamagePool pool) { strike(target, amount, source, pool, 0); }
     /**
      * One talent hit in final RPG damage. It ignores hurt frames, causes no knockback of its own, credits the
-     * player with the kill and spends the given allowance.
+     * player with the kill and spends the given allowance, which counts in the given unit.
      */
-    public static void strike(LivingEntity target, double amount, org.bukkit.entity.Player source, com.customrpg.balance.DamagePool pool) {
+    public static void strike(LivingEntity target, double amount, org.bukkit.entity.Player source, com.customrpg.balance.DamagePool pool, double unit) {
         UUID id = source.getUniqueId();
         boolean active = ACTIVE_SOURCES.add(id), normalized = NORMALIZED_SOURCES.add(id);
         boolean periodic = pool == com.customrpg.balance.DamagePool.DOT && PERIODIC_SOURCES.add(id);
         var outer = POOLS.put(id, pool);
+        Double unitBefore = UNITS.put(id, unit);
         int frames = target.getNoDamageTicks();
         target.setNoDamageTicks(0);
         try {
@@ -66,11 +72,14 @@ public final class SkillDamageGuard {
         } finally {
             target.setNoDamageTicks(frames);
             if (outer == null) POOLS.remove(id); else POOLS.put(id, outer);
+            restore(id, unitBefore);
             if (periodic) PERIODIC_SOURCES.remove(id);
             if (normalized) NORMALIZED_SOURCES.remove(id);
             if (active) ACTIVE_SOURCES.remove(id);
         }
     }
+
+    private static void restore(UUID id, Double unit) { if (unit == null) UNITS.remove(id); else UNITS.put(id, unit); }
 
     private static final java.util.Map<UUID, Double> MONSTER_HITS = new java.util.HashMap<>();
     /** One hit of a monster's ability, in raw RPG damage. It ignores hurt frames and the difficulty setting. */
@@ -103,11 +112,13 @@ public final class SkillDamageGuard {
         return source != null && NORMALIZED_SOURCES.contains(source.getUniqueId());
     }
 
-    /** Replaces one native burn tick, retaining fire immunity and native player kill credit. */
-    public static void damageFireTick(LivingEntity target, double amount, org.bukkit.entity.Player source) {
+    /** Replaces one native burn tick, retaining fire immunity and native player kill credit. The unit is that of the skill that lit it. */
+    public static void damageFireTick(LivingEntity target, double amount, org.bukkit.entity.Player source, double unit) {
         var damageSource = org.bukkit.damage.DamageSource.builder(org.bukkit.damage.DamageType.ON_FIRE)
                 .withCausingEntity(source).withDirectEntity(source).build();
-        damageFireTick(target,amount,source,damageSource);
+        Double before = UNITS.put(source.getUniqueId(), unit);
+        try { damageFireTick(target,amount,source,damageSource); }
+        finally { restore(source.getUniqueId(), before); }
     }
     static void damageFireTick(LivingEntity target, double amount, org.bukkit.entity.Player source,
                                org.bukkit.damage.DamageSource damageSource) {

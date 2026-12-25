@@ -3,6 +3,7 @@ package com.customrpg.balance;
 import com.customrpg.CustomRPG;
 import com.customrpg.managers.WeaponManager;
 import com.customrpg.players.PlayerStats;
+import com.customrpg.players.Scaling;
 import org.bukkit.NamespacedKey;
 import org.bukkit.entity.*;
 import org.bukkit.event.entity.EntityDamageEvent;
@@ -119,18 +120,26 @@ public final class CombatBalance {
         attacks.put(event,new Pending(source,damage,dps,pierce));
     }
     public Pending pending(EntityDamageEvent event) { return attacks.get(event); }
+    /** How many seconds of basic attacks a skill with 100% is worth, unless config.yml says otherwise. */
+    public static final double SKILL_POWER = 2.2;
+    private static final double LEAST_POWER = .5, MOST_POWER = 5;
     /**
-     * What one second of fighting is worth for this character, and the unit every talent is written in.
-     * It uses the best attribute, never the weapon held when a delayed hit arrives. Spirit counts too: a
-     * spirit build hits as hard with skills, and pays for its mana and healing with weak basic attacks.
+     * What one second of basic attacks is worth for this character with the best attribute: the unit of everything that only
+     * rides on them, such as the effects of weapons and gear. It never asks which weapon is held when a delayed hit arrives.
      */
-    public double skillDps(Player player) {
+    public double swingSecond(Player player) { return second(player,Scaling.BEST); }
+    /** What 100% of a skill is worth: such a second with the attributes the skill grows with, times {@link #skillPower}. */
+    public double skillSecond(Player player, Scaling scaling) { return second(player,scaling)*skillPower(); }
+    private double second(Player player, Scaling scaling) {
         var stats=plugin.getPlayerStatsManager().getStats(player);
-        double primary=Math.max(stats.getStrength()+stats.getEquipmentStrength(),
-                Math.max(stats.getMagic()+stats.getEquipmentMagic(),Math.max(stats.getAgility()+stats.getEquipmentAgility(),
-                        stats.getSpirit()+stats.getEquipmentSpirit())));
-        return InitialBalanceModel.expectedDps(stats.getLevel(),InitialBalanceModel.Weapon.SWORD,primary,
-                stats.getAgility()+stats.getEquipmentAgility(),InitialBalanceModel.ACCURACY);
+        return InitialBalanceModel.expectedDps(stats.getLevel(),InitialBalanceModel.Weapon.SWORD,scaling.points(stats),
+                stats.getTotalAgility(),InitialBalanceModel.ACCURACY);
+    }
+    /** From balance.skill-damage in config.yml, read each time so that a change needs no restart. */
+    public double skillPower() {
+        var config=plugin.getConfigManager()==null?null:plugin.getConfigManager().getConfig("config/config.yml");
+        double power=config==null?SKILL_POWER:config.getDouble("balance.skill-damage",SKILL_POWER);
+        return Double.isFinite(power)?Math.clamp(power,LEAST_POWER,MOST_POWER):SKILL_POWER;
     }
     public void finish(EntityDamageEvent event) { attacks.remove(event); }
     public void snapshot(Projectile shot, Attack attack) {
@@ -164,10 +173,17 @@ public final class CombatBalance {
         }
         return 0;
     }
-    public void ignite(Player source,LivingEntity target,int ticks) {
+    private double kindling;
+    /** What k = 1 is worth for the fire that is being lit right now; 0 when nobody said, as with flint and steel. */
+    double kindling() { return kindling; }
+    /** @param unit what k = 1 of the skill is worth that lights the fire: its ticks hurt accordingly */
+    public void ignite(Player source,LivingEntity target,int ticks,double unit) {
         if (target.isDead()||ticks<=0) return;
         var event=new org.bukkit.event.entity.EntityCombustByEntityEvent(source,target,Math.min(200,ticks)/20f);
-        plugin.getServer().getPluginManager().callEvent(event);
+        double outer=kindling;
+        kindling=unit;
+        try { plugin.getServer().getPluginManager().callEvent(event); }
+        finally { kindling=outer; }
         if (!event.isCancelled()&&Float.isFinite(event.getDuration())&&event.getDuration()>0)
             target.setFireTicks(Math.max(target.getFireTicks(),Math.min(200,(int)(event.getDuration()*20))));
     }

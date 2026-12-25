@@ -1,5 +1,6 @@
 package com.customrpg.talents;
 
+import com.customrpg.players.*;
 import com.customrpg.utils.Explain;
 import org.bukkit.Material;
 import org.bukkit.configuration.*;
@@ -12,8 +13,8 @@ import java.util.*;
  */
 public final class TalentCatalog {
     private static final Set<String> KEYS = Set.of("name", "type", "kind", "icon", "slot", "max-rank", "points", "after", "cooldown", "mana",
-            "power", "text", "values", "changes");
-    private static final Set<String> SKILL_KEYS = Set.of("name", "kind", "icon", "cooldown", "mana", "power", "text", "values"), PART_KEYS = Set.of("name", "kind", "power", "text", "values"),
+            "power", "text", "values", "changes", "stats");
+    private static final Set<String> SKILL_KEYS = Set.of("name", "kind", "icon", "cooldown", "mana", "power", "text", "values", "stats"), PART_KEYS = Set.of("name", "kind", "power", "text", "values", "stats"),
             TRAIT_KEYS = Set.of("name", "icon", "text", "values");
     /** The tree view keeps these for navigation, the signature card, the word about variants and the player card. */
     public static final int SIGNATURE_SLOT = 4, VARIANT_SLOT = 9, BACK_SLOT = 45, PLAYER_SLOT = 53;
@@ -52,16 +53,21 @@ public final class TalentCatalog {
         return new TalentTree(branch, version, focus, signature, talents);
     }
 
-    /** A skill that belongs to no tree, such as that of a race or a weapon: one rank, no place in a menu, no conditions. */
-    public static Talent skill(String id, ConfigurationSection s) {
+    public static Talent skill(String id, ConfigurationSection s) { return skill(id, s, Scaling.BEST); }
+    /**
+     * A skill that belongs to no tree, such as that of a race or a weapon: one rank, no place in a menu, no conditions.
+     * @param usual the attributes it grows with unless it names others
+     */
+    public static Talent skill(String id, ConfigurationSection s, Scaling usual) {
         for (String key : s.getKeys(false)) if (!SKILL_KEYS.contains(key)) throw bad(id + "." + key, stranger(SKILL_KEYS));
         return new Talent(id, text(s, "name"), lines(s, "text"), TalentType.ACTIVE, s.contains("kind") ? kind(s) : "", null, 1, 0, item(s, "icon"), 0, List.of(),
-                number(s, "cooldown", .5, 300), number(s, "mana", 0, 200), ranked(s, "power", 1), values(s, 1));
+                number(s, "cooldown", .5, 300), number(s, "mana", 0, 200), ranked(s, "power", 1), values(s, 1), "", scaling(s, usual));
     }
+    public static Talent part(String id, String icon, ConfigurationSection s) { return part(id, icon, s, Scaling.BEST); }
     /** What a second press of such a skill does. It has numbers of its own, but no price and no cooldown. */
-    public static Talent part(String id, String icon, ConfigurationSection s) {
+    public static Talent part(String id, String icon, ConfigurationSection s, Scaling usual) {
         for (String key : s.getKeys(false)) if (!PART_KEYS.contains(key)) throw bad(id + "." + key, stranger(PART_KEYS));
-        return new Talent(id, text(s, "name"), lines(s, "text"), TalentType.ACTIVE, s.contains("kind") ? kind(s) : "", null, 1, 0, icon, 0, List.of(), 0, 0, ranked(s, "power", 1), values(s, 1));
+        return new Talent(id, text(s, "name"), lines(s, "text"), TalentType.ACTIVE, s.contains("kind") ? kind(s) : "", null, 1, 0, icon, 0, List.of(), 0, 0, ranked(s, "power", 1), values(s, 1), "", scaling(s, usual));
     }
     /** What is always on, such as the nature of a race. */
     public static Talent trait(String id, ConfigurationSection s) {
@@ -93,12 +99,26 @@ public final class TalentCatalog {
             catch (NumberFormatException error) { throw bad(id + ".after", "要寫成 代號 或 代號:等級，現在是「" + entry + "」"); }
         }
         boolean active = type.castable();
-        if (!active) for (String key : List.of("kind", "cooldown", "mana", "power")) if (s.contains(key)) throw bad(id + "." + key, "被動天賦用不到，拿掉");
+        if (!active) for (String key : List.of("kind", "cooldown", "mana", "power", "stats")) if (s.contains(key)) throw bad(id + "." + key, "被動天賦用不到，拿掉");
         if (active && s.contains("changes")) throw bad(id + ".changes", "只有被動天賦能改變別的技能");
         return new Talent(id, text(s, "name"), lines(s, "text"), type, active ? kind(s) : "", branch, ranks, (int) number(s, "slot", 0, 53), item(s, "icon"),
                 s.contains("points") ? (int) number(s, "points", 0, 59) : 0, after,
                 active ? number(s, "cooldown", .5, 300) : 0, active ? number(s, "mana", 0, 200) : 0,
-                active ? ranked(s, "power", ranks) : new double[0], values(s, ranks), s.contains("changes") ? text(s, "changes") : "");
+                active ? ranked(s, "power", ranks) : new double[0], values(s, ranks), s.contains("changes") ? text(s, "changes") : "", scaling(s, Scaling.BEST));
+    }
+    /** The two attributes of a mixed skill, or the usual ones when it names none. */
+    private static Scaling scaling(ConfigurationSection s, Scaling usual) { return s.contains("stats") ? scaling(s, "stats") : usual; }
+    /** Two attributes by name, such as [magic, spirit]. */
+    public static Scaling scaling(ConfigurationSection s, String key) {
+        List<Stat> stats = new ArrayList<>();
+        for (String word : s.getStringList(key)) {
+            Stat stat = Stat.find(word);
+            if (stat == null) throw bad(at(s, key), "沒有「" + word + "」這種屬性。可以寫的是 " + Stat.names());
+            stats.add(stat);
+        }
+        if (stats.isEmpty()) throw bad(at(s, key), "要寫成 [屬性, 屬性] 的樣子。可以寫的是 " + Stat.names());
+        try { return new Scaling(stats); }
+        catch (IllegalArgumentException error) { throw bad(at(s, key), error.getMessage()); }
     }
     private static void acyclic(Map<String, Talent> talents, String id, Set<String> path) {
         if (!path.add(id)) throw bad("talents." + id + ".after", "前置天賦繞成一圈，永遠學不到");

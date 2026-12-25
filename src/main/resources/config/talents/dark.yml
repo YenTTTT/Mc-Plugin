@@ -1,5 +1,6 @@
 # 暗黑系
-# 威力 power：整招全部命中一個目標時，相當於幾秒的普攻傷害（1.0 = 一秒）。大絕上限 8，一般技能上限 2.5。
+# 威力 power：整招全部命中一個目標時打多少，1.0 就是 /stats 裡的「技能 100%」。大絕上限 8，一般技能上限 2.5。
+# stats：有寫的技能，把這兩種屬性加起來算（體力和防禦只算一半）；沒寫的看最高的那種。加起來比最高的那種低，就用最高的。
 # 說明 text 可以寫 {數值名稱}，例如 {range}；加 % 會顯示成百分比，例如 {share%}。
 # 一個數字代表每一級都相同；寫成清單就是每一級各一個。
 # 縫影本身的數字（6 個、8 秒、30%）寫在程式裡，這裡的說明文字要跟著改。
@@ -25,6 +26,7 @@ talents:
     cooldown: 6.5
     mana: 8
     power: [1.00, 1.14, 1.28]
+    stats: [agility, magic]
     text:
       - '一把影子剪刀貼著地面，往前剪開 {range} 格。'
       - '剪到的敵人會受傷，影子也被縫住。'
@@ -79,6 +81,7 @@ talents:
     cooldown: 13
     mana: 12
     power: [1.20, 1.36, 1.52]
+    stats: [magic, spirit]
     text:
       - '一塊夜色從天上掉下來，寬 {width} 格，掛 {duration} 秒。'
       - '被蓋到、穿過去或賴著不走的敵人都會受傷、被縫住，'
@@ -131,6 +134,7 @@ talents:
     cooldown: 16
     mana: 10
     power: [0.60, 0.70, 0.80]
+    stats: [magic, defense]
     text:
       - '把影子折成盾，擋下 {shield%} 最大生命的傷害，撐 {duration} 秒。'
       - '打你的敵人會被縫住。'
@@ -185,6 +189,7 @@ talents:
     cooldown: 120
     mana: 60
     power: 5.6
+    stats: [magic, spirit]
     # power 裡有 4.1 是一整晚傳給同一個敵人的上限，1.5 是天亮那一下。
     text:
       - '入夜 {duration} 秒，打一個全都痛：普攻和暗黑技能傳 {share%}。'
@@ -222,6 +227,7 @@ talents:
     cooldown: 9
     mana: 10
     power: [0.96, 1.10, 1.25]
+    stats: [agility, strength]
     # 飛針本身占三成，其餘平分給每一次扯回來。
     text:
       - '長針釘進影子，{duration} 秒內離針超過 {leash} 格就被扯回來、'

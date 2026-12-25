@@ -1,5 +1,7 @@
 # 三十二件飾品。改完打 /equipment reload。格式和每種效果見 docs/EQUIPMENT.md。
-# slot：ring（有兩格，第二格的屬性算一半）、necklace、bracelet、belt、charm、shoulder、cloak。戒指和項鍊另外帶屬性，其他的只有效果。
+# slot：ring（有兩格，第二格的屬性算一半）、necklace、bracelet、belt、charm、shoulder、cloak。
+# stats：這件加哪一種屬性，寫一種：strength、magic、agility、vitality、defense、spirit。加多少看等級和稀有度，不用寫。
+# 戒指和項鍊跟護甲一樣，另外還有體力、防禦和專長。
 # look：看起來是哪個原版物品。它只是樣子，不能拿去吃、拿去種、拿去合成。
 
 straw_hat:
@@ -7,6 +9,7 @@ straw_hat:
   slot: charm
   level: 1
   rarity: common
+  stats: spirit
   look: hay_block
   source: 稻草隊長
   line: 連稻草人看到都會想起自己年輕的時候。
@@ -17,6 +20,7 @@ slime_button:
   slot: ring
   level: 4
   rarity: uncommon
+  stats: vitality
   look: slime_ball
   source: 史萊姆鎮長
   line: 史萊姆沒有衣服。沒有人敢問鈕扣是哪來的。
@@ -27,6 +31,7 @@ mill_weight:
   slot: belt
   level: 6
   rarity: uncommon
+  stats: defense
   look: heavy_core
   source: 無面哨兵
   line: 磨坊主人的祕密。現在是你的了。
@@ -37,6 +42,7 @@ bandit_purse:
   slot: belt
   level: 11
   rarity: uncommon
+  stats: agility
   look: black_bundle
   source: 黑旗軍需官
   line: 袋口縫了兩道，因為他不信任自己的手下。
@@ -47,6 +53,7 @@ mist_veil:
   slot: cloak
   level: 13
   rarity: uncommon
+  stats: agility
   look: phantom_membrane
   source: 霧蛛之母
   line: 不要洗。洗了就沒了。
@@ -57,6 +64,7 @@ ring_of_rings:
   slot: ring
   level: 16
   rarity: uncommon
+  stats: defense
   look: copper_nugget
   source: 年輪守衛
   line: 樹的戒指。樹沒有手指，所以它有很多個。
@@ -67,6 +75,7 @@ two_faced_medal:
   slot: necklace
   level: 21
   rarity: uncommon
+  stats: strength
   look: clock
   source: 無面旗手
   line: 正面寫英雄，背面寫叛徒。看你從哪邊走過來。
@@ -77,6 +86,7 @@ foreman_whistle:
   slot: charm
   level: 25
   rarity: uncommon
+  stats: strength
   look: goat_horn
   source: 無面工頭
   line: 吹一聲開工。沒有下班的吹法。
@@ -87,6 +97,7 @@ bog_bottle:
   slot: charm
   level: 29
   rarity: rare
+  stats: magic
   look: dragon_breath
   source: 提燈沼魂
   line: 瓶塞不要打開。裡面的也這麼說。
@@ -97,6 +108,7 @@ tomb_rosary:
   slot: necklace
   level: 32
   rarity: rare
+  stats: spirit
   look: prismarine_crystals
   source: 陵前傳令
   line: 十二顆玉，一顆骨頭。
@@ -107,6 +119,7 @@ siege_pauldron:
   slot: shoulder
   level: 36
   rarity: rare
+  stats: defense
   look: netherite_scrap
   source: 無面攻城手
   line: 另一邊的還在別人的牆裡。
@@ -117,6 +130,7 @@ mane_cloak:
   slot: cloak
   level: 38
   rarity: rare
+  stats: strength
   look: blaze_powder
   source: 熔鬃獸王
   line: 跑起來的時候會亮。請不要在乾草堆旁邊跑。
@@ -127,6 +141,7 @@ scorch_ember:
   slot: charm
   level: 40
   rarity: rare
+  stats: magic
   look: fire_charge
   source: 焦土之心
   line: 放在口袋裡。對，口袋會破。
@@ -137,6 +152,7 @@ crucible_tongs:
   slot: bracelet
   level: 45
   rarity: rare
+  stats: strength
   look: shears
   source: 無面坩堝
   line: 夾過王冠的那一把。夾的人一直洗手。
@@ -147,6 +163,7 @@ tax_receipt:
   slot: charm
   level: 48
   rarity: rare
+  stats: magic
   look: paper
   source: 裂谷稅吏
   line: '金額欄寫著「待議」。'
@@ -157,6 +174,7 @@ colonel_epaulette:
   slot: shoulder
   level: 51
   rarity: rare
+  stats: strength
   look: yellow_dye
   source: 無面校官
   line: 三顆星，來自三個國家。
@@ -167,6 +185,7 @@ usher_gloves:
   slot: bracelet
   level: 55
   rarity: rare
+  stats: spirit
   look: rabbit_foot
   source: 冠都引座人
   line: 白得很不自然。
@@ -177,6 +196,7 @@ gate_key:
   slot: charm
   level: 58
   rarity: rare
+  stats: defense
   look: trial_key
   source: 無名守門人
   line: 磨得很細了。明天大概就開了。
@@ -187,6 +207,7 @@ hollow_helmet:
   slot: necklace
   level: 7
   rarity: rare
+  stats: agility
   look: chainmail_helmet
   source: 無面斥候長
   line: 靠近耳朵聽，裡面有人在等命令。
@@ -197,6 +218,7 @@ rotheart_seed:
   slot: necklace
   level: 17
   rarity: rare
+  stats: vitality
   look: pitcher_pod
   source: 朽心樹靈
   line: 種下去會長出什麼？精靈說先不要。
@@ -207,6 +229,7 @@ thirteenth_toll:
   slot: ring
   level: 26
   rarity: rare
+  stats: strength
   look: bell
   source: 鳴鐘者
   line: 數到十二就好。
@@ -217,6 +240,7 @@ kings_confession:
   slot: charm
   level: 33
   rarity: epic
+  stats: strength
   look: writable_book
   source: 守陵王
   line: '最後一行寫著「我們睡得很好」。墨水暈開了。'
@@ -227,6 +251,7 @@ champion_belt:
   slot: belt
   level: 40
   rarity: epic
+  stats: strength
   look: lead
   source: 鬥技場冠軍
   line: 太大了。所有人戴都太大。這是傳統。
@@ -237,6 +262,7 @@ gold_tear:
   slot: ring
   level: 46
   rarity: epic
+  stats: vitality
   look: resin_clump
   source: 熔鑄巨像
   line: 它沒有冷過，也沒有乾過。
@@ -247,6 +273,7 @@ truce_ribbon:
   slot: bracelet
   level: 52
   rarity: epic
+  stats: spirit
   look: string
   source: 無面元帥
   line: 三種顏色編在一起。編的人不會編，所以很牢。
@@ -257,6 +284,7 @@ broken_crown:
   slot: necklace
   level: 60
   rarity: legendary
+  stats: vitality
   look: golden_helmet
   source: 無名王
   line: 十二片，拼起來還是差一塊。
@@ -267,6 +295,7 @@ lamp_oil:
   slot: charm
   level: 1
   rarity: common
+  stats: spirit
   look: honey_bottle
   source: 主線贈送
   line: '「路上暗。」他說。他沒有說哪一段路。'
@@ -277,6 +306,7 @@ roadside_charm:
   slot: bracelet
   level: 10
   rarity: uncommon
+  stats: spirit
   look: pink_tulip
   source: 路旁小祠
   line: 每個路過的人打一個結。解不開了，這樣最好。
@@ -287,6 +317,7 @@ golden_plume:
   slot: shoulder
   level: 30
   rarity: epic
+  stats: agility
   look: feather
   source: 金雞聖殿
   line: 牠說是掉的。你看見牠自己拔的。
@@ -297,6 +328,7 @@ moon_tear:
   slot: necklace
   level: 35
   rarity: epic
+  stats: magic
   look: ghast_tear
   source: 血月商店
   line: 她也不想變紅的。
@@ -307,6 +339,7 @@ star_core:
   slot: ring
   level: 35
   rarity: epic
+  stats: magic
   look: nether_star
   source: 隕石商店
   line: 握緊一點，聽得到跳動。放鬆一點，還是聽得到。
@@ -317,6 +350,7 @@ thirteen_pages:
   slot: charm
   level: 60
   rarity: legendary
+  stats: magic
   look: written_book
   source: 集滿所有散落的書頁
   line: 第十三頁是你自己寫的。

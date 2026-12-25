@@ -1,5 +1,8 @@
 package com.customrpg.equipment;
 
+import com.customrpg.managers.WeaponManager;
+import com.customrpg.managers.WeaponManager.*;
+import com.customrpg.players.Stat;
 import com.customrpg.testing.TestItems;
 import org.bukkit.Material;
 import org.bukkit.configuration.serialization.*;
@@ -142,9 +145,41 @@ class EquipmentManagerTest {
         while (d.equipment.enhance(d.player, EquipmentSlot.HELMET).done()) d.bag[0] = TestItems.of(Material.EMERALD, 64);
         assertEquals(data.getRarity().getMaxEnhanceLevel(), EquipmentItems.enhancement(d.bag[39]));
         d.dress(accessory(EquipmentSlot.BELT, 0));
+        assertTrue(d.equipment.enhance(d.player, EquipmentSlot.BELT).done(), "a belt adds something too");
         int purse = d.bag[0].getAmount();
-        assertFalse(d.equipment.enhance(d.player, EquipmentSlot.BELT).done());
+        assertFalse(d.equipment.enhance(d.player, EquipmentSlot.CLOAK).done(), "nothing is worn there");
         assertEquals(purse, d.bag[0].getAmount());
+    }
+    private WeaponData held;
+    /** What the player has in hand from now on, and whether anybody looks at it. */
+    private void hold(WeaponData weapon) {
+        if (d.plugin.getWeaponManager() == null) {
+            var weapons = mock(WeaponManager.class); when(d.plugin.getWeaponManager()).thenReturn(weapons);
+            when(weapons.held(d.player)).thenAnswer(call -> held != null && held.getMinLevel() <= d.stats.getLevel() ? held : null); when(weapons.category(any())).thenAnswer(call -> held == null ? WeaponCategory.UNKNOWN : held.getCategory());
+        }
+        held = weapon; d.equipment.lookAtHand(d.player);
+    }
+    private static WeaponData weapon(String id, WeaponCategory category, int level, Stat... gives) {
+        return new WeaponData(id, id, Material.BLAZE_ROD, 0, "none", List.of(), 0, false, new HashMap<>(), level, WeaponRarity.COMMON, category).giving(List.of(gives));
+    }
+    @Test void theWeaponInHandGivesItsAttributesAsLongAsItIsHeld() {
+        WeaponData staff = weapon("lamp", WeaponCategory.STAFF, 1, Stat.MAGIC, Stat.SPIRIT), door = weapon("door", WeaponCategory.TWO_HAND_SWORD, 20, Stat.STRENGTH, Stat.DEFENSE);
+        d.stats.setLevel(10); hold(staff);
+        assertEquals(3, d.stats.getEquipmentMagic()); assertEquals(2, d.stats.getEquipmentSpirit()); assertEquals(Map.of(Stat.MAGIC, 3, Stat.SPIRIT, 2), d.equipment.totals(d.player).weapon());
+        hold(door); assertEquals(0, d.stats.getEquipmentMagic() + d.stats.getEquipmentSpirit() + d.stats.getEquipmentStrength() + d.stats.getEquipmentDefense(), "too heavy for level 10");
+        d.stats.setLevel(20); d.equipment.changed(d.player); assertEquals(8, d.stats.getEquipmentStrength()); assertEquals(4, d.stats.getEquipmentDefense());
+        hold(null); assertEquals(0, d.stats.getEquipmentStrength() + d.stats.getEquipmentDefense());
+    }
+    @Test void nothingIsCountedAgainWhileTheSameWeaponIsHeld() {
+        WeaponData staff = weapon("lamp", WeaponCategory.STAFF, 1, Stat.MAGIC, Stat.SPIRIT); hold(staff); var manager = d.plugin.getPlayerStatsManager(); clearInvocations(manager);
+        for (int i = 0; i < 20; i++) d.equipment.lookAtHand(d.player);
+        verify(manager, never()).updateMaxHealth(any()); hold(null); verify(manager).updateMaxHealth(d.player);
+    }
+    @Test void whoHasSpentNothingGetsWhatTheWeaponFeedsOn() {
+        d.dress(set("star").toArray(String[]::new)); hold(weapon("lamp", WeaponCategory.STAFF, 1, Stat.MAGIC));
+        assertEquals(EquipmentAttribute.INTELLIGENCE, d.equipment.primary(d.player)); assertTrue(d.stats.getEquipmentMagic() > 3); assertEquals(0, d.stats.getEquipmentStrength());
+        d.stats.setAgility(1); assertEquals(EquipmentAttribute.AGILITY, d.equipment.primary(d.player), "points spent say more than the weapon"); d.stats.setMagic(1); assertEquals(EquipmentAttribute.INTELLIGENCE, d.equipment.primary(d.player));
+        d.stats.setAgility(0); d.stats.setMagic(0); hold(null); assertEquals(EquipmentAttribute.STRENGTH, d.equipment.primary(d.player));
     }
     @Test void thePromisedGainIsWhatHappens() {
         d.stats.setLevel(30);

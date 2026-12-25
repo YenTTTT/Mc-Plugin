@@ -35,7 +35,7 @@ class BalanceItemRefreshTest {
         PlayerStatsManager stats = mock(PlayerStatsManager.class);
         when(plugin.getServer()).thenReturn(server); when(server.getScheduler()).thenReturn(scheduler); when(server.getCurrentTick()).thenAnswer(call -> tick);
         when(scheduler.runTaskLater(any(), any(Runnable.class), anyLong())).thenAnswer(call -> { later.computeIfAbsent(tick + call.<Long>getArgument(2).intValue(), at -> new ArrayList<>()).add(call.getArgument(1)); return null; });
-        when(plugin.getPlayerStatsManager()).thenReturn(stats); when(stats.getStats(player)).thenReturn(mock(PlayerStats.class));
+        when(plugin.getPlayerStatsManager()).thenReturn(stats); when(stats.getStats(player)).thenReturn(mock(PlayerStats.class)); when(stats.isDataAvailable(player)).thenReturn(true);
         when(plugin.getEquipmentManager()).thenReturn(equipment); when(plugin.getWeaponManager()).thenReturn(mock(WeaponManager.class));
         when(player.getUniqueId()).thenReturn(UUID.randomUUID()); when(player.isOnline()).thenReturn(true);
         when(pickup.getEntity()).thenReturn(player);
@@ -50,7 +50,15 @@ class BalanceItemRefreshTest {
     }
     @Test void anotherSlotCountsAtOnce() {
         var event = mock(PlayerItemHeldEvent.class); when(event.getPlayer()).thenReturn(player);
-        refresh.held(event); verify(scheduler).runTask(eq(plugin), any(Runnable.class));
+        refresh.held(event); var then = org.mockito.ArgumentCaptor.forClass(Runnable.class); verify(scheduler).runTask(eq(plugin), then.capture());
+        verify(equipment, never()).lookAtHand(any()); then.getValue().run(); verify(equipment).lookAtHand(player);
+    }
+    /** Thrown away, given by a quest, taken by a command: twice a second somebody looks. */
+    @Test void whateverElseEmptiesTheHandIsSeenSoon() {
+        refresh.start(); var look = org.mockito.ArgumentCaptor.forClass(Runnable.class); verify(scheduler).runTaskTimer(eq(plugin), look.capture(), eq(10L), eq(10L));
+        doReturn(List.of(player)).when(server).getOnlinePlayers(); look.getValue().run(); verify(equipment).lookAtHand(player);
+        when(player.isDead()).thenReturn(true); look.getValue().run(); when(player.isDead()).thenReturn(false); when(plugin.getPlayerStatsManager().isDataAvailable(player)).thenReturn(false); look.getValue().run();
+        verify(equipment, times(1)).lookAtHand(player);
     }
     @Test void aWholeChestPickedUpInOneTickIsReadOnce() {
         for (int i = 0; i < 27; i++) refresh.pickup(pickup);

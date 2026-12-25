@@ -291,6 +291,7 @@ public class CustomRPG extends JavaPlugin {
         listen(vfxService);
         balanceItemRefresh = new BalanceItemRefresh(this);
         listen(balanceItemRefresh);
+        balanceItemRefresh.start();
         for (Player player : getServer().getOnlinePlayers()) { balanceItemRefresh.updateSpeed(player); equipmentManager.loadPlayerEquipment(player); }
         onStop(() -> getServer().getOnlinePlayers().forEach(balanceItemRefresh::removeSpeed));
         listen(killCredit);

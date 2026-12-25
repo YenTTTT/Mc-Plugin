@@ -4,11 +4,13 @@ import com.customrpg.balance.BalanceItemRules;
 import com.customrpg.equipment.*;
 import com.customrpg.items.weapon.*;
 import com.customrpg.managers.WeaponManager.*;
+import com.customrpg.players.Stat;
 import com.customrpg.utils.Explain;
 import org.bukkit.Material;
 import org.bukkit.configuration.ConfigurationSection;
 
 import java.util.*;
+import java.util.stream.Stream;
 
 /** What the workshop knows, from config/crafting.yml: lines, tiers, materials and the sets it can make. Pure data. */
 public final class CraftingCatalog {
@@ -34,7 +36,8 @@ public final class CraftingCatalog {
 
     public record Tier(int id, int level, int price) {}
     public record Lean(EquipmentAttribute from, EquipmentAttribute to, double share) {}
-    public record Line(String id, String name, WeaponTheme theme, WeaponEffect effect, Lean lean, Map<Kind, EquipmentAttribute> primary) {}
+    /** @param stats what its works add to their owner besides the usual: one attribute or two */
+    public record Line(String id, String name, WeaponTheme theme, WeaponEffect effect, Lean lean, Map<Kind, EquipmentAttribute> primary, List<Stat> stats) {}
     /** The people behind one tier of a line: how their work looks and what they call it. */
     public record Craft(Line line, Tier tier, String people, String tool, String wear, String trim, boolean glint, String onWeapons, String onWears, List<String> names) {
         public String id() { return line.id + "_t" + tier.id; }
@@ -95,7 +98,7 @@ public final class CraftingCatalog {
         double share = lean.getDouble("share");
         if (!(share >= 0 && share <= 1)) throw new IllegalArgumentException("lean.share 要在 0 到 1 之間");
         var line = new Line(id, text(s, "name"), theme, WeaponEffect.parse(effect),
-                new Lean(attribute(lean, "from"), attribute(lean, "to"), share), attributes);
+                new Lean(attribute(lean, "from"), attribute(lean, "to"), share), attributes, s.contains("stats") ? WeaponCatalog.stats(s, 2) : List.of());
         lines.put(id, line);
         each(s, "tiers", (number, craft) -> craft(line, tier(number), craft));
     }
@@ -212,21 +215,28 @@ public final class CraftingCatalog {
         }
         return data;
     }
-    /** The budget of the balance; the line only moves some of its points from one attribute to another. */
+    /** The budget of the balance. The line moves some of its points from one attribute to another and adds what is its own. */
     private static Map<EquipmentAttribute, Double> attributes(Gear gear) {
         var line = gear.craft.line;
         var stats = BalanceItemRules.equipment(gear.tier().level, gear.kind.slot(), line.primary.get(gear.kind));
         double moved = Math.round(stats.getOrDefault(line.lean.from, 0.0) * line.lean.share);
-        if (moved <= 0) return stats;
         stats.merge(line.lean.from, -moved, Double::sum);
         stats.merge(line.lean.to, moved, Double::sum);
+        // Of two attributes helmet, leggings and ring have the first, the others the second.
+        if (!line.stats.isEmpty()) stats.merge(EquipmentAttribute.of(line.stats.get(gear.kind.ordinal() % line.stats.size())),
+                (double) BalanceItemRules.own(gear.tier().level, gear.kind.slot(), EquipmentRarity.valueOf(rarity(gear.tier().id).name())), Double::sum);
         stats.values().removeIf(value -> value <= 0);
         return stats;
+    }
+    /** What its kind feeds on, and the first attribute of the line that is another one. */
+    private static List<Stat> gives(Gear gear) {
+        Stat main = BalanceItemRules.main(gear.kind.category());
+        return Stream.concat(Stream.of(main), gear.craft.line.stats.stream().filter(stat -> stat != main).limit(1)).toList();
     }
     public WeaponData weapon(Gear gear) {
         var craft = gear.craft;
         return new WeaponData(gear.id, gear.name(), base(gear), List.of(craft.onWeapons), craft.tier.level, rarity(craft.tier.id), gear.kind.category(),
-                craft.line.theme, trait(craft.line.effect, BalanceItemRules.weapon(gear.kind.category()).attacksPerSecond), null, craft.people + "・" + craft.line.name + "的手藝", craft.glint);
+                craft.line.theme, trait(craft.line.effect, BalanceItemRules.weapon(gear.kind.category()).attacksPerSecond), null, craft.people + "・" + craft.line.name + "的手藝", craft.glint).giving(gives(gear));
     }
     /** The file speaks of a weapon that strikes once a second. A faster one does less with every blow, so that none is better. */
     private static WeaponEffect trait(WeaponEffect written, double perSecond) {

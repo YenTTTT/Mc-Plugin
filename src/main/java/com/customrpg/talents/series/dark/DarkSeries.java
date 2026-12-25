@@ -646,7 +646,8 @@ public final class DarkSeries extends Handiwork {
         if (!invested(source)) return;
         Web.Knot knot = sew(source, target);
         // At night the others feel ordinary blows as well.
-        if (knot != null && nightOf(source) != null) webs.get(source.getUniqueId()).wound(new Object(), knot, damage / Math.max(1e-6, dps(source)));
+        Dusk night = nightOf(source);
+        if (knot != null && night != null) webs.get(source.getUniqueId()).wound(new Object(), knot, night.cast.worth(damage));
     }
     @Override public boolean overlooked(LivingEntity monster, Player prey) { return super.overlooked(monster, prey) || nights.values().stream().anyMatch(night -> blind(night, monster, prey)); }
     @Override public void mitigate(EntityDamageEvent event, Player victim, LivingEntity attacker, double baseline) {
@@ -665,9 +666,9 @@ public final class DarkSeries extends Handiwork {
         if (living.isEmpty()) return;
         Web.Knot struck = attacker == null ? null : web.of(attacker);
         Web.Knot to = struck != null ? struck : living.stream().min(Comparator.comparingDouble(k -> k.target.getLocation().distanceSquared(victim.getLocation()))).orElseThrow();
-        double k = event.getDamage() * moved / Math.max(1e-6, dps(victim));
-        TalentMitigation.reduce(event, moved);
         Cast cast = proc(victim, "dark_pain");
+        double k = cast.worth(event.getDamage() * moved);
+        TalentMitigation.reduce(event, moved);
         web.pulse(null, to);
         later(cast, Web.PULSE, () -> { if (hit(cast, to.target, k)) to.wounded = 0; });
     }

@@ -7,8 +7,9 @@ import com.customrpg.balance.InitialBalanceModel;
 import com.customrpg.crafting.CraftingItems;
 import com.customrpg.equipment.effect.GearEffects;
 import com.customrpg.items.Purse;
+import com.customrpg.managers.WeaponManager.WeaponCategory;
 import com.customrpg.mobs.MobLoot;
-import com.customrpg.players.PlayerStats;
+import com.customrpg.players.*;
 import com.customrpg.utils.Explain;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
@@ -34,9 +35,11 @@ public class EquipmentManager {
         static Result no(String reason) { return new Result(false, Component.text(reason, NamedTextColor.RED)); }
         static Result yes(Component message) { return new Result(true, message); }
     }
-    /** What all equipment of a player adds up to. Only {@code cap} points of it count. */
-    public record Totals(Map<EquipmentAttribute, Double> values, int cap) {
-        public double sum() { return values.entrySet().stream().filter(entry -> entry.getKey().isBasicAttribute()).mapToDouble(Map.Entry::getValue).sum(); }
+    /** What all equipment of a player adds up to, and what the weapon in hand adds to that. Only {@code cap} points of both together count. */
+    public record Totals(Map<EquipmentAttribute, Double> values, Map<Stat, Integer> weapon, int cap) {
+        public double sum() {
+            return values.entrySet().stream().filter(entry -> entry.getKey().isBasicAttribute()).mapToDouble(Map.Entry::getValue).sum() + weapon.values().stream().mapToInt(Integer::intValue).sum();
+        }
         public boolean capped() { return sum() > cap; }
     }
     /** What the next enhancement costs. {@code material} is null while nobody makes that material. */
@@ -159,25 +162,38 @@ public class EquipmentManager {
         getPlayerEquipment(player).forEach((slot, data) -> {
             if (data.getRequiredLevel() <= level) data.getAllAttributes().forEach((attribute, value) -> values.merge(attribute, value * share(slot), Double::sum));
         });
-        return new Totals(values, BalancePlayerRules.equipmentCap(level));
+        var held = plugin.getWeaponManager() == null ? null : plugin.getWeaponManager().held(player);
+        return new Totals(values, held == null ? Map.of() : held.stats(), BalancePlayerRules.equipmentCap(level));
     }
     private static double share(EquipmentSlot slot) { return slot == EquipmentSlot.RING_2 ? SECOND_RING : 1; }
-    /** The attribute that {@link EquipmentAttribute#PRIMARY} goes to: the one with the most points of one's own. */
-    public static EquipmentAttribute primary(PlayerStats stats) {
-        EquipmentAttribute best = EquipmentAttribute.STRENGTH;
-        int most = stats.getStrength();
-        if (stats.getMagic() > most) { best = EquipmentAttribute.INTELLIGENCE; most = stats.getMagic(); }
-        if (stats.getAgility() > most) { best = EquipmentAttribute.AGILITY; most = stats.getAgility(); }
-        return stats.getSpirit() > most ? EquipmentAttribute.SPIRIT : best;
+    /** The attribute that {@link EquipmentAttribute#PRIMARY} goes to: the one with the most points of one's own. Among equals it is what the weapon in hand feeds on. */
+    public EquipmentAttribute primary(Player player) {
+        PlayerStats stats = plugin.getPlayerStatsManager().getStats(player);
+        var category = plugin.getWeaponManager() == null ? null : plugin.getWeaponManager().category(player.getInventory().getItemInMainHand());
+        Stat best = category == null || category == WeaponCategory.UNKNOWN ? Stat.STRENGTH : BalanceItemRules.main(category);
+        for (Stat stat : List.of(Stat.STRENGTH, Stat.MAGIC, Stat.AGILITY, Stat.SPIRIT)) if (stat.own(stats) > best.own(stats)) best = stat;
+        return EquipmentAttribute.of(best);
     }
+    /** What each player had in the main hand when everything was counted last. */
+    private final Map<UUID, String> hands = new HashMap<>();
+    private String hand(Player player) {
+        var held = plugin.getWeaponManager() == null ? null : plugin.getWeaponManager().held(player);
+        ItemStack item = player.getInventory().getItemInMainHand();
+        return held != null ? held.getKey() : item == null ? "" : item.getType().name();
+    }
+    /** The hand may hold something else by now, whatever put it there. What a weapon gives comes and goes with it. */
+    public void lookAtHand(Player player) { if (!hand(player).equals(hands.get(player.getUniqueId()))) updatePlayerAttributes(player); }
 
     /** Counts everything anew. Call it whenever equipment, level or points of a player change. */
     public void updatePlayerAttributes(Player player) {
         PlayerStats stats = plugin.getPlayerStatsManager().getStats(player);
         Map<EquipmentAttribute, Double> values = new EnumMap<>(EquipmentAttribute.class);
-        values.putAll(totals(player).values);
+        Totals totals = totals(player);
+        values.putAll(totals.values);
         Double own = values.remove(EquipmentAttribute.PRIMARY);
-        if (own != null) values.merge(primary(stats), own, Double::sum);
+        if (own != null) values.merge(primary(player), own, Double::sum);
+        totals.weapon.forEach((stat, points) -> values.merge(EquipmentAttribute.of(stat), (double) points, Double::sum));
+        hands.put(player.getUniqueId(), hand(player));
         stats.setEquipmentStrength(whole(values, EquipmentAttribute.STRENGTH));
         stats.setEquipmentMagic(whole(values, EquipmentAttribute.INTELLIGENCE));
         stats.setEquipmentAgility(whole(values, EquipmentAttribute.AGILITY));
@@ -300,7 +316,8 @@ public class EquipmentManager {
         Totals now = totals(player);
         Map<EquipmentAttribute, Double> then = new EnumMap<>(now.values);
         data.getBaseAttributes().forEach((attribute, value) -> then.merge(attribute, value * EquipmentData.PER_ENHANCEMENT * share(slot), Double::sum));
-        return Math.min(now.cap, points(then)) - Math.min(now.cap, points(now.values));
+        int room = now.cap - now.weapon.values().stream().mapToInt(Integer::intValue).sum();
+        return Math.min(room, points(then)) - Math.min(room, points(now.values));
     }
     private static int points(Map<EquipmentAttribute, Double> values) { return values.keySet().stream().filter(EquipmentAttribute::isBasicAttribute).mapToInt(attribute -> whole(values, attribute)).sum(); }
     /** Enhancing never fails and never breaks anything. It costs what {@link #price} says. */
@@ -423,5 +440,5 @@ public class EquipmentManager {
         rest.forEach(item -> plugin.getItemRefs().give(player, item));
         wardrobe.tookOver(file);
     }
-    public void unloadPlayerEquipment(Player player) { wardrobes.remove(player.getUniqueId()); }
+    public void unloadPlayerEquipment(Player player) { wardrobes.remove(player.getUniqueId()); hands.remove(player.getUniqueId()); }
 }

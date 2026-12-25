@@ -1,7 +1,11 @@
 package com.customrpg.gui;
 
 import com.customrpg.balance.InitialBalanceModel;
+import com.customrpg.items.weapon.*;
+import com.customrpg.listeners.DamageNumbers;
+import com.customrpg.managers.WeaponManager.*;
 import com.customrpg.players.*;
+import com.customrpg.talents.*;
 import com.customrpg.testing.TestItems;
 import org.bukkit.Material;
 import org.bukkit.configuration.file.YamlConfiguration;
@@ -29,7 +33,7 @@ class StatsGUITest {
         var now = CharacterSheet.of(desk.plugin, desk.player); var then = CharacterSheet.with(desk.plugin, desk.player, Stat.STRENGTH, 1);
         assertEquals(.25 * 1.025, then.hit() - now.hit(), 1e-9);
         String lore = desk.lore(slot(Stat.STRENGTH));
-        assertTrue(lore.contains("武器一下　" + StatsGUI.round(now.hit(), 2) + " → " + StatsGUI.round(then.hit(), 2)) && lore.contains("技能一秒份"), lore);
+        assertTrue(lore.contains("武器一下　" + StatsGUI.round(now.hit(), 2) + " → " + StatsGUI.round(then.hit(), 2)) && lore.contains("技能 100%"), lore);
         // A sword does not read books.
         assertFalse(desk.lore(slot(Stat.MAGIC)).contains("武器一下"));
         assertTrue(desk.lore(slot(Stat.VITALITY)).contains("生命　132 → 135"), desk.lore(slot(Stat.VITALITY)));
@@ -38,6 +42,33 @@ class StatsGUITest {
         desk.hold(Material.BLAZE_ROD); screen.open(desk.player);
         assertTrue(desk.lore(slot(Stat.MAGIC)).contains("武器一下"));
         assertEquals(0, desk.own().getStrength() + desk.own().getMagic());
+    }
+    /** A staff for level 1 that gives magic and spirit, with a skill that has two parts. */
+    private WeaponData staff(int level) {
+        var both = Scaling.of(Stat.MAGIC, Stat.SPIRIT);
+        var art = new WeaponArt("light_lamp", skill("light_lamp", "點燈", .8, both), skill("light_lamp_again", "調亮", .4, both));
+        WeaponData staff = new WeaponData("star_staff", "點燈杖", Material.BLAZE_ROD, java.util.List.of(), level, WeaponRarity.COMMON, WeaponCategory.STAFF, WeaponTheme.PLAIN, null, art, null, false).giving(java.util.List.of(Stat.MAGIC, Stat.SPIRIT));
+        boolean light = level <= desk.own().getLevel(); when(desk.weapons.weapon(any())).thenReturn(staff); when(desk.weapons.held(desk.player)).thenReturn(light ? staff : null);
+        desk.hold(Material.BLAZE_ROD); return staff;
+    }
+    private static Talent skill(String id, String name, double power, Scaling scaling) {
+        return new Talent(id, name, java.util.List.of(name), TalentType.ACTIVE, "", null, 1, 0, "STONE", 0, java.util.List.of(), 5, 5, new double[]{power}, java.util.Map.of(), "", scaling);
+    }
+    @Test void theWeaponInHandShowsWhatItGivesAndWhatItsArtReallyDeals() {
+        staff(1); desk.own().setEquipmentMagic(3); desk.own().setEquipmentSpirit(2); screen.open(desk.player);
+        String lore = desk.lore(StatsGUI.WEAPON); assertEquals("點燈杖", desk.name(StatsGUI.WEAPON)); assertTrue(lore.contains("魔法 +3　精神 +2"), lore);
+        double whole = desk.balance.skillSecond(desk.player, Scaling.of(Stat.MAGIC, Stat.SPIRIT));
+        assertTrue(lore.contains("絕招・點燈") && lore.contains("全部打中 " + DamageNumbers.format(.8 * whole) + " 傷害"), lore); assertTrue(lore.contains("接招・調亮　全部打中 " + DamageNumbers.format(.4 * whole)), lore);
+        assertTrue(lore.contains("看魔法＋精神，你有 5 點"), lore);
+        lore = desk.lore(slot(Stat.MAGIC)); assertTrue(lore.contains("裝備 +3\n裝備裡的 3 點來自手上的武器"), lore); assertTrue(lore.contains("這些招式會把它算進去：點燈"), lore); assertFalse(desk.lore(slot(Stat.STRENGTH)).contains("算進去"));
+    }
+    @Test void aWeaponThatIsTooHeavyPromisesNothing() {
+        staff(20); screen.open(desk.player); String lore = desk.lore(StatsGUI.WEAPON); assertTrue(lore.contains("要到 20 級"), lore); assertFalse(lore.contains("+") || lore.contains("絕招・"), lore);
+        when(desk.weapons.weapon(any())).thenReturn(null); screen.open(desk.player); assertTrue(desk.lore(StatsGUI.WEAPON).contains("沒有名字"), desk.lore(StatsGUI.WEAPON));
+    }
+    @Test void anAttributeNamesTheSkillsThatAddIt() {
+        for (int i = 1; i <= 5; i++) { String id = "mix_" + i; desk.learned.setTalentLevel(id, 1); Talent mix = skill(id, "混" + i, 1, i < 5 ? Scaling.of(Stat.STRENGTH, Stat.VITALITY) : Scaling.BEST); when(desk.talents.findTalent(id)).thenReturn(mix); }
+        screen.open(desk.player); String lore = desk.lore(slot(Stat.VITALITY)); assertTrue(lore.contains("等 4 招") && lore.chars().filter(c -> c == '混').count() == 3, lore); assertFalse(desk.lore(slot(Stat.DEFENSE)).contains("算進去"));
     }
     @Test void whatChangesNothingSaysSo() {
         desk.hold(Material.IRON_SWORD); desk.own().setStrength(90);

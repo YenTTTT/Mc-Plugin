@@ -1,5 +1,6 @@
 package com.customrpg.items.weapon;
 
+import com.customrpg.players.Scaling;
 import com.customrpg.talents.*;
 import org.bukkit.configuration.ConfigurationSection;
 
@@ -13,17 +14,20 @@ public record WeaponArt(String type, Talent skill, Talent again) {
     /** The second press is declared and shown under the name of the skill with this behind it. */
     public static final String AGAIN = "_again";
 
-    /** The shortest name, the longest text and the rest are checked by the talent catalogue; the numbers by the runtime of the type. */
-    static WeaponArt parse(ConfigurationSection section, String material) {
+    /**
+     * The shortest name, the longest text and the rest are checked by the talent catalogue; the numbers by the runtime of the type.
+     * @param usual the attributes it grows with unless it names others: those of its weapon
+     */
+    static WeaponArt parse(ConfigurationSection section, String material, Scaling usual) {
         String type = section.getString("type", "");
         if (!type.matches("[a-z][a-z0-9_]{2,40}")) throw Fields.bad("art.type", "沒有寫，或有小寫英文、數字、底線以外的字");
         ConfigurationSection skill = TalentCatalog.copy(section, "art", "type", "again"), more = section.getConfigurationSection("again");
         if (section.contains("again") && more == null) throw Fields.bad("art.again", "底下要寫 name、kind、power、text、values，沒有接招就整段拿掉");
         skill.set("icon", material);
         Talent first, second;
-        try { first = TalentCatalog.skill(type, skill); }
+        try { first = TalentCatalog.skill(type, skill, usual); }
         catch (IllegalArgumentException error) { throw Fields.bad("art", error.getMessage()); }
-        try { second = more == null ? null : TalentCatalog.part(type + AGAIN, material, TalentCatalog.copy(more, "again")); }
+        try { second = more == null ? null : TalentCatalog.part(type + AGAIN, material, TalentCatalog.copy(more, "again"), first.scaling()); }
         catch (IllegalArgumentException error) { throw Fields.bad("art.again", error.getMessage()); }
         text(first, "art.text");
         if (second != null) text(second, "art.again.text");

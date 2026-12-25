@@ -1,5 +1,6 @@
 # 矮人的火槍。左鍵開槍，右鍵放絕招。不用彈藥。
 # 格式、效果種類和絕招種類都寫在 docs/WEAPONS.md。傷害只看類別和等級，不寫在這裡。
+# stats：拿在手上時加的屬性，第一種加得多，第二種一半；加多少看等級和稀有度。絕招的傷害也看這兩種。
 
 gun_scout:
   name: 斥候短銃
@@ -7,6 +8,7 @@ gun_scout:
   category: firearm
   level: 8
   rarity: uncommon
+  stats: [agility, strength]
   material: crossbow
   theme: {color: '#8A6B3E', accent: '#FFE0A0', block: spruce_planks}
   art:
@@ -37,6 +39,7 @@ gun_dwarf:
   category: firearm
   level: 18
   rarity: uncommon
+  stats: [agility, defense]
   material: crossbow
   theme: {color: '#B87333', accent: '#FFD98A', block: copper_block}
   effect: {type: cleave, radius: 3, targets: 1, power: 0.12}
@@ -68,6 +71,7 @@ gun_bell:
   category: firearm
   level: 28
   rarity: rare
+  stats: [agility, vitality]
   material: crossbow
   theme: {color: '#E0B64A', accent: '#FFF3C2', block: gold_block}
   effect: {type: toll, every: 6, radius: 4, power: 0.5}
@@ -97,6 +101,7 @@ gun_ember:
   category: firearm
   level: 38
   rarity: rare
+  stats: [agility, magic]
   material: crossbow
   theme: {color: '#E0521A', accent: '#FFD27A', block: magma_block}
   effect: {type: burn, power: 0.3, seconds: 3}
@@ -127,6 +132,7 @@ gun_siege:
   category: firearm
   level: 48
   rarity: epic
+  stats: [agility, strength]
   material: crossbow
   theme: {color: '#5A5A62', accent: '#FFB35C', block: iron_block}
   effect: {type: stagger, every: 3, push: 0.8, power: 0.25}
@@ -157,6 +163,7 @@ gun_silent:
   category: firearm
   level: 58
   rarity: legendary
+  stats: [agility, spirit]
   material: crossbow
   theme: {color: '#3E4650', accent: '#5FD3D3', block: polished_deepslate}
   effect: {type: backstab, power: 0.12, silent: 1}

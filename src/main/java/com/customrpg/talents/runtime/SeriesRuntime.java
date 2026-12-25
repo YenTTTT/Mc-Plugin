@@ -3,6 +3,7 @@ package com.customrpg.talents.runtime;
 import com.customrpg.CustomRPG;
 import com.customrpg.balance.DamagePool;
 import com.customrpg.managers.MobManager;
+import com.customrpg.players.Scaling;
 import com.customrpg.talents.*;
 import com.customrpg.utils.SkillDamageGuard;
 import com.customrpg.vfx.*;
@@ -22,7 +23,7 @@ import java.util.logging.Level;
  * makes it different; time, targets, damage, control, projectiles and clean-up live here.
  *
  * Rules every branch follows: decide the outcome in this clock and show it with an effect, never the other way
- * round; write power in seconds of reference DPS; end a cast by stopping it.
+ * round; write power as a multiple of what a skill with 100% deals; end a cast by stopping it.
  */
 public abstract class SeriesRuntime implements TalentRuntime {
     protected interface Executor { boolean cast(Cast cast); }
@@ -160,7 +161,7 @@ public abstract class SeriesRuntime implements TalentRuntime {
     private Cast begin(Player player, String skill, Talent talent, int rank, DamagePool pool) { return begin(player, skill, talent, rank, pool, skill); }
     private Cast begin(Player player, String skill, Talent talent, int rank, DamagePool pool, String key) {
         long seed = ++order * 0x9E3779B97F4A7C15L ^ player.getUniqueId().getLeastSignificantBits();
-        return new Cast(player, skill, talent, rank, pool, seed, epoch(player), key);
+        return new Cast(player, skill, talent, rank, pool, unit(player, talent), rides(), seed, epoch(player), key);
     }
     private int epoch(Player player) { return epochs.getOrDefault(player.getUniqueId(), 0); }
     /** A cast for something that happens by itself: a passive, or the signature mechanic when the id is null. */
@@ -211,13 +212,18 @@ public abstract class SeriesRuntime implements TalentRuntime {
 
     // ---- damage
 
-    protected final double dps(Player player) { return plugin.getCombatBalance().skillDps(player); }
-    /** One hit worth k seconds of the caster's reference DPS. True when it removed health. */
+    /** One second of basic attacks, to measure what was seen. The unit of a skill is {@link Cast#unit}. */
+    protected final double dps(Player player) { return plugin.getCombatBalance().swingSecond(player); }
+    /** Whether everything here only adds to basic attacks, such as the effects of weapons and gear. Then 100% is one second of those and not that of a skill. */
+    protected boolean rides() { return false; }
+    /** What k = 1 of a new cast is worth. A talent of null means the signature mechanic. */
+    private double unit(Player player, Talent talent) { return rides() ? dps(player) : plugin.getCombatBalance().skillSecond(player, talent == null ? Scaling.BEST : talent.scaling()); }
+    /** One hit worth k. True when it removed health. */
     protected final boolean hit(Cast cast, LivingEntity target, double k) { return hit(cast, target, k, cast.pool); }
     protected final boolean hit(Cast cast, LivingEntity target, double k, DamagePool pool) {
         if (k <= 0 || !alive(cast) || !targeting.enemy(cast.source, target)) return false;
         double before = life(target);
-        SkillDamageGuard.strike(target, k * dps(cast.source), cast.source, pool);
+        SkillDamageGuard.strike(target, k * cast.unit, cast.source, pool, cast.counted());
         return life(target) < before;
     }
     private static double life(LivingEntity target) { return MobManager.getVirtualCurrentHP(target) + target.getAbsorptionAmount(); }
@@ -242,7 +248,7 @@ public abstract class SeriesRuntime implements TalentRuntime {
     }
     protected final boolean suffers(Player source, LivingEntity target, String skill) { return dots.containsKey(new Wound(source.getUniqueId(), target.getUniqueId(), skill)); }
     /** Real fire that also shows on the target. It ticks from the DOT allowance. */
-    protected final void burn(Cast cast, LivingEntity target, int ticks) { if (targeting.enemy(cast.source, target)) plugin.getCombatBalance().ignite(cast.source, target, ticks); }
+    protected final void burn(Cast cast, LivingEntity target, int ticks) { if (targeting.enemy(cast.source, target)) plugin.getCombatBalance().ignite(cast.source, target, ticks, cast.counted()); }
 
     // ---- help
 
@@ -304,20 +310,29 @@ public abstract class SeriesRuntime implements TalentRuntime {
     /**
      * Carries the caster along the ground in a few ticks. The step action gets every position passed; the end
      * action runs once on arrival. False when something blocks the way at once.
+     * A client may be late and then send several steps at once, so the whole way since the last look counts:
+     * nobody who stood in it is jumped over.
      */
     protected final boolean rush(Cast cast, Vector direction, double distance, int ticks, Consumer<Location> step, Runnable end) {
         Location goal = targeting.slide(cast.source, direction, distance);
         if (goal == null) return false;
-        int steps = Math.max(1, ticks);
+        int steps = Math.max(1, ticks); Location[] was = {cast.source.getLocation()};
         every(cast, 1, 1, steps + 1, i -> {
             Player source = cast.source;
+            if (step != null) { Location at = source.getLocation(); between(was[0], at).forEach(step); was[0] = at; }
             if (i == steps) { source.setVelocity(new Vector(0, 0, 0)); source.setFallDistance(0); if (end != null) end.run(); return; }
             Vector velocity = goal.toVector().subtract(source.getLocation().toVector()).multiply(1.0 / (steps - i));
             if (velocity.length() > 2.4) velocity.normalize().multiply(2.4);
             source.setVelocity(velocity);
-            if (step != null) step.accept(source.getLocation());
         });
         return true;
+    }
+    /** Points on the way from one place to the next, no more than a block apart; the last one is where the way ends. Whoever was moved far away by something else passed nobody. */
+    static List<Location> between(Location from, Location to) {
+        double far = from.getWorld() == to.getWorld() ? from.distance(to) : Double.MAX_VALUE; if (far > 12) return List.of(to);
+        int parts = Math.max(1, (int) Math.ceil(far - 1e-6)); List<Location> way = new ArrayList<>(parts); Vector whole = to.toVector().subtract(from.toVector());
+        for (int i = 1; i < parts; i++) way.add(from.clone().add(whole.clone().multiply((double) i / parts)));
+        way.add(to); return way;
     }
     /** Throws a target away from a point, or toward it when the strength is negative. */
     protected final void shove(Cast cast, LivingEntity target, Location from, double strength, double lift) {

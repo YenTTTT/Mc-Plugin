@@ -4,6 +4,7 @@ import com.customrpg.CustomRPG;
 import com.customrpg.balance.*;
 import com.customrpg.managers.WeaponManager;
 import com.customrpg.managers.WeaponManager.*;
+import com.customrpg.players.*;
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import org.bukkit.Material;
 import org.bukkit.entity.EntityType;
@@ -41,6 +42,24 @@ class WeaponCatalogTest {
             assertTrue(names.add(weapon.getDisplayName()), weapon.getDisplayName() + " is used twice");
             if (weapon.getCategory() == WeaponCategory.FIREARM) assertEquals(Material.CROSSBOW, weapon.getMaterial(), weapon.getKey());
         }
+    }
+    @Test void everyWeaponGivesWhatItFeedsOnAndOneMoreAndItsArtGrowsWithBoth() {
+        WeaponManager weapons = Armoury.open(plugin()); Map<Stat, Integer> second = new EnumMap<>(Stat.class);
+        for (String id : weapons.getWeaponKeys()) {
+            WeaponData weapon = weapons.getWeaponData(id); var gives = List.copyOf(weapon.stats().keySet()); int[] points = weapon.stats().values().stream().mapToInt(Integer::intValue).toArray();
+            assertEquals(2, gives.size(), id); assertEquals(BalanceItemRules.main(weapon.getCategory()), gives.getFirst(), id); assertTrue(points[0] >= 3 && points[1] >= 2 && points[0] > points[1], id + weapon.stats());
+            second.merge(gives.getLast(), 1, Integer::sum); assertEquals(Scaling.of(gives.getFirst(), gives.getLast()), weapon.art().skill().scaling(), id);
+            if (weapon.art().again() != null) assertEquals(weapon.art().skill().scaling(), weapon.art().again().scaling(), id);
+            String text = text(weapon, 60); assertTrue(text.contains("拿在手上　" + gives.getFirst().label + " +" + points[0] + "　" + gives.getLast().label + " +" + points[1]), text);
+            if (weapon.art().skill().power(1) > 0) assertTrue(text.contains("絕招看" + weapon.art().skill().scaling().label()), text);
+        }
+        assertEquals(EnumSet.allOf(Stat.class), second.keySet(), "every attribute is the second one of some weapon");
+        assertTrue(second.values().stream().allMatch(times -> times >= 5), second.toString());
+    }
+    @Test void aWeaponOfTheOwnerMayChooseItsAttributes() throws Exception {
+        var weapons = read(sword("plain", "") + sword("one", "  stats: magic\n") + sword("two", "  stats: [defense, vitality]\n") + sword("three", "  stats: [magic, spirit, agility]\n") + sword("typo", "  stats: [luck]\n") + sword("twice", "  stats: [magic, magic]\n"));
+        assertEquals(Set.of("plain", "one", "two"), weapons.weapons().keySet()); assertEquals(3, weapons.problems().size(), weapons.problems().toString()); weapons.problems().forEach(problem -> assertTrue(problem.contains("stats"), problem));
+        assertEquals(Map.of(Stat.STRENGTH, 6), weapons.weapons().get("plain").stats()); assertEquals(Map.of(Stat.MAGIC, 6), weapons.weapons().get("one").stats()); assertEquals(Map.of(Stat.DEFENSE, 6, Stat.VITALITY, 3), weapons.weapons().get("two").stats());
     }
     @Test void textsFitTheScreenAndShowTheNumbersOfTheFight() {
         WeaponManager weapons = Armoury.open(plugin());

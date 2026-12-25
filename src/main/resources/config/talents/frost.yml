@@ -1,5 +1,6 @@
 # 冰霜系
-# 威力 power：整招全部命中一個目標時，相當於幾秒的普攻傷害（1.0 = 一秒）。大絕上限 8，一般技能上限 2.5。
+# 威力 power：整招全部命中一個目標時打多少，1.0 就是 /stats 裡的「技能 100%」。大絕上限 8，一般技能上限 2.5。
+# stats：有寫的技能，把這兩種屬性加起來算（體力和防禦只算一半）；沒寫的看最高的那種。加起來比最高的那種低，就用最高的。
 # 說明 text 可以寫 {數值名稱}，例如 {range}；加 % 會顯示成百分比，例如 {shield%}。
 # 一個數字代表每一級都相同；寫成清單就是每一級各一個。
 # 玩法：先立冰晶、疊霜層，再用一道光打遍全場。霜層滿 5 層會冰封，光束打到冰封的敵人就碎冰。
@@ -55,6 +56,7 @@ talents:
     cooldown: 12
     mana: 8
     power: [0.50, 0.60, 0.70]
+    stats: [agility, magic]
     text:
       - '往移動的方向滑行 {distance} 格，原地留下自己的冰像。'
       - '冰像也能折射光束。{life} 秒後或再按一次就炸開，'
@@ -108,6 +110,7 @@ talents:
     cooldown: 16
     mana: 10
     power: [0.60, 0.70, 0.80]
+    stats: [magic, defense]
     text:
       - '四面冰鏡護身 {duration} 秒，並給你 {shield%} 生命的護盾。'
       - '挨打就碎一面鏡子，朝對方反射一道冰光。'
@@ -127,6 +130,7 @@ talents:
     cooldown: 22
     mana: 12
     power: [0.70, 0.80, 0.90]
+    stats: [magic, vitality]
     text:
       - '把自己封進冰塊 {duration} 秒：傷不到，也動不了。'
       - '洗掉壞效果，回復 {heal%} 生命。打冰塊的人會挨折光。'
@@ -181,6 +185,7 @@ talents:
     cooldown: 120
     mana: 60
     power: 5.6
+    stats: [magic, spirit]
     text:
       - '{radius} 格內的敵人停住 {stop} 秒，首領只變慢。趁機打。'
       - '這段時間誰打的傷害都有 {share%} 存進冰裡，'
@@ -280,6 +285,7 @@ talents:
     cooldown: 12
     mana: 12
     power: [1.20, 1.38, 1.55]
+    stats: [strength, magic]
     text:
       - '滾出一顆雪球，你看哪裡它就滾去哪裡，最多 {duration} 秒。'
       - '越滾越大，會捲走小個子，最多 {carry} 個；玩家黏不久。'

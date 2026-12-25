@@ -83,7 +83,7 @@ class InitialBalanceModelTest {
         for (int l = 1; l <= 60; l++) {
             double solo = mobHealth(l, Role.GROUP_BOSS, 1);
             assertEquals(solo * 3.25, mobHealth(l, Role.GROUP_BOSS, 4), 1e-8);
-            assertEquals(19.5 * normalTtk(l), mobHealth(l, Role.GROUP_BOSS, 4) / (.8 * 4 * referenceDps(l)), 1e-8);
+            assertEquals(27.625 * normalTtk(l), mobHealth(l, Role.GROUP_BOSS, 4) / (.8 * 4 * referenceDps(l)), 1e-8);
             assertEquals(mobHealth(l, Role.NORMAL, 1), mobHealth(l, Role.NORMAL, 8));
         }
     }

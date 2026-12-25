@@ -64,10 +64,13 @@ public final class InitialBalanceModel {
     public record Allocation(int primary, int vitality, int defense) {}
     public record Gear(double primary, double vitality, double defense) {}
 
-    /** A role's damage multiplier changes hit pressure, not just its health. */
+    /**
+     * A role's damage multiplier changes hit pressure, not just its health. Bosses last long enough for skills that count
+     * {@link CombatBalance#SKILL_POWER} times a swing; ordinary monsters do not make up for those, so they fall quickly.
+     */
     public enum Role {
         NORMAL(1, 1, 0), ELITE(3, 1.35, .10),
-        WILDERNESS_BOSS(14, 1.40, .20), GROUP_BOSS(24, 1.40, .20);
+        WILDERNESS_BOSS(20, 1.40, .20), GROUP_BOSS(34, 1.40, .20);
         public final double healthMultiplier;
         public final double damageMultiplier;
         public final double reduction;

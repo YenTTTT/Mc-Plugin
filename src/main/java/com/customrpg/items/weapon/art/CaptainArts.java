@@ -166,7 +166,7 @@ final class CaptainArts extends ArtRuntime {
         return true;
     }
     /** What the bill grew by since the stamp. */
-    private double extra(Cast cast, LivingEntity target, double before) { return Math.min(cast.value("most"), Math.max(0, before - life(target)) / Math.max(1e-6, dps(cast.source)) * cast.value("rate")); }
+    private double extra(Cast cast, LivingEntity target, double before) { return Math.min(cast.value("most"), cast.worth(Math.max(0, before - life(target))) * cast.value("rate")); }
     /** The bill is due now. Whom the holder looks at pays as well, else the one nearest to the debtor; without anybody else the debtor answers for himself. */
     private void guarantee(Cast cast, LivingEntity debtor, double bill, double extra) {
         Player player = cast.source; double reach = cast.value("reach"); LivingEntity aimed = targeting.aim(player, reach + 10); Location from = debtor.getLocation();

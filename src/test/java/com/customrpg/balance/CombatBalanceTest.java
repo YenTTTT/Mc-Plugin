@@ -2,7 +2,7 @@ package com.customrpg.balance;
 
 import com.customrpg.CustomRPG;
 import com.customrpg.managers.*;
-import com.customrpg.players.PlayerStats;
+import com.customrpg.players.*;
 import org.bukkit.Material;
 import org.bukkit.entity.*;
 import org.bukkit.inventory.*;
@@ -48,9 +48,28 @@ class CombatBalanceTest {
         assertEquals(66.8*.25,balance.calculate(player,sword,.5,1).damage(),1e-9);
     }
     @Test void delayedSkillAllowanceIsIndependentOfHeldWeapons() {
-        double first=balance.skillDps(player);
+        double first=balance.swingSecond(player);
         when(weapons.getWeaponData("sword")).thenReturn(data("sword",1,WeaponManager.WeaponCategory.STAFF,WeaponManager.WeaponRarity.MYTHIC));
-        assertEquals(first,balance.skillDps(player));
+        assertEquals(first,balance.swingSecond(player));
+    }
+    @Test void aSkillIsWorthMoreThanASwing() {
+        assertEquals(balance.swingSecond(player)*CombatBalance.SKILL_POWER,balance.skillSecond(player,Scaling.BEST),1e-9);
+        var files=mock(ConfigManager.class); var config=new org.bukkit.configuration.file.YamlConfiguration(); when(plugin.getConfigManager()).thenReturn(files);
+        assertEquals(CombatBalance.SKILL_POWER,balance.skillPower(),"no file yet");
+        when(files.getConfig("config/config.yml")).thenReturn(config); assertEquals(CombatBalance.SKILL_POWER,balance.skillPower(),"a file from before");
+        config.set("balance.skill-damage",3); assertEquals(3,balance.skillPower()); assertEquals(balance.swingSecond(player)*3,balance.skillSecond(player,Scaling.BEST),1e-9);
+        config.set("balance.skill-damage",9000); assertEquals(5,balance.skillPower()); config.set("balance.skill-damage",-1); assertEquals(.5,balance.skillPower());
+    }
+    @Test void aMixedSkillCountsBothAttributes() {
+        stats.setStrength(0); stats.setEquipmentStrength(0); stats.setMagic(30); double plain=balance.skillSecond(player,Scaling.BEST);
+        Scaling both=Scaling.of(Stat.MAGIC,Stat.SPIRIT); assertEquals(plain,balance.skillSecond(player,both),1e-9);
+        stats.setSpirit(20); assertEquals(plain,balance.skillSecond(player,Scaling.BEST),1e-9); double mixed=balance.skillSecond(player,both);
+        assertEquals(20*.25*InitialBalanceModel.Weapon.SWORD.attacksPerSecond*InitialBalanceModel.ACCURACY*1.025*CombatBalance.SKILL_POWER,mixed-plain,1e-9);
+        assertTrue(balance.skillSecond(player,Scaling.of(Stat.STRENGTH,Stat.AGILITY))>=plain-1e-9,"what is higher than both still counts");
+    }
+    @Test void whatTheJarSaysIsWhatTheModelWasMeasuredWith() {
+        var config=org.bukkit.configuration.file.YamlConfiguration.loadConfiguration(new java.io.InputStreamReader(getClass().getResourceAsStream("/config/config.yml"),java.nio.charset.StandardCharsets.UTF_8));
+        assertEquals(CombatBalance.SKILL_POWER,config.getDouble("balance.skill-damage"));
     }
     @Test void projectileSnapshotHasTheRolledDamageAndBaselineRatherThanAWeaponIdLookup() {
         var projectile=mock(Arrow.class); var pdc=mock(PersistentDataContainer.class); when(projectile.getPersistentDataContainer()).thenReturn(pdc);
@@ -78,9 +97,9 @@ class CombatBalanceTest {
         assertFalse(balance.inCombat(player)); balance.mark(player); balance.forgetOldFights(); assertTrue(balance.inCombat(player));
     }
     @Test void skillDamageFollowsTheBestAttributeWhateverIsHeld(){
-        double base=balance.skillDps(player);
+        double base=balance.swingSecond(player);
         for (java.util.function.IntConsumer raise:List.<java.util.function.IntConsumer>of(stats::setMagic,stats::setAgility,stats::setSpirit)) {
-            raise.accept(500); double raised=balance.skillDps(player); assertTrue(raised>base); raise.accept(0);
+            raise.accept(500); double raised=balance.swingSecond(player); assertTrue(raised>base); raise.accept(0);
         }
     }
 }

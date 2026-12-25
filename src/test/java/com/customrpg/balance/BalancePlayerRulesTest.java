@@ -35,7 +35,7 @@ class BalancePlayerRulesTest {
     @Test void tooManyAccessoriesRunesAndOldSetBonusesCannotExceedTheAggregateBudget() {
         var stats=new PlayerStats(); stats.setLevel(60); stats.setEquipmentStrength(10000); stats.setEquipmentVitality(10000); stats.setEquipmentDefense(10000);
         stats.setBonusMaxHealth(10000); stats.setBonusCritChance(10000); BalancePlayerRules.limitEquipment(stats);
-        assertEquals(81,stats.getEquipmentStrength()+stats.getEquipmentVitality()+stats.getEquipmentDefense());
+        assertEquals(BalancePlayerRules.equipmentCap(60),stats.getEquipmentStrength()+stats.getEquipmentVitality()+stats.getEquipmentDefense()); assertEquals(243,BalancePlayerRules.equipmentCap(60));
         assertEquals(28.6,stats.getBonusMaxHealth(),1e-9); assertEquals(5,stats.getBonusCritChance());
     }
     @Test void raceBudgetGrowsFromEighteenToThirtySixPoints() {

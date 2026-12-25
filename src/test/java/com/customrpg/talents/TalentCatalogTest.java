@@ -1,5 +1,6 @@
 package com.customrpg.talents;
 
+import com.customrpg.players.*;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.junit.jupiter.api.Test;
 
@@ -45,6 +46,12 @@ class TalentCatalogTest {
         refused("[1, 1.1, 1.2]", "[1, 1.1]", "power"); refused("burn: [2, 3, 4]", "burn: [2, x, 4]", "burn"); refused("type: PASSIVE", "type: PASIVE", "type"); refused("kind: 投射, ", "", "kind"); refused("kind: 投射", "kind: 投射一二三", "kind"); refused("type: PASSIVE", "type: PASSIVE, kind: 投射", "kind"); refused("text: [乙]", "text: []", "text");
         refused("name: 丙", "nmae: 丙", "nmae"); refused("points: 4", "points: 4, mana: 3", "mana"); refused("fire_a:", "Fire-A:", "Fire-A"); refused("signature: {", "sign: {", "signature");
     }
+    @Test void aSkillMayAddTwoAttributes() {
+        assertEquals(Scaling.BEST, parse(GOOD).talent("fire_a").scaling());
+        assertEquals(Scaling.of(Stat.MAGIC, Stat.SPIRIT), parse(GOOD.replace("mana: 5,", "mana: 5, stats: [magic, spirit],")).talent("fire_a").scaling());
+        refused("mana: 5,", "mana: 5, stats: [magic],", "stats"); refused("mana: 5,", "mana: 5, stats: [magic, magic],", "stats"); refused("mana: 5,", "mana: 5, stats: [magic, luck],", "luck");
+        refused("mana: 5,", "mana: 5, stats: [vitality, defense],", "stats"); refused("mana: 5,", "mana: 5, stats: magic,", "stats"); refused("points: 4", "points: 4, stats: [magic, spirit]", "stats");
+    }
     @Test void conditionsMustBeReachable() {
         refused("after: ['fire_a:2']", "after: ['fire_a:4']", "fire_b"); refused("after: ['fire_a:2']", "after: ['fire_x']", "fire_b"); refused("after: ['fire_a:2']", "after: ['fire_a:zwei']", "after");
         refused("after: ['fire_a:2']", "after: ['fire_c']", "繞成一圈");
@@ -55,5 +62,8 @@ class TalentCatalogTest {
         assertEquals(.9, stomp.power(1)); assertEquals(4.5, stomp.value("radius", 1)); assertEquals(1, stomp.maxRank()); assertEquals(TalentType.ACTIVE, stomp.type()); assertNull(stomp.branch());
         for (String wrong : new String[]{text.replace("mana: 20", "maan: 20"), text.replace("0.9", "[0.9, 1]"), text.replace("cooldown: 40", "cooldown: 0"), text.replace("STONE", "STOEN")})
             assertThrows(IllegalArgumentException.class, () -> TalentCatalog.skill("golem", yaml("skill: " + wrong).getConfigurationSection("skill")), wrong);
+        Scaling usual = Scaling.of(Stat.STRENGTH, Stat.VITALITY); var section = yaml("skill: " + text + "\nother: " + text.replace("mana: 20", "mana: 20, stats: [agility, magic]"));
+        assertEquals(Scaling.BEST, stomp.scaling()); assertEquals(usual, TalentCatalog.skill("golem", section.getConfigurationSection("skill"), usual).scaling());
+        assertEquals(Scaling.of(Stat.AGILITY, Stat.MAGIC), TalentCatalog.skill("golem", section.getConfigurationSection("other"), usual).scaling(), "its own word counts more");
     }
 }

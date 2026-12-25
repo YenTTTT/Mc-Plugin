@@ -1,23 +1,25 @@
 package com.customrpg.talents;
 
+import com.customrpg.players.Scaling;
+
 import java.util.*;
 
 /**
  * One node of a talent tree, as written in config/talents/&lt;branch&gt;.yml.
  *
- * Power is what one cast deals to a single target when everything connects, in seconds of the caster's own
- * reference DPS. The runtime decides how the cast splits it. Values are named numbers the runtime asked for.
+ * Power is what one cast deals to a single target when everything connects; 1 is what CombatBalance.skillSecond says
+ * for this caster and the attributes in scaling. The runtime decides how the cast splits it. Values are named numbers the runtime asked for.
  * Kind says in one word how it is played; empty for passives and for skills that belong to no tree.
  * Changes names the skill a passive gives another way of being played; empty for everything else.
  */
 public record Talent(String id, String name, List<String> text, TalentType type, String kind, TalentBranch branch, int maxRank,
                      int slot, String icon, int needPoints, List<Prerequisite> after, double cooldown, double mana,
-                     double[] power, Map<String, double[]> values, String changes) {
+                     double[] power, Map<String, double[]> values, String changes, Scaling scaling) {
     public record Prerequisite(String talent, int rank) {}
 
     public Talent(String id, String name, List<String> text, TalentType type, String kind, TalentBranch branch, int maxRank, int slot, String icon, int needPoints,
                   List<Prerequisite> after, double cooldown, double mana, double[] power, Map<String, double[]> values) {
-        this(id, name, text, type, kind, branch, maxRank, slot, icon, needPoints, after, cooldown, mana, power, values, "");
+        this(id, name, text, type, kind, branch, maxRank, slot, icon, needPoints, after, cooldown, mana, power, values, "", Scaling.BEST);
     }
 
     public Talent {
