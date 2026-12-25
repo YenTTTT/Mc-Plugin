@@ -1,0 +1,7 @@
+numpy>=2
+scipy
+Pillow
+PyYAML
+mecha
+beet
+ziglang

@@ -1,0 +1,5 @@
+{
+  "name": "crown-era-project",
+  "private": true,
+  "dependencies": { "minecraft-assets": "1.19.0" }
+}

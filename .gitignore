@@ -1,6 +1,7 @@
-node_modules
-.env
-
-# Build output
-/target/
+target/
+node_modules/
+work/
+out/
+__pycache__/
 *.class
+.env
